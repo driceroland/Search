@@ -641,7 +641,7 @@ struct SideBar: View {
     private func mapRow(_ space: UUID) -> Parked {
         space == browser.spaceID
             ? Parked(tabs: browser.tabs, active: browser.activeID, splits: browser.splits, groups: browser.tabGroups)
-            : browser.parked[space] ?? Parked(tabs: [], active: nil)
+            : browser.arrivingRow(space)
     }
 
     private func mapPage(_ space: UUID, row: Parked, held: SwipeHeld) -> some View {
