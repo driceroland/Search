@@ -195,6 +195,9 @@ private struct SplitTabHalf: View {
     let pill: Namespace.ID
     @Binding var hovered: Tab.ID?
     @State private var selectedOnPress = false
+    /// The page process's memory, in the title's place once the pointer has
+    /// rested here (Settings › Tabs › Memory).
+    @State private var memory: String?
 
     private var hovering: Bool { hovered == tab.id }
     private var title: String { tab.label.isEmpty ? "New Tab" : tab.label }
@@ -272,6 +275,8 @@ private struct SplitTabHalf: View {
             .accessibilityAction(named: "Focus page") { browser.focusPane(tab) }
             .accessibilityAction(named: "Close tab") { if interactive { browser.closeTab(tab) } }
             .help(title)
+            .tabMemoryTitle(tab, enabled: prefs.showsTabMemory && interactive && !editing && !narrow,
+                            hovering: hovering, memory: $memory)
     }
 
     /// The grey's shape: round, but square on the side it shares with the
@@ -362,7 +367,7 @@ private struct SplitTabHalf: View {
                     TitleAtRest(label: title, rest: rest, shown: atRest, hovering: hovering,
                                 size: stacked ? prefs.sideTitle : 12,
                                 colour: focused ? Palette.ink : hovering ? Palette.ink.opacity(0.7) : Palette.muted,
-                                roomy: stacked, dim: dim, record: stacked ? nil : tab.id)
+                                roomy: stacked, dim: dim, record: stacked ? nil : tab.id, memory: memory)
                 }
             }
         }

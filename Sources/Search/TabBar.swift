@@ -961,6 +961,9 @@ private struct TabPill: View, Equatable {
     @State private var hovering = false
     @State private var shake: CGFloat = 0
     @State private var pressed = false
+    /// The page process's memory, in the title's place once the pointer has
+    /// rested here (Settings › Tabs › Memory).
+    @State private var memory: String?
     private var pinned: Bool { tab.pin != nil && !editing }
     /// Too narrow for a title: the site's mark alone, the title in the
     /// tooltip. A cross on something this small would be what a click to
@@ -1101,6 +1104,10 @@ private struct TabPill: View, Equatable {
         .onHover { hovering = $0 }
         .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
         .help(pinned || compact ? tab.label : "")
+        // A pinned or compact pill has no title to give the line to, so
+        // there is nothing here to measure.
+        .tabMemoryTitle(tab, enabled: prefs.showsTabMemory && !pinned && !compact && !editing && !lettering,
+                        hovering: hovering, memory: $memory)
         .animation(nil, value: hovering)
         .animation(Motion.glide, value: editing)
         .animation(Motion.glide, value: tab.pin)
@@ -1187,7 +1194,7 @@ private struct TabPill: View, Equatable {
                 // The page is translated (Translate.swift).
                 TranslateSign(tab: tab, colour: colour)
                 TitleAtRest(label: tab.label, rest: rest, shown: atRest, hovering: hovering,
-                            size: 12.5, colour: colour, roomy: false, dim: dim, record: tab.id)
+                            size: 12.5, colour: colour, roomy: false, dim: dim, record: tab.id, memory: memory)
             }
 
             Spacer(minLength: Metrics.tabSpring)

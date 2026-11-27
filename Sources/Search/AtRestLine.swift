@@ -78,7 +78,8 @@ struct AtRestLine: View {
 /// page is, in the title's place. The title comes back under the pointer:
 /// the two swap in the same place, so the row doesn't move and nothing
 /// beside it does. The page's own title is on the page; what it can't say
-/// about itself is where it came from.
+/// about itself is where it came from. With memory shown, the number takes
+/// the title's place once the pointer has rested on the tab for a moment.
 struct TitleAtRest: View {
     let label: String
     let rest: AtRest?
@@ -93,8 +94,15 @@ struct TitleAtRest: View {
     var dim = false
     /// The tab it is on, for a row drawn for the bench (RecordsTitle).
     var record: UUID? = nil
+    /// The page process's memory, shown in place of the title once the
+    /// pointer has rested on the tab. nil: no number to show.
+    var memory: String? = nil
 
     private var on: Bool { shown && rest != nil }
+    /// The number takes the line while it is shown, whatever the address
+    /// rule would say.
+    private var titleHidden: Bool { memory != nil || (on && !hovering) }
+    private var restHidden: Bool { memory != nil || hovering }
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -105,10 +113,20 @@ struct TitleAtRest: View {
                 .foregroundStyle(colour)
                 .modifier(RecordsTitle(key: record.map { "\($0.uuidString.prefix(8).lowercased())/title" },
                                        title: .init(text: label, size: size, shown: !(on && !hovering))))
-                .opacity(on && !hovering ? 0 : 1)
+                .opacity(titleHidden ? 0 : 1)
             if let rest, on {
                 AtRestLine(rest: rest, size: size, compact: !roomy, record: record)
-                    .opacity(hovering ? 0 : 1)
+                    .opacity(restHidden ? 0 : 1)
+                    .transition(.opacity)
+            }
+            if let memory {
+                // Monospaced digits, so a number changing from 9 to 10
+                // doesn't move what follows it.
+                Text(memory)
+                    .font(.system(size: size))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .foregroundStyle(colour)
                     .transition(.opacity)
             }
         }
@@ -116,6 +134,7 @@ struct TitleAtRest: View {
         .animation(Motion.reduced ? nil : .easeInOut(duration: 0.22), value: on)
         .animation(Motion.quick, value: dim)
         .animation(nil, value: hovering)
+        .animation(Motion.reduced ? nil : .easeInOut(duration: 0.16), value: memory)
     }
 }
 

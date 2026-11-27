@@ -121,7 +121,6 @@ in it is stale. Whoever works on Search keeps it that way, with `./ideas`
 - [ ] **Open in another browser** Right-click a link, a tab or a bookmark › Open in Chrome, Firefox or another browser installed on the Mac, as Orion and Quiche do. *(email)*
 - [ ] **Hide the buttons under the column** Choose which of the buttons at the foot of the column show: extensions, bookmarks, profiles. *(email)*
 - [ ] **Sleep tabs by memory** When Search's pages pass a share of the Mac's memory, the least recently used tabs sleep first, like Chrome's Memory Saver. Off by default. *(X)*
-- [ ] **A tab's memory on hover** Hovering a tab shows how much memory its page uses, as in Chrome. Off by default. *(X)*
 - [ ] **Screenshot tool** Take a picture of a page or part of it, as Arc's capture did. *(email, [#753](https://github.com/driceroland/Search/issues/753))*
 - [ ] **Swipe past the last space goes round** Swiping past the last space opens the new space form; an option to go back to the first space instead, so a swipe goes round the spaces. *(email)*
 - [ ] **Developer mode for a site** Mark a site (a domain or subdomain, like a staging server) as in development, as Arc did: its tabs are tinted, and a small bar shows the address with a screenshot button and the inspector. *(email)*
