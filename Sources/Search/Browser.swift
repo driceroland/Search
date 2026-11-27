@@ -72,6 +72,11 @@ final class Browser: NSObject, ObservableObject {
     private(set) var cameFrom: (id: Tab.ID?, at: TimeInterval)?
 
     @Published var activeID: Tab.ID? {
+        willSet {
+            if newValue != activeID {
+                captureVisibleOverviewSnapshots(except: newValue)
+            }
+        }
         didSet {
             // The tab just left is the tab just looked at. Whether a tab has
             // gone unwatched long enough to sleep is counted from here, not
@@ -175,6 +180,14 @@ final class Browser: NSObject, ObservableObject {
         return Set(pair.tabs)
     }
 
+    /// Cache lightweight overview thumbnails for visible tabs being deactivated
+    /// while their views still hold valid bounds. Never wakes sleeping tabs.
+    func captureVisibleOverviewSnapshots(except targetID: Tab.ID? = nil) {
+        for tab in tabs where visibleTabIDs.contains(tab.id) && tab.id != targetID {
+            tab.captureOverviewSnapshotIfNeeded()
+        }
+    }
+
     /// Whether a pair can stand as it is in a row: all its tabs there, next
     /// to each other in its order, of one kind and one group, and either
     /// none pinned or all pinned together in one shape (see pin).
@@ -194,6 +207,14 @@ final class Browser: NSObject, ObservableObject {
     }
 
     let tabSwitcher = TabSwitcher()
+
+    /// Visual grid overview of open tabs in the active space (⇧⌘\).
+    @Published private(set) var tabOverview = false
+    @Published var tabOverviewSelectedID: Tab.ID?
+    @Published var tabOverviewQuery = ""
+    var tabOverviewColumns = 1
+    var overviewPinch = OverviewPinchState()
+    private var overviewOpenTicket: UInt64 = 0
 
     /// The tab whose page is currently out in the little window. Nothing
     /// floating means no window: the two are checked against each other rather
@@ -5142,6 +5163,7 @@ final class Browser: NSObject, ObservableObject {
         inlineEdit = false
         reviewing = false
         cancelTabEdit()
+        if tabOverview { closeTabOverview() }
         summoning = false
         siteChip = nil
         editing = true
@@ -5190,6 +5212,7 @@ final class Browser: NSObject, ObservableObject {
     }
 
     func newTab() {
+        if tabOverview { closeTabOverview() }
         if websitePopup {
             if active?.shy == true { tabDestination.newShyTab() } else { tabDestination.newTab() }
             return
@@ -5339,6 +5362,7 @@ final class Browser: NSObject, ObservableObject {
         // a draft for the blank one it was pressed on.
         if tab.id != activeID, !summoning, let here = active, here.isBlank { here.draft = typed }
         cancelTabEdit()
+        if tabOverview { closeTabOverview() }
         summoning = false
         suggesting = nil
         // Back on a tab with the caret still in a box, the list may come again.
@@ -5383,6 +5407,7 @@ final class Browser: NSObject, ObservableObject {
     func closeFront() {
         // The floating new tab is the thing in front: ⌘W takes it away and
         // leaves the page under it.
+        if tabOverview { closeTabOverview(); return }
         if launching { dismiss(); return }
         // So is the field ⌘L or ⌘K raised over a page. It looks the same
         // whichever key raised it, and ⌘W closed the page under it unless
@@ -8173,6 +8198,230 @@ final class Browser: NSObject, ObservableObject {
         } else {
             summon()
         }
+    }
+
+    // MARK: - Tab Overview
+
+    /// Toggles the visual Tab Overview grid (⇧⌘\).
+    func toggleTabOverview() {
+        if tabOverview {
+            closeTabOverview()
+        } else {
+            openTabOverview()
+        }
+    }
+
+    /// Opens Tab Overview without waking any sleeping tabs.
+    func openTabOverview() {
+        tabSwitcher.cancel()
+        cancelTabEdit()
+        suggesting = nil
+        summoning = false
+        cycling = false
+        if editing, active?.isBlank == false {
+            editing = false
+            typed = ""
+        }
+        captureVisibleOverviewSnapshots()
+        tabOverviewQuery = ""
+        tabOverviewSelectedID = activeSplit.flatMap { split in
+            displayedTabs.first { split.contains($0.id) }?.id
+        } ?? activeID ?? displayedTabs.first?.id
+        withAnimation(Motion.quick) {
+            tabOverview = true
+        }
+    }
+
+    /// Dismisses Tab Overview without waking or changing any tabs.
+    func closeTabOverview() {
+        guard tabOverview else { return }
+        withAnimation(Motion.quick) {
+            tabOverview = false
+        }
+        tabOverviewQuery = ""
+        tabOverviewSelectedID = nil
+    }
+
+    /// Tabs currently shown in Tab Overview, filtered live when `tabOverviewQuery` is non-empty.
+    var filteredOverviewTabs: [Tab] {
+        let all = displayedTabs
+        let needle = tabOverviewQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !needle.isEmpty else { return all }
+        return all.filter { tab in
+            if matchesOverviewQuery(tab, needle: needle) { return true }
+            if let split = split(for: tab) {
+                return tabs.contains { split.contains($0.id) && $0.id != tab.id && matchesOverviewQuery($0, needle: needle) }
+            }
+            return false
+        }
+    }
+
+    private func matchesOverviewQuery(_ tab: Tab, needle: String) -> Bool {
+        if tab.label.lowercased().contains(needle) || tab.title.lowercased().contains(needle) {
+            return true
+        }
+        if let url = tab.shownURL {
+            if url.absoluteString.lowercased().contains(needle) || Address.pretty(url).lowercased().contains(needle) {
+                return true
+            }
+        }
+        return false
+    }
+
+    func setTabOverviewQuery(_ next: String) {
+        guard tabOverviewQuery != next else { return }
+        tabOverviewQuery = next
+        let items = filteredOverviewTabs
+        if let current = tabOverviewSelectedID, items.contains(where: { $0.id == current }) {
+            return
+        }
+        tabOverviewSelectedID = next.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? (activeID.flatMap { id in items.first { $0.id == id }?.id } ?? items.first?.id)
+            : items.first?.id
+    }
+
+    func appendTabOverviewQuery(_ text: String) {
+        setTabOverviewQuery(tabOverviewQuery + text)
+    }
+
+    func deleteTabOverviewQuery(word: Bool = false) {
+        guard !tabOverviewQuery.isEmpty else { return }
+        if word {
+            setTabOverviewQuery("")
+        } else {
+            setTabOverviewQuery(String(tabOverviewQuery.dropLast()))
+        }
+    }
+
+    /// Selects a tab from Tab Overview and closes the overlay.
+    func pickFromTabOverview(_ tab: Tab) {
+        closeTabOverview()
+        select(tab)
+    }
+
+    /// Opens a new tab from Tab Overview's `+` tile and closes the overlay.
+    func newTabFromOverview() {
+        closeTabOverview()
+        newTab()
+    }
+
+    /// Confirms the currently highlighted card in Tab Overview (Return).
+    func confirmTabOverview() {
+        guard tabOverview else { return }
+        let items = filteredOverviewTabs
+        let targetID = (tabOverviewSelectedID.flatMap { id in items.contains { $0.id == id } ? id : nil })
+            ?? items.first?.id
+        guard let targetID, let tab = items.first(where: { $0.id == targetID }) ?? tabs.first(where: { $0.id == targetID }) else {
+            closeTabOverview()
+            return
+        }
+        pickFromTabOverview(tab)
+    }
+
+    /// Moves the keyboard selection across cards in Tab Overview.
+    func moveTabOverviewSelection(_ direction: TabSwitcher.Direction) {
+        guard tabOverview else { return }
+        let items = filteredOverviewTabs
+        guard !items.isEmpty else { return }
+        let columns = max(1, tabOverviewColumns)
+        let currentIndex = tabOverviewSelectedID.flatMap { id in items.firstIndex { $0.id == id } }
+            ?? activeID.flatMap { id in items.firstIndex { $0.id == id } }
+            ?? 0
+        let nextIndex: Int
+        switch direction {
+        case .left:
+            nextIndex = max(0, currentIndex - 1)
+        case .right:
+            nextIndex = min(items.count - 1, currentIndex + 1)
+        case .up:
+            nextIndex = currentIndex - columns >= 0 ? currentIndex - columns : currentIndex
+        case .down:
+            nextIndex = currentIndex + columns < items.count ? currentIndex + columns : currentIndex
+        }
+        tabOverviewSelectedID = items[nextIndex].id
+    }
+
+    /// Closes a tab from Tab Overview without dismissing the overlay or waking sleeping tabs.
+    func closeFromTabOverview(_ tab: Tab) {
+        let currentRows = filteredOverviewTabs
+        guard let rowIndex = currentRows.firstIndex(where: { $0.id == tab.id }) else { return }
+        let remaining = currentRows.filter { $0.id != tab.id }
+        let nextSelected = remaining.isEmpty ? nil : remaining[min(rowIndex, remaining.count - 1)].id
+
+        if tab.id == activeID, tabs.count > 1, !putsAway(tab), tab.pin == nil {
+            if let awake = tabs.first(where: { $0.id != tab.id && !$0.asleep && standsInRow($0) }) {
+                activeID = awake.id
+            } else if !tabs.contains(where: { $0.id != tab.id && !$0.asleep }) {
+                let blank = Tab(configuration: Web.configuration(space: spaceID))
+                adopt(blank)
+                activeID = blank.id
+            }
+        }
+        closeTab(tab)
+        if tabOverview {
+            let remainingFiltered = filteredOverviewTabs
+            let valid = Set(remainingFiltered.map(\.id))
+            if let nextSelected, valid.contains(nextSelected) {
+                tabOverviewSelectedID = nextSelected
+            } else {
+                tabOverviewSelectedID = remainingFiltered.first?.id
+            }
+        }
+    }
+
+    /// Handles trackpad pinch gestures for Tab Overview with strict per-gesture
+    /// ownership recorded on `.began`:
+    /// - When `startedOpen == false`: returns `false` so `WKWebView` always receives
+    ///   the full `.magnify` lifecycle and opens Tab Overview once at `<= -0.18`.
+    /// - When `startedOpen == true`: returns `true` for the full dismiss gesture
+    ///   (and trailing momentum) so `WKWebView` never sees it.
+    @discardableResult
+    func handleOverviewPinch(
+        phase: NSEvent.Phase,
+        by amount: CGFloat,
+        pageZoomed: Bool = false,
+        now: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) -> Bool {
+        if phase == .began || phase == .cancelled {
+            overviewOpenTicket &+= 1
+        }
+        return overviewPinch.handle(
+            phase: phase,
+            by: amount,
+            overviewOpen: tabOverview,
+            canOpen: canOpenOverviewByPinch(pageZoomed: pageZoomed),
+            now: now,
+            open: { [weak self] in
+                guard let self else { return }
+                self.overviewOpenTicket &+= 1
+                let ticket = self.overviewOpenTicket
+                DispatchQueue.main.async { [weak self] in
+                    guard let self,
+                          self.overviewOpenTicket == ticket,
+                          !self.tabOverview,
+                          self.canOpenOverviewByPinch(pageZoomed: (self.active?.built?.magnification ?? 1) > 1.001) else {
+                        return
+                    }
+                    self.openTabOverview()
+                }
+            },
+            dismiss: { [weak self] in self?.closeTabOverview() }
+        )
+    }
+
+    func handleOverviewMomentum(phase momentum: NSEvent.Phase) -> Bool {
+        overviewPinch.handleMomentum(phase: momentum)
+    }
+
+    private func canOpenOverviewByPinch(pageZoomed: Bool) -> Bool {
+        guard !isPopup, !pageZoomed, !displayedTabs.isEmpty else { return false }
+        guard !welcoming, !newsShowing, !iphoneAsking, !makingSpace, !peekInFront,
+              !veiling, !snapping, !reviewing, styling == nil,
+              asking == nil, offering == nil, suggesting == nil,
+              editingTab == nil, !tabSwitcher.active else { return false }
+        if fieldShowing, active?.isBlank != true { return false }
+        if tabs.contains(where: { visibleTabIDs.contains($0.id) && $0.immersed }) { return false }
+        return true
     }
 
     private func guess() {

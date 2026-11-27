@@ -341,6 +341,8 @@ struct SearchApp: App {
                     .shortcut("tabs.previous")
                 Button("Search Tabs…") { browser.summon() }
                     .shortcut("tabs.search")
+                Button("Tab Overview") { browser.toggleTabOverview() }
+                    .shortcut("tabs.overview")
                 Divider()
                 if browser.prefs.splitView {
                     // The same key puts a pair apart: on a pair, the item
@@ -1197,6 +1199,22 @@ struct ContentView: View {
                 }
             }
             .overlay { switcherOverlay }
+            .overlay {
+                TabOverviewOverlay(
+                    browser: browser,
+                    topHairline: !cards && !browser.folded && fullscreenTab == nil
+                )
+                .clipShape(RoundedRectangle(cornerRadius: cardCorner, style: .continuous))
+                .overlay {
+                    if cards && !edgeToEdge && browser.tabOverview {
+                        RoundedRectangle(cornerRadius: cardCorner, style: .continuous)
+                            .strokeBorder(Palette.hairline, lineWidth: 1)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .padding(cardInsets)
+                .ignoresSafeArea()
+            }
             .overlay(alignment: .topTrailing) {
                 if let job = browser.fileImport { ImportProgress(browser: browser, job: job) }
             }
@@ -1585,7 +1603,22 @@ struct ContentView: View {
     private func watchKeys() {
         let id = ObjectIdentifier(browser)
         if let old = ContentView.monitors[id] { NSEvent.removeMonitor(old) }
-        ContentView.monitors[id] = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
+        let handleMagnify: (NSEvent.Phase, CGFloat, NSPoint, NSEvent.Phase) -> Bool = { phase, amount, point, momentum in
+            guard let window,
+                  window.attachedSheet == nil, window.sheetParent == nil, NSApp.modalWindow == nil else {
+                return false
+            }
+            guard momentum.isEmpty else {
+                return browser.handleOverviewMomentum(phase: momentum)
+            }
+            let zoomed = zoomedPage(at: point, in: window)
+            return browser.handleOverviewPinch(phase: phase, by: amount, pageZoomed: zoomed)
+        }
+        ContentView.monitors[id] = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown, .magnify]) { event in
+            if event.type == .magnify {
+                guard let window, event.window === window else { return event }
+                return handleMagnify(event.phase, event.magnification, event.locationInWindow, event.momentumPhase) ? nil : event
+            }
             if event.type != .keyDown, event.type != .flagsChanged {
                 // A click in this window means a close is no longer the last
                 // thing done (Browser.lastClose). On the way down, so the
@@ -1703,6 +1736,25 @@ struct ContentView: View {
             ContentView.keyed(event)
             return take(event) ? nil : event
         }
+        ContentView.magnifyHooks[id] = { phase, amount, point in
+            handleMagnify(phase, amount, point, [])
+        }
+    }
+
+    private func zoomedPage(at locationInWindow: NSPoint, in window: NSWindow) -> Bool {
+        if let hit = window.contentView?.hitTest(locationInWindow) {
+            var view: NSView? = hit
+            while let current = view {
+                if let page = current as? PageView {
+                    return page.magnification > 1.001
+                }
+                view = current.superview
+            }
+        }
+        if browser.prefs.splitView, let pair = browser.activeSplit {
+            return browser.tabs.contains { pair.contains($0.id) && ($0.built?.magnification ?? 1) > 1.001 }
+        }
+        return (browser.active?.built?.magnification ?? 1) > 1.001
     }
 
     /// Any key but ⌘Z itself means a close is no longer the last thing
@@ -1730,6 +1782,7 @@ struct ContentView: View {
         let id = ObjectIdentifier(browser)
         if let monitor = monitors.removeValue(forKey: id) { NSEvent.removeMonitor(monitor) }
         keyHooks[id] = nil
+        magnifyHooks[id] = nil
     }
 
     /// Whether a key is this window's to act on.
@@ -1766,6 +1819,7 @@ struct ContentView: View {
     /// The same handling the key monitor gives an event, for the bench to
     /// put a key through the app's own path — each window's own.
     static var keyHooks: [ObjectIdentifier: (NSEvent) -> NSEvent?] = [:]
+    static var magnifyHooks: [ObjectIdentifier: (NSEvent.Phase, CGFloat, NSPoint) -> Bool] = [:]
 
     /// The last key handed to the page before Search acted on it (see
     /// `pageFirst`): if WebKit sends it back unused, it is Search's.
@@ -1791,6 +1845,7 @@ struct ContentView: View {
             || ((key == "[" || key == "]" || key == "{" || key == "}") && shifted)
             || (key == "z" && browser.veiling)
             || (key == "k" && !shifted)
+            || (key == "\\" && shifted)
             || (!shifted && (event.keyCode == 123 || event.keyCode == 124) && !caretIn(event))
         guard !reserved, event.window?.firstResponder is PageView else { return false }
         if let passed = ContentView.passed, PageView.same(passed, event) {
@@ -1860,7 +1915,7 @@ struct ContentView: View {
         return !browser.welcoming &&
             !browser.reviewing && browser.styling == nil && !browser.bookmarksOpen &&
             !browser.veiling && !browser.summoning && !browser.makingSpace &&
-            !browser.peekInFront && browser.editingTab == nil &&
+            !browser.tabOverview && !browser.peekInFront && browser.editingTab == nil &&
             browser.asking == nil && browser.offering == nil && browser.suggesting == nil
     }
 
@@ -1868,6 +1923,14 @@ struct ContentView: View {
     static let digits: [UInt16: Int] = [
         18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9, 29: 0,
     ]
+
+    private static func isOverviewFilterInput(_ text: String, hasQuery: Bool) -> Bool {
+        guard !text.isEmpty else { return false }
+        let extra = CharacterSet(charactersIn: " .-_/:")
+        return text.unicodeScalars.allSatisfy { scalar in
+            CharacterSet.alphanumerics.contains(scalar) || (hasQuery && extra.contains(scalar))
+        }
+    }
 
     private func take(_ event: NSEvent) -> Bool {
         // A question hanging from the window (Ask) answers its own keys. Esc
@@ -1931,6 +1994,56 @@ struct ContentView: View {
             }
             browser.tabSwitcher.cancel()
             if event.keyCode == 53 { return true }
+        }
+
+        // While Tab Overview is up, Escape clears an active filter first (or
+        // dismisses the overview), Return selects the focused card, arrows move
+        // across the grid, Backspace/alphanumeric keys edit the filter query,
+        // and its own toggle shortcut dismisses it.
+        if browser.tabOverview {
+            if event.keyCode == 53 {
+                if !browser.tabOverviewQuery.isEmpty {
+                    browser.setTabOverviewQuery("")
+                } else {
+                    browser.closeTabOverview()
+                }
+                return true
+            }
+            if let combo = KeyCombo(event: event), combo == ShortcutStore.shared.key(for: "tabs.overview") {
+                if !event.isARepeat { browser.closeTabOverview() }
+                return true
+            }
+            if flags.intersection([.command, .option, .control]).isEmpty {
+                switch event.keyCode {
+                case 36, 76:
+                    browser.confirmTabOverview()
+                    return true
+                case 123:
+                    browser.moveTabOverviewSelection(.left)
+                    return true
+                case 124:
+                    browser.moveTabOverviewSelection(.right)
+                    return true
+                case 125:
+                    browser.moveTabOverviewSelection(.down)
+                    return true
+                case 126:
+                    browser.moveTabOverviewSelection(.up)
+                    return true
+                default:
+                    break
+                }
+            }
+            if flags.intersection([.command, .control]).isEmpty {
+                if event.keyCode == 51 || event.keyCode == 117 {
+                    browser.deleteTabOverviewQuery(word: flags.contains(.option))
+                    return true
+                }
+                if let chars = event.characters, Self.isOverviewFilterInput(chars, hasQuery: !browser.tabOverviewQuery.isEmpty) {
+                    browser.appendTabOverviewQuery(chars)
+                    return true
+                }
+            }
         }
 
         // The accounts hanging from the sign-in box the caret is in: ↓ and ↑
@@ -2272,6 +2385,8 @@ struct ContentView: View {
             // Held down, ⌘K walks the list a step at a time; letting go of ⌘
             // takes wherever it stopped. Pressed afresh, it puts it away.
             browser.searchTabsKey()
+        case "\\" where shifted:
+            if !event.isARepeat { browser.toggleTabOverview() }
         case "s" where shifted:
             browser.toggleSidebar()
         case "s" where !shifted:

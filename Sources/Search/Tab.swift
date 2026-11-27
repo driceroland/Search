@@ -299,6 +299,59 @@ struct ReadingFill: View {
     }
 }
 
+/// Overview thumbnail view for a tab: shows the cached downscaled snapshot
+/// when available (for non-private tabs), or a clean favicon + title/domain
+/// fallback for unloaded, sleeping, or private tabs without a snapshot.
+struct TabOverviewThumbnail: View {
+    @ObservedObject var tab: Tab
+    var iconSize: CGFloat = 28
+
+    var body: some View {
+        ZStack {
+            Palette.hover
+            if !tab.shy, let thumbnail = tab.overviewThumbnail {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .clipped()
+            } else {
+                TabOverviewFallbackView(fallback: tab.overviewFallback, iconSize: iconSize)
+            }
+        }
+        .clipped()
+    }
+}
+
+/// Clean fallback representation (favicon/monogram + title/domain) for tabs
+/// that are unloaded, sleeping, or otherwise have no cached snapshot yet.
+struct TabOverviewFallbackView: View {
+    let fallback: Tab.OverviewFallback
+    var iconSize: CGFloat = 28
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Mark(icon: fallback.icon, letter: fallback.monogram, size: iconSize)
+            VStack(spacing: 2) {
+                Text(fallback.title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if let domain = fallback.domain, domain != fallback.title {
+                    Text(domain)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+            .padding(.horizontal, 12)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 @MainActor
 final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     let id = UUID()
@@ -424,6 +477,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // ones don't get them.
         let session = KeptSession.committed(self), place = KeptPlace.committed(self)
         if session || place { arm(hiding: veils) }
+        if let url = built?.url, url.absoluteString != "about:blank",
+           let cached = overviewThumbnailAddress, cached != url {
+            clearOverviewThumbnail()
+        }
         // What the old page was refused went with it.
         if !blockedPopups.isEmpty { blockedPopups = [] }
         // A translated page is gone; its frames with it.
@@ -962,6 +1019,32 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// coming back to a tab that slept starts from what you left, not white.
     @Published private(set) var cover: NSImage?
 
+    /// Target maximum pixel width for cached overview thumbnails.
+    nonisolated static let overviewThumbnailWidth: CGFloat = 480
+    private static let overviewCaptureInterval: TimeInterval = 5
+
+    /// Cached downscaled preview image (~480px wide) for tab overviews.
+    /// Kept in memory only; never populated by waking a sleeping tab.
+    @Published private(set) var overviewThumbnail: NSImage?
+    private var overviewThumbnailAddress: URL?
+    private var overviewThumbnailDocument: UInt64?
+    private var overviewThumbnailAt: Date?
+    private var overviewCapturing = false
+    private var overviewCaptureGeneration: UInt64 = 0
+
+    /// Fallback metadata (favicon/monogram + title/domain) for tabs without a
+    /// cached thumbnail yet.
+    struct OverviewFallback: Equatable {
+        let icon: NSImage?
+        let monogram: String
+        let title: String
+        let domain: String?
+    }
+
+    var overviewFallback: OverviewFallback {
+        OverviewFallback(icon: icon, monogram: monogram, title: label, domain: pageAddress.map(SiteCard.site))
+    }
+
     private var watch: [NSKeyValueObservation] = []
 
     /// A tab that has never been anywhere shows the address field instead of a
@@ -998,6 +1081,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // behind them, and a tab with both would have two things to go back to.
         if address != nil || built != nil {
             discard()
+            clearOverviewThumbnail()
             address = nil
             committed = nil
             held = nil
@@ -1740,6 +1824,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         memory = nil
         picture = nil
         cover = nil
+        clearOverviewThumbnail()
         adoptIcon()
         loadGeneration &+= 1
         // Not before Shield's list is ready, at launch (see Shield.whenReady).
@@ -1808,6 +1893,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if let home, address != home {
             address = home
             title = home.host ?? ""
+            clearOverviewThumbnail()
         }
         pending = url
         memory = nil
@@ -1838,6 +1924,21 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         pending = url
         stale = false
         pull = nil
+        if !shy, let picture,
+           overviewThumbnail == nil || overviewThumbnailAddress != url || overviewThumbnailDocument != documentGeneration {
+            let docGen = documentGeneration
+            let maxPixels = Int(Self.overviewThumbnailWidth)
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                guard let image = Tab.thumbnailImage(from: picture, maxPixelSize: maxPixels) else { return }
+                DispatchQueue.main.async {
+                    guard let self, !self.shy, self.page == nil, !self.isBlank, self.address == url else { return }
+                    self.overviewThumbnail = image
+                    self.overviewThumbnailAddress = url
+                    self.overviewThumbnailDocument = docGen
+                    self.overviewThumbnailAt = Date()
+                }
+            }
+        }
         discard()
     }
 
@@ -1896,17 +1997,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// last time and not opened yet has none, rather than a page built for it.
     func preview(width: CGFloat, _ done: @escaping (NSImage?) -> Void) {
         if let picture {
+            let maxPixels = Int(width * 2)
             DispatchQueue.global(qos: .userInitiated).async {
-                let source = CGImageSourceCreateWithData(picture as CFData, nil)
-                let options = [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceThumbnailMaxPixelSize: Int(width * 2)
-                ] as CFDictionary
-                let thumbnail = source.flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options) }
-                DispatchQueue.main.async {
-                    let image = thumbnail.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
-                    done(image)
-                }
+                let image = Tab.thumbnailImage(from: picture, maxPixelSize: maxPixels)
+                DispatchQueue.main.async { done(image) }
             }
             return
         }
@@ -1914,6 +2008,142 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         let configuration = WKSnapshotConfiguration()
         configuration.snapshotWidth = NSNumber(value: Double(width))
         built.takeSnapshot(with: configuration) { image, _ in done(image) }
+    }
+
+    /// Whether this tab currently has a live, non-protected page safe to
+    /// snapshot without waking a sleeping/pending tab or blocking the UI.
+    var canCaptureOverviewSnapshot: Bool {
+        guard !shy, isWeb, page == nil, !asleep, !isBlank,
+              let web = built,
+              let currentURL = web.url ?? pageAddress ?? address,
+              currentURL.absoluteString != "about:blank",
+              painted, !loading, failure == nil,
+              !floating, !immersed, !recording,
+              !StageView.onCall(web),
+              (delegate as? Browser)?.certificateDeclined.contains(id) != true,
+              web.bounds.width >= 1, web.bounds.height >= 1
+        else { return false }
+        return true
+    }
+
+    /// Captures and caches a downscaled overview thumbnail (~480px wide) when
+    /// the tab has an active, non-protected `PageView`, without blocking the
+    /// main thread or waking sleeping/pending (`built == nil`) tabs.
+    func captureOverviewSnapshotIfNeeded(
+        width: CGFloat = Tab.overviewThumbnailWidth,
+        force: Bool = false,
+        completion: ((NSImage?) -> Void)? = nil
+    ) {
+        guard canCaptureOverviewSnapshot,
+              let web = built,
+              let targetURL = web.url ?? pageAddress ?? address else {
+            completion?(shy ? nil : overviewThumbnail)
+            return
+        }
+        let sameDocument = overviewThumbnail != nil
+            && overviewThumbnailAddress == targetURL
+            && overviewThumbnailDocument == documentGeneration
+        if !force, sameDocument,
+           let capturedAt = overviewThumbnailAt,
+           Date().timeIntervalSince(capturedAt) < Self.overviewCaptureInterval {
+            completion?(overviewThumbnail)
+            return
+        }
+        guard !overviewCapturing else {
+            completion?(overviewThumbnail)
+            return
+        }
+        overviewCapturing = true
+        overviewCaptureGeneration &+= 1
+        let captureToken = overviewCaptureGeneration
+        let loadToken = loadGeneration
+        let docGen = documentGeneration
+        let maxPixelWidth = max(1, width)
+        let scale = max(1, web.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
+        let pointWidth = max(1, min(web.bounds.width, maxPixelWidth / scale))
+        let configuration = WKSnapshotConfiguration()
+        configuration.snapshotWidth = NSNumber(value: Double(pointWidth))
+
+        web.takeSnapshot(with: configuration) { [weak self, weak web] image, _ in
+            guard let self else { return }
+            if self.overviewCaptureGeneration == captureToken { self.overviewCapturing = false }
+            guard let web,
+                  self.overviewCaptureGeneration == captureToken,
+                  self.loadGeneration == loadToken,
+                  self.documentGeneration == docGen,
+                  self.built === web,
+                  self.canCaptureOverviewSnapshot,
+                  let image,
+                  let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                completion?(nil)
+                return
+            }
+            DispatchQueue.global(qos: .utility).async { [weak self, weak web] in
+                guard let scaled = Tab.downscaleCGImage(cg, maxPixelWidth: Int(maxPixelWidth.rounded(.up))) else {
+                    DispatchQueue.main.async { completion?(nil) }
+                    return
+                }
+                let size = NSSize(width: CGFloat(scaled.width) / scale, height: CGFloat(scaled.height) / scale)
+                let thumbnail = NSImage(cgImage: scaled, size: size)
+                DispatchQueue.main.async {
+                    guard let self,
+                          let web,
+                          self.overviewCaptureGeneration == captureToken,
+                          self.loadGeneration == loadToken,
+                          self.documentGeneration == docGen,
+                          self.built === web,
+                          self.canCaptureOverviewSnapshot else {
+                        completion?(nil)
+                        return
+                    }
+                    self.overviewThumbnail = thumbnail
+                    self.overviewThumbnailAddress = targetURL
+                    self.overviewThumbnailDocument = docGen
+                    self.overviewThumbnailAt = Date()
+                    completion?(thumbnail)
+                }
+            }
+        }
+    }
+
+    func clearOverviewThumbnail() {
+        overviewCaptureGeneration &+= 1
+        overviewCapturing = false
+        overviewThumbnail = nil
+        overviewThumbnailAddress = nil
+        overviewThumbnailDocument = nil
+        overviewThumbnailAt = nil
+    }
+
+    nonisolated private static func thumbnailImage(from data: Data, maxPixelSize: Int) -> NSImage? {
+        let source = CGImageSourceCreateWithData(data as CFData, nil)
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(1, maxPixelSize),
+        ] as CFDictionary
+        guard let thumbnail = source.flatMap({ CGImageSourceCreateThumbnailAtIndex($0, 0, options) }) else { return nil }
+        return NSImage(cgImage: thumbnail, size: NSSize(width: thumbnail.width, height: thumbnail.height))
+    }
+
+    nonisolated private static func downscaleCGImage(_ image: CGImage, maxPixelWidth: Int) -> CGImage? {
+        guard maxPixelWidth > 0, image.width > maxPixelWidth, image.height > 0 else { return image }
+        let ratio = CGFloat(maxPixelWidth) / CGFloat(image.width)
+        let targetHeight = max(1, Int((CGFloat(image.height) * ratio).rounded()))
+        let colorSpace = image.colorSpace ?? CGColorSpaceCreateDeviceRGB()
+        guard let context = CGContext(
+            data: nil,
+            width: maxPixelWidth,
+            height: targetHeight,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return image
+        }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: maxPixelWidth, height: targetHeight))
+        return context.makeImage() ?? image
     }
 
     /// `scale`: pixels to a point, written as the picture's density (72 a
@@ -2188,6 +2418,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     func forget() {
         address = nil
         icon = nil
+        clearOverviewThumbnail()
     }
 
     func touch(at when: Date = Date()) { touched = when }
@@ -2314,6 +2545,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         onCredentials = nil
         // A peek or a small window put away: gone for the extensions too.
         if #available(macOS 15.4, *) { Extensions.shared.closedAside(self) }
+        clearOverviewThumbnail()
         discard()
         // The last private tab gone, in every window: what its pages wore
         // goes with it.

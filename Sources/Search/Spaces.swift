@@ -476,6 +476,7 @@ extension Browser {
         let here = makingSpace ? spaces.count : (spaces.firstIndex { $0.id == spaceID } ?? 0)
         if to != here { spaceStep = to > here ? 1 : -1 }
         // Going to a space from the card puts it away, as Escape does.
+        if tabOverview { closeTabOverview() }
         if makingSpace {
             cancelSpaceCreation()
             makingSpace = false
@@ -500,6 +501,7 @@ extension Browser {
         // The row on screen is parked as it is, sound and all: music or a
         // stream keeps playing in the space you left, as it does in a tab
         // you left. ⌘⇧M, or its speaker, stops it.
+        captureVisibleOverviewSnapshots()
         parked[spaceID] = Parked(tabs: tabs, active: activeID, splits: splits, groups: tabGroups)
         // Its loose rows, for the space coming in (see rowKey).
         let leaving = looseRow
