@@ -62,6 +62,7 @@ enum SyncSettings {
     @MainActor static let all: [Setting] = [
         raw("look", \.look),
         raw("glyph", \.glyph),
+        raw("tabs.letter", \.tabLetter),
         raw("search.engine", \.engine),
         coded("search.custom", \.customEngine),
         coded("search.customSuggest", \.customSuggest),
@@ -86,7 +87,7 @@ enum SyncSettings {
 
     /// Their keys, readable anywhere (SyncItems.understood).
     static let known: Set<String> = [
-        "look", "glyph", "search.engine", "search.custom", "search.customSuggest", "search.suggest",
+        "look", "glyph", "tabs.letter", "search.engine", "search.custom", "search.customSuggest", "search.suggest",
         "search.keywords", "spaces",
         "pins.list", "pins.home", "tabs.close.after", "tabs.newPlace", "tabs.shortcuts", "shield",
         "privacy.clickIDs", "privacy.gpc", "bookmarks.bar", "bookmarks.side", "quit.confirm",

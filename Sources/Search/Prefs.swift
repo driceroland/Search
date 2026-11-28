@@ -395,6 +395,9 @@ final class Preferences: ObservableObject {
     @Published var glyph: Glyph {
         didSet { store.set(glyph.rawValue, forKey: "glyph") }
     }
+    @Published var tabLetter: TabLetter {
+        didSet { store.set(tabLetter.rawValue, forKey: "tabs.letter") }
+    }
     @Published var engine: Engine {
         didSet { store.set(engine.rawValue, forKey: "search.engine") }
     }
@@ -1478,6 +1481,7 @@ final class Preferences: ObservableObject {
         glassStyle = store.string(forKey: "window.glass.style").flatMap(GlassStyle.init) ?? .frosted
         liquidTabs = store.bool(forKey: "tabs.liquid")
         glyph = store.string(forKey: "glyph").flatMap(Glyph.init) ?? Glyph.standard
+        tabLetter = store.string(forKey: "tabs.letter").flatMap(TabLetter.init) ?? .subdomain
         engine = store.string(forKey: "search.engine").flatMap(Engine.init) ?? .standard
         customEngine = store.string(forKey: "search.custom") ?? ""
         customSuggest = store.string(forKey: "search.customSuggest") ?? ""
@@ -1831,6 +1835,7 @@ final class Preferences: ObservableObject {
         take(\.bounces, Retired.off("pages.bounce", store))
         Swipe.bounces = bounces
         take(\.glyph, "glyph", store.string(forKey: "glyph").flatMap(Glyph.init), or: Glyph.standard)
+        take(\.tabLetter, "tabs.letter", store.string(forKey: "tabs.letter").flatMap(TabLetter.init), or: .subdomain)
         take(\.tabsGive, Retired.off("tabs.give", store))
         take(\.tabClickAddressOnly, Retired.off("tabs.clickAddressOnly", store))
         take(\.tabClickKeepsName, store.bool(forKey: "tabs.clickKeepsName"))

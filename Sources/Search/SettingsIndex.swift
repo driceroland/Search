@@ -328,6 +328,11 @@ enum SettingsIndex {
               title: "Tabs show", detail: "A letter or the site's icon",
               more: "Beside the title, and on a pinned square.",
               keys: ["glyph"], words: ["favicon", "icons", "letters"], advanced: true),
+        .init(id: "tabs.letter", group: "tablook", icon: "textformat.abc",
+              title: "Tab letters", detail: "Use the subdomain, main domain or title first character",
+              more: "For mail.google.com titled Inbox: M, G or I. A title can start with an emoji. Saved pin letters stay as chosen.",
+              keys: ["tabs.letter"], words: ["monogram", "subdomain", "master domain", "main domain", "title", "emoji"],
+              parent: "glyph", advanced: true),
         .init(id: "tabs.highContrast", group: "tablook", icon: "bold",
               title: "High contrast text", detail: "Tab titles in black or white, instead of soft grey",
               keys: ["tabs.highContrast"], words: ["contrast", "accessibility", "bold", "readable", "black", "white"]),
@@ -959,6 +964,7 @@ enum SettingsIndex {
             return lines.contains { applies($0, prefs) }
         }
         switch item.id {
+        case "tabs.letter": return prefs.glyph == .letters
         // Shown while on whatever the look, so it can always be turned off.
         case "pages.dusk": return prefs.look != .light || prefs.darkensPages
         case "inspector.dark": return prefs.look != .dark
@@ -999,6 +1005,7 @@ enum SettingsIndex {
     /// What a dimmed dependent row says instead of its own line.
     static func needs(_ item: SettingsItem) -> String {
         switch item.id {
+        case "tabs.letter": return "Choose Letters in Tabs show"
         case "pages.dusk": return "Only while Search isn't set to Light"
         case "inspector.dark": return "Only while Search isn't set to Dark"
         case "toolbar.left", "tabs.compact", "address.width", "window.top": return "Only with the tabs across the top"
@@ -1236,6 +1243,7 @@ extension SettingsIndex {
     @MainActor static func values(_ prefs: Preferences) -> [String: Any] {
         [
             "glyph": prefs.glyph.rawValue,
+            "tabs.letter": prefs.tabLetter.rawValue,
             "tabs.layout": prefs.tabsLayout.rawValue,
             "tabs.sleep": prefs.sleepChoice.rawValue,
             "float.own": prefs.floatOwn.rawValue,
@@ -1268,6 +1276,9 @@ extension SettingsIndex {
     /// value it doesn't know.
     @MainActor static func apply(_ id: String, _ value: Any, to prefs: Preferences) -> Bool {
         switch id {
+        case "tabs.letter":
+            guard let choice = (value as? String).flatMap(TabLetter.init) else { return false }
+            prefs.tabLetter = choice
         case "tabs.layout":
             guard let layout = (value as? String).flatMap(TabsLayout.init) else { return false }
             prefs.tabsLayout = layout

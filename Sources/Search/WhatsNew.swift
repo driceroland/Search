@@ -244,7 +244,7 @@ enum WhatsNew {
     /// Newest first. A release fills in its counts, settings and lines.
     static let releases: [Release] = [
         Release(version: "1.0.23",
-                settings: ["sidebar.roomy", "fold.loadingLine"],
+                settings: ["sidebar.roomy", "fold.loadingLine", "tabs.letter"],
                 lines: [
                     "Find a setting still finds every one, and opens Advanced to show it.",
                     "Taken out: the reading fill in a tab, tabs giving when pressed, Markdown copies in reading mode, hiding the page behind the ⌘T field, a click on a tab editing its address only, and the page bounce.",
@@ -423,7 +423,7 @@ enum WhatsNew {
         Notes(
             version: "1.0.23", date: "Coming next",
             headline: "Settings, half as long.",
-            new: [],
+            new: ["With Tabs show set to Letters, choose the first character of the subdomain, main domain or title in Settings › Appearance › Advanced › Tab letters."],
             better: [
                 "Settings are half as long. Most switches are built in now: what everyone wants simply works, with nothing to turn on. The rare ones wait under Advanced at the foot of each page, and Find a setting still finds every one and opens Advanced to show it.",
                 "Taken out: the reading fill in the tab you're on, tabs giving when pressed, reading a site's Markdown copy, hiding the page behind the ⌘T field, a click on the tab editing its address only, the page bounce, and Home background's Wall painting and Stickers (set to one of them, it is Off; Solid colour, Gradient and Image are there).",
@@ -1076,6 +1076,13 @@ struct WhatsNewCard: View {
                             .font(.system(size: 13))
                             .foregroundStyle(Palette.muted)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if release.settings.contains("tabs.letter"), prefs.glyph == .letters {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("New: choose your tab letters")
+                            .font(.system(size: 13, weight: .medium))
+                        TabLetterPicker(selection: $prefs.tabLetter)
                     }
                 }
                 if showsOptIn {

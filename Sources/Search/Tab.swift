@@ -584,13 +584,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// an icon it doesn't have yet.
     var monogram: String {
         if let page { return String(page.title.prefix(1)) }
-        // A file on this Mac has no host: its name's first letter.
-        if let address, address.isFileURL {
-            let name = address.lastPathComponent.trimmingCharacters(in: CharacterSet(charactersIn: "/."))
-            return name.first.map { String($0).uppercased() } ?? "•"
-        }
-        let host = address?.host()?.replacingOccurrences(of: "www.", with: "") ?? ""
-        return host.first.map { String($0).uppercased() } ?? "•"
+        return Shared.prefs.tabLetter.mark(address: address,
+                                          title: name ?? (atPinnedPage ? pinTitle : nil) ?? title)
     }
 
     func adoptIcon() {
