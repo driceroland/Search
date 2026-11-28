@@ -10026,16 +10026,19 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         }, drop: { decisionHandler(.deny) })
     }
 
-    /// navigator.permissions.query({name: 'camera' | 'microphone'}): what
-    /// Search would do if the page asked now — granted only when the site's
-    /// remembered choice would let it in without a question, denied when it
-    /// would be refused, prompt otherwise. Unanswered, WebKit says "prompt"
-    /// for a site Search lets straight in, and a site that reads it (Google
-    /// Meet, told it is Chrome) showed its camera and microphone as
-    /// waiting for permission and flashed "Click Allow". WebKit itself still
-    /// says "granted" after a grant in the same page, and never tells a page
-    /// "denied" it hasn't been refused in. Any other permission: prompt, as
-    /// before.
+    /// navigator.permissions.query({name: 'camera' | 'microphone'}): denied
+    /// when Search would refuse the site, prompt otherwise — a site Search
+    /// lets straight in included. WebKit itself says "granted" once the page
+    /// has been given that device, and never tells a page "denied" it hasn't
+    /// been refused in.
+    ///
+    /// Not "granted" from the remembered choice alone: WebKit names the
+    /// cameras and microphones (enumerateDevices' deviceId and label) only
+    /// after a grant in the page, and a page told "granted" — Google Meet,
+    /// told it is Chrome — took the blank list for no camera and no
+    /// microphone at all, every time the call's page was opened afresh. On
+    /// "prompt" it asks, Search lets it straight in, and the names follow
+    /// (idea 1440). Any other permission: prompt, as before.
     @objc(_webView:queryPermission:forOrigin:completionHandler:)
     func webView(_ webView: WKWebView, queryPermission name: String, forOrigin origin: WKSecurityOrigin,
                  completionHandler: @escaping (WKPermissionDecision) -> Void) {
@@ -10045,11 +10048,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
               webView.configuration.websiteDataStore.isPersistent, !(popupTab(for: webView)?.shy ?? false)
         else { return completionHandler(.prompt) }
         let site = "\(origin.protocol)://\(origin.host)" + (origin.port == 0 ? "" : ":\(origin.port)")
-        switch CaptureChoices.mediaDecision(kind, origin: site) {
-        case true?: completionHandler(.grant)
-        case false?: completionHandler(.deny)
-        case nil: completionHandler(.prompt)
-        }
+        completionHandler(CaptureChoices.mediaDecision(kind, origin: site) == false ? .deny : .prompt)
     }
 
     /// Tells the pages of `origin` that what navigator.permissions says of

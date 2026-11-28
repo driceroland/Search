@@ -129,6 +129,84 @@ final class TabCaptureTests: XCTestCase {
         try await ended(web)
     }
 
+    /// Idea 1440: a site always allowed the camera and microphone is told
+    /// "prompt" until it has them, since WebKit names no device before
+    /// then — Meet, told "granted" with a blank device list, said it found
+    /// no camera and no microphone. Its question is then let straight in,
+    /// and the page hears "granted" with the devices named.
+    func testRememberedAllowIsNotAnnouncedBeforeDevicesAreNamed() async throws {
+        browser.setSitePermission(true, kind: .cameraAndMicrophone, origin: "http://localhost")
+        let web = try await page(shy: false, origin: "http://localhost")
+        let before = try await run(web, Self.states), namedBefore = try await run(web, Self.named)
+        XCTAssertEqual(before, ["prompt", "prompt"])
+        XCTAssertEqual(namedBefore, [false])
+        let tracks = try await run(web, """
+            navigator.mediaDevices.getUserMedia({video: true, audio: true})
+              .then(s => { window.captureStream = s; return [s.getTracks().length]; })
+            """)
+        XCTAssertEqual(tracks, [2])
+        let after = try await run(web, Self.states), namedAfter = try await run(web, Self.named)
+        XCTAssertEqual(after, ["granted", "granted"])
+        XCTAssertEqual(namedAfter, [true])
+    }
+
+    /// A refusal stays a refusal: still no device, nothing called granted.
+    func testRememberedRefusalStaysRefused() async throws {
+        browser.setSitePermission(false, kind: .cameraAndMicrophone, origin: "http://localhost")
+        let web = try await page(shy: false, origin: "http://localhost")
+        let before = try await run(web, Self.states)
+        XCTAssertFalse(before.contains("granted"))
+        let result = try await run(web, """
+            navigator.mediaDevices.getUserMedia({video: true, audio: true}).then(() => ['started'], e => [e.name])
+            """)
+        XCTAssertEqual(result, ["NotAllowedError"])
+        XCTAssertEqual(web.cameraCaptureState, .none)
+        XCTAssertEqual(web.microphoneCaptureState, .none)
+        let after = try await run(web, Self.states), named = try await run(web, Self.named)
+        XCTAssertFalse(after.contains("granted"))
+        XCTAssertEqual(named, [false])
+    }
+
+    private static let states = "Promise.all(['camera', 'microphone'].map(n => navigator.permissions.query({name: n}).then(p => p.state)))"
+    private static let named = """
+        navigator.mediaDevices.enumerateDevices().then(l => [l.some(d => d.kind !== 'audiooutput' && d.label !== '' && d.deviceId !== '')])
+        """
+
+    /// A page of `origin` in a tab answered by the browser itself.
+    private func page(shy: Bool, origin: String) async throws -> WKWebView {
+        let configuration = Web.configuration(shy: shy)
+        guard configuration.preferences.responds(to: NSSelectorFromString("_setMockCaptureDevicesEnabled:")) else {
+            throw XCTSkip("WebKit mock capture devices are unavailable")
+        }
+        let tab = Tab(shy: shy, configuration: configuration)
+        browser.prepare(tab)
+        browser.insert(tab, at: browser.tabs.count)
+        let web = tab.web
+        web.uiDelegate = browser
+        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 640, height: 480),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = web
+        window.orderBack(nil)
+        XCTAssertFalse(Bench.onScreen(window))
+        windows.append(window)
+        web.loadHTMLString("<title>Capture fixture</title>", baseURL: URL(string: origin))
+        try await waitUntil("load") { web.title == "Capture fixture" && !web.isLoading }
+        return web
+    }
+
+    /// A promise's result, read back once settled.
+    private func run(_ web: WKWebView, _ promise: String) async throws -> [AnyHashable] {
+        _ = try await web.evaluateJavaScript("""
+            window.__r = null;
+            Promise.resolve(\(promise)).then(v => { window.__r = JSON.stringify(v); }, e => { window.__r = JSON.stringify(['error ' + e.name]); });
+            void 0;
+            """)
+        try await waitUntil("promise settles") { try await web.evaluateJavaScript("window.__r !== null") as? Bool == true }
+        let text = try await web.evaluateJavaScript("window.__r") as? String ?? "[]"
+        return try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [AnyHashable] ?? []
+    }
+
     private func capture(shy: Bool = true, origin: String = "http://localhost", owner: Browser? = nil) async throws -> Tab {
         let configuration = Web.configuration(shy: shy)
         // Refuse to use real hardware if WebKit removes its mock-device seam.
