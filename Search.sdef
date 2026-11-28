@@ -4,7 +4,9 @@
     <!-- Read-only, in Safari's words and codes: a script can ask for the address
          and title of the tabs, and the names of a window's space and profile,
          and nothing else. Private tabs are not listed.
-         count is here because "repeat with t in tabs" asks for it. -->
+         count is here because "repeat with t in tabs" asks for it.
+         The one thing a script can set is the current profile (idea 465):
+         what File › Profile does. -->
     <suite name="Search Suite" code="Srch" description="Windows and their tabs, to read.">
         <command name="count" code="corecnte" description="Return the number of elements of a particular class within an object.">
             <cocoa class="NSCountCommand"/>
@@ -19,6 +21,14 @@
             <element type="window" access="r">
                 <cocoa key="orderedWindows"/>
             </element>
+            <element type="profile" access="r">
+                <cocoa key="scriptProfiles"/>
+            </element>
+            <property name="current profile" code="cPrf" access="rw" description="The profile of the window in front; missing value when its tab in front is private. Set it to a profile, or to a profile's name or id, to do what File › Profile does.">
+                <type type="profile"/>
+                <type type="text"/>
+                <cocoa key="scriptCurrentProfile"/>
+            </property>
         </class>
         <class name="window" code="cwin" description="A browser window.">
             <cocoa class="NSWindow"/>
@@ -48,6 +58,15 @@
                 <cocoa key="url"/>
             </property>
             <property name="name" code="pnam" type="text" access="r" description="The title of the tab's page.">
+                <cocoa key="name"/>
+            </property>
+        </class>
+        <class name="profile" plural="profiles" code="Prof" description="A profile: spaces with their own sign-ins, history and bookmarks.">
+            <cocoa class="ScriptProfile"/>
+            <property name="id" code="ID  " type="text" access="r" description="The profile's identifier, which stays the same when it is renamed.">
+                <cocoa key="uniqueID"/>
+            </property>
+            <property name="name" code="pnam" type="text" access="r" description="The profile's name.">
                 <cocoa key="name"/>
             </property>
         </class>
