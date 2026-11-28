@@ -36,6 +36,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- ⌘← and ⌘→ in a text box in a peek go to the start and end of the line, as they do in a tab, where they took the tab under the peek back and forward: whether the caret was in a text box was asked of that tab, not of the peek. With nothing being typed, they go back and forward as before. `python3 Tests/peek_caret_keys.py`
 - Settings › Videos › Float the video on its own now says that a Google Meet call has its own switch, Google Meet's own mini window: set to Never, a Meet call still came along in Meet's own small window, with nothing saying why. `swift test --filter SettingsIndexTests` (idea 1178)
 - Sync with iCloud with spaces off on two Macs, after Sync with iCloud was turned off, Search's data deleted from iCloud and sync turned on again: the Mac turned on first sent its own empty first space up as the first in iCloud's list, the Mac with the pins put its spaces after it, and 1.0.23's fix, which took only the first in that list as the home, left the other Mac on its empty space, without the pins or pin folders. A Mac on its untouched first space now takes the first space in iCloud's list that has pins or pin folders, passing over empty ones, whichever Mac turned on first. Records are unchanged. `swift test --filter ICloudSyncTests` (idea 1457)
 - Orion's favourites bar imports to the top of your bookmarks, as Safari's bar does, instead of into one folder called "Folder". `swift test --filter WebKitImportTests` (idea 1488)
