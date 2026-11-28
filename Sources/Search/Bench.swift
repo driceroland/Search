@@ -3356,7 +3356,7 @@ final class Bench {
                     "engine": icloud.engine != nil, "joined": icloud.joined, "folderSync": Sync.shared.on,
                     "stored": Store.settings.object(forKey: ICloudSync.onKey) != nil,
                     "file": FileManager.default.fileExists(atPath: Store.file("icloud.json").path),
-                    "summary": icloud.summary(folderSyncOn: Sync.shared.on, otherwise: "off"),
+                    "summary": icloud.summary(otherwise: "off"),
                     "new": SyncDefault.isNew(Store.settings), "welcoming": browser.welcoming,
                     "starts": { let now = SyncDefault.startsNow(); return ["sync": now.sync, "handoff": now.handoff] }(),
                     "handoff": browser.prefs.handoff,
@@ -6441,6 +6441,13 @@ final class Bench {
             // of the profile has let go of it.
             if request["clearcache"] as? Bool == true {
                 browser.clearCache { answer(["ok": true]) }
+                return
+            }
+            // History › Clear…'s other two lines, Cookies and sign-ins
+            // answered once every store of the profile is emptied.
+            if request["clearhistory"] as? Bool == true { browser.clearHistory() }
+            if request["clearsites"] as? Bool == true {
+                browser.clearSites { answer(["ok": true]) }
                 return
             }
             answer(["ok": true])

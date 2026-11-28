@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import Search
 
 /// The calm card after an update and Settings › What's New: each release's
@@ -64,6 +65,90 @@ final class WhatsNewTests: XCTestCase {
         let latest = WhatsNew.releases[0]
         XCTAssertTrue(latest.settings.contains("sidebar.roomy"), "Roomier tabs now enlarges pinned squares")
         XCTAssertEqual(WhatsNew.releases.first { $0.version == "1.0.22" }?.settings.first, "meet.pip")
+    }
+
+    /// The popup stays simple: a short title, two short lines, no list. The
+    /// details live in Settings › What's New, which still has its highlights.
+    func testCardTextStaysShort() {
+        XCTAssertLessThanOrEqual(WhatsNewCard.title.count, 24)
+        XCTAssertLessThanOrEqual(WhatsNewCard.lines.count, 2)
+        for line in WhatsNewCard.lines {
+            XCTAssertLessThanOrEqual(line.split(separator: " ").count, 8, line)
+        }
+        let all = ([WhatsNewCard.title] + WhatsNewCard.lines).joined(separator: " ").lowercased()
+        XCTAssertFalse(all.contains("shorten"), "not in this build")
+        XCTAssertFalse(all.contains("cookie") || all.contains("signed in"), "that fix is not on main")
+        XCTAssertEqual(WhatsNewCard.lines.first, "A few small improvements and fixes.")
+        // The details are in Settings › What's New.
+        let release = WhatsNew.releases[0]
+        XCTAssertTrue((4...6).contains(release.highlights.count))
+        for item in release.highlights {
+            XCTAssertNotNil(NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil), item.symbol)
+        }
+    }
+
+    /// The email form is in the card at once, behind no link: the block the
+    /// card draws is the one with the form, and offered whenever no email
+    /// has been given (the source file holds it; a picture shows it).
+    func testCardShowsTheEmailForm() throws {
+        _ = NSApplication.shared
+        let host = NSHostingView(rootView: WhatsNewCard(release: WhatsNew.releases[0], close: {}, settings: {}, optInForced: true))
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        func texts(_ view: NSView) -> [String] {
+            var out: [String] = []
+            if let label = view.accessibilityLabel() { out.append(label) }
+            for sub in view.subviews { out += texts(sub) }
+            return out
+        }
+        // Tall enough for the title, two lines and the whole email block.
+        XCTAssertGreaterThan(host.fittingSize.height, 330)
+        XCTAssertEqual(host.fittingSize.width, 420, accuracy: 1)
+        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Search/WhatsNew.swift"), encoding: .utf8)
+        XCTAssertTrue(source.contains("OptInBlock(source: .whatsNew"))
+        XCTAssertFalse(source.contains("Join\") { joining"), "no link in front of the form")
+    }
+
+    /// The note after an update can be switched off, on the card or in
+    /// Settings; on unless turned off, and then not shown even for a new
+    /// version, while Settings › What's New keeps its dot.
+    func testNoteAfterUpdatesCanBeTurnedOff() throws {
+        let suite = "whatsnew-note-\(UUID().uuidString)"
+        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { store.removePersistentDomain(forName: suite) }
+        let prefs = Shared.prefs
+        let before = prefs.updateNote
+        defer { prefs.updateNote = before }
+        let release = WhatsNew.Release(version: "9.9.9")
+        // Default: on, with nothing stored.
+        prefs.updateNote = true
+        XCTAssertTrue(WhatsNew.due(prefs: prefs, welcoming: false, store: store, release: release, testing: false))
+        XCTAssertFalse(WhatsNew.due(prefs: prefs, welcoming: false, store: store, release: release, testing: false), "once per version")
+        // Off: a newer version still shows nothing, and the dot is there.
+        prefs.updateNote = false
+        let newer = WhatsNew.Release(version: "9.9.10")
+        XCTAssertFalse(WhatsNew.due(prefs: prefs, welcoming: false, store: store, release: newer, testing: false))
+        XCTAssertEqual(store.string(forKey: WhatsNew.dotKey), "9.9.10")
+        // Back on: the next version shows again.
+        prefs.updateNote = true
+        XCTAssertTrue(WhatsNew.due(prefs: prefs, welcoming: false, store: store, release: .init(version: "9.9.11"), testing: false))
+    }
+
+    func testNoteDefaultIsOn() throws {
+        let store = try XCTUnwrap(UserDefaults(suiteName: "whatsnew-default-\(UUID().uuidString)"))
+        XCTAssertNil(store.object(forKey: Preferences.updateNoteKey))
+        XCTAssertEqual(store.object(forKey: Preferences.updateNoteKey) as? Bool ?? true, true)
+        XCTAssertEqual(WhatsNewCard.stopLabel, "Don't show this after updates")
+        let row = try XCTUnwrap(SettingsIndex.item("news.note"))
+        XCTAssertEqual(row.title, "Show a note after updates")
+        XCTAssertFalse(row.advanced, "visible, not under Advanced")
+        XCTAssertEqual(row.keys, [Preferences.updateNoteKey])
+        for words in ["update", "what's new", "popup", "note after updates"] {
+            XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == "news.note" }, words)
+        }
+        XCTAssertTrue(SettingsIndex.drawn.contains { $0.id == "news.note" })
     }
 
     func testReleasesAreNewestFirst() {

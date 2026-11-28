@@ -1960,12 +1960,15 @@ final class Browser: NSObject, ObservableObject {
     /// Cookies, caches, local storage — everything a site left on this Mac,
     /// in every space. Clearing it signs you out of everything, which is
     /// the point.
-    func clearSites() {
+    func clearSites(then done: @escaping () -> Void = {}) {
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        let cleared = DispatchGroup()
         // This profile's: another profile is another browser.
         for store in Spaces.stores(of: profileID) {
-            store.removeData(ofTypes: types, modifiedSince: .distantPast) {}
+            cleared.enter()
+            store.removeData(ofTypes: types, modifiedSince: .distantPast) { cleared.leave() }
         }
+        cleared.notify(queue: .main, execute: done)
         announce("Signed out of everything")
     }
 
@@ -1988,6 +1991,10 @@ final class Browser: NSObject, ObservableObject {
             cleared.enter()
             store.removeData(ofTypes: types, modifiedSince: .distantPast) { cleared.leave() }
         }
+        // And what Search fetched itself through its proxied session
+        // (ProxyNetwork.session: extensions from the Web Store, update
+        // checks), kept in ~/Library/Caches beside WebKit's (idea 1438).
+        URLCache.shared.removeAllCachedResponses()
         cleared.notify(queue: .main, execute: done)
         announce("Cache cleared")
     }
@@ -5467,8 +5474,9 @@ final class Browser: NSObject, ObservableObject {
         else if let tab = active { closeTab(tab) }
     }
 
-    /// Close Tab as a hand asks for it: ⌘W, the cross or a middle click on
-    /// the row, the tab's menu. A tab in a group is put away rather than
+    /// Close Tab as the keys ask for it: ⌘W and the Tab menu's Close Tab. The
+    /// cross, a middle click and the row's menu close for real (idea 1412).
+    /// A tab in a group is put away rather than
     /// closed, as Arc keeps a folder's tabs (idea 398): its page is let go,
     /// its row stays in the group, and a click opens it again at the page it
     /// was on. Asked again of a row already put away, it goes for good,
@@ -7255,6 +7263,12 @@ final class Browser: NSObject, ObservableObject {
     /// history, and no place in tomorrow's session.
     func newShyTab() {
         if websitePopup { tabDestination.newShyTab(); return }
+        // With every window closed, ⇧⌘N brings the closed window back, and a
+        // window that held nothing but an empty tab came back with it beside
+        // the private one: two tabs, the regular one first (idea 1415). Only
+        // then, and only a tab nothing was typed into.
+        let cameBack = shut && !isPopup && !tucked
+        defer { if cameBack { dropIdleBlanks(besidesPrivate: activeID) } }
         comeBackIfShut()
         // Never two empty private tabs, as ⌘T never makes two empty ones:
         // one already open is moved to the chosen position.
@@ -7279,6 +7293,18 @@ final class Browser: NSObject, ObservableObject {
         editing = false
         focusRequest += 1
         announce("A tab that keeps nothing")
+    }
+
+    /// The empty regular tabs of a window that came back for a private tab
+    /// and holds nothing else of the regular kind: a window opening on its
+    /// private tab alone, as Safari and Chrome open theirs. A pin, a page, a
+    /// grouped tab or one with words typed in it keeps them all.
+    private func dropIdleBlanks(besidesPrivate id: Tab.ID?) {
+        guard let id, tabs.contains(where: { $0.id == id && $0.shy }) else { return }
+        let regular = tabs.filter { !$0.shy && !$0.bench }
+        let idle = regular.filter { $0.pin == nil && $0.isBlank && $0.draft.isEmpty && split(for: $0) == nil && group(of: $0) == nil }
+        guard !idle.isEmpty, idle.count == regular.filter({ $0.pin == nil }).count else { return }
+        for tab in idle { close(tab) }
     }
 
     /// ⌘D. The same page, beside itself.
@@ -8730,10 +8756,25 @@ final class Browser: NSObject, ObservableObject {
 
     // MARK: - the address field
 
+    /// The address bar kept in sight (Settings › Always show the address
+    /// bar) is on screen: in the row above the page, which stays with the
+    /// column folded away, or at the top of the column or before the tabs
+    /// across the top while they are out. Not while a page fills the screen,
+    /// nor in a column of icons, which has no room for it.
+    var addressLineInSight: Bool {
+        guard prefs.addressLine, !frontFillsHere else { return false }
+        if prefs.toolbar { return true }
+        if folded { return false }
+        return !prefs.iconColumn
+    }
+
     /// ⌘L. The current address comes up selected, so typing over it replaces it
-    /// and Escape puts it back.
+    /// and Escape puts it back. With the address bar on screen, in that bar,
+    /// as a click there does: a blank tab's own field in the middle, or one
+    /// raised over the page, took the keys while the bar sat there unused
+    /// (idea 1435). ⌘T's field stays where it is.
     func edit() {
-        inlineEdit = false
+        inlineEdit = addressLineInSight
         // Again while it is up over the page: put away, as Escape would.
         if editing, !summoning, !launching, active?.isBlank == false {
             putAway()
@@ -8775,6 +8816,13 @@ final class Browser: NSObject, ObservableObject {
             editing = false
             typed = ""
             close(tab)
+            return
+        }
+        // The bar's field over a blank tab (⌘L, a click there): the tab's
+        // own field in the middle comes back, empty, as it was.
+        if inlineEdit, active?.isBlank == true {
+            editing = false
+            typed = ""
             return
         }
         // A blank tab has nothing behind the field to go back to.
@@ -9985,16 +10033,19 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         }, drop: { decisionHandler(.deny) })
     }
 
-    /// navigator.permissions.query({name: 'camera' | 'microphone'}): what
-    /// Search would do if the page asked now — granted only when the site's
-    /// remembered choice would let it in without a question, denied when it
-    /// would be refused, prompt otherwise. Unanswered, WebKit says "prompt"
-    /// for a site Search lets straight in, and a site that reads it (Google
-    /// Meet, told it is Chrome) showed its camera and microphone as
-    /// waiting for permission and flashed "Click Allow". WebKit itself still
-    /// says "granted" after a grant in the same page, and never tells a page
-    /// "denied" it hasn't been refused in. Any other permission: prompt, as
-    /// before.
+    /// navigator.permissions.query({name: 'camera' | 'microphone'}): denied
+    /// when Search would refuse the site, prompt otherwise — a site Search
+    /// lets straight in included. WebKit itself says "granted" once the page
+    /// has been given that device, and never tells a page "denied" it hasn't
+    /// been refused in.
+    ///
+    /// Not "granted" from the remembered choice alone: WebKit names the
+    /// cameras and microphones (enumerateDevices' deviceId and label) only
+    /// after a grant in the page, and a page told "granted" — Google Meet,
+    /// told it is Chrome — took the blank list for no camera and no
+    /// microphone at all, every time the call's page was opened afresh. On
+    /// "prompt" it asks, Search lets it straight in, and the names follow
+    /// (idea 1440). Any other permission: prompt, as before.
     @objc(_webView:queryPermission:forOrigin:completionHandler:)
     func webView(_ webView: WKWebView, queryPermission name: String, forOrigin origin: WKSecurityOrigin,
                  completionHandler: @escaping (WKPermissionDecision) -> Void) {
@@ -10004,11 +10055,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
               webView.configuration.websiteDataStore.isPersistent, !(popupTab(for: webView)?.shy ?? false)
         else { return completionHandler(.prompt) }
         let site = "\(origin.protocol)://\(origin.host)" + (origin.port == 0 ? "" : ":\(origin.port)")
-        switch CaptureChoices.mediaDecision(kind, origin: site) {
-        case true?: completionHandler(.grant)
-        case false?: completionHandler(.deny)
-        case nil: completionHandler(.prompt)
-        }
+        completionHandler(CaptureChoices.mediaDecision(kind, origin: site) == false ? .deny : .prompt)
     }
 
     /// Tells the pages of `origin` that what navigator.permissions says of

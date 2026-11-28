@@ -50,6 +50,17 @@ enum WhatsNew {
         var settings: [String] = []
         /// And a short line for each notable change with no setting.
         var lines: [String] = []
+        /// What the card and Settings › What's New open with: four to six
+        /// things the person will notice, each a symbol, a short title and
+        /// one plain sentence (WhatsNewTests holds the count and the symbols).
+        var highlights: [Highlight] = []
+    }
+
+    /// One thing a release changed, in the user's words.
+    struct Highlight: Equatable {
+        let symbol: String
+        let title: String
+        let text: String
     }
 
     /// Every switch worth meeting, the leading ones first, then oldest
@@ -65,8 +76,7 @@ enum WhatsNew {
         Toggle(title: "Sync with iCloud", detail: "Your tabs, pins and spaces on your iPhone and your other Macs, end-to-end encrypted.",
                since: "1.0.16", get: { _ in ICloudSync.shared.on },
                set: { _, on in on ? ICloudSync.shared.turnOnOrWait() : ICloudSync.shared.turnOff() },
-               // Never beside the folder sync: the two would undo each other.
-               shown: { _ in ICloudSync.shared.on || !Sync.shared.on }, lead: true, settingsID: "icloud"),
+               lead: true, settingsID: "icloud"),
         Toggle(title: "Handoff to your iPhone", detail: "The page in front comes up in your iPhone's and iPad's app switcher.",
                since: "1.0.16", get: { $0.handoff }, set: { $0.handoff = $1 }, lead: true, settingsID: "handoff"),
     ] + (AI.shipped ? [
@@ -235,11 +245,23 @@ enum WhatsNew {
         Release(version: "1.0.23",
                 settings: ["sidebar.roomy", "fold.loadingLine"],
                 lines: [
-                    "Settings are half as long: most switches are built in now, and the rare ones wait under Advanced at the foot of each page.",
                     "Find a setting still finds every one, and opens Advanced to show it.",
-                    "The loading line along the page's top is off again, with its switch back in Settings › Appearance: it showed by itself in 1.0.22 and could not be turned off.",
                     "Taken out: the reading fill in a tab, tabs giving when pressed, Markdown copies in reading mode, hiding the page behind the ⌘T field, a click on a tab editing its address only, and the page bounce.",
                     "Home background keeps Off, Solid colour, Gradient and Image; set to a wall painting or stickers, it is Off now.",
+                ],
+                highlights: [
+                    Highlight(symbol: "slider.horizontal.3", title: "Settings, half as long",
+                              text: "Most switches are built in now, and the rare ones wait under Advanced at the foot of each page."),
+                    Highlight(symbol: "person.crop.circle.badge.checkmark", title: "Signed in stays signed in",
+                              text: "Sites like your bank no longer log you out every time you relaunch Search."),
+                    Highlight(symbol: "network", title: "Home network names just work",
+                              text: "Addresses like umbrel.local, .lan or .home open straight away."),
+                    Highlight(symbol: "eye.slash", title: "A cleaner private window",
+                              text: "⇧⌘N with no window open starts on one private tab, with no blank tab in front."),
+                    Highlight(symbol: "icloud", title: "Big bookmark libraries sync",
+                              text: "Thousands of bookmarks, from a Zen or Arc import, now reach your iPhone through iCloud."),
+                    Highlight(symbol: "rectangle.topthird.inset.filled", title: "The loading line is a choice",
+                              text: "The thin line along the page's top is off again; its switch is in Settings › Appearance."),
                 ]),
         Release(version: "1.0.22", changes: 26, fixes: 63,
                 settings: ["meet.pip", "home.tiles", "pins.preview", "glyph", "downloads.screenshots",
@@ -358,9 +380,12 @@ enum WhatsNew {
     /// At launch, once: whether the card is due. Not on a fresh install (the
     /// welcome is up, and this version counts as seen), nor in a test world
     /// unless the bench asks; otherwise once per version that has a card.
-    @MainActor static func due(prefs: Preferences, welcoming: Bool) -> Bool {
-        let store = Store.settings
-        guard let current, !Store.testing else { return false }
+    /// With the note switched off (Settings, or the card's own line) the
+    /// version still counts as seen and Settings › What's New still gets its
+    /// dot, but nothing is shown.
+    @MainActor static func due(prefs: Preferences, welcoming: Bool, store: UserDefaults = Store.settings,
+                               release: Release? = WhatsNew.current, testing: Bool = Store.testing) -> Bool {
+        guard let current = release, !testing else { return false }
         if welcoming {
             store.set(current.version, forKey: seenKey)
             return false
@@ -368,7 +393,7 @@ enum WhatsNew {
         guard store.string(forKey: seenKey) != current.version else { return false }
         store.set(current.version, forKey: seenKey)
         store.set(current.version, forKey: dotKey)
-        return true
+        return prefs.updateNote
     }
 
     /// Search › What's New… and the About window's button (idea 968): this
@@ -1008,11 +1033,11 @@ enum WhatsNew {
     ]
 }
 
-/// The card after an update: one calm sentence, how many new things and
-/// fixes, and a way to Settings › What's New to look at them at leisure.
-/// Nothing to decide here (Drice, 27 Nov 2026, after a reply on X that the
-/// list of switches was stressful): every new setting keeps its default.
-/// The small email field stays, for whoever hasn't left an email yet.
+/// The card after an update, as simple as it can be (Drice, 28 Nov 2026:
+/// it must not list what is new, the details live in Settings › What's
+/// New): that Search was updated, one line, and the email box, in plain
+/// view, for whoever hasn't left an email yet. Close, and a quiet way to
+/// Settings › What's New.
 struct WhatsNewCard: View {
     let release: WhatsNew.Release
     let close: () -> Void
@@ -1025,6 +1050,13 @@ struct WhatsNewCard: View {
     var optInStart: OptInForm.Phase = .idle
     var optInEmail = ""
     var optInForced: Bool? = nil
+    /// Where "Don't show this after updates" is kept.
+    @ObservedObject var prefs: Preferences = Shared.prefs
+
+    /// The words on the card, short on purpose (WhatsNewTests holds them).
+    static let title = "Search is up to date"
+    static let stopLabel = "Don't show this after updates"
+    static let lines = ["A few small improvements and fixes.", "New: addresses like umbrel.local now open."]
 
     /// The email block (OptIn.swift), read once as the card opens: offered
     /// until an email has been given, and kept after one is, for its thanks.
@@ -1035,30 +1067,84 @@ struct WhatsNewCard: View {
     private var showsOptIn: Bool { (optInForced ?? offering ?? OptIn.offered()) && (optInForced != nil || reach.online) }
 
     var body: some View {
-        Plate("New in Search \(release.version)", width: 420, close: close) {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(WhatsNew.summary(release) + ".")
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(Palette.ink)
-                    Text("Nothing to decide: everything is set as it should be. Look around in Settings whenever you like.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+        Plate(Self.title, width: 420, close: close) {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Self.lines, id: \.self) { line in
+                        Text(line)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 if showsOptIn {
                     OptInBlock(source: .whatsNew, open: open, start: optInStart, startEmail: optInEmail)
                 }
             }
         } foot: {
-            HStack(spacing: 8) {
-                Spacer()
-                Pill("See What's New in Settings", action: settings)
-                Pill("Close", filled: true, action: close)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Button("See what changed", action: settings)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Palette.muted)
+                        .accessibilityLabel("See what changed, in Settings")
+                    Spacer()
+                    Pill("Close", filled: true, action: close)
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityLabel("Close")
+                }
+                Button { prefs.updateNote.toggle() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: prefs.updateNote ? "square" : "checkmark.square.fill")
+                            .font(.system(size: 12))
+                        Text(Self.stopLabel)
+                            .font(.system(size: 11.5))
+                    }
+                    .foregroundStyle(Palette.muted)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Self.stopLabel)
+                .accessibilityValue(prefs.updateNote ? "off" : "on")
+                .accessibilityAddTraits(.isButton)
             }
         }
+        .onExitCommand(perform: close)
         .onAppear {
             if offering == nil { offering = OptIn.offered() }
+        }
+    }
+}
+
+/// The highlights, one per row: a small symbol, a bold title and one
+/// sentence. The card and Settings › What's New draw the same list.
+struct HighlightList: View {
+    let highlights: [WhatsNew.Highlight]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            ForEach(highlights, id: \.title) { item in
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: item.symbol)
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: 22, height: 22)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Palette.ink)
+                        Text(item.text)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(item.title). \(item.text)")
+            }
         }
     }
 }

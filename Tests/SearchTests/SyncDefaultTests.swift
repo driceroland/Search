@@ -168,7 +168,7 @@ final class SyncDefaultTests: XCTestCase {
         XCTAssertNil(icloud.engine)
         XCTAssertNil(icloud.problem)
         XCTAssertTrue(["Needs a build of Search signed for iCloud", "Off in a test run"]
-            .contains(icloud.summary(folderSyncOn: false, otherwise: "off")))
+            .contains(icloud.summary(otherwise: "off")))
         // And it can be turned off again.
         icloud.turnOff()
         XCTAssertFalse(icloud.on)
@@ -188,7 +188,7 @@ final class SyncDefaultTests: XCTestCase {
         XCTAssertEqual(icloud.problem, "Sign in to iCloud in System Settings")
         XCTAssertEqual(engine.fetches, 0)
         XCTAssertTrue(engine.saved.isEmpty)
-        XCTAssertEqual(icloud.summary(folderSyncOn: false, otherwise: "off"), "Sign in to iCloud in System Settings")
+        XCTAssertEqual(icloud.summary(otherwise: "off"), "Sign in to iCloud in System Settings")
     }
 
     // MARK: - the What's New card

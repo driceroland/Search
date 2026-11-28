@@ -5,10 +5,10 @@
 Build first (`./build.sh`), then `python3 Tests/capture_permission_state.py`.
 Google Meet, told it is Chrome by the Meet mini window's shim, reads its
 camera and microphone state from navigator.permissions, not from
-getUserMedia: WebKit said "prompt" for a site Search lets straight in, so
-Meet showed both buttons waiting for permission and flashed "Click Allow".
-Now the answer is what Search would do, and a choice made in Search's
-question reaches the page as a 'change' event. WebKit's pretend camera and
+getUserMedia. A site Search lets straight in hears "prompt" until the page
+has the device (WebKit names no camera or microphone before that, and Meet
+took "granted" with a blank list for none: idea 1440); a choice made in
+Search's question reaches the page as a 'change' event. WebKit's pretend camera and
 microphone only; nothing shown, no sound.
 """
 import json
@@ -56,7 +56,10 @@ try:
 
     known = sv.page("known")
     q = states(known)
-    t.ok("a site always let in to the camera hears 'granted'", q.get("camera") == "granted", q)
+    # Not 'granted' before the page has the camera: WebKit names no device
+    # until then, and Meet took 'granted' with a blank list for no camera
+    # (idea 1440).
+    t.ok("a site always let in to the camera hears 'prompt' until it has it", q.get("camera") == "prompt", q)
     t.ok("a refused microphone is not told 'denied' before it asks (WebKit keeps that back)", q.get("microphone") == "prompt", q)
 
     fresh = sv.sp("open", url=f"{OTHER}/fresh")["resultID"]; time.sleep(0.7)

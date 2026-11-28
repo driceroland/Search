@@ -262,6 +262,25 @@ extension Browser {
     }
 }
 
+// MARK: - the keys
+
+extension SidePanelPages {
+    /// The panel's page takes the keys only from a hand: a click in it, or
+    /// Tab walking into it, which AppKit hands it. WebKit also asks for them
+    /// itself as a page arrives (PageClientImpl::makeFirstResponder), and
+    /// every load in the panel took them from the tab beside it, its page
+    /// told it had lost them (a blur) while you were scrolling it, which may
+    /// be what sent Facebook's and Reddit's feeds back to the top (idea
+    /// 1432). WebKit's own switch turns that ask off; where it is gone, the
+    /// panel is as before.
+    static func leaveKeys(_ web: WKWebView) {
+        let suppress = NSSelectorFromString("_setShouldSuppressFirstResponderChanges:")
+        guard web.responds(to: suppress) else { return }
+        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+        unsafeBitCast(web.method(for: suppress), to: Setter.self)(web, suppress, true)
+    }
+}
+
 // MARK: - the extension's page
 
 /// Each window's panel page, and the panels bound to its tabs.
@@ -345,6 +364,7 @@ final class SidePanelPages: NSObject {
         web.allowsMagnification = true
         if #available(macOS 13.3, *) { web.isInspectable = true }
         SidePanelPages.holdForFirstFrame(web)
+        SidePanelPages.leaveKeys(web)
         web.load(URLRequest(url: url))
         pages[key] = Page(web: web, delegate: delegate, owner: context.uniqueIdentifier, first: url)
         return true
@@ -397,6 +417,7 @@ final class SidePanelPages: NSObject {
         // The Web Inspector as for a tab, by the same rule (Web.inspectable).
         Web.inspectable(web)
         SidePanelPages.holdForFirstFrame(web)
+        SidePanelPages.leaveKeys(web)
         web.load(URLRequest(url: url))
         pages[ObjectIdentifier(browser)] = Page(web: web, delegate: delegate)
     }
