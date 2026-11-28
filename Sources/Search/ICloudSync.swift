@@ -38,9 +38,14 @@ import IOKit
 // passwords, cookies and site data never sync.
 //
 // The folder sync (Sync.swift, "Sync Macs through a folder") is the other way
-// to do part of this. The two are never on together: each switch is off
-// limits while the other is on, so they can't take turns undoing each
-// other's changes.
+// to do part of this, and both can be on: such a Mac is the
+// bridge between Macs on another iCloud account, through the folder, and
+// the iPhone and the Macs on its own iCloud. Each takes the other's changes
+// as this Mac's own and passes them on. They can't take turns undoing each
+// other: both compare values, send only what differs from what they last
+// agreed, and stamp a change with when it happened here, so once this Mac
+// has a value both settle on it. Open tabs stay with iCloud: the folder
+// never carried them.
 //
 // CloudKit needs the iCloud entitlements, which need a provisioning profile
 // that carries the container. build.sh signs with them only when the
@@ -795,7 +800,7 @@ final class ICloudSync: ObservableObject {
 
     /// At launch: carries on if it was on.
     func start() {
-        guard on, available, engine == nil, !Sync.shared.on else { return }
+        guard on, available, engine == nil else { return }
         if let saved = load() {
             ledger = saved.claimed(by: mac)
             if ledger != saved { save() }
@@ -807,7 +812,7 @@ final class ICloudSync: ObservableObject {
 
     /// The switch turned on: always as a device joining.
     func turnOn() {
-        guard available, !on, !Sync.shared.on else { return }
+        guard available, !on else { return }
         on = true
         defaults.set(true, forKey: ICloudSync.onKey)
         defaults.removeObject(forKey: ICloudSync.offKey)
@@ -822,9 +827,9 @@ final class ICloudSync: ObservableObject {
     /// build can reach iCloud; where it can't (a build not signed for it,
     /// a test run), the choice is kept and waits, with no engine and no
     /// error: Settings says why, as it does for the switch. A later build
-    /// that can starts it at launch (`start`). Never with the folder sync.
+    /// that can starts it at launch (`start`).
     func turnOnOrWait() {
-        guard !on, !Sync.shared.on else { return }
+        guard !on else { return }
         if available { turnOn(); return }
         on = true
         defaults.set(true, forKey: ICloudSync.onKey)
@@ -1397,16 +1402,12 @@ final class ICloudSync: ObservableObject {
     }
 
     /// The line under the switch.
-    func summary(folderSyncOn: Bool, otherwise: String) -> String {
+    func summary(otherwise: String) -> String {
         guard available else {
             // A signed build in a test run is a build that could: it says so.
             return Store.testing && ICloudSync.entitled ? "Off in a test run" : "Needs a build of Search signed for iCloud"
         }
-        if folderSyncOn && !on { return "Turn off Sync Macs through a folder first" }
         guard on else { return offReason ?? otherwise }
-        // Both on (from before the switches kept them apart): `start`
-        // leaves iCloud off, and says so here rather than "Checking".
-        if folderSyncOn && engine == nil { return "Not syncing while Sync Macs through a folder is on. Turn that off" }
         switch account {
         case .unknown: return problem ?? "Checking iCloud…"
         case .signedOut, .offForSearch, .restricted, .needsAttention, .unreachable:

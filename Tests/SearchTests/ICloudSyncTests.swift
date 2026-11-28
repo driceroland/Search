@@ -705,7 +705,7 @@ final class ICloudSyncTests: XCTestCase {
         sync.turnOn()
         XCTAssertFalse(sync.on)
         XCTAssertFalse(sync.isScheduled)
-        XCTAssertEqual(sync.summary(folderSyncOn: false, otherwise: "x"), "Needs a build of Search signed for iCloud")
+        XCTAssertEqual(sync.summary(otherwise: "x"), "Needs a build of Search signed for iCloud")
     }
 
     func testTurningOffTakesOnlyThisMacsTabsAway() async {
@@ -735,7 +735,7 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: ICloudSync.onKey))
         XCTAssertTrue(sync.others.isEmpty, "the other devices' tabs go with it")
         XCTAssertFalse(sync.joined)
-        XCTAssertEqual(sync.summary(folderSyncOn: false, otherwise: "x"), ICloudSync.deletedElsewhere)
+        XCTAssertEqual(sync.summary(otherwise: "x"), ICloudSync.deletedElsewhere)
         // Nothing goes back up, now or later.
         sync.publish()
         XCTAssertEqual(engine.saved, [])
@@ -1156,7 +1156,7 @@ final class ICloudSyncTests: XCTestCase {
             XCTAssertFalse(sync.joined, "\(state)")
             XCTAssertEqual(engine.fetches, 0, "\(state): nothing fetched or written before signing in")
             XCTAssertEqual(sync.problem, line, "\(state)")
-            XCTAssertEqual(sync.summary(folderSyncOn: false, otherwise: "off"), line, "\(state)")
+            XCTAssertEqual(sync.summary(otherwise: "off"), line, "\(state)")
             sync.turnOff()
         }
     }
@@ -1219,15 +1219,19 @@ final class ICloudSyncTests: XCTestCase {
         again.turnOff()
     }
 
-    func testBothSyncsOnSaysWhyICloudIsNotRunning() {
+    func testICloudStartsBesideTheFolderSync() {
+        // Both on make this Mac a bridge: nothing about the
+        // folder sync keeps iCloud from starting or turning on.
         defaults.set(true, forKey: ICloudSync.onKey)
         let sync = make(FakeMac(), FakeEngine())
-        // `start` refuses while the folder sync is on: no engine.
-        XCTAssertTrue(sync.on)
-        XCTAssertNil(sync.engine)
-        XCTAssertEqual(sync.summary(folderSyncOn: true, otherwise: "off"),
-                       "Not syncing while Sync Macs through a folder is on. Turn that off")
-        XCTAssertEqual(sync.summary(folderSyncOn: false, otherwise: "off"), "Checking iCloud…")
+        sync.start()
+        XCTAssertNotNil(sync.engine, "started")
+        XCTAssertEqual(sync.summary(otherwise: "off"), "Checking iCloud…")
+        let fresh = make(FakeMac(), FakeEngine(), defaults: UserDefaults(suiteName: "bridge-\(UUID().uuidString)")!)
+        fresh.turnOn()
+        XCTAssertTrue(fresh.on)
+        XCTAssertNotNil(fresh.engine)
+        sync.turnOff(); fresh.turnOff()
     }
 
     func testTheRowSaysWhichProfileSyncs() {

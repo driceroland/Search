@@ -19,6 +19,8 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Changed
 
+- Sync with iCloud and Sync Macs through a folder can be on together. Such a Mac is a bridge: your iPhone and the Macs on your iCloud share pins, spaces, bookmarks and settings with Macs on another iCloud account that use the same folder. Open tabs stay with iCloud. Before, each switch was off while the other was on. `swift test --filter ICloudSyncTests`, `swift test --filter SyncDefaultTests`
+
 - The note after an update has a switch: "Don't show this after updates" at the foot of the card, and "Show a note after updates" in Settings › General, on unless turned off; Settings › What's New stays either way.
 - What's New after an update is one short card: Search is up to date, a few small improvements and fixes, the iPhone email box in plain view, Close and a quiet "See what changed" that opens Settings › What's New, which opens with the detailed list.
 - Settings read in plainer words: titles and details of the rows that remain say it in short sentences, with the jargon gone (socket, CSS, keychain, cross-site, Global Privacy Control, Liquid Glass, http://). "Prevent cross-site tracking" is now "Stop trackers following you between sites" and "Site tiles on a new tab" is "Your sites on a new tab". Find a setting still finds every row by its old words, and no id changed. `swift test --filter SettingsIndexTests` (idea 1411)

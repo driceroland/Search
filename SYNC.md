@@ -150,7 +150,8 @@ additively:
   included. Its `pins.<space>` record may stay in iCloud; it's ignored.
   An iPhone showing a space that's gone falls back to the first in `spaces`.
 - **Mac only, not in this contract:** pins shown in every space (shared
-  pins), the folder sync (mutually exclusive with this one), a space's
+  pins), the folder sync (it may be on beside this one: that Mac then
+  carries pins, spaces, bookmarks and settings between the two), a space's
   downloads folder.
 - **History, passwords, site data, private tabs: never synced.**
 
