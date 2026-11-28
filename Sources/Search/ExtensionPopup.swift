@@ -78,7 +78,10 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
         // the popover already stands at the size this popup had last time;
         // then shown. It has to be in the window meanwhile: WebKit suspends
         // a page that is in none.
-        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 25, height: 25), configuration: configuration)
+        // A popup can choose its layout just once, from its starting height.
+        // Give it the full height Chrome allows while the narrow width
+        // still lets preferred tell a fixed width from one that fills (#1726).
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 25, height: 600), configuration: configuration)
         web.uiDelegate = self
         web.navigationDelegate = self
         // White behind the page, as Chrome paints a popup: many leave their
@@ -255,8 +258,8 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
 
 
     /// The size Chrome would give the popup (Blink's auto-size, between
-    /// 25 × 25 and 800 × 600), worked out in the page while its view is
-    /// still the 25-point square: the width the page names for itself if it
+    /// 25 × 25 and 800 × 600), worked out in the page while its view starts
+    /// narrow: the width the page names for itself if it
     /// names one, else its narrowest (min-content — what is positioned off
     /// to the side doesn't count), else, for a page with next to no width
     /// of its own, what its content spans; then, laid out at that width,
@@ -315,18 +318,21 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
         width = Math.min(800, Math.max(25, Math.ceil(w + gutter)));
         d.style.setProperty("width", (width - gutter) + "px", "important");
         // The height it names for itself, if it names one: one that is
-        // not what its content spans. Equal to the view, it either fills
-        // the view (100%; WebKit fills an extension page's view anyway) or
+        // not what its content spans. Equal to the view inside its scroll
+        // bar, it either fills the view (100%) or
         // is the height it named last time, remembered. Its content's
         // height alone is never remembered: the popup, grown to it, kept
         // it when the content got shorter.
+        const viewportHeight = v.clientHeight;
         let h = d.getBoundingClientRect().height;
         d.style.setProperty("height", "auto", "important");
-        d.style.setProperty("min-height", "0", "important");
+        // Keep a minimum the page asks for. A percentage of the viewport
+        // just fills the room given, so it doesn't set the popup's size.
+        if (getComputedStyle(d).minHeight.includes("%")) d.style.setProperty("min-height", "0", "important");
         const content = d.getBoundingClientRect().height;
         if (Math.abs(h - content) <= 1) { m.h = 0; h = content; }
-        else if (Math.abs(h - innerHeight) > 1) m.h = h;
-        else h = m.h && Math.abs(m.h - innerHeight) <= 1 ? m.h : content;
+        else if (Math.abs(h - viewportHeight) > 1) m.h = h;
+        else h = m.h && Math.abs(m.h - viewportHeight) <= 1 ? m.h : content;
         // What hangs out of the body below it (a list positioned under a
         // body of fixed height) counts too, as in Chrome's measure; not
         // what a box that scrolls or clips keeps inside it.
@@ -388,7 +394,7 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
         """
     }
 
-    /// Measured, while unseen as the 25-point square and then as it is
+    /// Measured while unseen and then as it is
     /// shown; the popover takes the size found. Unseen, a page with
     /// nothing in it yet (both ways the least a popup can be: its script
     /// hasn't built it) is left unseen, the popover standing at its last

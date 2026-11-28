@@ -10,13 +10,16 @@ Idea 1022: a popup that sets its size from its script after it loads came
 up as a narrow strip, then wide; after two seconds the popover only grew, so
 a list that got shorter left blank room; and a list hanging out of a body of
 fixed height (Shazam's) didn't make it taller. Chrome follows the content
-both ways, between 25 × 25 and 800 × 600. Three popups, each measured over
+both ways, between 25 × 25 and 800 × 600. Four popups, each measured over
 time against what its content spans:
 
 - late: the body's width (380) and a list set by script 0.6 s after load,
   then the list cut to a third at 3 s and made long again at 5 s;
-- hang: a body 120 tall with a list positioned under it, to 420;
+- hang: a body 120 tall with a list positioned under it, to 420, inside a
+  root with a viewport-relative minimum height;
 - huge: content 1200 × 1000, held to 800 × 600 and scrolling;
+- startup: a popup reads its viewport height once during startup. It stays
+  at its chosen height, 240 or 600, as in the Bitwarden report (#1726);
 - after a relaunch, late's popover stands at its last size from the start
   and is never shown as the 25-point square.
 """
@@ -40,16 +43,27 @@ ROWS = "Array.from({length: N}, (_, i) => '<li style=\"height:30px\">Row ' + i +
 POPUPS = {
     "late": """<!doctype html><html><head><title>late</title><style>body{margin:0;font:13px system-ui} ul{margin:0;padding:0;list-style:none}</style></head>
 <body><ul id=list></ul><script src=late.js></script></body>""",
-    "hang": """<!doctype html><html><head><title>hang</title><style>body{margin:0;width:300px;height:120px;position:relative;font:13px system-ui}
+    "hang": """<!doctype html><html><head><title>hang</title><style>html{min-height:100%} body{margin:0;width:300px;height:120px;position:relative;font:13px system-ui}
 #list{position:absolute;top:120px;left:0;width:300px;height:300px;background:#eee}</style></head>
 <body><div>Now playing</div><div id=list>History</div></body>""",
     "huge": """<!doctype html><html><head><title>huge</title><style>body{margin:0}</style></head><body><div style="width:1200px;height:1000px">Huge</div></body>""",
+    "startup": """<!doctype html><html><head><title>startup</title>
+<style>
+html { width: 480px; height: 100%; min-height: 600px; overflow: hidden; }
+html.compact { min-height: 240px; }
+body { margin: 0; }
+main { height: 180px; }
+</style><script src=startup.js></script></head><body><main>Vault</main></body></html>""",
 }
 LATE_JS = f"""
 function rows(N) {{ document.getElementById('list').innerHTML = {ROWS}; }}
 setTimeout(() => {{ document.body.style.width = '380px'; rows(10); }}, 600);
 setTimeout(() => rows(3), 3000);
 setTimeout(() => rows(12), 5000);
+"""
+STARTUP_JS = """
+window.startupHeight = window.innerHeight;
+document.documentElement.classList.toggle('compact', window.startupHeight < 600);
 """
 
 
@@ -125,7 +139,10 @@ def main():
         (folder / "manifest.json").write_text(json.dumps({"manifest_version": 3, "name": f"Follow {name}", "version": "1.0",
                                                           "action": {"default_popup": "popup.html"}}))
         (folder / "popup.html").write_text(html)
-        (folder / "late.js").write_text(LATE_JS)
+        if name == "late":
+            (folder / "late.js").write_text(LATE_JS)
+        if name == "startup":
+            (folder / "startup.js").write_text(STARTUP_JS)
     sv.APP = probe_copy()
     try:
         sv.setup(sidebar=True)
@@ -173,6 +190,22 @@ def main():
             print("huge:", s)
             a = s[-1] if s else None
             t.ok("huge: held to 800 × 600", a and a[1] <= 800 and a[2] <= 600 and a[1] >= 780 and a[2] >= 580, a)
+            sv.cmd({"do": "ext-press", "id": id}); time.sleep(0.8)
+
+        if "startup" in ids:
+            id = ids["startup"]
+            sv.cmd({"do": "ext-press", "id": id})
+            deadline = time.monotonic() + 5
+            r = {}
+            while time.monotonic() < deadline:
+                r = popup(id, "window.startupHeight ?? 0") or {}
+                if r.get("value") and (r.get("popover") or {}).get("shown"):
+                    break
+                time.sleep(0.1)
+            t.ok("startup: the popup script sees at least 600 points", (r.get("value") or 0) >= 600, r)
+            size = (r.get("popover") or {}).get("size") or []
+            t.ok("startup: the popup keeps its chosen 480 × 600 size",
+                 len(size) == 2 and near(size[0], 480) and near(size[1], 600), r)
             sv.cmd({"do": "ext-press", "id": id}); time.sleep(0.8)
 
         # Relaunched: the popover stands at the last size from the start,
