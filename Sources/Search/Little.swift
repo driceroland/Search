@@ -222,6 +222,8 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         window.minSize = Self.smallest
         if let frame = Self.remembered {
             window.setFrame(frame, display: false)
+        } else if let screen = Self.screen {
+            window.setFrame(Self.aside(window.frame.size, in: screen.visibleFrame), display: false)
         } else {
             window.center()
         }
@@ -485,6 +487,28 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             let seen = $0.visibleFrame.intersection(frame)
             return !seen.isNull && seen.width * seen.height > 0.6 * frame.width * frame.height
         } ? frame : nil
+    }
+
+    /// Where one goes with no place kept: toward the right of the screen,
+    /// beside what you were reading rather than over the middle of it, as
+    /// Little Arc's (idea 1446). Inside the visible frame, clear of the menu
+    /// bar and the Dock, a little in from the edge and a little above the
+    /// middle, as center() puts a window; smaller only when the screen is.
+    nonisolated static func aside(_ size: NSSize, in visible: NSRect) -> NSRect {
+        let inset: CGFloat = 24
+        let width = min(size.width, max(visible.width - inset * 2, 0))
+        let height = min(size.height, max(visible.height - inset * 2, 0))
+        let x = visible.maxX - inset - width
+        // A third of the room left over above it, two below, as center() does.
+        let y = visible.minY + ((visible.height - height) * 2 / 3).rounded(.down)
+        return NSRect(x: x.rounded(.down), y: max(y, visible.minY), width: width, height: height)
+    }
+
+    /// The screen a new one opens on: the one with the pointer, where you
+    /// are working, as the address field from any app opens on.
+    private static var screen: NSScreen? {
+        let mouse = NSEvent.mouseLocation
+        return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
     }
 
     /// Not in full screen: the screen's whole size, given back to a window
