@@ -175,7 +175,8 @@ enum Vault {
         return rows
     }
 
-    /// One item's secret, by the two things that name it.
+    /// One item's secret, where a list holds only the item: read when a
+    /// password is shown or copied, and never as part of a list.
     static func secret(of kept: Kept) -> String? {
         var query = identity(kept)
         query[kSecReturnData as String] = true

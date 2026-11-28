@@ -171,7 +171,7 @@ struct PasswordsPanel: View {
                         .textSelection(.enabled)
 
                     if let http = login.http {
-                        Text("HTTP sign-in - " + http.origin + (http.realm.map { " - " + $0 } ?? ""))
+                        Text((["HTTP sign-in", http.origin] + (http.realm.map { [$0] } ?? [])).joined(separator: " · "))
                             .font(.system(size: 11))
                             .foregroundStyle(Palette.muted)
                             .lineLimit(2)

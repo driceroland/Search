@@ -348,8 +348,8 @@ extension Browser {
     }
 
     private func httpAuthSpace(for webView: WKWebView, challenge: URLAuthenticationChallenge) -> HTTPAuthSpace? {
-        let store = webView.configuration.websiteDataStore
-        guard store.isPersistent, anyTab(for: webView)?.shy != true, anyTab(for: webView)?.agent != true else { return nil }
+        guard webView.configuration.websiteDataStore.isPersistent,
+              let tab = popupTab(for: webView), !tab.shy, !tab.agent else { return nil }
         return HTTPAuthSpace(challenge.protectionSpace)
     }
 
@@ -378,7 +378,8 @@ extension Browser {
             }
             let credential = prompt.credential
             if let key, self?.httpAuthSpace(for: webView, challenge: challenge) == key {
-                if HTTPAuthentication.submit(credential, for: key, remember: prompt.remember.state == .on) {
+                if HTTPAuthentication.submit(credential, for: key, remember: prompt.remember.state == .on,
+                                             remembered: rememberedUser) {
                     self?.relist()
                 } else {
                     self?.announce("The keychain couldn't update this sign-in. It will be used for this session.")

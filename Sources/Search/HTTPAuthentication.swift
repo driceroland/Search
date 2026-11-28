@@ -40,14 +40,17 @@ struct HTTPAuthCredential: Codable, Hashable {
 }
 
 enum HTTPAuthentication {
-    @discardableResult
-    static func submit(_ credential: HTTPAuthCredential, for space: HTTPAuthSpace, remember: Bool) -> Bool {
+    /// Unchecking Remember forgets the sign-in the prompt was filled with,
+    /// even when another name was typed over it.
+    static func submit(_ credential: HTTPAuthCredential, for space: HTTPAuthSpace, remember: Bool,
+                       remembered: String? = nil) -> Bool {
         if remember {
             guard !credential.password.isEmpty else { return true }
             return Vault.save(host: space.host, user: credential.user, password: credential.password,
                               used: Date(), http: space)
         }
-        return Vault.forgetHTTP(space, user: credential.user)
+        return Set([credential.user, remembered].compactMap { $0 })
+            .map { Vault.forgetHTTP(space, user: $0) }.allSatisfy { $0 }
     }
 }
 
@@ -62,8 +65,8 @@ final class HTTPAuthPrompt {
 
     init(space: URLProtectionSpace, failures: Int, canRemember: Bool) {
         alert.messageText = "\(HTTPAuthSpace(space)?.origin ?? space.host) asks you to sign in"
-        alert.informativeText = space.realm.map { "\"\($0)\"" } ?? "The site wants a name and a password."
-        if failures > 0 { alert.informativeText += "\nThat wasn't accepted - try again." }
+        alert.informativeText = space.realm.map { "“\($0)”" } ?? "The site wants a name and a password."
+        if failures > 0 { alert.informativeText += "\nThat wasn't accepted. Try again." }
         alert.addButton(withTitle: "Sign In")
         alert.addButton(withTitle: "Cancel")
         name.placeholderString = "Name"

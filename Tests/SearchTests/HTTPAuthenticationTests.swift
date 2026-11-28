@@ -44,6 +44,17 @@ final class HTTPAuthenticationTests: XCTestCase {
         XCTAssertEqual(try space(protection(realm: nil)), try space(protection(realm: "")))
     }
 
+    private func page(in browser: Browser, store: WKWebsiteDataStore = WKWebsiteDataStore(forIdentifier: UUID())) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = store
+        let tab = Tab(configuration: config)
+        browser.insert(tab, at: browser.tabs.count)
+        browser.activeID = tab.id
+        let web = tab.web
+        web.navigationDelegate = browser
+        return web
+    }
+
     private func saveHTTP(_ credential: HTTPAuthCredential, for key: HTTPAuthSpace) -> Bool {
         Vault.save(host: key.host, user: credential.user, password: credential.password, used: Date(), http: key)
     }
@@ -176,27 +187,20 @@ final class HTTPAuthenticationTests: XCTestCase {
             XCTAssertEqual(prompt.remember.state, .on)
             finish(signIn ? .alertFirstButtonReturn : .cancel)
         }
-        func web(defaultStore: Bool = false) -> WKWebView {
-            let config = WKWebViewConfiguration()
-            config.websiteDataStore = defaultStore ? .default() : WKWebsiteDataStore(forIdentifier: UUID())
-            let web = WKWebView(frame: .zero, configuration: config)
-            web.navigationDelegate = browser
-            return web
-        }
-        let denied = web(defaultStore: true)
+        let denied = page(in: browser, store: .default())
         denied.load(URLRequest(url: server.url("/")))
         try await wait { prompts == 1 }
         XCTAssertEqual(Vault.FillProof.asked, asked + 1)
         Ask.testing = true
         expectFilled = true
         signIn = true
-        let allowed = web()
+        let allowed = page(in: browser)
         allowed.load(URLRequest(url: server.url("/")))
         try await wait { allowed.title == "Authenticated" && !allowed.isLoading }
         XCTAssertEqual(prompts, 2)
         XCTAssertEqual(Vault.FillProof.asked, asked + 2)
         signIn = false
-        let grace = web()
+        let grace = page(in: browser)
         grace.load(URLRequest(url: server.url("/")))
         try await wait { prompts == 3 }
         XCTAssertEqual(Vault.FillProof.asked, asked + 2)
@@ -234,6 +238,15 @@ final class HTTPAuthenticationTests: XCTestCase {
         XCTAssertTrue(HTTPAuthentication.submit(credential, for: key, remember: false))
         XCTAssertNil(Vault.httpCredential(for: key))
         XCTAssertEqual(credential.credential.persistence, .forSession)
+    }
+
+    func testUncheckingRememberAfterChangingTheNameForgetsTheRememberedSignIn() throws {
+        let key = try space()
+        defer { Vault.forgetHTTP(key) }
+        XCTAssertTrue(HTTPAuthentication.submit(HTTPAuthCredential(user: "ada", password: "fixture-password"), for: key, remember: true))
+        let typed = HTTPAuthCredential(user: "grace", password: "other-fixture")
+        XCTAssertTrue(HTTPAuthentication.submit(typed, for: key, remember: false, remembered: "ada"))
+        XCTAssertTrue(Vault.kept(forHTTP: key).isEmpty)
     }
 
     func testPromptHasExplicitRememberAndSingleLineFields() throws {
@@ -289,14 +302,11 @@ final class HTTPAuthenticationTests: XCTestCase {
             "/wrong": .init(type: "text/html", body: "<title>Authenticated</title>", authorization: authorization, realm: "Rejected sign-in"),
         ])
         defer { server.stop() }
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID())
         let key = try space(protection("127.0.0.1", port: Int(server.port), scheme: "http", realm: "Test sign-in"))
         defer { Vault.forgetHTTP(key) }
         let browser = Browser(record: WindowRecord())
         defer { browser.closeAll() }
-        let web = WKWebView(frame: .zero, configuration: config)
-        web.navigationDelegate = browser
+        let web = page(in: browser)
         var prompts = 0
         HTTPAuthPrompt.answerInTest = { prompt, finish in
             prompts += 1
@@ -312,13 +322,10 @@ final class HTTPAuthenticationTests: XCTestCase {
         XCTAssertEqual(prompts, 1)
         XCTAssertEqual(Vault.httpCredential(for: key), credential)
 
-        let wrongConfig = WKWebViewConfiguration()
-        wrongConfig.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID())
         let wrongKey = try space(protection("127.0.0.1", port: Int(server.port), scheme: "http", realm: "Rejected sign-in"))
         defer { Vault.forgetHTTP(wrongKey) }
         XCTAssertTrue(saveHTTP(wrongCredential, for: wrongKey))
-        let wrong = WKWebView(frame: .zero, configuration: wrongConfig)
-        wrong.navigationDelegate = browser
+        let wrong = page(in: browser)
         var rejectedPrompts = 0
         HTTPAuthPrompt.answerInTest = { prompt, finish in
             rejectedPrompts += 1
@@ -367,6 +374,36 @@ final class HTTPAuthenticationTests: XCTestCase {
         XCTAssertEqual(Vault.httpCredential(for: agentKey), credential)
     }
 
+    func testPageInNoTabNeitherSavesNorFills() async throws {
+        let credential = HTTPAuthCredential(user: "ada", password: "fixture-password")
+        let authorization = "Basic " + Data("\(credential.user):\(credential.password)".utf8).base64EncodedString()
+        let server = try LocalPageServer(["/": .init(type: "text/html", body: "<title>Authenticated</title>", authorization: authorization)])
+        defer { server.stop() }
+        let key = try space(protection("127.0.0.1", port: Int(server.port), scheme: "http", realm: "Test sign-in"))
+        defer { Vault.forgetHTTP(key) }
+        XCTAssertTrue(saveHTTP(credential, for: key))
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID())
+        let web = WKWebView(frame: .zero, configuration: config)
+        web.navigationDelegate = browser
+        XCTAssertNil(browser.popupTab(for: web))
+        var prompts = 0
+        HTTPAuthPrompt.answerInTest = { prompt, finish in
+            prompts += 1
+            XCTAssertFalse(prompt.remember.isEnabled)
+            XCTAssertEqual(prompt.remember.state, .off)
+            XCTAssertTrue(prompt.password.stringValue.isEmpty)
+            finish(.cancel)
+        }
+        defer { HTTPAuthPrompt.answerInTest = nil }
+        web.load(URLRequest(url: server.url("/")))
+        try await wait { prompts == 1 && !web.isLoading }
+        XCTAssertNotEqual(web.title, "Authenticated")
+        XCTAssertEqual(Vault.httpCredential(for: key), credential)
+    }
+
     private func wait(_ condition: () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(15)
         while !condition(), Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
@@ -374,9 +411,7 @@ final class HTTPAuthenticationTests: XCTestCase {
     }
 
     func testRememberedHTTPPromptAfterLogoutWithFormPasswordsOff() async throws {
-        let live = ProcessInfo.processInfo.environment["SEARCH_AUTH_LIVE"] == "1"
-        let credential = live ? HTTPAuthCredential(user: "authorized", password: "password001")
-            : HTTPAuthCredential(user: "ada", password: "fixture-password")
+        let credential = HTTPAuthCredential(user: "ada", password: "fixture-password")
         let authorization = "Basic " + Data("\(credential.user):\(credential.password)".utf8).base64EncodedString()
         let server = try LocalPageServer([
             "/protected": .init(status: "302 Found", type: "text/html", body: "", authorization: authorization, headers: ["Location": "/correct"]),
@@ -385,14 +420,10 @@ final class HTTPAuthenticationTests: XCTestCase {
                              headers: ["WWW-Authenticate": "Basic realm=\"Test sign-in\""]),
         ])
         defer { server.stop() }
-        let url = live ? URL(string: "https://testpages.eviltester.com/pages/auth/basic-auth/basic-auth-protected.html")! : server.url("/protected")
-        let config = WKWebViewConfiguration()
-        let storeID = UUID()
-        config.websiteDataStore = WKWebsiteDataStore(forIdentifier: storeID)
+        let url = server.url("/protected")
         let browser = Browser(record: WindowRecord())
         defer { browser.closeAll() }
-        let web = WKWebView(frame: .zero, configuration: config)
-        web.navigationDelegate = browser
+        let web = page(in: browser)
         var rememberedSpace: HTTPAuthSpace?
         var prompts = 0
         var stage = "first"
@@ -430,14 +461,13 @@ final class HTTPAuthenticationTests: XCTestCase {
             Shared.prefs.fillsPasswords = fillsPasswords
         }
         web.load(URLRequest(url: url))
-        try await wait { web.url?.path.hasSuffix(live ? "basic-auth-correct.html" : "/correct") == true && !web.isLoading }
-        let key = try space(protection(url.host()!, port: url.port ?? (live ? 443 : 80), scheme: url.scheme!,
-                                       realm: live ? "Test Pages Basic Auth" : "Test sign-in"))
+        try await wait { web.url?.path == "/correct" && !web.isLoading }
+        let key = try space(protection(url.host()!, port: url.port ?? 80, scheme: url.scheme!, realm: "Test sign-in"))
         rememberedSpace = key
         XCTAssertEqual(prompts, 1)
         XCTAssertTrue(Vault.httpCredential(for: key) == credential, "The Remember checkbox did not persist the first sign-in")
         XCTAssertTrue(Vault.httpCredential(for: key) == credential, "A fresh session could not fill the saved password")
-        let reset = live ? URL(string: "https://testpages.eviltester.com/pages/auth/basic-auth/basic-auth-reset.html")! : server.url("/reset")
+        let reset = server.url("/reset")
         stage = "reset"
         web.load(URLRequest(url: reset))
         try await wait { prompts > 1 && !web.isLoading }
@@ -447,7 +477,7 @@ final class HTTPAuthenticationTests: XCTestCase {
         stage = "again"
         web.load(URLRequest(url: url))
         try await Task.sleep(nanoseconds: 20_000_000)
-        try await wait { web.url?.path.hasSuffix(live ? "basic-auth-correct.html" : "/correct") == true && !web.isLoading }
+        try await wait { web.url?.path == "/correct" && !web.isLoading }
         XCTAssertEqual(prompts, promptsAfterReset + 1, "The next challenge must show a prefilled Sign In prompt")
         XCTAssertTrue(signedInWithoutTyping, "Sign In must work using the filled values without retyping")
     }
