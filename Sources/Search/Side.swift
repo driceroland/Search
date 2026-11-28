@@ -2308,7 +2308,10 @@ private struct PinSquare: View, Equatable {
             browser.select(tab)
         })
         .modifier(OneClick(double: false) {
-            guard !selectedOnPress, !live, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
+            guard !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
+            // The pin you're on, its video full screen elsewhere: the video
+            // front (FullScreenReturn.swift). Otherwise nothing, as before.
+            guard !live else { FullScreenReturn.front(tab); return }
             browser.clearTabSelection()
             browser.select(tab)
         })

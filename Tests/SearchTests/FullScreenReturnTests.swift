@@ -70,4 +70,26 @@ final class FullScreenReturnTests: XCTestCase {
         FullScreenReturn.leaving(key: window())
         FullScreenReturn.back()
     }
+
+    /// The tab on show chosen again in its window (idea 1046): its row or pin
+    /// clicked, its number pressed. Only a page in WebKit's full-screen window
+    /// sends you to it; any other tab is left to the click as before, and so
+    /// is the key pressed in the full-screen window itself.
+    func testChosenAgainOnlyForAPageInFullScreen() {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        guard let tab = browser.active else { return XCTFail("no tab") }
+        XCTAssertFalse(FullScreenReturn.front(tab))
+        browser.select(index: 0)
+        XCTAssertEqual(browser.activeID, tab.id)
+        // As chosen from the browser's window, key: the video's window.
+        let browserWindow = window(), fullScreen = window()
+        let fills: (NSWindow) -> Bool = { $0 === fullScreen }
+        XCTAssertTrue(FullScreenReturn.returning(left: fullScreen, key: browserWindow, clicked: false, fills: fills) === fullScreen)
+        // ⌘1–⌘9 pressed over the video itself: already there.
+        XCTAssertNil(FullScreenReturn.returning(left: fullScreen, key: fullScreen, clicked: false, fills: fills))
+        // A page with no window, asleep or never built: nothing.
+        XCTAssertNil(FullScreenReturn.returning(left: nil, key: browserWindow, clicked: false, fills: fills))
+    }
 }

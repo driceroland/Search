@@ -57,6 +57,23 @@ enum FullScreenReturn {
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// `tab`, the one on show in its browser's window, chosen there again —
+    /// its row or its pin clicked, its number pressed — while its page is in
+    /// WebKit's full-screen window: the window has only the placeholder of
+    /// it, so that full-screen window is made key and front, and macOS goes
+    /// to its Space (idea 1046). Before, the click opened the address over
+    /// the placeholder, and a pin or a number did nothing. True if so, and
+    /// the click is spent; false, with nothing done, for any other page, or
+    /// pressed in the full-screen window itself. A test run never fronts.
+    @discardableResult
+    static func front(_ tab: Tab) -> Bool {
+        guard let window = returning(left: tab.built?.window, key: NSApp.keyWindow,
+                                     clicked: false, fills: holdsFullScreenPage)
+        else { return false }
+        if !Store.testing { window.makeKeyAndOrderFront(nil) }
+        return true
+    }
+
     /// The window to bring back to, or none to leave things as they are:
     /// `left`, the window key as the app was left, if it still holds a page in
     /// full screen (`fills`), is still on screen, and isn't already key; and

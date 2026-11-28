@@ -2669,6 +2669,10 @@ final class Browser: NSObject, ObservableObject {
 
     /// `card`: nil for a click on the tab, which follows the setting.
     func beginTabEdit(_ tab: Tab, card: Bool? = nil) {
+        // The tab you're on clicked while its video is full screen in a
+        // Space of its own: all this window has of it is WebKit's
+        // placeholder, so the video comes front (FullScreenReturn.swift).
+        if card == nil, FullScreenReturn.front(tab) { return }
         if card == nil, clickRenamesTab, renamesInPlace(tab) {
             beginTabRename(tab)
             return
@@ -6848,6 +6852,9 @@ final class Browser: NSObject, ObservableObject {
             select(back)
             return
         }
+        // The number of the tab you're on, its video full screen elsewhere:
+        // the video front, as a click on its row (FullScreenReturn.swift).
+        if tab.id == activeID, FullScreenReturn.front(tab) { return }
         select(tab, unfoldGroup: false)
     }
 
