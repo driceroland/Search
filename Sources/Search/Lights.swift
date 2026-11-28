@@ -26,13 +26,20 @@ final class Lights: NSObject {
     /// handed to `centreX`, so that a window closed for good is freed.
     /// `vertical`: the three one above the other, for a column too narrow
     /// to hold them side by side (the column of icons, Metrics.iconColumn).
+    /// `drop`: how far the stacked three are carried down below where they
+    /// stand, by the folded column coming out as a card a gap in from the
+    /// window's top (see Fold.lightsInset); the band is made that much
+    /// taller, so zoom is neither cut off nor out of reach under it. Asked
+    /// once when the card starts floating and once when it docks, not on
+    /// every frame of the slide, so the title bar isn't resized as it goes.
     static func keep(_ window: NSWindow, centreX: @escaping (NSWindow) -> CGFloat,
-                     vertical: @escaping (NSWindow) -> Bool = { _ in false }, moved: @escaping () -> Void) {
+                     vertical: @escaping (NSWindow) -> Bool = { _ in false },
+                     drop: @escaping (NSWindow) -> CGFloat = { _ in 0 }, moved: @escaping () -> Void) {
         // A freed window's entry goes, and with it the one a new window at
         // the same address would otherwise be taken for.
         kept = kept.filter { $0.value.window != nil }
         guard kept[ObjectIdentifier(window)] == nil else { return }
-        kept[ObjectIdentifier(window)] = Lights(window, centreX: centreX, vertical: vertical, moved: moved)
+        kept[ObjectIdentifier(window)] = Lights(window, centreX: centreX, vertical: vertical, drop: drop, moved: moved)
     }
 
     static func refresh(_ window: NSWindow?) {
@@ -51,6 +58,7 @@ final class Lights: NSObject {
     private let moved: () -> Void
     private let centreX: (NSWindow) -> CGFloat
     private let vertical: (NSWindow) -> Bool
+    private let drop: (NSWindow) -> CGFloat
     private var placing = false
     /// A move heard while placing, to be looked at once the pass is over.
     /// Most are the pass's own, so a look follows nearly every pass that
@@ -72,10 +80,12 @@ final class Lights: NSObject {
     private let spacing: CGFloat
 
     private init(_ window: NSWindow, centreX: @escaping (NSWindow) -> CGFloat,
-                 vertical: @escaping (NSWindow) -> Bool, moved: @escaping () -> Void) {
+                 vertical: @escaping (NSWindow) -> Bool, drop: @escaping (NSWindow) -> CGFloat,
+                 moved: @escaping () -> Void) {
         self.window = window
         self.centreX = centreX
         self.vertical = vertical
+        self.drop = drop
         self.moved = moved
         let row = [NSWindow.ButtonType.closeButton, .miniaturizeButton].compactMap { window.standardWindowButton($0) }
         let measured = row.count == 2 ? row[1].frame.minX - row[0].frame.minX : 0
@@ -118,9 +128,10 @@ final class Lights: NSObject {
     }
 
     /// How tall the title bar is: the strip's height, or, with the three
-    /// stacked, as tall as they need.
+    /// stacked, as tall as they need, and as much again as the floating
+    /// card carries them down (`drop`).
     private func band(_ window: NSWindow) -> CGFloat {
-        vertical(window) ? Metrics.iconLights : Metrics.strip
+        vertical(window) ? Metrics.iconLights + drop(window) : Metrics.strip
     }
 
     /// Where one button goes: along the row, or down the column, the

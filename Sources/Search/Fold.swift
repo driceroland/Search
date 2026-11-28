@@ -58,6 +58,14 @@ extension Browser {
         Browser.foldTitle(sidebar: prefs.sidebar, folded: folded, shrinks: prefs.shrinks, icons: prefs.sideIcons)
     }
 
+    /// The folded column comes out over the page as a card of its own, a
+    /// gap in from the window's edges (see Fold). The lights stand that gap
+    /// in with it (Fold.lightsInset), out or away, and the title bar's band
+    /// is that much taller for them (Lights.keep's `drop`).
+    var columnFloats: Bool {
+        folded && !frontFillsHere && asCards
+    }
+
     static func foldTitle(sidebar: Bool, folded: Bool, shrinks: Bool, icons: Bool) -> String {
         if shrinks, !folded { return icons ? "Show Sidebar Titles" : "Show Sidebar as Icons Only" }
         if sidebar { return folded ? "Show Sidebar" : "Hide Sidebar" }
@@ -626,7 +634,7 @@ struct Fold: View {
                         // The window's buttons ride the column's own frames:
                         // on an animation of Core Animation's they ran ahead
                         // of it by a frame or two each way (see LightsRide).
-                        .modifier(LightsRide(offset: columnOffset, away: columnAway, rides: ridesLights))
+                        .modifier(LightsRide(offset: columnOffset, inset: lightsInset, away: columnAway, rides: ridesLights))
                         .allowsHitTesting(!lightsOff)
                         .transition(.move(edge: onRight ? .trailing : .leading))
                 }
@@ -658,7 +666,7 @@ struct Fold: View {
         // Slid with the column, they are placed frame by frame there
         // (LightsRide): placed here as well, they stood at the slide's end
         // for its first frame.
-        .onChange(of: lightsOff) { _, _ in if !ridesLights { hideLights() } }
+        .onChange(of: lightsOff ? nil : lightsInset) { _, _ in if !ridesLights { hideLights() } }
         // Into full screen, the buttons are given back to macOS; out of it,
         // they go the way the fold says again.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
@@ -732,7 +740,17 @@ struct Fold: View {
 
     /// The column out over the page as a floating card (see body).
     private var floating: Bool {
-        folding && browser.asCards
+        browser.columnFloats
+    }
+
+    /// The card stands a gap in from the window's edges. The lights ride in
+    /// its corner as they do in the docked column. Down is −y in the title bar.
+    static func lightsInset(floating: Bool, right: Bool, gap: CGFloat) -> CGSize {
+        floating ? CGSize(width: right ? -gap : gap, height: -gap) : .zero
+    }
+
+    private var lightsInset: CGSize {
+        Fold.lightsInset(floating: prefs.sidebar && floating, right: onRight, gap: Metrics.cardGap)
     }
 
     /// How far the column is slid off the window's edge: all of it, the
@@ -1010,9 +1028,9 @@ struct Fold: View {
         if prefs.sidebar {
             // Ridden frame by frame with the column (LightsRide), unless it fades.
             if Motion.fadesColumn {
-                Fold.slide(bar, off: lightsOff, by: prefs.columnWidth, right: onRight)
+                Fold.slide(bar, off: lightsOff, by: prefs.columnWidth, right: onRight, inset: lightsInset)
             } else {
-                LightsRide.place(bar, offset: columnOffset, hidden: lightsOff)
+                LightsRide.place(bar, offset: columnOffset, inset: lightsInset, hidden: lightsOff)
             }
         } else {
             Fold.slide(bar, off: lightsOff, by: Metrics.strip, up: true)
@@ -1043,13 +1061,14 @@ struct Fold: View {
     /// wherever they are, when the pointer turns back halfway. `up` sends
     /// the strip's lights off the top edge.
     static func slide(_ bar: NSView, off: Bool, by width: CGFloat, up: Bool = false,
-                      right: Bool = false) {
+                      right: Bool = false, inset: CGSize = .zero) {
         slides += 1
         let turn = slides
         guard let layer = bar.layer else {
             bar.isHidden = off
             return
         }
+        LightsRide.position(bar, layer: layer, offset: 0, inset: inset)
         // Faded in place with the column (Browser.moveColumn).
         if !up, Motion.fadesColumn {
             layer.removeAnimation(forKey: "fold")
@@ -1144,31 +1163,41 @@ struct Fold: View {
 /// screen together, and a stalled frame holds both.
 private struct LightsRide: ViewModifier, Animatable {
     var offset: CGFloat
+    var inset: CGSize
     /// The offset wholly off the window's edge, where they are hidden.
     let away: CGFloat
     let rides: Bool
 
-    var animatableData: CGFloat {
-        get { offset }
-        set { offset = newValue }
+    var animatableData: AnimatablePair<CGFloat, CGSize.AnimatableData> {
+        get { AnimatablePair(offset, inset.animatableData) }
+        set { offset = newValue.first; inset.animatableData = newValue.second }
     }
 
     func body(content: Content) -> some View {
-        content.background(LightsRider(offset: offset, hidden: abs(offset) >= abs(away) - 0.5, rides: rides))
+        content.background(LightsRider(offset: offset, inset: inset, hidden: abs(offset) >= abs(away) - 0.5, rides: rides))
     }
 
     /// The buttons' bar at `offset`, out of sight once wholly off the edge.
-    @MainActor static func place(_ bar: NSView, offset: CGFloat, hidden: Bool) {
+    @MainActor static func place(_ bar: NSView, offset: CGFloat, inset: CGSize = .zero, hidden: Bool) {
         guard let layer = bar.layer else {
             bar.isHidden = hidden
             return
         }
+        layer.removeAnimation(forKey: "fold")
+        position(bar, layer: layer, offset: offset, inset: inset)
+        if bar.isHidden != hidden { bar.isHidden = hidden }
+    }
+
+    @MainActor static func position(_ bar: NSView, layer: CALayer, offset: CGFloat, inset: CGSize) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer.removeAnimation(forKey: "fold")
-        layer.setAffineTransform(offset == 0 ? .identity : CGAffineTransform(translationX: offset, y: 0))
+        // The slide is the layer's. The inset stays when the slide ends, so
+        // AppKit needs it too: slid on the layer alone, a button took its
+        // clicks a gap away from where it was drawn. No view's frame moves.
+        let origin = NSPoint(x: -inset.width, y: -inset.height)
+        if bar.bounds.origin != origin { bar.setBoundsOrigin(origin) }
+        layer.setAffineTransform(CGAffineTransform(translationX: offset, y: 0))
         CATransaction.commit()
-        if bar.isHidden != hidden { bar.isHidden = hidden }
     }
 }
 
@@ -1176,6 +1205,7 @@ private struct LightsRide: ViewModifier, Animatable {
 /// offset it is handed.
 private struct LightsRider: NSViewRepresentable {
     let offset: CGFloat
+    let inset: CGSize
     let hidden: Bool
     let rides: Bool
 
@@ -1184,7 +1214,7 @@ private struct LightsRider: NSViewRepresentable {
     func updateNSView(_ view: NSView, context: Context) {
         guard rides, let window = view.window, !window.styleMask.contains(.fullScreen),
               let bar = window.standardWindowButton(.closeButton)?.superview else { return }
-        LightsRide.place(bar, offset: offset, hidden: hidden)
+        LightsRide.place(bar, offset: offset, inset: inset, hidden: hidden)
     }
 
     private final class Rider: NSView {
