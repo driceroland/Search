@@ -1202,8 +1202,10 @@ struct ContentView: View {
             .overlay {
                 TabOverviewOverlay(
                     browser: browser,
+                    motion: browser.overviewMotion,
                     topHairline: !cards && !browser.folded && fullscreenTab == nil
                 )
+                .transition(.identity)
                 .clipShape(RoundedRectangle(cornerRadius: cardCorner, style: .continuous))
                 .overlay {
                     if cards && !edgeToEdge && browser.tabOverview {
@@ -1606,6 +1608,7 @@ struct ContentView: View {
         let handleMagnify: (NSEvent.Phase, CGFloat, NSPoint, NSEvent.Phase) -> Bool = { phase, amount, point, momentum in
             guard let window,
                   window.attachedSheet == nil, window.sheetParent == nil, NSApp.modalWindow == nil else {
+                browser.cancelOverviewPinchIfInteracting()
                 return false
             }
             guard momentum.isEmpty else {

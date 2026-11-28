@@ -180,11 +180,17 @@ final class Browser: NSObject, ObservableObject {
         return Set(pair.tabs)
     }
 
-    /// Cache lightweight overview thumbnails for visible tabs being deactivated
-    /// while their views still hold valid bounds. Never wakes sleeping tabs.
-    func captureVisibleOverviewSnapshots(except targetID: Tab.ID? = nil) {
+    /// Cache overview thumbnails for visible tabs while their views hold valid bounds.
+    /// Active tabs capture crisp `min(stageWidth, 1200)` px snapshots; outgoing/background
+    /// tabs capture `480` px thumbnails via `width`. Never wakes sleeping tabs.
+    func captureVisibleOverviewSnapshots(
+        except targetID: Tab.ID? = nil,
+        width: CGFloat? = nil,
+        force: Bool = false
+    ) {
         for tab in tabs where visibleTabIDs.contains(tab.id) && tab.id != targetID {
-            tab.captureOverviewSnapshotIfNeeded()
+            let captureWidth = width ?? (targetID != nil ? Tab.overviewThumbnailWidth : nil)
+            tab.captureOverviewSnapshotIfNeeded(width: captureWidth, force: force)
         }
     }
 
@@ -213,8 +219,14 @@ final class Browser: NSObject, ObservableObject {
     @Published var tabOverviewSelectedID: Tab.ID?
     @Published var tabOverviewQuery = ""
     var tabOverviewColumns = 1
+    let overviewMotion = TabOverviewMotion()
     var overviewPinch = OverviewPinchState()
     private var overviewOpenTicket: UInt64 = 0
+
+    var overviewProgress: CGFloat {
+        get { overviewMotion.progress }
+        set { overviewMotion.progress = newValue }
+    }
 
     /// The tab whose page is currently out in the little window. Nothing
     /// floating means no window: the two are checked against each other rather
@@ -8212,7 +8224,7 @@ final class Browser: NSObject, ObservableObject {
     }
 
     /// Opens Tab Overview without waking any sleeping tabs.
-    func openTabOverview() {
+    func openTabOverview(captureSnapshots: Bool = true) {
         tabSwitcher.cancel()
         cancelTabEdit()
         suggesting = nil
@@ -8222,24 +8234,127 @@ final class Browser: NSObject, ObservableObject {
             editing = false
             typed = ""
         }
-        captureVisibleOverviewSnapshots()
-        tabOverviewQuery = ""
-        tabOverviewSelectedID = activeSplit.flatMap { split in
+        if captureSnapshots {
+            captureVisibleOverviewSnapshots()
+        }
+        hydrateOverviewThumbnailsFromPictures()
+        let anchorID = activeSplit.flatMap { split in
             displayedTabs.first { split.contains($0.id) }?.id
         } ?? activeID ?? displayedTabs.first?.id
-        withAnimation(Motion.quick) {
-            tabOverview = true
+        tabOverviewQuery = ""
+        tabOverviewSelectedID = anchorID
+
+        overviewMotion.generation &+= 1
+        let gen = overviewMotion.generation
+        overviewMotion.closingSnapshot = nil
+        overviewMotion.isInteracting = false
+        overviewMotion.isSettling = false
+        overviewMotion.hoveredTabID = nil
+        tabOverview = true
+
+        if Motion.reduced {
+            overviewMotion.progress = 1
+            overviewMotion.anchorTabID = nil
+            return
+        }
+
+        overviewMotion.anchorTabID = anchorID
+        overviewMotion.progress = 0
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.overviewMotion.generation == gen, self.tabOverview else { return }
+            withAnimation(TabOverviewMotion.settleCurve) {
+                self.overviewMotion.progress = 1
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + TabOverviewMotion.settleDuration + 0.01) { [weak self] in
+                guard let self, self.overviewMotion.generation == gen, self.tabOverview,
+                      !self.overviewMotion.isInteracting else { return }
+                self.overviewMotion.anchorTabID = nil
+            }
         }
     }
 
-    /// Dismisses Tab Overview without waking or changing any tabs.
-    func closeTabOverview() {
-        guard tabOverview else { return }
-        withAnimation(Motion.quick) {
-            tabOverview = false
-        }
+    /// Dismisses Tab Overview immediately with zero animation or lingering overlay.
+    private func dismissTabOverviewImmediately() {
+        overviewMotion.generation &+= 1
+        tabOverview = false
         tabOverviewQuery = ""
         tabOverviewSelectedID = nil
+        overviewMotion.closingSnapshot = nil
+        overviewMotion.isInteracting = false
+        overviewMotion.isSettling = false
+        overviewMotion.anchorTabID = nil
+        overviewMotion.hoveredTabID = nil
+        overviewMotion.progress = 0
+    }
+
+    private func activateOverviewTargetIfNeeded(_ targetID: Tab.ID?) {
+        guard let targetID, targetID != activeID,
+              let target = tabs.first(where: { $0.id == targetID }) else { return }
+        select(target)
+    }
+
+    /// Dismisses Tab Overview without waking or changing any tabs.
+    func closeTabOverview(anchorID explicitAnchorID: Tab.ID? = nil, skipCameraZoom: Bool = false) {
+        guard tabOverview else { return }
+        if Motion.reduced || skipCameraZoom || overviewMotion.progress <= 0.05 {
+            dismissTabOverviewImmediately()
+            return
+        }
+
+        let currentTabs = filteredOverviewTabs
+        let all = displayedTabs
+        let targetID = explicitAnchorID
+            ?? activeSplit.flatMap { split in displayedTabs.first { split.contains($0.id) }?.id }
+            ?? activeID
+            ?? tabOverviewSelectedID
+            ?? displayedTabs.first?.id
+        let resolvedAnchorID = targetID.flatMap { id in
+            (currentTabs.contains(where: { $0.id == id }) || tabs.contains(where: { $0.id == id })) ? id : nil
+        }
+
+        overviewMotion.generation &+= 1
+        let gen = overviewMotion.generation
+        overviewMotion.isInteracting = false
+        overviewMotion.isSettling = true
+        overviewMotion.hoveredTabID = nil
+        overviewMotion.closingSnapshot = TabOverviewClosingSnapshot(
+            tabs: currentTabs,
+            totalCount: all.count,
+            query: tabOverviewQuery,
+            activeID: activeID,
+            selectedID: resolvedAnchorID,
+            anchorID: resolvedAnchorID
+        )
+        overviewMotion.anchorTabID = resolvedAnchorID
+
+        tabOverview = false
+        tabOverviewQuery = ""
+        tabOverviewSelectedID = nil
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.overviewMotion.generation == gen, !self.tabOverview else { return }
+            withAnimation(TabOverviewMotion.settleCurve) {
+                self.overviewMotion.progress = 0
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + TabOverviewMotion.settleDuration + 0.01) { [weak self] in
+                guard let self,
+                      self.overviewMotion.generation == gen,
+                      !self.tabOverview,
+                      !self.overviewMotion.isInteracting else { return }
+                self.overviewMotion.isSettling = false
+                self.overviewMotion.closingSnapshot = nil
+                self.overviewMotion.anchorTabID = nil
+            }
+        }
+    }
+
+    /// Decodes cached `picture` snapshots into `overviewThumbnail` for any
+    /// sleeping/inactive tabs without waking or building a `WKWebView`.
+    private func hydrateOverviewThumbnailsFromPictures() {
+        for tab in tabs where tab.overviewThumbnail == nil {
+            tab.hydrateOverviewThumbnailFromPictureIfNeeded()
+        }
     }
 
     /// Tabs currently shown in Tab Overview, filtered live when `tabOverviewQuery` is non-empty.
@@ -8295,13 +8410,13 @@ final class Browser: NSObject, ObservableObject {
 
     /// Selects a tab from Tab Overview and closes the overlay.
     func pickFromTabOverview(_ tab: Tab) {
-        closeTabOverview()
+        closeTabOverview(anchorID: tab.id)
         select(tab)
     }
 
     /// Opens a new tab from Tab Overview's `+` tile and closes the overlay.
     func newTabFromOverview() {
-        closeTabOverview()
+        closeTabOverview(skipCameraZoom: true)
         newTab()
     }
 
@@ -8369,12 +8484,15 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
-    /// Handles trackpad pinch gestures for Tab Overview with strict per-gesture
-    /// ownership recorded on `.began`:
-    /// - When `startedOpen == false`: returns `false` so `WKWebView` always receives
-    ///   the full `.magnify` lifecycle and opens Tab Overview once at `<= -0.18`.
-    /// - When `startedOpen == true`: returns `true` for the full dismiss gesture
-    ///   (and trailing momentum) so `WKWebView` never sees it.
+    /// Handles interactive trackpad pinch gestures for Tab Overview with strict
+    /// per-gesture ownership:
+    /// - Pinch-in (`startedOpen == false`): returns `false` for the entire gesture
+    ///   while driving `overviewProgress` (`0...1`) live on `.changed` with
+    ///   `.allowsHitTesting(false)` so `WKWebView` completes `.began → .changed → .ended`.
+    ///   Settles asynchronously on `.ended` (`>= 0.35` opens; else cancels back to `0.0`).
+    /// - Pinch-out (`startedOpen == true`): ignores inward pinches (`accumulated <= 0`),
+    ///   consumes outward pinches + trailing momentum, dismisses immediately when
+    ///   `progress <= 0.02`, and settles on `.ended`/`.cancelled` (`<= 0.65` closes).
     @discardableResult
     func handleOverviewPinch(
         phase: NSEvent.Phase,
@@ -8382,7 +8500,7 @@ final class Browser: NSObject, ObservableObject {
         pageZoomed: Bool = false,
         now: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) -> Bool {
-        if phase == .began || phase == .cancelled {
+        if phase == .began {
             overviewOpenTicket &+= 1
         }
         return overviewPinch.handle(
@@ -8391,7 +8509,48 @@ final class Browser: NSObject, ObservableObject {
             overviewOpen: tabOverview,
             canOpen: canOpenOverviewByPinch(pageZoomed: pageZoomed),
             now: now,
-            open: { [weak self] in
+            currentProgress: overviewMotion.progress,
+            onPreparePinchInSnapshot: { [weak self] in
+                self?.captureVisibleOverviewSnapshots(force: true)
+                self?.hydrateOverviewThumbnailsFromPictures()
+            },
+            onBeginOpenInteractive: { [weak self] in
+                guard let self else { return }
+                let anchorID = self.activeSplit.flatMap { split in
+                    self.displayedTabs.first { split.contains($0.id) }?.id
+                } ?? self.activeID ?? self.displayedTabs.first?.id
+                self.overviewMotion.generation &+= 1
+                self.overviewMotion.closingSnapshot = nil
+                self.overviewMotion.isSettling = false
+                self.overviewMotion.isInteracting = true
+                self.overviewMotion.anchorTabID = anchorID
+                self.tabOverviewQuery = ""
+                self.tabOverviewSelectedID = anchorID
+            },
+            onBeginCloseInteractive: { [weak self] in
+                guard let self else { return }
+                let anchorID = self.overviewMotion.hoveredTabID
+                    .flatMap { id in self.displayedTabs.contains(where: { $0.id == id }) ? id : nil }
+                    ?? self.activeSplit.flatMap { split in
+                        self.displayedTabs.first { split.contains($0.id) }?.id
+                    }
+                    ?? self.activeID
+                    ?? self.tabOverviewSelectedID
+                    ?? self.displayedTabs.first?.id
+                self.overviewMotion.generation &+= 1
+                self.overviewMotion.closingSnapshot = nil
+                self.overviewMotion.isSettling = false
+                self.overviewMotion.isInteracting = true
+                self.overviewMotion.anchorTabID = anchorID
+                self.overviewMotion.progress = 1
+            },
+            onProgress: { [weak self] progress in
+                self?.overviewMotion.progress = progress
+            },
+            onCancelInteractiveOpen: { [weak self] in
+                self?.settleOverviewClosedFromInteractive()
+            },
+            onCommitOpen: { [weak self] in
                 guard let self else { return }
                 self.overviewOpenTicket &+= 1
                 let ticket = self.overviewOpenTicket
@@ -8400,12 +8559,92 @@ final class Browser: NSObject, ObservableObject {
                           self.overviewOpenTicket == ticket,
                           !self.tabOverview,
                           self.canOpenOverviewByPinch(pageZoomed: (self.active?.built?.magnification ?? 1) > 1.001) else {
+                        self?.dismissTabOverviewImmediately()
                         return
                     }
-                    self.openTabOverview()
+                    self.settleOverviewOpen(duration: TabOverviewMotion.settleDuration)
                 }
             },
-            dismiss: { [weak self] in self?.closeTabOverview() }
+            onImmediateDismiss: { [weak self] in
+                let targetID = self?.overviewMotion.anchorTabID
+                self?.dismissTabOverviewImmediately()
+                self?.activateOverviewTargetIfNeeded(targetID)
+            },
+            onCommitClose: { [weak self] in
+                guard let self, self.tabOverview else { return }
+                let targetID = self.overviewMotion.anchorTabID
+                self.closeTabOverview(anchorID: targetID)
+                self.activateOverviewTargetIfNeeded(targetID)
+            },
+            onCancelClose: { [weak self] in
+                guard let self, self.tabOverview else { return }
+                self.settleOverviewOpen(duration: TabOverviewMotion.settleDuration)
+            }
+        )
+    }
+
+    private func settleOverviewOpen(duration: TimeInterval) {
+        overviewMotion.generation &+= 1
+        let gen = overviewMotion.generation
+        overviewMotion.isInteracting = false
+        overviewMotion.isSettling = false
+        tabOverview = true
+        if Motion.reduced {
+            overviewMotion.progress = 1
+            overviewMotion.anchorTabID = nil
+            return
+        }
+        withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: duration)) {
+            overviewMotion.progress = 1
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.01) { [weak self] in
+            guard let self,
+                  self.overviewMotion.generation == gen,
+                  self.tabOverview,
+                  !self.overviewMotion.isInteracting else { return }
+            self.overviewMotion.anchorTabID = nil
+        }
+    }
+
+    private func settleOverviewClosedFromInteractive() {
+        overviewMotion.generation &+= 1
+        let gen = overviewMotion.generation
+        overviewMotion.isInteracting = false
+        if Motion.reduced || overviewMotion.progress <= 0.05 {
+            dismissTabOverviewImmediately()
+            return
+        }
+        overviewMotion.isSettling = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self,
+                  self.overviewMotion.generation == gen,
+                  !self.tabOverview else { return }
+            withAnimation(TabOverviewMotion.settleCurve) {
+                self.overviewMotion.progress = 0
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + TabOverviewMotion.settleDuration + 0.01) { [weak self] in
+                guard let self,
+                      self.overviewMotion.generation == gen,
+                      !self.tabOverview,
+                      !self.overviewMotion.isInteracting else { return }
+                self.overviewMotion.isSettling = false
+                self.overviewMotion.closingSnapshot = nil
+                self.overviewMotion.anchorTabID = nil
+            }
+        }
+    }
+
+    func cancelOverviewPinchIfInteracting() {
+        overviewPinch.cancelIfInteracting(
+            overviewOpen: tabOverview,
+            currentProgress: overviewMotion.progress,
+            resetToPage: { [weak self] in
+                self?.settleOverviewClosedFromInteractive()
+            },
+            resetToGrid: { [weak self] in
+                guard let self, self.tabOverview else { return }
+                self.settleOverviewOpen(duration: TabOverviewMotion.settleDuration)
+            }
         )
     }
 
@@ -10541,6 +10780,9 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // A page in a language you always translate, or one that slept
         // translated (Translate.swift). Nothing at all while it's off.
         tab.translateIfWanted()
+        // Capture overview thumbnail (~0.5s after didFinish) so hero transition
+        // always has live page content.
+        tab.scheduleOverviewSnapshot(after: 0.5)
         // The icon is asked for whether or not the tab is showing one: it may
         // be turned on a moment later, and a tab that then has to wait for a
         // fetch looks broken.

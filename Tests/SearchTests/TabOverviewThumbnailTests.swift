@@ -175,6 +175,37 @@ final class TabOverviewThumbnailTests: XCTestCase {
         XCTAssertTrue(sleeping.asleep)
         XCTAssertNil(sleeping.built)
         XCTAssertNil(sleeping.overviewThumbnail)
+
+        // Active tab captures higher resolution up to 1200 px; background tabs stay at <= 480 px.
+        let activeShot = await capture(third)
+        let activeCG = try XCTUnwrap(activeShot?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        XCTAssertGreaterThan(activeCG.width, Int(Search.Tab.overviewThumbnailWidth))
+        XCTAssertLessThanOrEqual(activeCG.width, 1200)
+    }
+
+    func testOpenTabOverviewHydratesClearedThumbnailFromSavedPictureWithoutWaking() async throws {
+        let sleeping = try await makeLoadedTab(title: "Saved Picture", html: "<body style='background:#224466'>Saved</body>")
+        let data = await snapshot(sleeping)
+        XCTAssertNotNil(data)
+        sleeping.sleep(picture: data)
+        try await waitUntil("initial sleep thumbnail populated") { sleeping.overviewThumbnail != nil }
+        XCTAssertTrue(sleeping.asleep)
+        XCTAssertNil(sleeping.built)
+
+        // Simulate overviewThumbnail having been cleared while saved `picture` remains on disk/in-memory.
+        sleeping.clearOverviewThumbnail()
+        XCTAssertNil(sleeping.overviewThumbnail)
+        XCTAssertNotNil(sleeping.keptPicture)
+
+        browser.prepare(sleeping)
+        browser.insert(sleeping, at: 0)
+        browser.openTabOverview(captureSnapshots: false)
+
+        try await waitUntil("overviewThumbnail re-hydrated from saved picture without waking") {
+            sleeping.overviewThumbnail != nil
+        }
+        XCTAssertTrue(sleeping.asleep)
+        XCTAssertNil(sleeping.built)
     }
 
     private func makeLoadedTab(title: String, html: String) async throws -> Search.Tab {

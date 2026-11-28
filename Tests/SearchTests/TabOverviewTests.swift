@@ -267,40 +267,250 @@ final class TabOverviewTests: XCTestCase {
         browser.select(active)
 
         var now: TimeInterval = 100
-        // Starting closed (startedOpen == false) never consumes events so WKWebView completes its lifecycle cleanly.
+        // Starting closed (startedOpen == false) tracks overviewProgress live and never consumes events.
         XCTAssertFalse(browser.handleOverviewPinch(phase: .began, by: 0, pageZoomed: false, now: now))
-        XCTAssertFalse(browser.handleOverviewPinch(phase: .changed, by: -0.05, pageZoomed: false, now: now))
+        XCTAssertFalse(browser.handleOverviewPinch(phase: .changed, by: -0.08, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewProgress, 0.25, accuracy: 0.001)
         XCTAssertFalse(browser.tabOverview)
 
-        // Crossing inward threshold marks pending open without mounting overlay during .changed.
-        XCTAssertFalse(browser.handleOverviewPinch(phase: .changed, by: -0.15, pageZoomed: false, now: now))
-        XCTAssertFalse(browser.tabOverview, "Overlay must not mount mid-gesture before .ended reaches WKWebView")
-        XCTAssertFalse(browser.handleOverviewPinch(phase: .changed, by: 0.25, pageZoomed: false, now: now))
-        XCTAssertFalse(browser.tabOverview)
+        // Crossing threshold updates live progress while keeping tabOverview == false until .ended dispatches asynchronously.
+        XCTAssertFalse(browser.handleOverviewPinch(phase: .changed, by: -0.16, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewProgress, 0.75, accuracy: 0.001)
+        XCTAssertFalse(browser.tabOverview, "Overlay must remain non-hit-testing and closed until .ended reaches WKWebView")
         XCTAssertFalse(browser.handleOverviewPinch(phase: .ended, by: 0, pageZoomed: false, now: now))
-        XCTAssertFalse(browser.tabOverview, "openTabOverview should run asynchronously after .ended finishes")
+        XCTAssertFalse(browser.tabOverview, "open commit should run asynchronously after .ended finishes")
 
-        try await Task.sleep(for: .milliseconds(20))
+        try await Task.sleep(for: .milliseconds(30))
         XCTAssertTrue(browser.tabOverview)
 
         // Cooldown prevents immediate bounce right after opening; startedOpen == true consumes the gesture.
         now += 0.1
         XCTAssertTrue(browser.handleOverviewPinch(phase: .began, by: 0, pageZoomed: false, now: now))
-        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.30, pageZoomed: false, now: now))
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.32, pageZoomed: false, now: now))
         XCTAssertTrue(browser.tabOverview)
         XCTAssertTrue(browser.handleOverviewPinch(phase: .ended, by: 0, pageZoomed: false, now: now))
 
-        // After cooldown, pinching outward while open (startedOpen == true) consumes all phases and dismisses without waking sleeping tabs.
+        // After cooldown, pinching outward while open (startedOpen == true) drives progress live and dismisses on .ended when <= 0.65.
         now += OverviewPinchState.cooldown + 0.05
         XCTAssertTrue(browser.handleOverviewPinch(phase: .began, by: 0, pageZoomed: false, now: now))
-        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.10, pageZoomed: false, now: now))
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.08, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewProgress, 0.75, accuracy: 0.001)
         XCTAssertTrue(browser.tabOverview)
-        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.12, pageZoomed: false, now: now))
-        XCTAssertFalse(browser.tabOverview)
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.16, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewProgress, 0.25, accuracy: 0.001)
+        XCTAssertTrue(browser.tabOverview)
         XCTAssertTrue(browser.handleOverviewPinch(phase: .ended, by: 0, pageZoomed: false, now: now))
+        XCTAssertFalse(browser.tabOverview)
         XCTAssertTrue(sleeping.asleep)
         XCTAssertNil(sleeping.built)
         XCTAssertEqual(browser.activeID, active.id)
+    }
+
+    func testPinchReleaseThresholdsAndInwardPinchIgnoredWhenOpen() async throws {
+        let tab = Search.Tab(configuration: Web.configuration())
+        tab.show(InternalPage(.settings))
+        browser.prepare(tab)
+        browser.insert(tab, at: 0)
+        browser.select(tab)
+
+        var now: TimeInterval = 150
+        // Partial pinch-in < 0.35 settles back to 0.0 on .ended without opening.
+        XCTAssertFalse(browser.handleOverviewPinch(phase: .began, by: 0, pageZoomed: false, now: now))
+        XCTAssertFalse(browser.handleOverviewPinch(phase: .changed, by: -0.08, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewProgress, 0.25, accuracy: 0.001)
+        XCTAssertFalse(browser.handleOverviewPinch(phase: .ended, by: 0, pageZoomed: false, now: now))
+        try await Task.sleep(for: .milliseconds(370))
+        XCTAssertFalse(browser.tabOverview)
+        XCTAssertEqual(browser.overviewProgress, 0.0, accuracy: 0.001)
+        XCTAssertFalse(browser.overviewMotion.isInteracting)
+        XCTAssertNil(browser.overviewMotion.anchorTabID)
+
+        // While open, inward pinches (accumulated <= 0) are completely ignored.
+        now += 1.0
+        browser.openTabOverview()
+        try await Task.sleep(for: .milliseconds(370))
+        XCTAssertTrue(browser.tabOverview)
+        XCTAssertEqual(browser.overviewProgress, 1.0, accuracy: 0.001)
+        XCTAssertNil(browser.overviewMotion.anchorTabID)
+
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .began, by: 0, pageZoomed: false, now: now))
+        XCTAssertFalse(browser.overviewMotion.isInteracting)
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: -0.20, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewProgress, 1.0, accuracy: 0.001)
+        XCTAssertFalse(browser.overviewMotion.isInteracting)
+        XCTAssertNil(browser.overviewMotion.anchorTabID)
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .ended, by: 0, pageZoomed: false, now: now))
+        XCTAssertTrue(browser.tabOverview)
+
+        // Small outward pinch (> 0.65 remaining) settles back to 1.0 and stays open.
+        now += 1.0
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .began, by: 0, pageZoomed: false, now: now))
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.08, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewProgress, 0.75, accuracy: 0.001)
+        XCTAssertTrue(browser.overviewMotion.isInteracting)
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .ended, by: 0, pageZoomed: false, now: now))
+        XCTAssertTrue(browser.tabOverview)
+        try await Task.sleep(for: .milliseconds(370))
+        XCTAssertEqual(browser.overviewProgress, 1.0, accuracy: 0.001)
+        XCTAssertFalse(browser.overviewMotion.isInteracting)
+        XCTAssertNil(browser.overviewMotion.anchorTabID)
+    }
+
+    func testPinchOutWhileHoveringOtherTabActivatesHoveredTab() async throws {
+        let first = Search.Tab(configuration: Web.configuration())
+        first.show(InternalPage(.settings))
+        let second = Search.Tab(configuration: Web.configuration())
+        second.show(InternalPage(.history))
+        let third = Search.Tab(configuration: Web.configuration())
+        third.restore(url: URL(string: "https://example.com/sleeping-hover")!, title: "Sleeping")
+        browser.prepare(first)
+        browser.prepare(second)
+        browser.prepare(third)
+        browser.insert(first, at: 0)
+        browser.insert(second, at: 1)
+        browser.insert(third, at: 2)
+        browser.select(first)
+
+        browser.openTabOverview()
+        try await Task.sleep(for: .milliseconds(370))
+        XCTAssertTrue(browser.tabOverview)
+
+        // Cancelled pinch-out while hovering a sleeping tab zooms toward it without waking or switching to it.
+        var now: TimeInterval = 420
+        browser.overviewMotion.hoveredTabID = third.id
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .began, by: 0, pageZoomed: false, now: now))
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.08, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewMotion.anchorTabID, third.id)
+        XCTAssertEqual(browser.activeID, first.id)
+        XCTAssertTrue(third.asleep)
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .ended, by: 0, pageZoomed: false, now: now))
+        XCTAssertTrue(browser.tabOverview)
+        XCTAssertEqual(browser.activeID, first.id)
+        XCTAssertTrue(third.asleep)
+        XCTAssertNil(third.built)
+        try await Task.sleep(for: .milliseconds(370))
+
+        // Committed pinch-out while hovering `second` activates `second`.
+        now += 1.0
+        browser.overviewMotion.hoveredTabID = second.id
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .began, by: 0, pageZoomed: false, now: now))
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.16, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewMotion.anchorTabID, second.id)
+        XCTAssertEqual(browser.activeID, first.id)
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .ended, by: 0, pageZoomed: false, now: now))
+        XCTAssertFalse(browser.tabOverview)
+        XCTAssertEqual(browser.activeID, second.id)
+        XCTAssertNil(browser.overviewMotion.hoveredTabID)
+
+        // Immediate dismiss pinch-out (<= 0.02) while hovering `first` activates `first`.
+        try await Task.sleep(for: .milliseconds(370))
+        now += 1.0
+        browser.openTabOverview()
+        try await Task.sleep(for: .milliseconds(370))
+        browser.overviewMotion.hoveredTabID = first.id
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .began, by: 0, pageZoomed: false, now: now))
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.32, pageZoomed: false, now: now))
+        XCTAssertFalse(browser.tabOverview)
+        XCTAssertEqual(browser.activeID, first.id)
+        XCTAssertNil(browser.overviewMotion.hoveredTabID)
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .ended, by: 0, pageZoomed: false, now: now))
+    }
+
+    func testTargetCardRectMathIsDeterministicAndFinite() {
+        let stage = CGSize(width: 1000, height: 700)
+        let first = TabOverviewOverlay.targetCardRect(for: 0, total: 6, in: stage)
+        let second = TabOverviewOverlay.targetCardRect(for: 1, total: 6, in: stage)
+        XCTAssertGreaterThan(first.width, 149)
+        XCTAssertGreaterThan(first.height, 90)
+        XCTAssertGreaterThan(second.minX, first.maxX)
+        XCTAssertEqual(first.minY, second.minY, accuracy: 0.001)
+
+        // Degenerate/non-finite sizes never produce NaN, Inf, or non-positive dimensions.
+        for bad in [CGSize.zero, CGSize(width: -10, height: CGFloat.nan), CGSize(width: CGFloat.infinity, height: 500)] {
+            let rect = TabOverviewOverlay.targetCardRect(for: -3, total: 0, in: bad)
+            XCTAssertTrue(rect.origin.x.isFinite && rect.origin.y.isFinite)
+            XCTAssertTrue(rect.width.isFinite && rect.height.isFinite)
+            XCTAssertGreaterThan(rect.width, 0)
+            XCTAssertGreaterThan(rect.height, 0)
+        }
+
+        // Matching exact stage aspect ratio ensures 1:1 edge-to-edge card scaling.
+        let tallStage = CGSize(width: 900, height: 810)
+        let exactRect = TabOverviewOverlay.targetCardRect(for: 0, total: 4, in: tallStage, aspectRatio: tallStage.height / tallStage.width)
+        XCTAssertEqual(exactRect.height / exactRect.width, tallStage.height / tallStage.width, accuracy: 0.001)
+    }
+
+    func testHapticLatchFiresOncePerThresholdCrossingAndResetsOnReversal() async throws {
+        let tab = Search.Tab(configuration: Web.configuration())
+        tab.show(InternalPage(.settings))
+        browser.prepare(tab)
+        browser.insert(tab, at: 0)
+        browser.select(tab)
+
+        var now: TimeInterval = 250
+        XCTAssertEqual(browser.overviewPinch.hapticFireCount, 0)
+        XCTAssertFalse(browser.handleOverviewPinch(phase: .began, by: 0, pageZoomed: false, now: now))
+        // Cross 0.35 -> fires once; continuing past -> no double fire.
+        XCTAssertFalse(browser.handleOverviewPinch(phase: .changed, by: -0.12, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewPinch.hapticFireCount, 1)
+        XCTAssertFalse(browser.handleOverviewPinch(phase: .changed, by: -0.06, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewPinch.hapticFireCount, 1)
+        // Reverse back below 0.35 then cross again -> re-arms and fires once more.
+        XCTAssertFalse(browser.handleOverviewPinch(phase: .changed, by: 0.10, pageZoomed: false, now: now))
+        XCTAssertLessThan(browser.overviewProgress, 0.35)
+        XCTAssertFalse(browser.handleOverviewPinch(phase: .changed, by: -0.10, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewPinch.hapticFireCount, 2)
+        XCTAssertFalse(browser.handleOverviewPinch(phase: .ended, by: 0, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewPinch.hapticFireCount, 2, "Commit on .ended must not double-fire haptic")
+
+        try await Task.sleep(for: .milliseconds(370))
+        now += 1.0
+        let baseline = browser.overviewPinch.hapticFireCount
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .began, by: 0, pageZoomed: false, now: now))
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.12, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewPinch.hapticFireCount, baseline + 1)
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.20, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewPinch.hapticFireCount, baseline + 1)
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .ended, by: 0, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewPinch.hapticFireCount, baseline + 1)
+    }
+
+    func testPartialPinchReversalAndCancelledNeverHangIntermediateProgress() async throws {
+        let tab = Search.Tab(configuration: Web.configuration())
+        tab.show(InternalPage(.settings))
+        browser.prepare(tab)
+        browser.insert(tab, at: 0)
+        browser.select(tab)
+
+        var now: TimeInterval = 300
+        // Partial pinch-in reversing past 0 and cancelling never leaves progress stuck.
+        XCTAssertFalse(browser.handleOverviewPinch(phase: .began, by: 0, pageZoomed: false, now: now))
+        XCTAssertFalse(browser.handleOverviewPinch(phase: .changed, by: -0.08, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewProgress, 0.25, accuracy: 0.001)
+        XCTAssertFalse(browser.handleOverviewPinch(phase: .changed, by: 0.10, pageZoomed: false, now: now))
+        XCTAssertFalse(browser.handleOverviewPinch(phase: .cancelled, by: 0, pageZoomed: false, now: now))
+        try await Task.sleep(for: .milliseconds(370))
+        XCTAssertFalse(browser.tabOverview)
+        XCTAssertEqual(browser.overviewProgress, 0.0, accuracy: 0.001)
+        XCTAssertFalse(browser.overviewMotion.isInteracting)
+        XCTAssertNil(browser.overviewMotion.anchorTabID)
+
+        // Outward pinch while open reversing back past 0 settles cleanly to 1.0.
+        now += 1.0
+        browser.openTabOverview()
+        try await Task.sleep(for: .milliseconds(370))
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .began, by: 0, pageZoomed: false, now: now))
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.10, pageZoomed: false, now: now))
+        XCTAssertTrue(browser.overviewMotion.isInteracting)
+        XCTAssertLessThan(browser.overviewProgress, 1.0)
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: -0.12, pageZoomed: false, now: now))
+        XCTAssertFalse(browser.overviewMotion.isInteracting)
+        XCTAssertEqual(browser.overviewProgress, 1.0, accuracy: 0.001)
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .ended, by: 0, pageZoomed: false, now: now))
+        try await Task.sleep(for: .milliseconds(370))
+        XCTAssertTrue(browser.tabOverview)
+        XCTAssertEqual(browser.overviewProgress, 1.0, accuracy: 0.001)
+        XCTAssertNil(browser.overviewMotion.anchorTabID)
     }
 
     func testPinchYieldsWhenPageIsZoomedInOrPinchingOutToZoom() {
@@ -417,12 +627,16 @@ final class TabOverviewTests: XCTestCase {
         XCTAssertTrue(web.allowsMagnification)
         XCTAssertEqual(web.magnification, 1.0, accuracy: 0.0001)
 
-        // Gesture starting open (startedOpen == true): always returns true across all phases and trailing momentum.
+        // Gesture starting open (startedOpen == true): always returns true across all phases and trailing momentum,
+        // and immediately dismisses at <= 0.02 while continuing to consume remaining events.
         now += OverviewPinchState.cooldown + 0.05
         XCTAssertTrue(browser.handleOverviewPinch(phase: .began, by: 0, pageZoomed: false, now: now))
         XCTAssertTrue(browser.handleOverviewPinch(phase: .stationary, by: 0, pageZoomed: false, now: now))
-        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.25, pageZoomed: false, now: now))
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.32, pageZoomed: false, now: now))
+        XCTAssertEqual(browser.overviewProgress, 0.0, accuracy: 0.001)
         XCTAssertFalse(browser.tabOverview)
+        XCTAssertFalse(browser.overviewMotion.isInteracting)
+        XCTAssertNil(browser.overviewMotion.anchorTabID)
         XCTAssertTrue(browser.handleOverviewPinch(phase: .ended, by: 0, pageZoomed: false, now: now))
         XCTAssertTrue(browser.handleOverviewMomentum(phase: .began))
         XCTAssertTrue(browser.handleOverviewMomentum(phase: .changed))
@@ -454,7 +668,7 @@ final class TabOverviewTests: XCTestCase {
 
         let now: TimeInterval = 700
         XCTAssertTrue(browser.handleOverviewPinch(phase: .began, by: 0, pageZoomed: true, now: now))
-        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.25, pageZoomed: true, now: now))
+        XCTAssertTrue(browser.handleOverviewPinch(phase: .changed, by: 0.32, pageZoomed: true, now: now))
         XCTAssertFalse(browser.tabOverview)
         XCTAssertTrue(browser.handleOverviewPinch(phase: .ended, by: 0, pageZoomed: true, now: now))
         XCTAssertEqual(web.magnification, 1.6, accuracy: 0.0001)

@@ -1,161 +1,349 @@
 import AppKit
 import SwiftUI
 
+/// Snapshot kept during close animations after `browser.tabOverview` flips false.
+struct TabOverviewClosingSnapshot {
+    let tabs: [Tab]
+    let totalCount: Int
+    let query: String
+    let activeID: Tab.ID?
+    let selectedID: Tab.ID?
+    let anchorID: Tab.ID?
+}
+
+/// High-frequency GPU animation driver for Tab Overview (`progress` 0 = full stage, 1 = full grid)
+/// isolated from `Browser` so 60/120Hz `.changed` ticks never invalidate `ContentView`.
+@MainActor
+final class TabOverviewMotion: ObservableObject {
+    static let settleDuration: TimeInterval = 0.32
+    static let settleCurve: Animation = .timingCurve(0.22, 1.0, 0.36, 1.0, duration: settleDuration)
+
+    @Published var progress: CGFloat = 0
+    @Published var isInteracting = false
+    @Published var isSettling = false
+    @Published var anchorTabID: Tab.ID?
+    @Published var hoveredTabID: Tab.ID?
+    @Published var closingSnapshot: TabOverviewClosingSnapshot?
+    var generation: UInt64 = 0
+}
+
 /// In-stage grid overlay displaying open tabs in the active space as Safari-style
-/// preview cards. Uses cached `overviewThumbnail` images when available and
-/// falls back to `TabOverviewFallbackView` without waking sleeping tabs.
+/// preview cards driven by a single-plane GPU camera zoom anchored on the active
+/// or selected card.
 struct TabOverviewOverlay: View {
     @ObservedObject var browser: Browser
+    @ObservedObject var motion: TabOverviewMotion
     var topHairline = false
 
-    @State private var hoveredID: Tab.ID?
     @State private var columnsCount = 1
 
     private static let columnSpacing: CGFloat = 22
     private static let rowSpacing: CGFloat = 26
+    private static let topPadding: CGFloat = 28
+    private static let bottomPadding: CGFloat = 32
     private static let minCardWidth: CGFloat = 205
     private static let maxCardWidth: CGFloat = 320
     private static let maxColumns = 5
     private static let headerHeight: CGFloat = 22
+    private static let headerSpacing: CGFloat = 7
+    private static let cardCornerRadius: CGFloat = 10
+
+    init(browser: Browser, topHairline: Bool = false) {
+        self.browser = browser
+        self.motion = browser.overviewMotion
+        self.topHairline = topHairline
+    }
+
+    init(browser: Browser, motion: TabOverviewMotion, topHairline: Bool = false) {
+        self.browser = browser
+        self.motion = motion
+        self.topHairline = topHairline
+    }
 
     var body: some View {
-        if browser.tabOverview {
-            let allTabs = browser.displayedTabs
-            let tabs = browser.filteredOverviewTabs
-            let isFiltering = !browser.tabOverviewQuery.isEmpty
-            let showsNewTabTile = !isFiltering || !tabs.isEmpty
-            let totalTiles = tabs.count + (showsNewTabTile ? 1 : 0)
+        let showing = browser.tabOverview
+            || motion.isInteracting
+            || motion.isSettling
+            || motion.closingSnapshot != nil
+            || motion.progress > 0.001
+        ZStack {
+            if showing {
+                let allTabs = browser.displayedTabs
+                let liveTabs = browser.filteredOverviewTabs
+                let tabs = motion.closingSnapshot?.tabs ?? liveTabs
+                let totalCount = motion.closingSnapshot?.totalCount ?? allTabs.count
+                let query = motion.closingSnapshot?.query ?? browser.tabOverviewQuery
+                let isFiltering = !query.isEmpty
+                let showsNewTabTile = !isFiltering || !tabs.isEmpty
+                let totalTiles = tabs.count + (showsNewTabTile ? 1 : 0)
+                let currentActiveID = motion.closingSnapshot?.activeID ?? browser.activeID
+                let currentSelectedID = motion.closingSnapshot?.selectedID ?? browser.tabOverviewSelectedID
+                let anchorID = motion.anchorTabID
+                    ?? motion.closingSnapshot?.anchorID
+                    ?? currentSelectedID
+                    ?? currentActiveID
+                    ?? tabs.first?.id
+                let progress = Self.clampedProgress(motion.progress)
 
-            GeometryReader { geometry in
-                let horizontalPadding: CGFloat = min(40, max(20, geometry.size.width * 0.035))
-                let topPadding: CGFloat = 28
-                let bottomPadding: CGFloat = 32
-                let gridWidth = max(180, geometry.size.width - horizontalPadding * 2)
-                let layout = Self.gridLayout(for: max(1, totalTiles), availableWidth: gridWidth)
-                let gridItems = Array(
-                    repeating: GridItem(.fixed(layout.cardWidth), spacing: Self.columnSpacing, alignment: .top),
-                    count: layout.columns
-                )
+                GeometryReader { geometry in
+                    let stageSize = Self.sanitizedStageSize(geometry.size)
+                    let horizontalPadding = Self.horizontalPadding(for: stageSize.width)
+                    let gridWidth = max(180, stageSize.width - horizontalPadding * 2)
+                    let stageAspect = Self.stageAspectRatio(for: stageSize)
+                    let layout = Self.gridLayout(
+                        for: max(1, totalTiles),
+                        availableWidth: gridWidth,
+                        aspectRatio: stageAspect
+                    )
+                    let gridItems = Array(
+                        repeating: GridItem(.fixed(layout.cardWidth), spacing: Self.columnSpacing, alignment: .top),
+                        count: layout.columns
+                    )
+                    let anchorIndex = anchorID.flatMap { id in tabs.firstIndex(where: { $0.id == id }) } ?? 0
+                    let camera = Self.cameraTransform(
+                        anchorIndex: anchorIndex,
+                        totalTiles: max(1, totalTiles),
+                        stageSize: stageSize,
+                        aspectRatio: stageAspect,
+                        progress: progress
+                    )
 
-                ZStack(alignment: .topTrailing) {
-                    Palette.frame
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .contentShape(Rectangle())
-                        .onTapGesture { browser.closeTabOverview() }
+                    ZStack(alignment: .topTrailing) {
+                        Palette.frame
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .opacity(1.0)
+                            .contentShape(Rectangle())
+                            .onTapGesture { browser.closeTabOverview() }
 
-                    if tabs.isEmpty && isFiltering {
-                        VStack(spacing: 10) {
-                            Text("No matching tabs")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(Palette.ink)
-                            Button("Clear Filter") {
-                                browser.setTabOverviewQuery("")
-                            }
-                            .buttonStyle(.plain)
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(Palette.muted)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 5)
-                            .background(Palette.ground.opacity(0.85), in: Capsule())
-                            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        ScrollViewReader { proxy in
-                            ScrollView(.vertical, showsIndicators: true) {
-                                LazyVGrid(columns: gridItems, alignment: .center, spacing: Self.rowSpacing) {
-                                    ForEach(tabs) { tab in
-                                        let split = browser.split(for: tab)
-                                        let partner = split.flatMap { pair in
-                                            browser.tabs.first { $0.id == pair.partner(of: tab.id) }
-                                        }
-                                        let isActive = tab.id == browser.activeID
-                                            || (split?.contains(browser.activeID ?? UUID()) == true)
-                                        let isSelected = tab.id == browser.tabOverviewSelectedID
-
-                                        TabOverviewCard(
-                                            tab: tab,
-                                            partner: partner,
-                                            width: layout.cardWidth,
-                                            previewHeight: layout.previewHeight,
-                                            headerHeight: Self.headerHeight,
-                                            isActive: isActive,
-                                            isSelected: isSelected,
-                                            isHovered: hoveredID == tab.id,
-                                            onHover: { hovering in
-                                                if hovering {
-                                                    hoveredID = tab.id
-                                                } else if hoveredID == tab.id {
-                                                    hoveredID = nil
+                        Group {
+                            if tabs.isEmpty && isFiltering {
+                                VStack(spacing: 10) {
+                                    Text("No matching tabs")
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundStyle(Palette.ink)
+                                    Button("Clear Filter") {
+                                        browser.setTabOverviewQuery("")
+                                    }
+                                    .buttonStyle(.plain)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(Palette.muted)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 5)
+                                    .background(Palette.ground.opacity(0.85), in: Capsule())
+                                    .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+                                }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } else {
+                                ScrollViewReader { proxy in
+                                    ScrollView(.vertical, showsIndicators: progress >= 0.999 && !motion.isInteracting) {
+                                        LazyVGrid(columns: gridItems, alignment: .center, spacing: Self.rowSpacing) {
+                                            ForEach(tabs) { tab in
+                                                let split = browser.split(for: tab)
+                                                let partner = split.flatMap { pair in
+                                                    browser.tabs.first { $0.id == pair.partner(of: tab.id) }
                                                 }
-                                            },
-                                            onSelect: { browser.pickFromTabOverview(tab) },
-                                            onClose: { browser.closeFromTabOverview(tab) }
-                                        )
-                                        .id(tab.id)
-                                    }
+                                                let isActive = tab.id == currentActiveID
+                                                    || (split?.contains(currentActiveID ?? UUID()) == true)
+                                                let isSelected = tab.id == currentSelectedID
 
-                                    if showsNewTabTile {
-                                        TabOverviewNewTabCard(
-                                            width: layout.cardWidth,
-                                            previewHeight: layout.previewHeight,
-                                            headerHeight: Self.headerHeight,
-                                            action: { browser.newTabFromOverview() }
+                                                TabOverviewCard(
+                                                    tab: tab,
+                                                    partner: partner,
+                                                    width: layout.cardWidth,
+                                                    previewHeight: layout.previewHeight,
+                                                    headerHeight: Self.headerHeight,
+                                                    cornerRadius: Self.cardCornerRadius * progress,
+                                                    chromeProgress: progress,
+                                                    isActive: isActive,
+                                                    isSelected: isSelected,
+                                                    isHovered: motion.hoveredTabID == tab.id,
+                                                    onHover: { hovering in
+                                                        if hovering {
+                                                            motion.hoveredTabID = tab.id
+                                                        } else if motion.hoveredTabID == tab.id {
+                                                            motion.hoveredTabID = nil
+                                                        }
+                                                    },
+                                                    onSelect: { browser.pickFromTabOverview(tab) },
+                                                    onClose: { browser.closeFromTabOverview(tab) }
+                                                )
+                                                .id(tab.id)
+                                            }
+
+                                            if showsNewTabTile {
+                                                TabOverviewNewTabCard(
+                                                    width: layout.cardWidth,
+                                                    previewHeight: layout.previewHeight,
+                                                    headerHeight: Self.headerHeight,
+                                                    cornerRadius: Self.cardCornerRadius * progress,
+                                                    chromeProgress: progress,
+                                                    action: { browser.newTabFromOverview() }
+                                                )
+                                            }
+                                        }
+                                        .padding(.horizontal, horizontalPadding)
+                                        .padding(.top, Self.topPadding)
+                                        .padding(.bottom, Self.bottomPadding)
+                                        .frame(maxWidth: .infinity, minHeight: stageSize.height, alignment: .top)
+                                        .background(
+                                            Color.clear
+                                                .contentShape(Rectangle())
+                                                .onTapGesture { browser.closeTabOverview() }
                                         )
                                     }
-                                }
-                                .padding(.horizontal, horizontalPadding)
-                                .padding(.top, topPadding)
-                                .padding(.bottom, bottomPadding)
-                                .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .top)
-                                .background(
-                                    Color.clear
-                                        .contentShape(Rectangle())
-                                        .onTapGesture { browser.closeTabOverview() }
-                                )
-                            }
-                            .onChange(of: browser.tabOverviewSelectedID) { _, id in
-                                guard let id else { return }
-                                withAnimation(Motion.quick) {
-                                    proxy.scrollTo(id, anchor: .center)
+                                    .onAppear {
+                                        if let id = anchorID ?? currentSelectedID ?? currentActiveID {
+                                            proxy.scrollTo(id, anchor: .center)
+                                        }
+                                    }
+                                    .onChange(of: browser.tabOverviewSelectedID) { _, id in
+                                        guard browser.tabOverview, let id else { return }
+                                        withAnimation(Motion.quick) {
+                                            proxy.scrollTo(id, anchor: .center)
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
+                        .frame(width: stageSize.width, height: stageSize.height)
+                        .opacity(1.0)
+                        .compositingGroup()
+                        .scaleEffect(camera.scale, anchor: .center)
+                        .offset(x: camera.offsetX, y: camera.offsetY)
 
-                    if isFiltering {
-                        searchPill(shownCount: tabs.count, totalCount: allTabs.count)
-                            .padding(.top, 14)
-                            .padding(.trailing, 18)
+                        if isFiltering {
+                            searchPill(query: query, shownCount: tabs.count, totalCount: totalCount)
+                                .padding(.top, 14)
+                                .padding(.trailing, 18)
+                                .opacity(Double(progress))
+                        }
                     }
-                }
-                .overlay(alignment: .top) {
-                    if topHairline {
-                        Rectangle()
-                            .fill(Palette.hairline)
-                            .frame(height: 1)
-                            .allowsHitTesting(false)
+                    .overlay(alignment: .top) {
+                        if topHairline {
+                            Rectangle()
+                                .fill(Palette.hairline)
+                                .frame(height: 1)
+                                .opacity(1.0)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                    .onChange(of: layout.columns, initial: true) { _, next in
+                        if columnsCount != next {
+                            columnsCount = next
+                            browser.tabOverviewColumns = next
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .transition(.opacity)
-                .onChange(of: layout.columns, initial: true) { _, next in
-                    if columnsCount != next {
-                        columnsCount = next
-                        browser.tabOverviewColumns = next
-                    }
-                }
+                .transition(.identity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .transition(.identity)
+        .allowsHitTesting(browser.tabOverview && !motion.isInteracting)
     }
 
-    private func searchPill(shownCount: Int, totalCount: Int) -> some View {
+    private static func cameraTransform(
+        anchorIndex: Int,
+        totalTiles: Int,
+        stageSize: CGSize,
+        aspectRatio: CGFloat,
+        progress: CGFloat
+    ) -> (scale: CGFloat, offsetX: CGFloat, offsetY: CGFloat) {
+        let safeStage = sanitizedStageSize(stageSize)
+        guard safeStage.width > 1, safeStage.height > 1 else { return (1, 0, 0) }
+        let cardRect = targetCardRect(for: anchorIndex, total: totalTiles, in: safeStage, aspectRatio: aspectRatio)
+        let safeCardW = cardRect.width.isFinite && cardRect.width > 1 ? cardRect.width : safeStage.width
+        let rawScale0 = min(6.0, max(1.0, safeStage.width / safeCardW))
+        let scale0 = rawScale0.isFinite && rawScale0 > 0 ? rawScale0 : 1.0
+        let zoomPower = max(0, 1 - clampedProgress(progress))
+        let rawScale = pow(scale0, zoomPower)
+        let scale = rawScale.isFinite && rawScale > 0 ? rawScale : 1.0
+        let rawOffsetX = (cardRect.midX - safeStage.width * 0.5) * (progress - scale)
+        let rawOffsetY = (cardRect.midY - safeStage.height * 0.5) * (progress - scale)
+        let offsetX = rawOffsetX.isFinite ? rawOffsetX : 0
+        let offsetY = rawOffsetY.isFinite ? rawOffsetY : 0
+        return (scale, offsetX, offsetY)
+    }
+
+    private static func clampedProgress(_ raw: CGFloat) -> CGFloat {
+        guard raw.isFinite else { return 0 }
+        return min(1, max(0, raw))
+    }
+
+    private static func sanitizedStageSize(_ raw: CGSize) -> CGSize {
+        let w = raw.width.isFinite && raw.width > 1 ? raw.width : 1
+        let h = raw.height.isFinite && raw.height > 1 ? raw.height : 1
+        return CGSize(width: w, height: h)
+    }
+
+    private static func stageAspectRatio(for stageSize: CGSize) -> CGFloat {
+        guard stageSize.width.isFinite, stageSize.width > 1,
+              stageSize.height.isFinite, stageSize.height > 1 else {
+            return 0.62
+        }
+        let ratio = stageSize.height / stageSize.width
+        return ratio.isFinite && ratio > 0 ? ratio : 0.62
+    }
+
+    private static func horizontalPadding(for stageWidth: CGFloat) -> CGFloat {
+        let safeW = stageWidth.isFinite && stageWidth > 0 ? stageWidth : 1
+        return min(40, max(20, safeW * 0.035))
+    }
+
+    /// Computes the exact preview rect of card `index` inside the grid using the same
+    /// padding, spacing, and column math as `gridLayout(for:availableWidth:aspectRatio:)`,
+    /// without any `PreferenceKey` or nested `GeometryReader` measurements.
+    static func targetCardRect(
+        for index: Int,
+        total: Int,
+        in stageSize: CGSize,
+        aspectRatio: CGFloat = 0.62
+    ) -> CGRect {
+        let safeStage = sanitizedStageSize(stageSize)
+        let horizontalPadding = horizontalPadding(for: safeStage.width)
+        let gridWidth = max(180, safeStage.width - horizontalPadding * 2)
+        let safeTotal = max(1, total)
+        let layout = gridLayout(for: safeTotal, availableWidth: gridWidth, aspectRatio: aspectRatio)
+        let cols = max(1, layout.columns)
+        let clampedIndex = max(0, min(safeTotal - 1, index))
+        let row = clampedIndex / cols
+        let col = clampedIndex % cols
+
+        let startX = (safeStage.width - layout.contentWidth) * 0.5
+        let rawX = startX + CGFloat(col) * (layout.cardWidth + columnSpacing)
+        let rowStride = headerHeight + headerSpacing + layout.previewHeight + rowSpacing
+        let rawPreviewY = topPadding + CGFloat(row) * rowStride + headerHeight + headerSpacing
+
+        let totalRows = max(1, (safeTotal + cols - 1) / cols)
+        let totalHeight = topPadding
+            + CGFloat(totalRows) * (headerHeight + headerSpacing + layout.previewHeight)
+            + CGFloat(max(0, totalRows - 1)) * rowSpacing
+            + bottomPadding
+        let maxScroll = max(0, totalHeight - safeStage.height)
+        let scrollOffset: CGFloat
+        if maxScroll > 0 {
+            let desired = rawPreviewY + layout.previewHeight * 0.5 - safeStage.height * 0.5
+            scrollOffset = min(maxScroll, max(0, desired))
+        } else {
+            scrollOffset = 0
+        }
+        let rawY = rawPreviewY - scrollOffset
+
+        let x = rawX.isFinite ? rawX : 0
+        let y = rawY.isFinite ? rawY : 0
+        let w = layout.cardWidth.isFinite && layout.cardWidth > 0 ? layout.cardWidth : 1
+        let h = layout.previewHeight.isFinite && layout.previewHeight > 0 ? layout.previewHeight : 1
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
+    private func searchPill(query: String, shownCount: Int, totalCount: Int) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(Palette.muted)
-            Text(browser.tabOverviewQuery)
+            Text(query)
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1)
@@ -185,14 +373,18 @@ struct TabOverviewOverlay: View {
 
     static func gridLayout(
         for tabCount: Int,
-        availableWidth: CGFloat
+        availableWidth: CGFloat,
+        aspectRatio: CGFloat = 0.62
     ) -> (columns: Int, cardWidth: CGFloat, previewHeight: CGFloat, contentWidth: CGFloat) {
         let count = max(1, tabCount)
-        let fitColumns = max(1, min(maxColumns, Int((availableWidth + columnSpacing) / (minCardWidth + columnSpacing))))
+        let safeWidth = availableWidth.isFinite && availableWidth > 1 ? availableWidth : 180
+        let fitColumns = max(1, min(maxColumns, Int((safeWidth + columnSpacing) / (minCardWidth + columnSpacing))))
         let columns = min(count, fitColumns)
-        let rawWidth = (availableWidth - CGFloat(columns - 1) * columnSpacing) / CGFloat(columns)
-        let cardWidth = min(maxCardWidth, max(150, floor(rawWidth)))
-        let previewHeight = (cardWidth * 0.62).rounded()
+        let rawWidth = (safeWidth - CGFloat(columns - 1) * columnSpacing) / CGFloat(columns)
+        let cardWidth = min(maxCardWidth, max(150, floor(rawWidth.isFinite ? rawWidth : 150)))
+        let safeAspect = aspectRatio.isFinite && aspectRatio > 0 ? aspectRatio : 0.62
+        let rawPreview = cardWidth * safeAspect
+        let previewHeight = rawPreview.isFinite && rawPreview > 0 ? rawPreview : 93
         let contentWidth = CGFloat(columns) * cardWidth + CGFloat(columns - 1) * columnSpacing
         return (columns, cardWidth, previewHeight, contentWidth)
     }
@@ -205,6 +397,8 @@ private struct TabOverviewCard: View {
     let width: CGFloat
     let previewHeight: CGFloat
     let headerHeight: CGFloat
+    let cornerRadius: CGFloat
+    let chromeProgress: CGFloat
     let isActive: Bool
     let isSelected: Bool
     let isHovered: Bool
@@ -233,6 +427,9 @@ private struct TabOverviewCard: View {
     }
 
     var body: some View {
+        let safeCorner = cornerRadius.isFinite && cornerRadius >= 0 ? cornerRadius : 0
+        let safeChrome = chromeProgress.isFinite ? Double(min(1, max(0, chromeProgress))) : 1.0
+
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 Mark(icon: tab.icon, letter: tab.monogram, size: 13, dim: tab.asleep)
@@ -271,31 +468,41 @@ private struct TabOverviewCard: View {
             }
             .frame(height: headerHeight)
             .padding(.horizontal, 2)
+            .opacity(safeChrome)
 
             Button(action: onSelect) {
                 ZStack {
                     if let partner {
                         HStack(spacing: 2) {
-                            TabOverviewThumbnail(tab: tab, iconSize: 24)
-                            TabOverviewThumbnail(tab: partner, iconSize: 24)
+                            TabOverviewThumbnail(tab: tab, iconSize: 24, fallbackOpacity: safeChrome)
+                            TabOverviewThumbnail(tab: partner, iconSize: 24, fallbackOpacity: safeChrome)
                         }
                     } else {
-                        TabOverviewThumbnail(tab: tab, iconSize: 32)
+                        TabOverviewThumbnail(tab: tab, iconSize: 32, fallbackOpacity: safeChrome)
+                    }
+                }
+                .onAppear {
+                    if tab.overviewThumbnail == nil {
+                        tab.hydrateOverviewThumbnailFromPictureIfNeeded()
+                    }
+                    if let partner, partner.overviewThumbnail == nil {
+                        partner.hydrateOverviewThumbnailFromPictureIfNeeded()
                     }
                 }
                 .frame(width: width, height: previewHeight)
                 .background(Palette.ground)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: safeCorner, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: safeCorner, style: .continuous)
                         .strokeBorder(borderColor, lineWidth: borderWidth)
+                        .opacity(safeChrome)
                 )
                 .shadow(
-                    color: .black.opacity(isHovered || isSelected ? 0.16 : 0.08),
+                    color: .black.opacity((isHovered || isSelected ? 0.16 : 0.08) * safeChrome),
                     radius: isHovered || isSelected ? 12 : 6,
                     y: isHovered || isSelected ? 4 : 2
                 )
-                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: safeCorner, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Switch to \(caption)")
@@ -313,27 +520,33 @@ private struct TabOverviewNewTabCard: View {
     let width: CGFloat
     let previewHeight: CGFloat
     let headerHeight: CGFloat
+    let cornerRadius: CGFloat
+    let chromeProgress: CGFloat
     let action: () -> Void
 
     @State private var hovered = false
 
     var body: some View {
+        let safeCorner = cornerRadius.isFinite && cornerRadius >= 0 ? cornerRadius : 0
+        let safeChrome = chromeProgress.isFinite ? Double(min(1, max(0, chromeProgress))) : 1.0
+
         VStack(alignment: .leading, spacing: 7) {
             Color.clear
                 .frame(height: headerHeight)
 
             Button(action: action) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: safeCorner, style: .continuous)
                         .fill(Palette.ground.opacity(hovered ? 0.85 : 0.50))
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: safeCorner, style: .continuous)
                         .strokeBorder(hovered ? Palette.ink.opacity(0.28) : Palette.hairline, lineWidth: 1)
                     Image(systemName: "plus")
                         .font(.system(size: 24, weight: .light))
                         .foregroundStyle(hovered ? Palette.ink : Palette.muted)
                 }
+                .opacity(safeChrome)
                 .frame(width: width, height: previewHeight)
-                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: safeCorner, style: .continuous))
             }
             .buttonStyle(.plain)
             .onHover { hovered = $0 }
@@ -345,23 +558,33 @@ private struct TabOverviewNewTabCard: View {
     }
 }
 
-/// Stateful per-gesture ownership, threshold, and cooldown guard for trackpad
-/// pinch-to-open / pinch-to-dismiss so WKWebView always receives complete
-/// gesture lifecycles when starting from a page, while dismiss gestures are
-/// consumed in full.
+/// Stateful per-gesture ownership, interactive progress, threshold, and cooldown
+/// guard for 60/120Hz trackpad pinch-to-open / pinch-to-dismiss.
 struct OverviewPinchState {
-    static let openThreshold: CGFloat = 0.18
-    static let dismissThreshold: CGFloat = 0.18
+    static let dragDistance: CGFloat = 0.32
+    static let openCommitProgress: CGFloat = 0.35
+    static let dismissCommitProgress: CGFloat = 0.65
+    static let immediateDismissProgress: CGFloat = 0.02
     static let zoomPassThreshold: CGFloat = 0.015
     static let cooldown: TimeInterval = 0.40
 
     private(set) var startedOpen = false
     private(set) var yieldedToPage = false
-    private(set) var pendingOpen = false
+    private(set) var interactiveOpenBegan = false
+    private(set) var interactiveCloseBegan = false
     private(set) var accumulated: CGFloat = 0
     private(set) var triggered = false
     private(set) var consumingMomentum = false
+    private(set) var hapticFired = false
+    private(set) var hapticFireCount = 0
     private(set) var lastTriggerTime: TimeInterval = -.greatestFiniteMagnitude
+
+    private mutating func fireHapticIfNeeded() {
+        guard !hapticFired else { return }
+        hapticFired = true
+        hapticFireCount += 1
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
 
     mutating func handle(
         phase: NSEvent.Phase,
@@ -369,31 +592,68 @@ struct OverviewPinchState {
         overviewOpen: Bool,
         canOpen: Bool,
         now: TimeInterval,
-        open: () -> Void,
-        dismiss: () -> Void
+        currentProgress: CGFloat,
+        onPreparePinchInSnapshot: () -> Void = {},
+        onBeginOpenInteractive: () -> Void,
+        onBeginCloseInteractive: () -> Void,
+        onProgress: (CGFloat) -> Void,
+        onCancelInteractiveOpen: () -> Void,
+        onCommitOpen: () -> Void,
+        onImmediateDismiss: () -> Void,
+        onCommitClose: () -> Void,
+        onCancelClose: () -> Void
     ) -> Bool {
-        switch phase {
-        case .mayBegin:
+        if phase == .mayBegin {
             return overviewOpen
+        }
 
-        case .began:
+        if phase == .began {
             startedOpen = overviewOpen
             consumingMomentum = startedOpen
-            pendingOpen = false
+            interactiveOpenBegan = false
+            interactiveCloseBegan = false
+            hapticFired = false
             accumulated = 0
             yieldedToPage = !startedOpen && !canOpen
             triggered = now - lastTriggerTime < Self.cooldown
+            if !startedOpen && !triggered && canOpen {
+                onPreparePinchInSnapshot()
+            }
             return startedOpen
+        }
 
-        case .changed:
+        if phase == .changed {
+            let delta = amount.isFinite ? amount : 0
             if startedOpen {
                 if !triggered {
-                    accumulated += amount
-                    if accumulated >= Self.dismissThreshold {
-                        triggered = true
-                        lastTriggerTime = now
-                        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-                        dismiss()
+                    accumulated += delta
+                    if accumulated > 0 {
+                        if !interactiveCloseBegan {
+                            interactiveCloseBegan = true
+                            onBeginCloseInteractive()
+                        }
+                        let rawNext = 1 - accumulated / Self.dragDistance
+                        let next = rawNext.isFinite ? min(1, max(0, rawNext)) : 1
+                        if next <= Self.dismissCommitProgress {
+                            fireHapticIfNeeded()
+                        } else if hapticFired {
+                            hapticFired = false
+                        }
+                        if next <= Self.immediateDismissProgress {
+                            triggered = true
+                            interactiveCloseBegan = false
+                            lastTriggerTime = now
+                            fireHapticIfNeeded()
+                            onImmediateDismiss()
+                        } else {
+                            onProgress(next)
+                        }
+                    } else {
+                        hapticFired = false
+                        if interactiveCloseBegan {
+                            interactiveCloseBegan = false
+                            onCancelClose()
+                        }
                     }
                 }
                 return true
@@ -402,44 +662,109 @@ struct OverviewPinchState {
             if !triggered && !yieldedToPage {
                 guard canOpen else {
                     yieldedToPage = true
+                    hapticFired = false
+                    if interactiveOpenBegan {
+                        interactiveOpenBegan = false
+                        onCancelInteractiveOpen()
+                    }
                     return false
                 }
-                accumulated += amount
+                accumulated += delta
                 if accumulated > Self.zoomPassThreshold {
                     yieldedToPage = true
+                    hapticFired = false
+                    if interactiveOpenBegan {
+                        interactiveOpenBegan = false
+                        onCancelInteractiveOpen()
+                    }
                     return false
                 }
-                if accumulated <= -Self.openThreshold {
-                    pendingOpen = true
-                    triggered = true
+                if accumulated < 0 {
+                    if !interactiveOpenBegan {
+                        interactiveOpenBegan = true
+                        onBeginOpenInteractive()
+                    }
+                    let rawNext = -accumulated / Self.dragDistance
+                    let next = rawNext.isFinite ? min(1, max(0, rawNext)) : 0
+                    if next >= Self.openCommitProgress {
+                        fireHapticIfNeeded()
+                    } else if hapticFired {
+                        hapticFired = false
+                    }
+                    onProgress(next)
+                } else {
+                    hapticFired = false
+                    if interactiveOpenBegan {
+                        interactiveOpenBegan = false
+                        onProgress(0)
+                        onCancelInteractiveOpen()
+                    }
                 }
             }
             return false
+        }
 
-        case .stationary:
+        if phase == .stationary {
             return startedOpen
+        }
 
-        case .ended, .cancelled:
+        if phase.contains(.ended) || phase.contains(.cancelled) {
             let consume = startedOpen
-            if startedOpen, phase == .ended, !triggered, accumulated >= Self.dismissThreshold {
-                lastTriggerTime = now
-                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-                dismiss()
-            } else if !startedOpen, phase == .ended, pendingOpen, !yieldedToPage, canOpen {
-                lastTriggerTime = now
-                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-                open()
+            let isCleanEnd = phase.contains(.ended) && !phase.contains(.cancelled)
+            if startedOpen {
+                if !triggered {
+                    if isCleanEnd && interactiveCloseBegan && currentProgress <= Self.dismissCommitProgress {
+                        lastTriggerTime = now
+                        fireHapticIfNeeded()
+                        onCommitClose()
+                    } else if interactiveCloseBegan || currentProgress < 0.999 {
+                        onCancelClose()
+                    }
+                }
+            } else if interactiveOpenBegan {
+                if isCleanEnd && !triggered && !yieldedToPage && canOpen,
+                   currentProgress >= Self.openCommitProgress {
+                    lastTriggerTime = now
+                    fireHapticIfNeeded()
+                    onCommitOpen()
+                } else {
+                    onCancelInteractiveOpen()
+                }
+            } else if !overviewOpen && currentProgress > 0.001 {
+                onCancelInteractiveOpen()
             }
             startedOpen = false
             yieldedToPage = false
-            pendingOpen = false
+            interactiveOpenBegan = false
+            interactiveCloseBegan = false
+            hapticFired = false
             accumulated = 0
             triggered = false
             return consume
-
-        default:
-            return startedOpen
         }
+
+        return startedOpen
+    }
+
+    mutating func cancelIfInteracting(
+        overviewOpen: Bool,
+        currentProgress: CGFloat,
+        resetToPage: () -> Void,
+        resetToGrid: () -> Void
+    ) {
+        if startedOpen || interactiveCloseBegan || (overviewOpen && currentProgress < 0.999) {
+            resetToGrid()
+        } else if interactiveOpenBegan || (!overviewOpen && currentProgress > 0.001) {
+            resetToPage()
+        }
+        startedOpen = false
+        yieldedToPage = false
+        interactiveOpenBegan = false
+        interactiveCloseBegan = false
+        hapticFired = false
+        accumulated = 0
+        triggered = false
+        consumingMomentum = false
     }
 
     mutating func handleMomentum(phase momentum: NSEvent.Phase) -> Bool {
