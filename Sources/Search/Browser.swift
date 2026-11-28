@@ -1960,12 +1960,15 @@ final class Browser: NSObject, ObservableObject {
     /// Cookies, caches, local storage — everything a site left on this Mac,
     /// in every space. Clearing it signs you out of everything, which is
     /// the point.
-    func clearSites() {
+    func clearSites(then done: @escaping () -> Void = {}) {
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        let cleared = DispatchGroup()
         // This profile's: another profile is another browser.
         for store in Spaces.stores(of: profileID) {
-            store.removeData(ofTypes: types, modifiedSince: .distantPast) {}
+            cleared.enter()
+            store.removeData(ofTypes: types, modifiedSince: .distantPast) { cleared.leave() }
         }
+        cleared.notify(queue: .main, execute: done)
         announce("Signed out of everything")
     }
 
@@ -1988,6 +1991,10 @@ final class Browser: NSObject, ObservableObject {
             cleared.enter()
             store.removeData(ofTypes: types, modifiedSince: .distantPast) { cleared.leave() }
         }
+        // And what Search fetched itself through its proxied session
+        // (ProxyNetwork.session: extensions from the Web Store, update
+        // checks), kept in ~/Library/Caches beside WebKit's (idea 1438).
+        URLCache.shared.removeAllCachedResponses()
         cleared.notify(queue: .main, execute: done)
         announce("Cache cleared")
     }

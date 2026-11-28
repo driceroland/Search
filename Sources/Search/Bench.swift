@@ -6443,6 +6443,13 @@ final class Bench {
                 browser.clearCache { answer(["ok": true]) }
                 return
             }
+            // History › Clear…'s other two lines, Cookies and sign-ins
+            // answered once every store of the profile is emptied.
+            if request["clearhistory"] as? Bool == true { browser.clearHistory() }
+            if request["clearsites"] as? Bool == true {
+                browser.clearSites { answer(["ok": true]) }
+                return
+            }
             answer(["ok": true])
 
         case "sidepanel":
