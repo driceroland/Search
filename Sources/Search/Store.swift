@@ -115,6 +115,9 @@ enum Store {
     /// at launch for every store, which an earlier run may have left at Always.
     @MainActor static func followCookies(_ store: WKWebsiteDataStore) {
         guard networking else { owedCookies.add(store); return }
+        // Its session cookies from the last run, before the first page is
+        // loaded into it (SessionCookies.swift).
+        SessionCookies.keep(store)
         let jar = store.httpCookieStore
         let policy = NSSelectorFromString("_setCookieAcceptPolicy:completionHandler:")
         guard jar.responds(to: policy) else { return }
@@ -148,6 +151,9 @@ enum Store {
         owedCookies.removeAllObjects()
         signIns.forEach(followSignIns)
         cookies.forEach(followCookies)
+        // Every store there is, not only those still waiting above: their
+        // session cookies from the last run come back before the page loads.
+        Spaces.everyStore.forEach(SessionCookies.keep)
     }
 
     /// Started cold with the first page, WebKit's network process held it

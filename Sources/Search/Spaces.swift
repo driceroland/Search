@@ -339,6 +339,8 @@ enum Spaces {
     /// it go: a space's own, or a profile's (see Profiles.delete).
     /// `store`: nil for one never opened this run, removed by its id alone.
     @MainActor static func eraseStore(_ store: WKWebsiteDataStore?, id: UUID) {
+        // Its saved session cookies, by id: the store may never have been opened.
+        SessionCookies.forget(identifier: id)
         if let store {
             guard store !== Store.websites else { return }
             Browsers.all.first?.forgetDownloads(of: store)

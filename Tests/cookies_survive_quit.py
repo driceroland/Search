@@ -9,6 +9,7 @@ after (or ten seconds after) and starts the same world again: the next page
 must be sent and see all of it. With Prevent cross-site tracking on and off.
 Nothing here makes, shows or brings forward a window.
 """
+import os
 import shutil
 import subprocess
 import sys
@@ -57,7 +58,9 @@ class H(BaseHTTPRequestHandler):
         head = []
         if self.path.startswith("/set"):
             mark = self.path.split("?", 1)[1]
-            head = [("Set-Cookie", f"srv={mark}; Max-Age=86400; Path=/; HttpOnly")]
+            head = [("Set-Cookie", f"srv={mark}; Max-Age=86400; Path=/; HttpOnly"),
+                    # A sign-in many sites keep as a session cookie: no expiry.
+                    ("Set-Cookie", f"sess={mark}; Path=/; HttpOnly")]
             # The consent-style frame: another site (localhost against
             # 127.0.0.1) sets its own cookie from inside the page.
             body = f"""<!doctype html><title>set</title><script>
@@ -104,7 +107,23 @@ def check(host="127.0.0.1"):
     return wait(id, "window.got") or {}
 
 
-def case(t, mark, after, **prefs):
+def stop(how):
+    """How the browser ends: ⌘Q ("quit"), a TERM like the one `kill` or a
+    quitting installer sends ("term"), or KILL, the way a crash or a force
+    quit ends it ("kill")."""
+    if how == "quit": return sv.quit()
+    for p in sv.pids(): subprocess.run(["kill", "-KILL" if how == "kill" else "-TERM", p])
+    for _ in range(50):
+        if not sv.pids(): break
+        time.sleep(0.2)
+
+
+# COOKIES_ONLY=fast,kill runs just those cases, in the store made by identifier.
+ONLY = [m for m in os.environ.get("COOKIES_ONLY", "").split(",") if m]
+
+
+def case(t, mark, after, how="quit", **prefs):
+    if ONLY and (mark not in ONLY or STORE): return
     tag = f"{STORE}{mark}: "
     sv.setup(**prefs)
     if STORE: forget_copy_store()
@@ -115,8 +134,9 @@ def case(t, mark, after, **prefs):
     before = check()
     t.ok(tag + "before quitting, sent both cookies", f"srv={mark}" in before.get("sent", "") and f"js={mark}" in before.get("sent", ""), before)
     time.sleep(after)
-    sv.quit(); sv.launch()
+    stop(how); sv.launch()
     got = check()
+    t.ok(tag + "after relaunch, the session cookie is sent", f"sess={mark}" in got.get("sent", ""), got)
     t.ok(tag + "after relaunch, the server's HttpOnly cookie is sent", f"srv={mark}" in got.get("sent", ""), got)
     t.ok(tag + "after relaunch, the script's cookie is sent", f"js={mark}" in got.get("sent", ""), got)
     t.ok(tag + "after relaunch, local storage is there", got.get("ls") == mark, got)
@@ -145,6 +165,9 @@ def main():
             sv.APP = own_copy() if store else built
             case(t, "fast", 0)
             case(t, "slow", 10)
+            case(t, "term", 0, "term")
+            case(t, "kill", 0, "kill")
+            case(t, "killslow", 10, "kill")
             case(t, "fastkeep", 0, **{"sites.keep": True})
             case(t, "slowkeep", 10, **{"sites.keep": True})
             sv.finish()
