@@ -8749,10 +8749,25 @@ final class Browser: NSObject, ObservableObject {
 
     // MARK: - the address field
 
+    /// The address bar kept in sight (Settings › Always show the address
+    /// bar) is on screen: in the row above the page, which stays with the
+    /// column folded away, or at the top of the column or before the tabs
+    /// across the top while they are out. Not while a page fills the screen,
+    /// nor in a column of icons, which has no room for it.
+    var addressLineInSight: Bool {
+        guard prefs.addressLine, !frontFillsHere else { return false }
+        if prefs.toolbar { return true }
+        if folded { return false }
+        return !prefs.iconColumn
+    }
+
     /// ⌘L. The current address comes up selected, so typing over it replaces it
-    /// and Escape puts it back.
+    /// and Escape puts it back. With the address bar on screen, in that bar,
+    /// as a click there does: a blank tab's own field in the middle, or one
+    /// raised over the page, took the keys while the bar sat there unused
+    /// (idea 1435). ⌘T's field stays where it is.
     func edit() {
-        inlineEdit = false
+        inlineEdit = addressLineInSight
         // Again while it is up over the page: put away, as Escape would.
         if editing, !summoning, !launching, active?.isBlank == false {
             putAway()
@@ -8794,6 +8809,13 @@ final class Browser: NSObject, ObservableObject {
             editing = false
             typed = ""
             close(tab)
+            return
+        }
+        // The bar's field over a blank tab (⌘L, a click there): the tab's
+        // own field in the middle comes back, empty, as it was.
+        if inlineEdit, active?.isBlank == true {
+            editing = false
+            typed = ""
             return
         }
         // A blank tab has nothing behind the field to go back to.

@@ -12,8 +12,8 @@ import SwiftUI
 //
 // A click there is ⌘L's editing, in place: the same field, the address in
 // it to type over, and the same suggestions hanging under the line rather
-// than in the middle of the page (Browser.inlineEdit). ⌘L itself still
-// raises its field over the page. A click anywhere else puts it away, as
+// than in the middle of the page (Browser.inlineEdit). ⌘L types here too
+// while the line is on screen (idea 1435). A click anywhere else puts it away, as
 // Escape does. Search's own pages show their own address, and a tab with
 // nothing in it what to type.
 
