@@ -1631,6 +1631,7 @@ final class Browser: NSObject, ObservableObject {
         let needle = hunting.trimmingCharacters(in: .whitespaces).lowercased()
         let rows = needle.isEmpty ? saved : saved.filter {
             $0.host.contains(needle) || $0.user.lowercased().contains(needle)
+                || $0.http?.origin.contains(needle) == true || $0.http?.realm?.lowercased().contains(needle) == true
         }
         let groups = Dictionary(grouping: rows, by: \.host)
         return groups.keys.sorted().map { host in
@@ -1650,7 +1651,7 @@ final class Browser: NSObject, ObservableObject {
     }
 
     func forget(_ login: Kept) {
-        Vault.forget(host: login.host, user: login.user)
+        Vault.forget(login)
         relist()
     }
 
@@ -1679,7 +1680,7 @@ final class Browser: NSObject, ObservableObject {
                 DispatchQueue.global(qos: .userInitiated).async {
                     // Counted as the keychain answers, not as asked: one
                     // it kept is not reported gone.
-                    let gone = shown.filter { Vault.forget(host: $0.host, user: $0.user) }.count
+                    let gone = shown.filter { Vault.forget($0) }.count
                     DispatchQueue.main.async {
                         self.forgetting = false
                         self.relist()

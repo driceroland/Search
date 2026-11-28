@@ -329,45 +329,67 @@ extension Browser {
         // question over the page you are looking at, where it would pass for
         // that page's. It waits for its own tab, as a page's questions do.
         ask(from: webView, show: { [weak self] in
-            self?.askSignIn(webView, challenge, completionHandler)
+            guard let self else { return completionHandler(.cancelAuthenticationChallenge, nil) }
+            let key = self.httpAuthSpace(for: webView, challenge: challenge)
+            let kept = key.flatMap { Vault.kept(forHTTP: $0).first }
+            let fill: (Bool) -> Void = { [weak self] allowed in
+                guard let self, self.httpAuthSpace(for: webView, challenge: challenge) == key else {
+                    return completionHandler(.cancelAuthenticationChallenge, nil)
+                }
+                let saved = allowed ? key.flatMap { Vault.httpCredential(for: $0) } : nil
+                self.askSignIn(webView, challenge, saved: saved, rememberedUser: kept?.user, completionHandler)
+            }
+            if kept != nil, self.prefs.asksBeforeFilling {
+                Vault.FillProof.ask(challenge.protectionSpace.host, shy: false, fill)
+            } else {
+                fill(true)
+            }
         }, drop: { completionHandler(.cancelAuthenticationChallenge, nil) })
+    }
+
+    private func httpAuthSpace(for webView: WKWebView, challenge: URLAuthenticationChallenge) -> HTTPAuthSpace? {
+        let store = webView.configuration.websiteDataStore
+        guard store.isPersistent, anyTab(for: webView)?.shy != true, anyTab(for: webView)?.agent != true else { return nil }
+        return HTTPAuthSpace(challenge.protectionSpace)
     }
 
     private func askSignIn(
         _ webView: WKWebView,
         _ challenge: URLAuthenticationChallenge,
+        saved: HTTPAuthCredential?,
+        rememberedUser: String?,
         _ completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
-        let space = challenge.protectionSpace
-        let alert = NSAlert()
-        alert.messageText = "\(space.host) asks you to sign in"
-        alert.informativeText = space.realm.map { "“\($0)”" } ?? "The site wants a name and a password."
-        if challenge.previousFailureCount > 0 {
-            alert.informativeText += "\nThat wasn't accepted — try again."
+        let key = httpAuthSpace(for: webView, challenge: challenge)
+        let prompt = HTTPAuthPrompt(space: challenge.protectionSpace, failures: challenge.previousFailureCount, canRemember: key != nil)
+        prompt.name.stringValue = challenge.proposedCredential?.user ?? ""
+        if let rememberedUser {
+            prompt.remember.state = .on
+            if prompt.name.stringValue.isEmpty { prompt.name.stringValue = rememberedUser }
         }
-        alert.addButton(withTitle: "Sign In")
-        alert.addButton(withTitle: "Cancel")
-
-        let box = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 56))
-        let name = NSTextField(frame: NSRect(x: 0, y: 32, width: 260, height: 24))
-        name.placeholderString = "Name"
-        let pass = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        pass.placeholderString = "Password"
-        name.nextKeyView = pass
-        box.addSubview(name)
-        box.addSubview(pass)
-        alert.accessoryView = box
-        alert.window.initialFirstResponder = name
-
-        Dialogs.show(alert, over: webView) { answer in
+        if let saved {
+            prompt.name.stringValue = saved.user
+            prompt.password.stringValue = saved.password
+        }
+        let finish: (NSApplication.ModalResponse) -> Void = { [weak self] answer in
             guard answer == .alertFirstButtonReturn else {
                 completionHandler(.cancelAuthenticationChallenge, nil)
                 return
             }
-            completionHandler(
-                .useCredential,
-                URLCredential(user: name.stringValue, password: pass.stringValue, persistence: .forSession)
-            )
+            let credential = prompt.credential
+            if let key, self?.httpAuthSpace(for: webView, challenge: challenge) == key {
+                if HTTPAuthentication.submit(credential, for: key, remember: prompt.remember.state == .on) {
+                    self?.relist()
+                } else {
+                    self?.announce("The keychain couldn't update this sign-in. It will be used for this session.")
+                }
+            }
+            completionHandler(.useCredential, credential.credential)
+        }
+        if Store.testing, let answer = HTTPAuthPrompt.answerInTest {
+            answer(prompt, finish)
+        } else {
+            Dialogs.show(prompt.alert, over: webView, then: finish)
         }
     }
 
