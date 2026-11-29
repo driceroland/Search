@@ -197,8 +197,9 @@ final class ShortcutTests: XCTestCase {
     }
 
     /// Back and Forward set to ⌘← and ⌘→ stay out of a text field. Outside
-    /// one they still navigate. The event is handed on, so the field — not
-    /// the command — receives it.
+    /// one they still navigate. For an NSTextView (such as the floating New
+    /// Tab field) the key is delivered directly to the editor and consumed so
+    /// the menu bar can never fire Back or Forward behind it (#1734).
     func testReboundArrowsYieldWhileTyping() async throws {
         _ = NSApplication.shared
         ShortcutStore.shared.resetAll()
@@ -235,12 +236,15 @@ final class ShortcutTests: XCTestCase {
         text.string = "hello"
         window.contentView?.addSubview(text)
         XCTAssertTrue(window.makeFirstResponder(text))
+        text.setSelectedRange(NSRange(location: 5, length: 0))
 
         let inField = try arrow(123, in: window)
-        XCTAssertTrue(take(inField) === inField, "⌘← is the field's while it is editing")
+        XCTAssertNil(take(inField), "⌘← is delivered straight to the editor and kept from the menu bar")
+        XCTAssertEqual(text.selectedRange(), NSRange(location: 0, length: 0))
         XCTAssertEqual(tab.page?.kind, .bookmarks)
         let forwardInField = try arrow(124, in: window)
-        XCTAssertTrue(take(forwardInField) === forwardInField)
+        XCTAssertNil(take(forwardInField))
+        XCTAssertEqual(text.selectedRange(), NSRange(location: 5, length: 0))
         XCTAssertEqual(tab.page?.kind, .bookmarks)
 
         tab.typing = true
@@ -259,6 +263,66 @@ final class ShortcutTests: XCTestCase {
         tab.typing = false
         XCTAssertNil(take(try arrow(124, in: window)))
         XCTAssertEqual(tab.page?.kind, .bookmarks)
+    }
+
+    /// Back and Forward rebound to ⌘← and ⌘→ also move the caret directly in
+    /// a web page's input without passing through the menu bar (#1734).
+    func testReboundArrowsMoveCaretInWebInputWithoutNavigating() async throws {
+        _ = NSApplication.shared
+        ShortcutStore.shared.resetAll()
+        let browser = Browser(record: WindowRecord())
+        let tab = try XCTUnwrap(browser.active)
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: ContentView(browser: browser))
+        window.orderBack(nil)
+        defer {
+            ShortcutStore.shared.resetAll()
+            ContentView.forget(browser)
+            window.contentView = nil
+            window.close()
+            browser.closeAll()
+        }
+        var hook: ((NSEvent) -> NSEvent?)?
+        for _ in 0..<50 {
+            hook = ContentView.keyHooks[ObjectIdentifier(browser)]
+            if hook != nil { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let take = try XCTUnwrap(hook)
+
+        let web = tab.web
+        web.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        window.contentView?.addSubview(web)
+        web.loadHTMLString("<title>input</title><input id='i' value='hello world'>", baseURL: nil)
+        for _ in 0..<100 where web.title != "input" || web.isLoading {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        _ = try await web.evaluateJavaScript("var i = document.getElementById('i'); i.focus(); i.setSelectionRange(11, 11); i.selectionStart")
+        XCTAssertTrue(window.makeFirstResponder(web))
+        tab.typing = true
+
+        ShortcutStore.shared.assign(KeyCombo("left"), to: "tabs.back")
+        ShortcutStore.shared.assign(KeyCombo("right"), to: "tabs.forward")
+
+        XCTAssertNil(take(try arrow(123, in: window)))
+        var start: Int?
+        for _ in 0..<50 {
+            start = try await web.evaluateJavaScript("document.getElementById('i').selectionStart") as? Int
+            if start == 0 { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(start, 0)
+
+        XCTAssertNil(take(try arrow(124, in: window)))
+        var end: Int?
+        for _ in 0..<50 {
+            end = try await web.evaluateJavaScript("document.getElementById('i').selectionStart") as? Int
+            if end == 11 { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(end, 11)
     }
 
     func testPasteShortcutsReachTheFocusedFieldEditor() async throws {
@@ -319,9 +383,18 @@ final class ShortcutTests: XCTestCase {
     }
 
     private func arrow(_ code: UInt16, in window: NSWindow) throws -> NSEvent {
-        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+        let scalar: Int = switch code {
+        case 123: NSLeftArrowFunctionKey
+        case 124: NSRightArrowFunctionKey
+        case 125: NSDownArrowFunctionKey
+        case 126: NSUpArrowFunctionKey
+        default: NSLeftArrowFunctionKey
+        }
+        let ch = String(UnicodeScalar(scalar)!)
+        return try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
+            modifierFlags: [.command, .numericPad, .function],
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-            characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code))
+            characters: ch, charactersIgnoringModifiers: ch, isARepeat: false, keyCode: code))
     }
 
     func testPeekChoicePersistsAndInvalidValueKeepsDefault() {

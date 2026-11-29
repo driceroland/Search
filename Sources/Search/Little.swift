@@ -264,7 +264,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         guard let little = owning(event.window) else { return event }
         if little.pageFirst(event) { return event }
         if little.take(event) { return nil }
-        little.leaveCaretKey(event)
+        if little.leaveCaretKey(event) { return nil }
         return event
     }
 
@@ -292,13 +292,17 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     }
 
     /// An arrow bound to a command, while the caret is in a field here, is
-    /// the field's. The menu would run the command on the window behind,
-    /// so its arrow items stand aside for this one press.
-    private func leaveCaretKey(_ event: NSEvent) {
+    /// the field's. Delivered directly so the menu bar never runs the command
+    /// on the window behind (#1734).
+    private func leaveCaretKey(_ event: NSEvent) -> Bool {
         guard let combo = KeyCombo(event: event), combo.movesCaret,
-              tab.typing || tab.built?.inputContext != nil else { return }
+              ShortcutStore.shared.customCommand(on: combo) != nil,
+              event.window?.firstResponder is NSTextView || tab.typing || tab.built?.inputContext != nil
+        else { return false }
+        if ContentView.deliverCaretKey(event) { return true }
         let stolen = ContentView.silenceCaretEquivalents()
         if !stolen.isEmpty { DispatchQueue.main.async { ContentView.restoreCaretEquivalents(stolen) } }
+        return false
     }
 
     /// Its keys, before the browser's: ⌃Tab goes to the other small
