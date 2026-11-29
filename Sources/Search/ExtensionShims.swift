@@ -4646,6 +4646,9 @@ enum ExtensionShims {
       // page WebKit tells of too. tabs.onUpdated is heard only in a worker
       // whose code mentions it (see the end of the script), as OneNote's does.
       const viaTabs = new Map();
+      // onCompleted's own wrapper, apart from chromeLine's: a function also
+      // added to other events keeps its wrapper there.
+      const completedLine = new WeakMap();
       const watchTabs = (listener, filter, spec) => {
         const tabs = chrome.tabs, heard = lined(listener);
         if (typeof listener !== "function" || viaTabs.has(listener) || !filter || !Array.isArray(filter.urls)
@@ -4663,7 +4666,7 @@ enum ExtensionShims {
           if (details && details.type === "main_frame" && !tell(details.tabId + " " + details.url)) return;
           return heard.call(this, details, ...rest);
         };
-        chromeLine.set(listener, native);
+        completedLine.set(listener, native);
         const onTab = (tabId, change, tab) => {
           if (!change || change.status !== "complete" || !tab || typeof tab.url !== "string") return;
           if (filter.tabId !== undefined && filter.tabId !== tabId) return;
@@ -4701,13 +4704,14 @@ enum ExtensionShims {
           const remove = target.removeListener.bind(target);
           put(target, "removeListener", (listener) => {
             if (own) for (let i = own.length - 1; i >= 0; i--) if (own[i].listener === listener) own.splice(i, 1);
-            if (key === "onCompleted") unwatchTabs(listener);
-            return remove(chromeLine.get(listener) || listener);
+            const wrapped = (key === "onCompleted" && completedLine.get(listener)) || chromeLine.get(listener) || listener;
+            if (key === "onCompleted") { unwatchTabs(listener); completedLine.delete(listener); }
+            return remove(wrapped);
           });
         }
         if (typeof target.hasListener === "function") {
           const has = target.hasListener.bind(target);
-          put(target, "hasListener", (listener) => has(chromeLine.get(listener) || listener));
+          put(target, "hasListener", (listener) => has((key === "onCompleted" && completedLine.get(listener)) || chromeLine.get(listener) || listener));
         }
         put(target, "addListener", (listener, filter, spec) => {
           // WebKit can't read ws:// and wss:// patterns, and refuses the
@@ -4742,7 +4746,10 @@ enum ExtensionShims {
             if (!Array.isArray(spec)) return add(heard, filter);
             const kept = spec.filter((s) => s === "requestHeaders" || s === "responseHeaders" || s === "requestBody");
             try { return add(heard, filter, kept); } catch (e) { if (/startup/i.test(String(e && e.message))) throw e; return add(heard, filter); }
-          } catch (e) { late(e); }
+          } catch (e) {
+            if (key === "onCompleted" && !/startup/i.test(String(e && e.message))) { unwatchTabs(listener); completedLine.delete(listener); }
+            late(e);
+          }
         });
       }
 
