@@ -232,7 +232,7 @@ enum AgentRules {
               text.range(of: #"^[A-Za-z0-9_\-#. >+~,*:()\[\]="']+$"#, options: .regularExpression) != nil else { return false }
         // Each attribute: [name], [name=value], [name^="value" i]…, on an
         // allowed name; nothing bracketed, quoted or equated outside one.
-        guard let brackets = try? NSRegularExpression(pattern: #"\[\s*([A-Za-z_-][A-Za-z0-9_-]*)\s*(?:([~|^$*]?=)\s*("[^"\[\]]*"|'[^'\[\]]*'|[A-Za-z0-9_-]+)\s*(?:[is]\s*)?)?\]"#) else { return false }
+        guard let brackets = try? NSRegularExpression(pattern: #"\[\s*([A-Za-z_-][A-Za-z0-9_-]*)\s*(?:(=)\s*("[^"\[\]]*"|'[^'\[\]]*'|[A-Za-z0-9_-]+)\s*(?:[is]\s*)?)?\]"#) else { return false }
         var rest = text
         for match in brackets.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
             guard let name = Range(match.range(at: 1), in: text), let whole = Range(match.range, in: rest) else { return false }

@@ -592,7 +592,7 @@ final class AgentControlTests: XCTestCase {
                      "[data-testid=\"submit\"]", "input[type=password]", "[aria-label='Close' i]", "a ~ b, c + d, *"] {
             XCTAssertTrue(AgentRules.selector(good), good)
         }
-        for bad in ["body:has(input[type=password][value^=\"hun\"])", "html:has(input[name=csrf][value^=\"C\"])",
+        for bad in ["body:has(input[type=password][value^=\"hun\"])", "[id*=\"a\"]", "[name~=x]", "[aria-label*=x]", "html:has(input[name=csrf][value^=\"C\"])",
                     "input[value^=a]", "a[href*=\"token=abc\"]", "img[src*=x]", "form[action*=x]", "meta[content]",
                     "input:autofill", "input:placeholder-shown", "input:invalid", "input:checked", ":is(a)", ":where(a)",
                     "a:visited", "p::first-line", "li:nth-child(2 of .x)", "input[na\\6d e=pw]", "#a\\:b",
