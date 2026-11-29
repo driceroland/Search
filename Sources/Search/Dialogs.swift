@@ -353,6 +353,11 @@ extension Browser {
         name.placeholderString = "Name"
         let pass = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
         pass.placeholderString = "Password"
+        for field in [name, pass] {
+            field.cell?.usesSingleLineMode = true
+            field.cell?.wraps = false
+            field.cell?.isScrollable = true
+        }
         name.nextKeyView = pass
         box.addSubview(name)
         box.addSubview(pass)
