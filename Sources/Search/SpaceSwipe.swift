@@ -369,11 +369,8 @@ final class SpaceSwipe {
     /// snaps back without moving (Motion.settle).
     private func carry(_ browser: Browser, to offset: CGFloat, then arrived: @escaping () -> Void) {
         guard !Motion.reduced else { return arrived() }
-        withAnimation(.easeOut(duration: 0.22), completionCriteria: .removed) {
-            browser.spaceSwipe = offset
-        } completion: {
-            arrived()
-        }
+        // A frame at a time: animated by SwiftUI, the rows made for where the map parks a page a whole page away, off to the right.
+        SwipeGlide.start(browser, to: offset, speed: letGoSpeed, done: arrived)
     }
 
     /// Where the tabs are: the column, or the bar across the top.
@@ -589,7 +586,9 @@ final class SpaceSwipe {
         // Fingers to the left, or up, bring what is next.
         let target = cancelled || !far ? here : here + (travel < 0 ? 1 : -1)
         if target != here, let other = beyond(browser, target) {
+            letGoSpeed = speed
             leave(browser, for: other, step: target - here)
+            letGoSpeed = nil
             return
         }
         guard target != here, target >= 0, target <= furthest(browser, stroke: true) else {
