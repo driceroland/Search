@@ -13,7 +13,9 @@ import SwiftUI
 // the active app.
 //
 // Only while Search isn't in front with a window: there the key is given
-// back to the page, and ⌘L is the field (see standsAside).
+// back to the page, and ⌘L is the field (see standsAside) — unless Return
+// opens a small window, which ⌘L can't: then the key is the launcher's in
+// Search too (idea 1446).
 //
 // Its own field and list, not a window's. A window's field shows wherever
 // its browser says it is editing, and on every blank tab, so one shared with
@@ -81,9 +83,12 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
     /// With a window of Search's in front, the key is the page's: the field
     /// over it is ⌘L's. Everywhere else — another app in front, Search
-    /// minimised or with no window — it is the launcher's.
-    nonisolated static func standsAside(active: Bool, windowShowing: Bool) -> Bool {
-        active && windowShowing
+    /// minimised or with no window — it is the launcher's. And there too
+    /// when Return opens a small window (`little`): ⌘L's field opens pages
+    /// in the window's tabs, so standing aside left no way to the small
+    /// window with Search in front (idea 1446).
+    nonisolated static func standsAside(active: Bool, windowShowing: Bool, little: Bool = false) -> Bool {
+        active && windowShowing && !little
     }
 
     /// A browser window on screen, not in the Dock.
@@ -99,7 +104,8 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     var wants: Bool {
         let prefs = Shared.prefs
         guard prefs.launcher, prefs.launcherKey != nil, !ShortcutStore.shared.recording else { return false }
-        return up || !Self.standsAside(active: NSApp.isActive, windowShowing: Self.windowShowing)
+        return up || !Self.standsAside(active: NSApp.isActive, windowShowing: Self.windowShowing,
+                                       little: prefs.launcherLittle)
     }
 
     /// Once, at launch: the key follows the switch, the key chosen, and
@@ -122,6 +128,9 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         // Published as they are about to change: read once they have.
         let prefs = Shared.prefs
         prefs.$launcher.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.refresh() }
+        }.store(in: &bag)
+        prefs.$launcherLittle.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.refresh() }
         }.store(in: &bag)
         prefs.$launcherKey.dropFirst().sink { [weak self] _ in

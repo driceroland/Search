@@ -984,6 +984,12 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// what you were just reading is what you are most likely to want back.
     /// Written into the session, so a tab's time away counts across quits.
     private(set) var touched = Date()
+    /// What the window it is in listens to in it (Browser.prepare): it goes
+    /// with the tab.
+    var subscriptions = Set<AnyCancellable>()
+    /// Whether `touched` says a look at all: a tab made this run and never
+    /// looked at has only the time it was made there (see FolderPeek).
+    private(set) var looked = false
     /// When it was last let go of: unpinned, taken out of its group, its
     /// name taken away. Kept apart from `touched`, which says when you last
     /// looked, for ⌃Tab and for where ⌘W on a pin lands; letting go of a
@@ -1018,10 +1024,12 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         guard let built else { return memory }
         return built.isLoading ? nil : built.interactionState
     }
-    /// The last picture of that page, compressed, for the moment it wakes.
-    private var picture: Data?
+    /// The last picture of that page, compressed, for the moment it wakes:
+    /// kept in a file, so the hundreds a long run leaves cost the app none of
+    /// its memory (see KeptPicture).
+    private var picture: KeptPicture?
     /// For the bench.
-    var keptPicture: Data? { picture }
+    var keptPicture: Data? { picture?.bytes }
     /// That picture, over the stage while the page is rebuilt underneath it:
     /// coming back to a tab that slept starts from what you left, not white.
     @Published private(set) var cover: NSImage?
@@ -1430,6 +1438,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         add(KeptScroll.script, .atDocumentStart, mainFrameOnly: true, in: Web.world)
         add(Veiling.picker, .atDocumentStart, mainFrameOnly: true, in: Web.world)
         add(PageDrafts.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
+        // Every frame: one that loaded while hidden takes the page's zoom
+        // once shown (see FrameZoom.swift).
+        add(FrameZoom.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
         // Every frame: one of the page's own origin offers its sign-in's
         // boxes the page's accounts; any other returns at once (see the
         // script's first lines).
@@ -1515,6 +1526,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if let dusk = Dusk.shared.script(for: Dusk.host(of: url ?? pageAddress)) {
             add(dusk, .atDocumentStart, mainFrameOnly: false, in: Web.world)
         }
+        // A picture opened on its own sits on grey, not white (ImageBackdrop.swift).
+        add(ImageBackdrop.script, .atDocumentStart, mainFrameOnly: true, in: Web.world)
         // YouTube's ads, while Shield is on for the site this tab is on
         // (see YouTubeAds.swift). Every frame; each script does nothing in a
         // frame that isn't YouTube's.
@@ -1952,7 +1965,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     func sleep(picture: Data?) {
         guard let url = address, let built else { return }
         memory = built.interactionState
-        self.picture = picture
+        // A private tab's stays in memory: nothing of one is written down.
+        self.picture = picture.map { KeptPicture($0, inMemory: shy) }
         pending = url
         stale = false
         pull = nil
@@ -2018,7 +2032,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if let picture {
             let maxPixels = Int(width * 2)
             DispatchQueue.global(qos: .userInitiated).async {
-                let image = Tab.thumbnailImage(from: picture, maxPixelSize: maxPixels)
+                let image = picture.bytes.flatMap { Tab.thumbnailImage(from: $0, maxPixelSize: maxPixels) }
                 DispatchQueue.main.async { done(image) }
             }
             return
@@ -2250,7 +2264,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         let docGen = documentGeneration
         let maxPixels = Int(Self.overviewThumbnailWidth)
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let image = Tab.thumbnailImage(from: picture, maxPixelSize: maxPixels)
+            let image = picture.bytes.flatMap { Tab.thumbnailImage(from: $0, maxPixelSize: maxPixels) }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.overviewHydrating = false
@@ -2581,7 +2595,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         immersed = false
         let state = memory
         memory = nil
-        if let picture, let image = NSImage(data: picture) {
+        if let data = picture?.bytes, let image = NSImage(data: data) {
             cover = image
             // Whatever happens to the page, the picture doesn't outstay it.
             uncover(after: 4)
@@ -2609,7 +2623,12 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         clearOverviewThumbnail()
     }
 
-    func touch(at when: Date = Date()) { touched = when }
+    /// `looked`: false for a time that was no look, as a session keeps for
+    /// a pin never looked at.
+    func touch(at when: Date = Date(), looked: Bool = true) {
+        touched = when
+        if looked { self.looked = true }
+    }
 
     /// True when the web view holds nothing — never loaded, or emptied —
     /// while the tab still names a page. The white page, in other words.
@@ -3655,6 +3674,30 @@ final class PageView: WKWebView {
 
     /// `load` now, or in its turn while the page is out of sight (LoadTurns).
     func inTurn(_ load: @escaping LoadTurns.Load) { LoadTurns.shared.start(self, load) }
+
+    /// WebKit draws the page in a view of its own, sized with this one, and
+    /// AppKit rounds a view it sizes to the screen's pixels as it is seen at
+    /// that moment. A peek is sized as it grows in, seen at 98%, so that view
+    /// stayed a fraction of a pixel off once the peek was full size, and the
+    /// page's text was soft until the window next changed size. Sized while
+    /// seen scaled, a view meant to fill this one, off by no more than that
+    /// rounding, is given this one's bounds, as at full size. Seen at its
+    /// own size, AppKit's rounding is kept: it puts a side of a split half a
+    /// point wide on whole pixels.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        for view in subviews where view.autoresizingMask.contains([.width, .height]) && view.frame != bounds {
+            let off = [view.frame.minX - bounds.minX, view.frame.minY - bounds.minY,
+                       view.frame.maxX - bounds.maxX, view.frame.maxY - bounds.maxY]
+            if off.allSatisfy({ abs($0) < 1.5 }), seenScaled { view.frame = bounds }
+        }
+    }
+
+    /// Seen at another size than its own, as in a peek growing into place.
+    private var seenScaled: Bool {
+        let seen = convert(bounds, to: nil).size
+        return abs(seen.width - bounds.width) > 0.01 || abs(seen.height - bounds.height) > 0.01
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

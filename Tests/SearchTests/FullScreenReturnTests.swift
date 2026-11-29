@@ -70,4 +70,76 @@ final class FullScreenReturnTests: XCTestCase {
         FullScreenReturn.leaving(key: window())
         FullScreenReturn.back()
     }
+
+    /// The tab on show chosen again in its window (idea 1046): its row or pin
+    /// clicked, its number pressed. Only a page in WebKit's full-screen window
+    /// sends you to it; any other tab is left to the click as before, and so
+    /// is the key pressed in the full-screen window itself.
+    func testChosenAgainOnlyForAPageInFullScreen() {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        guard let tab = browser.active else { return XCTFail("no tab") }
+        XCTAssertFalse(FullScreenReturn.front(tab))
+        browser.select(index: 0)
+        XCTAssertEqual(browser.activeID, tab.id)
+        // As chosen from the browser's window, key: the video's window.
+        let browserWindow = window(), fullScreen = window()
+        let fills: (NSWindow) -> Bool = { $0 === fullScreen }
+        XCTAssertTrue(FullScreenReturn.returning(left: fullScreen, key: browserWindow, clicked: false, fills: fills) === fullScreen)
+        // ⌘1–⌘9 pressed over the video itself: already there.
+        XCTAssertNil(FullScreenReturn.returning(left: fullScreen, key: fullScreen, clicked: false, fills: fills))
+        // A page with no window, asleep or never built: nothing.
+        XCTAssertNil(FullScreenReturn.returning(left: nil, key: browserWindow, clicked: false, fills: fills))
+    }
+
+    /// Landed on the browser's window some other way than a click (idea
+    /// 1046): a swipe, Mission Control, ⌘`, the Window menu, the Dock. The
+    /// tab in front has its page in WebKit's full-screen window: back to it.
+    func testLandingOnThePlaceholderBringsTheVideoBack() {
+        _ = NSApplication.shared
+        let browserWindow = window(), fullScreen = window()
+        let fills: (NSWindow) -> Bool = { $0 === fullScreen }
+        XCTAssertTrue(FullScreenReturn.landing(front: fullScreen, key: browserWindow, clicked: false, keepsWindow: false,
+                                               sinceLast: .infinity, fills: fills) === fullScreen)
+        // Just past the gap since the last time: again.
+        XCTAssertTrue(FullScreenReturn.landing(front: fullScreen, key: browserWindow, clicked: false, keepsWindow: false,
+                                               sinceLast: FullScreenReturn.gap, fills: fills) === fullScreen)
+    }
+
+    func testLandingOtherwiseLeftAsItIs() {
+        _ = NSApplication.shared
+        let browserWindow = window(), fullScreen = window()
+        let fills: (NSWindow) -> Bool = { $0 === fullScreen }
+        func land(front: NSWindow? = nil, key: NSWindow? = nil, clicked: Bool = false, keepsWindow: Bool = false,
+                  sinceLast: TimeInterval = .infinity, fills: ((NSWindow) -> Bool)? = nil) -> NSWindow? {
+            FullScreenReturn.landing(front: front ?? fullScreen, key: key ?? browserWindow, clicked: clicked,
+                                     keepsWindow: keepsWindow, sinceLast: sinceLast, fills: fills ?? { $0 === fullScreen })
+        }
+        // Made key by a mouse-down in it: on the placeholder that ends full
+        // screen, on a row the row decides.
+        XCTAssertNil(land(clicked: true))
+        // The window kept whole beside the video (Preferences.keepsWindow).
+        XCTAssertNil(land(keepsWindow: true))
+        // Brought back a moment ago: no chase between the two windows.
+        XCTAssertNil(land(sinceLast: 0))
+        XCTAssertNil(land(sinceLast: FullScreenReturn.gap / 2))
+        // The video's window already key.
+        XCTAssertNil(land(key: fullScreen))
+        // The tab in front is a page in the browser's window itself, or none.
+        XCTAssertNil(land(front: browserWindow))
+        XCTAssertNil(FullScreenReturn.landing(front: nil, key: browserWindow, clicked: false, keepsWindow: false,
+                                              sinceLast: .infinity, fills: fills))
+        // On its way out (Esc) or out already: nothing comes back.
+        XCTAssertNil(land(fills: { _ in false }))
+        // WebKit's window gone from the screen.
+        let gone = window(shown: false)
+        XCTAssertNil(land(front: gone, fills: { $0 === gone }))
+    }
+
+    /// No mouse-down in hand: a key change from a swipe or a menu is no click.
+    func testNoEventIsNoClick() {
+        _ = NSApplication.shared
+        XCTAssertFalse(FullScreenReturn.mouseDown(in: window()))
+    }
 }

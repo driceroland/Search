@@ -2,21 +2,22 @@ import SwiftUI
 
 // What's new, once, after an update.
 //
-// New features start off, so someone who never opens Settings never meets
-// them (a reply on X). The first time a newer version opens, a small card
-// shows its new switches, each with a line of what it does and the switch
-// itself, and — so nothing gets lost — the switches from earlier versions
-// that are still off. Nothing else: few words (Drice). Closed, it
-// doesn't come back for that version. Not after a fresh install: the welcome
-// is for that. Every version's notes are in Settings › About › What's New…
+// The first time a newer version opens, a small calm card says how many
+// new features and changes and how many fixes it brought, with one button
+// to Settings › What's New and a Close (27 Nov 2026: a list of switches
+// to decide on was stressful, a reply on X). Every new setting keeps its
+// default, so nobody has to decide anything. Closed, it doesn't come back
+// for that version. Not after a fresh install: the welcome is for that.
+// Every version's notes are in Settings › About › What's New…
 //
-// A release edits `toggles` (its new switches, marked with its version),
-// `releases` (that it has a card) and `notes` (what it brought).
+// Settings › What's New, at the top of its sections, lists the settings
+// the last update added or changed, each its live row, and a short line
+// for each notable change with no setting; a dot on it until it's opened.
 //
-// A few switches lead: first on every card, above that version's own, for
-// as long as they are off. Sync with iCloud and Handoff do, since 22 Nov
-// 2026: on for a new install (SyncDefault.swift), offered here to everyone
-// who had Search before and never turned them on.
+// A release edits `releases` (its counts from CHANGELOG, its SettingsIndex
+// ids and lines; WhatsNewTests checks them) and `notes` (what it brought).
+// `toggles` is the older record of every switch that came off by default,
+// version by version; the card no longer shows it.
 
 enum WhatsNew {
     /// A switch the card offers: the same setting as in Settings.
@@ -32,11 +33,34 @@ enum WhatsNew {
         var shown: @MainActor (Preferences) -> Bool = { _ in true }
         /// First on every card while it is off, whatever its version.
         var lead = false
+        /// Its row in Settings (SettingsIndex), for What's New's Worth a look.
+        var settingsID: String? = nil
     }
 
     /// A version that has a card.
     struct Release {
         let version: String
+        /// Its CHANGELOG section's lines under Added and Changed, and under
+        /// Fixed: the card's one sentence (WhatsNewTests holds them to the
+        /// CHANGELOG). Nil until the version has its section.
+        var changes: Int? = nil
+        var fixes: Int? = nil
+        /// Settings › What's New: the SettingsIndex rows it added or
+        /// changed, each drawn as its live row, in this order.
+        var settings: [String] = []
+        /// And a short line for each notable change with no setting.
+        var lines: [String] = []
+        /// What the card and Settings › What's New open with: four to six
+        /// things the person will notice, each a symbol, a short title and
+        /// one plain sentence (WhatsNewTests holds the count and the symbols).
+        var highlights: [Highlight] = []
+    }
+
+    /// One thing a release changed, in the user's words.
+    struct Highlight: Equatable {
+        let symbol: String
+        let title: String
+        let text: String
     }
 
     /// Every switch worth meeting, the leading ones first, then oldest
@@ -52,10 +76,9 @@ enum WhatsNew {
         Toggle(title: "Sync with iCloud", detail: "Your tabs, pins and spaces on your iPhone and your other Macs, end-to-end encrypted.",
                since: "1.0.16", get: { _ in ICloudSync.shared.on },
                set: { _, on in on ? ICloudSync.shared.turnOnOrWait() : ICloudSync.shared.turnOff() },
-               // Never beside the folder sync: the two would undo each other.
-               shown: { _ in ICloudSync.shared.on || !Sync.shared.on }, lead: true),
+               lead: true, settingsID: "icloud"),
         Toggle(title: "Handoff to your iPhone", detail: "The page in front comes up in your iPhone's and iPad's app switcher.",
-               since: "1.0.16", get: { $0.handoff }, set: { $0.handoff = $1 }, lead: true),
+               since: "1.0.16", get: { $0.handoff }, set: { $0.handoff = $1 }, lead: true, settingsID: "handoff"),
     ] + (AI.shipped ? [
         Toggle(title: "AI on pages", detail: "Summarize a page or ask about it. Choose where it runs in Settings › AI.",
                since: "1.0.5", get: { $0.ai }, set: { $0.ai = $1 }),
@@ -85,9 +108,6 @@ enum WhatsNew {
         Toggle(title: "Backspace goes back", detail: "⌫ goes back a page and ⇧⌫ forward, when you aren't typing in a field.",
                since: "1.0.21", get: { $0.backspaceGoesBack }, set: { $0.backspaceGoesBack = $1 }),
 
-        Toggle(title: "Hide the page behind the field", detail: "⌘T's and ⌘L's field over a plain ground, the page out of sight instead of dimmed.",
-               since: "1.0.21", get: { $0.fieldHidesPage }, set: { $0.fieldHidesPage = $1 }),
-
         Toggle(title: "Return takes the top suggestion", detail: "Return goes to the place on top of the field's list as you type, as in Arc's command bar; ↑ lets go of it.",
                since: "1.0.21", get: { $0.returnTakesTop }, set: { $0.returnTakesTop = $1 }),
 
@@ -104,9 +124,6 @@ enum WhatsNew {
         Toggle(title: "Fade scroll bars", detail: "Thin bars over the page that come up as it scrolls and fade when it stops, even with a mouse.",
                since: "1.0.20", get: { $0.scrollbarsFade }, set: { $0.scrollbarsFade = $1 }),
 
-        Toggle(title: "Update ready, in the window", detail: "When a new version is waiting, \"Update ready\" and Restart at the foot of the sidebar, or a pill by the tabs. On; × hides it until the next one.",
-               since: "1.0.20", get: { $0.showsUpdateReady }, set: { $0.showsUpdateReady = $1 }),
-
         Toggle(title: "Bookmarks bar only on new tabs", detail: "The bookmarks bar above a new tab only, gone once a page opens, as in Chrome and Edge.",
                since: "1.0.20", get: { $0.bookmarksNewTabOnly }, set: { $0.bookmarksNewTabOnly = $1 },
                shown: { $0.bookmarksBar && !$0.sideBookmarks }),
@@ -115,9 +132,6 @@ enum WhatsNew {
                since: "1.0.19", get: { $0.bookmarksInSidebar }, set: { $0.bookmarksInSidebar = $1 }),
         Toggle(title: "The field in the middle of the window", detail: "⌘T's and ⌘L's field centred on the window and higher up, as in Arc.",
                since: "1.0.19", get: { $0.fieldOnWindow }, set: { $0.fieldOnWindow = $1 }),
-        Toggle(title: "Click the tab you're on to edit its address", detail: "Without the site card.",
-               since: "1.0.19", get: { $0.tabClickAddressOnly }, set: { $0.tabClickAddressOnly = $1 },
-               shown: { $0.iconColumn || !($0.tabClickRenames || $0.tabClickKeepsName && $0.addressLine) }),
         Toggle(title: "Touch ID before filling a password", detail: "Touch ID, or your Mac's password, before a saved password goes into a page.",
                since: "1.0.19", get: { $0.asksBeforeFilling }, set: { $0.asksBeforeFilling = $1 }),
         Toggle(title: "Icons only on the bookmarks bar", detail: "Each bookmark its site's icon, its name on hover. Folders keep their names.",
@@ -126,9 +140,6 @@ enum WhatsNew {
 
         Toggle(title: "Sidebar button", detail: "Beside the window's buttons, it hides the sidebar as ⌘S does.",
                since: "1.0.18", get: { $0.foldButton }, set: { $0.foldButton = $1 }),
-        Toggle(title: "Narrow to icons", detail: "Pull the sidebar narrower and it becomes a strip of site icons.",
-               since: "1.0.18", get: { $0.narrowsToIcons }, set: { $0.narrowsToIcons = $1 }),
-
         Toggle(title: "⌘T finds your open tabs", detail: "As you type in ⌘T's field, a matching open tab or pin comes first.",
                since: "1.0.17", get: { $0.arcTabPopup }, set: { $0.arcTabPopup = $1 },
                shown: { $0.floatingNewTab }),
@@ -156,8 +167,6 @@ enum WhatsNew {
                since: "1.0.15", get: { $0.mirrorsTabs }, set: { $0.mirrorsTabs = $1 }),
         Toggle(title: "⌥-click a link opens it in Split View", detail: "Beside the page you're reading.",
                since: "1.0.15", get: { $0.optionClickSplits }, set: { $0.optionClickSplits = $1 }),
-        Toggle(title: "Bounce at the top and bottom", detail: "Pages stretch past their ends and spring back, as in Safari.",
-               since: "1.0.15", get: { $0.bounces }, set: { $0.bounces = $1 }),
         Toggle(title: "Slide the column in and out", detail: "An eased slide for ⌘S and the column that hides.",
                since: "1.0.15", get: { $0.slidesColumn }, set: { $0.slidesColumn = $1 }),
 
@@ -190,11 +199,9 @@ enum WhatsNew {
 
         Toggle(title: "Suggestions from your search engine", detail: "Searches suggested as you type. What you type is sent to your engine; never from a private tab.",
                since: "1.0.6", get: { $0.engineSuggests }, set: { $0.engineSuggests = $1 }),
-        Toggle(title: "Pins keep their site", detail: "Links elsewhere open in a peek, and ⌘W takes a pin back to its page, as in Arc.",
-               since: "1.0.6", get: { $0.pinsKeepSite }, set: { $0.pinsKeepSite = $1 }),
         Toggle(title: "Darken light pages", detail: "While Search is dark, pages with no dark look of their own are darkened.",
                since: "1.0.6", get: { $0.darkensPages }, set: { $0.darkensPages = $1 }),
-        Toggle(title: "Roomier tabs", detail: "Taller rows and larger titles in the sidebar.",
+        Toggle(title: "Roomier tabs", detail: "Taller rows, larger titles and bigger pinned squares in the sidebar.",
                since: "1.0.6", get: { $0.roomyTabs }, set: { $0.roomyTabs = $1 }),
         Toggle(title: "New tab in a floating field", detail: "⌘T raises the address field over the page you are on, as in Arc.",
                since: "1.0.6", get: { $0.floatingNewTab }, set: { $0.floatingNewTab = $1 }),
@@ -233,8 +240,41 @@ enum WhatsNew {
                since: "1.0.3", get: { $0.autoScroll }, set: { $0.autoScroll = $1 }),
     ]
 
+    /// Newest first. A release fills in its counts, settings and lines.
     static let releases: [Release] = [
-        Release(version: "1.0.22"),
+        Release(version: "1.0.23",
+                settings: ["sidebar.roomy", "fold.loadingLine"],
+                lines: [
+                    "Find a setting still finds every one, and opens Advanced to show it.",
+                    "Taken out: the reading fill in a tab, tabs giving when pressed, Markdown copies in reading mode, hiding the page behind the ⌘T field, a click on a tab editing its address only, and the page bounce.",
+                    "Home background keeps Off, Solid colour, Gradient and Image; set to a wall painting or stickers, it is Off now.",
+                ],
+                highlights: [
+                    Highlight(symbol: "slider.horizontal.3", title: "Settings, half as long",
+                              text: "Most switches are built in now, and the rare ones wait under Advanced at the foot of each page."),
+                    Highlight(symbol: "person.crop.circle.badge.checkmark", title: "Signed in stays signed in",
+                              text: "Sites like your bank no longer log you out every time you relaunch Search."),
+                    Highlight(symbol: "network", title: "Home network names just work",
+                              text: "Addresses like umbrel.local, .lan or .home open straight away."),
+                    Highlight(symbol: "eye.slash", title: "A cleaner private window",
+                              text: "⇧⌘N with no window open starts on one private tab, with no blank tab in front."),
+                    Highlight(symbol: "icloud", title: "Big bookmark libraries sync",
+                              text: "Thousands of bookmarks, from a Zen or Arc import, now reach your iPhone through iCloud."),
+                    Highlight(symbol: "rectangle.topthird.inset.filled", title: "The loading line is a choice",
+                              text: "The thin line along the page's top is off again; its switch is in Settings › Appearance."),
+                ]),
+        Release(version: "1.0.22", changes: 26, fixes: 63,
+                settings: ["meet.pip", "home.tiles", "pins.preview", "glyph", "downloads.screenshots",
+                           "pages.capture.copyOnly", "hiding.shapes", "split.controls", "motion.downloads",
+                           "tabs.clickRenames", "developer.local", "profiles"],
+                lines: [
+                    "Bring Things Over brings Dia's, Ardia's and Yab's spaces, with their pins and folders.",
+                    "File › Export Spaces… saves every space to a file.",
+                    "Right-click an address field for Paste and Go.",
+                    "A speaker on a pinned square whose page plays sound; a click mutes it.",
+                    "Hide Elements: hold ⌥ to hide every element like the one you point at.",
+                    "Hundreds of tabs stay light, and Search rests in about 42 MB.",
+                ]),
         Release(version: "1.0.21"),
         Release(version: "1.0.20"),
         Release(version: "1.0.19"),
@@ -267,6 +307,63 @@ enum WhatsNew {
     /// This version's card, when it has one.
     static var current: Release? { releases.first { $0.version == Updater.version } }
 
+    /// What Settings › What's New shows: this version's release, or the
+    /// newest one before it (a build between releases).
+    static var latest: Release? { latest(for: Updater.version) }
+
+    static func latest(for version: String) -> Release? {
+        releases.first { !older(version, than: $0.version) } ?? releases.first
+    }
+
+    /// The card's one sentence: "26 new features and changes, 63 fixes in
+    /// 1.0.22", or plainer while the counts aren't in.
+    static func summary(_ release: Release) -> String {
+        let parts = [release.changes.map { "\($0) new \($0 == 1 ? "feature or change" : "features and changes")" },
+                     release.fixes.map { "\($0) \($0 == 1 ? "fix" : "fixes")" }].compactMap { $0 }
+        guard !parts.isEmpty else { return "What's new in \(release.version)" }
+        return parts.joined(separator: ", ") + " in \(release.version)"
+    }
+
+    /// The rows Settings › What's New lists for a release: its ids, in its
+    /// order, that SettingsIndex still has.
+    static func items(_ release: Release) -> [SettingsItem] {
+        release.settings.compactMap { id in SettingsIndex.items.first { $0.id == id } }
+    }
+
+    /// Settings › What's New › Worth a look: the leading switches (Sync with
+    /// iCloud, Handoff), on for a new install, as their usual rows for whoever
+    /// had Search before and has them off, until they have been seen there
+    /// once. No card asks any more (27 Nov 2026).
+    static let worthSeenKey = "whatsnew.worth.seen"
+
+    @MainActor static func worthALook(_ prefs: Preferences, _ store: UserDefaults = Store.settings) -> [String] {
+        let seen = Set(store.stringArray(forKey: worthSeenKey) ?? [])
+        return toggles
+            .filter { $0.lead && !$0.get(prefs) && $0.shown(prefs) }
+            .compactMap(\.settingsID)
+            .filter { !seen.contains($0) && SettingsIndex.item($0) != nil }
+    }
+
+    /// Shown once: not offered again, whatever they are left at.
+    static func sawWorth(_ ids: [String], _ store: UserDefaults = Store.settings) {
+        guard !ids.isEmpty else { return }
+        let seen = store.stringArray(forKey: worthSeenKey) ?? []
+        store.set(seen + ids.filter { !seen.contains($0) }, forKey: worthSeenKey)
+    }
+
+    /// Settings › What's New wears a dot until it's opened once after an
+    /// update: set as the card comes (due), never on a fresh install.
+    static let dotKey = "whatsnew.dot"
+
+    static func unopened(_ store: UserDefaults = Store.settings) -> Bool {
+        guard let latest, let dot = store.string(forKey: dotKey) else { return false }
+        return dot == latest.version
+    }
+
+    static func opened(_ store: UserDefaults = Store.settings) {
+        store.removeObject(forKey: dotKey)
+    }
+
     /// Version strings in order: 1.0.10 after 1.0.9.
     static func older(_ one: String, than other: String) -> Bool {
         let a = one.split(separator: ".").compactMap { Int($0) }
@@ -283,16 +380,20 @@ enum WhatsNew {
     /// At launch, once: whether the card is due. Not on a fresh install (the
     /// welcome is up, and this version counts as seen), nor in a test world
     /// unless the bench asks; otherwise once per version that has a card.
-    @MainActor static func due(prefs: Preferences, welcoming: Bool) -> Bool {
-        let store = Store.settings
-        guard let current, !Store.testing else { return false }
+    /// With the note switched off (Settings, or the card's own line) the
+    /// version still counts as seen and Settings › What's New still gets its
+    /// dot, but nothing is shown.
+    @MainActor static func due(prefs: Preferences, welcoming: Bool, store: UserDefaults = Store.settings,
+                               release: Release? = WhatsNew.current, testing: Bool = Store.testing) -> Bool {
+        guard let current = release, !testing else { return false }
         if welcoming {
             store.set(current.version, forKey: seenKey)
             return false
         }
         guard store.string(forKey: seenKey) != current.version else { return false }
         store.set(current.version, forKey: seenKey)
-        return true
+        store.set(current.version, forKey: dotKey)
+        return prefs.updateNote
     }
 
     /// Search › What's New… and the About window's button (idea 968): this
@@ -318,6 +419,16 @@ enum WhatsNew {
 
     /// Newest first.
     static let notes: [Notes] = [
+        Notes(
+            version: "1.0.23", date: "Coming next",
+            headline: "Settings, half as long.",
+            new: [],
+            better: [
+                "Settings are half as long. Most switches are built in now: what everyone wants simply works, with nothing to turn on. The rare ones wait under Advanced at the foot of each page, and Find a setting still finds every one and opens Advanced to show it.",
+                "Taken out: the reading fill in the tab you're on, tabs giving when pressed, reading a site's Markdown copy, hiding the page behind the ⌘T field, a click on the tab editing its address only, the page bounce, and Home background's Wall painting and Stickers (set to one of them, it is Off; Solid colour, Gradient and Image are there).",
+            ],
+            fixed: []
+        ),
         Notes(
             version: "1.0.22", date: "27 November 2026",
             headline: "Light with hundreds of tabs, and light at rest.",
@@ -922,13 +1033,16 @@ enum WhatsNew {
     ]
 }
 
-/// The card: what's new in this version, its switches right there, and
-/// the earlier ones still off.
+/// The card after an update, as simple as it can be (Drice, 28 Nov 2026:
+/// it must not list what is new, the details live in Settings › What's
+/// New): that Search was updated, one line, and the email box, in plain
+/// view, for whoever hasn't left an email yet. Close, and a quiet way to
+/// Settings › What's New.
 struct WhatsNewCard: View {
     let release: WhatsNew.Release
-    @ObservedObject var prefs: Preferences
     let close: () -> Void
-    let notes: () -> Void
+    /// Settings › What's New.
+    let settings: () -> Void
     /// A link from the card (the privacy page), opened in a tab.
     var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// For pictures: the email block's state, and whether it is offered
@@ -936,78 +1050,100 @@ struct WhatsNewCard: View {
     var optInStart: OptInForm.Phase = .idle
     var optInEmail = ""
     var optInForced: Bool? = nil
+    /// Where "Don't show this after updates" is kept.
+    @ObservedObject var prefs: Preferences = Shared.prefs
 
-    /// The leading and earlier switches, read once as the card opens
-    /// (WhatsNew.rows): one turned on here stays in the list rather than
-    /// vanishing under the hand. The version's own are read as they stand.
-    @State private var listed: (leading: [WhatsNew.Toggle], own: [WhatsNew.Toggle], earlier: [WhatsNew.Toggle])?
-    /// Sync with iCloud's switch is its own, not a preference's.
-    @ObservedObject private var icloud = ICloudSync.shared
+    /// The words on the card, short on purpose (WhatsNewTests holds them).
+    static let title = "Search is up to date"
+    static let stopLabel = "Don't show this after updates"
+    static let lines = ["A few small improvements and fixes.", "New: addresses like umbrel.local now open."]
+
     /// The email block (OptIn.swift), read once as the card opens: offered
     /// until an email has been given, and kept after one is, for its thanks.
     @State private var offering: Bool?
     @ObservedObject private var reach = OptIn.Reach.shared
 
-    /// Pinned under the list, outside its scroll, so it is always in sight;
-    /// left off while the Mac is offline, where a press could only fail.
+    /// Left off while the Mac is offline, where a press could only fail.
     private var showsOptIn: Bool { (optInForced ?? offering ?? OptIn.offered()) && (optInForced != nil || reach.online) }
 
     var body: some View {
-        Plate("New in Search \(release.version)", width: 460, close: close) {
-            VStack(alignment: .leading, spacing: 14) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        rows((listed?.leading ?? []) + WhatsNew.rows(for: release, prefs: prefs).own)
-                        if let earlier = listed?.earlier, !earlier.isEmpty {
-                            Caption("From earlier versions, in case you missed them")
-                                .padding(.top, 6)
-                            rows(earlier)
-                        }
+        Plate(Self.title, width: 420, close: close) {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Self.lines, id: \.self) { line in
+                        Text(line)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .frame(maxHeight: showsOptIn ? 360 : 470)
-                .fixedSize(horizontal: false, vertical: true)
                 if showsOptIn {
                     OptInBlock(source: .whatsNew, open: open, start: optInStart, startEmail: optInEmail)
                 }
             }
         } foot: {
-            HStack {
-                Button(action: notes) {
-                    Text("Everything that's new…")
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Button("See what changed", action: settings)
+                        .buttonStyle(.plain)
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
+                        .accessibilityLabel("See what changed, in Settings")
+                    Spacer()
+                    Pill("Close", filled: true, action: close)
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityLabel("Close")
+                }
+                Button { prefs.updateNote.toggle() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: prefs.updateNote ? "square" : "checkmark.square.fill")
+                            .font(.system(size: 12))
+                        Text(Self.stopLabel)
+                            .font(.system(size: 11.5))
+                    }
+                    .foregroundStyle(Palette.muted)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                Spacer()
-                Pill("Close", filled: true, action: close)
+                .accessibilityLabel(Self.stopLabel)
+                .accessibilityValue(prefs.updateNote ? "off" : "on")
+                .accessibilityAddTraits(.isButton)
             }
         }
+        .onExitCommand(perform: close)
         .onAppear {
             if offering == nil { offering = OptIn.offered() }
-            if listed == nil { listed = WhatsNew.rows(for: release, prefs: prefs) }
         }
     }
+}
 
-    private func rows(_ toggles: [WhatsNew.Toggle]) -> some View {
-        Card {
-            ForEach(Array(toggles.enumerated()), id: \.offset) { index, toggle in
-                if index > 0 { Rule() }
-                HStack(alignment: .center, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(toggle.title)
-                            .font(.system(size: 13))
+/// The highlights, one per row: a small symbol, a bold title and one
+/// sentence. The card and Settings › What's New draw the same list.
+struct HighlightList: View {
+    let highlights: [WhatsNew.Highlight]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            ForEach(highlights, id: \.title) { item in
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: item.symbol)
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: 22, height: 22)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.title)
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.ink)
-                        Text(toggle.detail)
-                            .font(.system(size: 11.5))
+                        Text(item.text)
+                            .font(.system(size: 12))
                             .foregroundStyle(Palette.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer(minLength: 8)
-                    Switch(on: Binding(get: { toggle.get(prefs) }, set: { toggle.set(prefs, $0) }))
+                    Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(item.title). \(item.text)")
             }
         }
     }

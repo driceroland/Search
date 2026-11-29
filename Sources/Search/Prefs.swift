@@ -145,6 +145,151 @@ enum SidebarDefault {
     }
 }
 
+/// The switches Settings no longer has (27 Nov 2026, "Settings are half
+/// as long"): their behaviour is built in, on or off, for everyone who never
+/// touched them. A line one of them left in someone's settings is a choice
+/// that person made, and it stands (28 Nov 2026: Drice's "Show counts on
+/// pins", turned off long before, came back on with the cut). Nothing is
+/// written for anyone who never touched one. Settings › General › Advanced
+/// lists the choices that differ from what is built in ("Your earlier
+/// choices"), so they can still be changed.
+enum Retired {
+    /// Whether those lines are read: always, but a test sets it off to see
+    /// Search as someone who never touched a switch does.
+    nonisolated(unsafe) static var honoured = true
+
+    /// Whether another Mac's line is taken (Sync): in a test world only. A
+    /// Mac that never had the line keeps what is built in, and its own line
+    /// is never overwritten from elsewhere, since neither Mac has a switch
+    /// that would send a fresh choice.
+    nonisolated(unsafe) static var synced = Store.testing
+
+    /// On unless a line says off.
+    nonisolated static func on(_ key: String, _ store: UserDefaults = Store.settings) -> Bool {
+        honoured ? store.object(forKey: key) as? Bool ?? true : true
+    }
+
+    /// Off unless a line says on.
+    nonisolated static func off(_ key: String, _ store: UserDefaults = Store.settings) -> Bool {
+        honoured ? store.bool(forKey: key) : false
+    }
+
+    /// A switch that was taken out, as it was titled in Settings.
+    struct Switch: Identifiable {
+        /// Its line (pins.keep: pins.home and pins.peek, read together).
+        let key: String
+        let icon: String
+        let title: String
+        /// What is built in for everyone who never touched it.
+        let builtIn: Bool
+        var id: String { key }
+    }
+
+    static let switches: [Switch] = [
+        .init(key: "tabs.undoReopens", icon: "arrow.uturn.backward.circle", title: "⌘Z reopens a closed tab", builtIn: true),
+        .init(key: "video.keys", icon: "space", title: "Space and arrow keys control videos", builtIn: true),
+        .init(key: "tabs.popupWindows", icon: "macwindow.on.rectangle", title: "Open sized pop-ups in small windows", builtIn: true),
+        .init(key: "tabs.frontBeside", icon: "arrow.turn.down.right", title: "Links opened in front go beside their page", builtIn: true),
+        .init(key: "tabs.swipeBackCloses", icon: "xmark.circle", title: "Swipe back closes a tab a link opened", builtIn: true),
+        .init(key: "reader.follows", icon: "circle.righthalf.filled", title: "Reading mode follows light and dark", builtIn: true),
+        .init(key: "pages.capture", icon: "camera.viewfinder", title: "Capture pages", builtIn: true),
+        .init(key: "sites.styles", icon: "paintbrush", title: "Your own style for a site", builtIn: true),
+        .init(key: "home.grid", icon: "square.grid.4x3.fill", title: "Show the Home bookmarks on a new tab", builtIn: true),
+        .init(key: "motion.light", icon: "leaf", title: "Save power in Low Power Mode", builtIn: true),
+        .init(key: "float.minimize", icon: "minus.circle", title: "Minimize the floating video", builtIn: true),
+        .init(key: "pins.folders", icon: "folder", title: "Folders in pinned rows", builtIn: true),
+        .init(key: "pins.keep", icon: "pin.circle", title: "Pins keep their site", builtIn: true),
+        .init(key: "pins.preview", icon: "rectangle.on.rectangle", title: "Preview pins on hover", builtIn: true),
+        .init(key: "commandbar", icon: "chevron.right.square", title: "Address bar commands", builtIn: true),
+        .init(key: "newtab.recent", icon: "clock.arrow.circlepath", title: "Recent places in the new tab", builtIn: true),
+        .init(key: "sidebar.player", icon: "play.circle", title: "What's playing in other tabs", builtIn: true),
+        .init(key: "sidebar.narrowIcons", icon: "rectangle.leftthird.inset.filled", title: "Narrow to icons", builtIn: true),
+        .init(key: "tabs.pinCounts", icon: "app.badge", title: "Show counts on pins", builtIn: true),
+        .init(key: "tabs.newAfterLast", icon: "plus.rectangle.on.rectangle", title: "Leave a new tab when the last tab closes", builtIn: true),
+        .init(key: "meet.pip", icon: "person.2.crop.square.stack", title: "Google Meet's own mini window", builtIn: true),
+        .init(key: "swipe.history", icon: "hand.draw", title: "Hold a swipe to pick from history", builtIn: true),
+        .init(key: "update.notice", icon: "arrow.down.circle", title: "Show when an update is ready", builtIn: true),
+        .init(key: "tabs.reading", icon: "text.line.first.and.arrowtriangle.forward", title: "Show how far you've read", builtIn: false),
+        .init(key: "tabs.give", icon: "hand.point.up.left", title: "Tabs give when pressed", builtIn: false),
+        .init(key: "reader.twins", icon: "doc.text", title: "Read the site's own Markdown", builtIn: false),
+        .init(key: "field.hidesPage", icon: "rectangle.fill", title: "Hide the page behind the field", builtIn: false),
+        .init(key: "tabs.clickAddressOnly", icon: "character.cursor.ibeam", title: "Clicking the tab you're on edits its address only", builtIn: false),
+        .init(key: "pages.bounce", icon: "arrow.up.and.down", title: "Bounce at the top and bottom", builtIn: false),
+    ]
+
+    /// The choice a line holds, nil where there is none. pins.keep reads its
+    /// two lines as its switch did: on when either is on, off when one was
+    /// turned off and the other never set.
+    nonisolated static func chosen(_ key: String, _ store: UserDefaults = Store.settings) -> Bool? {
+        if key == "pins.keep" {
+            let home = store.object(forKey: "pins.home") as? Bool
+            let peek = store.object(forKey: "pins.peek") as? Bool
+            return home == nil && peek == nil ? nil : (home ?? false) || (peek ?? false)
+        }
+        return store.object(forKey: key) as? Bool
+    }
+
+    /// The switches whose line says otherwise than what is built in: the
+    /// "Your earlier choices" rows. None for anyone who never touched one.
+    static func earlier(_ store: UserDefaults = Store.settings) -> [Switch] {
+        guard honoured else { return [] }
+        return switches.filter { item in chosen(item.key, store).map { $0 != item.builtIn } ?? false }
+    }
+}
+
+@MainActor
+extension Preferences {
+    /// A retired switch as it stands here (Retired.switches).
+    func retired(_ key: String) -> Bool {
+        retiredPath(key).map { self[keyPath: $0] } ?? Retired.on(key)
+    }
+
+    /// Sets a retired switch from "Your earlier choices", through its own
+    /// didSet: what it does happens and its line is written. Put back to
+    /// what is built in, its line goes, as if it had never been touched.
+    func setRetired(_ key: String, _ on: Bool) {
+        guard let path = retiredPath(key) else { return }
+        self[keyPath: path] = on
+        guard let item = Retired.switches.first(where: { $0.key == key }), on == item.builtIn else { return }
+        for line in key == "pins.keep" ? ["pins.home", "pins.peek"] : [key] { store.removeObject(forKey: line) }
+    }
+
+    private func retiredPath(_ key: String) -> ReferenceWritableKeyPath<Preferences, Bool>? {
+        switch key {
+        case "tabs.undoReopens": return \.undoReopensTab
+        case "video.keys": return \.videoKeys
+        case "tabs.popupWindows": return \.popupWindows
+        case "tabs.frontBeside": return \.frontLinksBeside
+        case "tabs.swipeBackCloses": return \.swipeBackCloses
+        case "reader.follows": return \.readerFollowsLook
+        case "pages.capture": return \.capturesPages
+        case "sites.styles": return \.sitesStyles
+        case "home.grid": return \.homeGrid
+        case Motion.lightKey: return \.lightMotion
+        case "float.minimize": return \.floatMinimizes
+        case "pins.folders": return \.pinFolders
+        case "pins.keep": return \.pinsKeepSite
+        case "pins.preview": return \.pinPreviews
+        case "commandbar": return \.commandBar
+        case "newtab.recent": return \.recentInNewTab
+        case "sidebar.player": return \.showsPlayer
+        case "sidebar.narrowIcons": return \.narrowsToIcons
+        case "tabs.pinCounts": return \.showsPinCounts
+        case "tabs.newAfterLast": return \.newTabAfterLast
+        case "meet.pip": return \.meetPiP
+        case "swipe.history": return \.holdsHistory
+        case UpdateNotice.key: return \.showsUpdateReady
+        case "tabs.reading": return \.showsReading
+        case "tabs.give": return \.tabsGive
+        case "reader.twins": return \.readsTwins
+        case "field.hidesPage": return \.fieldHidesPage
+        case "tabs.clickAddressOnly": return \.tabClickAddressOnly
+        case "pages.bounce": return \.bounces
+        default: return nil
+        }
+    }
+}
+
 @MainActor
 final class Preferences: ObservableObject {
     private let store = Store.settings
@@ -202,10 +347,6 @@ final class Preferences: ObservableObject {
     /// The sliders and colours behind it: intensity, density, scale, pack.
     @Published var homeTuning: HomeTuning {
         didSet { store.set(homeTuning.text, forKey: "home.tuning") }
-    }
-    /// A different wall or sticker pack each day, from the chosen family.
-    @Published var homeShuffle: Bool {
-        didSet { store.set(homeShuffle, forKey: "home.shuffle") }
     }
     /// Where the chosen picture's copy lives, for the image theme.
     @Published var homeThemeImage: String? {
@@ -339,6 +480,15 @@ final class Preferences: ObservableObject {
     @Published var addressWidth: AddressWidth {
         didSet { store.set(addressWidth.rawValue, forKey: "address.width") }
     }
+    /// Where it is with the tabs down a side: at the top of the column, or
+    /// in a row of its own above the page, back, forward and reload before
+    /// it and the extensions after it, as in Chrome (Toolbar.swift).
+    @Published var addressPlace: AddressPlace {
+        didSet { store.set(addressPlace.rawValue, forKey: "address.place") }
+    }
+    /// The row above the page is drawn: the address in sight, put there,
+    /// with the tabs down a side. Across the top, the strip has all of it.
+    var toolbar: Bool { addressLine && sidebar && addressPlace == .page }
     /// The ground the card and the column sit on as glass: what is behind
     /// the window shows through, blurred (see Glass.swift). Off unless
     /// turned on.
@@ -437,6 +587,12 @@ final class Preferences: ObservableObject {
     @Published var hidesReload: Bool { didSet { store.set(hidesReload, forKey: "helm.reload.hidden") } }
     /// How many of back, forward and reload are shown.
     var helmDoors: Int { [hidesBack, hidesForward, hidesReload].filter { !$0 }.count }
+    /// How many of them sit in the lights' row: none once the row above
+    /// the page has them.
+    var rowHelmDoors: Int { toolbar ? 0 : helmDoors }
+    /// The puzzle at the column's foot: not hidden, and not gone up to the
+    /// row above the page with the pinned extensions.
+    var footPuzzle: Bool { !hidesExtensionsDoor && !toolbar }
     /// The buttons at the column's foot (and the strip's end), each hidden on
     /// its own: the extensions' puzzle, bookmarks and the profile (idea 426).
     /// Shown unless hidden. A pinned extension keeps its button.
@@ -839,7 +995,7 @@ final class Preferences: ObservableObject {
         }
     }
     /// A mouse wheel's notches glide instead of jumping (see WheelGlide.swift).
-    /// On unless turned off.
+    /// Off unless turned on.
     @Published var wheelGlides: Bool {
         didSet {
             store.set(wheelGlides, forKey: "wheel.smooth")
@@ -855,7 +1011,9 @@ final class Preferences: ObservableObject {
         }
     }
     /// Pages draw at 120 frames a second on a screen that can (see FrameRate.swift).
-    /// On power unless chosen otherwise.
+    /// Never unless chosen otherwise, as in Safari. (On power was the default
+    /// from 24 Oct 2026; busy pages such as YouTube's home stuttered on it,
+    /// #1205, #1685.)
     @Published var fastPages: FastPages {
         didSet {
             store.set(fastPages.rawValue, forKey: "pages.120.mode")
@@ -1195,6 +1353,11 @@ final class Preferences: ObservableObject {
     @Published var pinFolders: Bool {
         didSet { store.set(pinFolders, forKey: "pins.folders") }
     }
+    /// A folded pin folder's own pages in a small list beside it, when the
+    /// pointer rests on its heading (FolderPeek.swift). Off unless turned on.
+    @Published var pinFolderPeek: Bool {
+        didSet { store.set(pinFolderPeek, forKey: "pins.folderPeek") }
+    }
     /// A pin goes back to the page it was pinned at when it is closed with
     /// ⌘W and when Search opens again, as Arc's pins do, rather than keeping
     /// wherever it was taken since. The other half of "Pins keep their
@@ -1270,6 +1433,14 @@ final class Preferences: ObservableObject {
         aiModels[provider.rawValue] = name
     }
 
+    /// A thin line along the page's top while it loads, with the tabs in
+    /// sight or folded away (idea 269, #1650). Off unless turned on (Drice,
+    /// 27 Nov 2026): always on in 1.0.22 it appeared by itself and could not
+    /// be turned off. Read with `bool`, so only a stored true, the switch
+    /// turned on by hand, counts; nothing else can turn it on.
+    @Published var showsLoadingLine: Bool {
+        didSet { store.set(showsLoadingLine, forKey: "fold.loadingLine") }
+    }
     /// Two pages share one place in the tab row.
     /// Always on since the Settings rework (Drice, 24 Oct 2026): it only
     /// adds a command, so there is no switch. Still a property, for the
@@ -1288,6 +1459,12 @@ final class Preferences: ObservableObject {
     /// this Mac, if only for your own devices.
     @Published var handoff: Bool {
         didSet { store.set(handoff, forKey: "handoff") }
+    }
+    /// The note after an update (WhatsNew.swift): on unless turned off, from
+    /// the card's own "Don't show this after updates" or Settings.
+    static let updateNoteKey = "whatsnew.note"
+    @Published var updateNote: Bool {
+        didSet { store.set(updateNote, forKey: Self.updateNoteKey) }
     }
     /// "settings", "new tab" and the like, typed alone in the address field,
     /// reach that part of the app instead of asking a search engine for the
@@ -1385,7 +1562,6 @@ final class Preferences: ObservableObject {
         look = chosen
         homeTheme = store.string(forKey: "home.theme").flatMap(HomeTheme.stored) ?? .off
         homeThemeImage = store.string(forKey: "home.theme.image")
-        homeShuffle = store.bool(forKey: "home.shuffle")
         homeTuning = HomeTuning.read(store.string(forKey: "home.tuning")) ?? HomeTuning()
         // Before the first window, and not deferred: the window that is about
         // to be made should be made in the right appearance. Through `shared`
@@ -1406,10 +1582,10 @@ final class Preferences: ObservableObject {
         foldButton = store.bool(forKey: "sidebar.foldButton")
         sideIcons = store.bool(forKey: "sidebar.icons")
         foldsToIcons = store.bool(forKey: "sidebar.foldIcons")
-        narrowsToIcons = store.bool(forKey: "sidebar.narrowIcons")
+        narrowsToIcons = Retired.on("sidebar.narrowIcons", store)
         narrowed = store.bool(forKey: "sidebar.narrowed")
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        showsPlayer = store.object(forKey: "sidebar.player") as? Bool ?? true
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        showsPlayer = Retired.on("sidebar.player", store)
         let width = store.object(forKey: "sidebar.width") as? Double ?? Double(Metrics.side)
         sideWidth = min(Metrics.sideMax, max(Metrics.sideMin, CGFloat(width)))
         cards = store.object(forKey: "layout.cards") as? Bool ?? true
@@ -1419,6 +1595,7 @@ final class Preferences: ObservableObject {
         scrollbarsFade = fades
         Scrollbars.fade = fades
         addressWidth = store.string(forKey: "address.width").flatMap(AddressWidth.init) ?? .small
+        addressPlace = store.string(forKey: "address.place").flatMap(AddressPlace.init) ?? .side
         glass = store.bool(forKey: "window.glass")
         glassGrain = (store.object(forKey: "window.glass.grain") as? Double).map { min(1, max(0, $0)) } ?? 0.2
         glassClear = (store.object(forKey: "window.glass.clear") as? Double).map { min(1, max(0, $0)) } ?? 0.5
@@ -1432,10 +1609,10 @@ final class Preferences: ObservableObject {
         shiftCustom = store.string(forKey: "search.shiftCustom") ?? ""
         keywords = store.data(forKey: "search.keywords")
             .flatMap { try? JSONDecoder().decode([Keyword].self, from: $0) } ?? []
-        tabsGive = store.bool(forKey: "tabs.give")
+        tabsGive = Retired.off("tabs.give", store)
         awakeSites = Set(store.stringArray(forKey: "tabs.awakeSites") ?? [])
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        popupWindows = store.object(forKey: "tabs.popupWindows") as? Bool ?? true
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        popupWindows = Retired.on("tabs.popupWindows", store)
         popupSites = Set(store.stringArray(forKey: "privacy.popupSites") ?? [])
         sleepsTabs = store.object(forKey: "tabs.sleep") as? Bool ?? true
         dimsSleepingTabs = store.bool(forKey: "tabs.sleep.dim")
@@ -1447,22 +1624,23 @@ final class Preferences: ObservableObject {
         hidesProfileDoor = store.bool(forKey: "foot.profile.hidden")
         tabLife = TabLife(rawValue: store.integer(forKey: "tabs.close.after")) ?? .never
         sleepPace = SleepPace.chosen
+        showsLoadingLine = store.bool(forKey: "fold.loadingLine")
         lazyTabs = store.bool(forKey: "tabs.lazy")
-        // On for everyone who never touched it (Drice, 26 Nov 2026, #1577).
-        newTabAfterLast = store.object(forKey: "tabs.newAfterLast") as? Bool ?? true
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        newTabAfterLast = Retired.on("tabs.newAfterLast", store)
         keepWindowAfterLast = store.bool(forKey: "tabs.keepWindow")
         closeGoesBack = store.bool(forKey: "tabs.closeGoesBack")
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        undoReopensTab = store.object(forKey: "tabs.undoReopens") as? Bool ?? true
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        homeGrid = store.object(forKey: "home.grid") as? Bool ?? true
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        undoReopensTab = Retired.on("tabs.undoReopens", store)
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        homeGrid = Retired.on("home.grid", store)
         homeTiles = store.bool(forKey: "home.tiles")
         switcherBehindFirst = store.bool(forKey: "tabs.switcherBehindFirst")
         switcherLeavesOutPins = store.bool(forKey: "tabs.switcherLeavesOutPins")
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        frontLinksBeside = store.object(forKey: "tabs.frontBeside") as? Bool ?? true
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        swipeBackCloses = store.object(forKey: "tabs.swipeBackCloses") as? Bool ?? true
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        frontLinksBeside = Retired.on("tabs.frontBeside", store)
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        swipeBackCloses = Retired.on("tabs.swipeBackCloses", store)
         mirrorsTabs = store.bool(forKey: "tabs.mirror")
         newTabPlace = store.string(forKey: "tabs.newPlace").flatMap(NewTabPlace.init(rawValue:)) ?? .next
         startsFresh = store.bool(forKey: Preferences.freshKey)
@@ -1470,19 +1648,19 @@ final class Preferences: ObservableObject {
         engineSuggests = store.bool(forKey: "search.suggest")
         siteNotifications = store.object(forKey: "notifications.ask") as? Bool ?? true
         showsTabShortcuts = store.bool(forKey: "tabs.shortcuts")
-        showsReading = store.bool(forKey: "tabs.reading")
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        showsPinCounts = store.object(forKey: "tabs.pinCounts") as? Bool ?? true
+        showsReading = Retired.off("tabs.reading", store)
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        showsPinCounts = Retired.on("tabs.pinCounts", store)
         // On by default, but off in test runs unless a test asks, so no
         // other probe's pages on 127.0.0.1 wear the bar.
         developerLocal = store.object(forKey: DevMode.localKey) as? Bool ?? !Store.testing
-        pinPreviews = store.object(forKey: "pins.preview") as? Bool ?? true
+        pinPreviews = Retired.on("pins.preview", store)
         screenshotsInDownloads = store.bool(forKey: Screenshots.key)
         highContrastText = store.bool(forKey: "tabs.highContrast")
         // On for everyone who never touched it (Drice, 24 Oct 2026, on
         // Security's advice); a choice made before stands.
         showsAddress = store.object(forKey: "tabs.address") as? Bool ?? true
-        tabClickAddressOnly = store.bool(forKey: "tabs.clickAddressOnly")
+        tabClickAddressOnly = Retired.off("tabs.clickAddressOnly", store)
         tabClickKeepsName = store.bool(forKey: "tabs.clickKeepsName")
         tabClickRenames = store.bool(forKey: "tabs.clickRenames")
         shielded = store.object(forKey: "shield") as? Bool ?? true
@@ -1550,35 +1728,34 @@ final class Preferences: ObservableObject {
         spacesOnCommand = store.bool(forKey: Preferences.spacesOnCommandKey)
         profilesInOneWindow = store.bool(forKey: "profiles.oneWindow")
         listsPins = store.bool(forKey: "pins.list")
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        pinFolders = store.object(forKey: "pins.folders") as? Bool ?? true
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        pinFolders = Retired.on("pins.folders", store)
+        pinFolderPeek = store.bool(forKey: "pins.folderPeek")
         pinCommandOpensTab = store.bool(forKey: "pins.commandNewTab")
         pinLinksOpenTabs = store.bool(forKey: "pins.linksNewTab")
-        // "Pins keep their site" is one switch over two keys (see
-        // SettingsIndex): on when either was on, on by default when neither
-        // was ever touched (Drice, 24 Oct 2026), off when one was turned
-        // off and the other never set. Nothing is written here.
-        let home = store.object(forKey: "pins.home") as? Bool
-        let peek = store.object(forKey: "pins.peek") as? Bool
-        let keepsSite = home == nil && peek == nil ? true : (home ?? false) || (peek ?? false)
+        // "Pins keep their site": built in, with no switch since 27 Nov 2026
+        // (see Retired). Its two keys are read as the switch read them (see
+        // Retired.chosen). Nothing is written here.
+        let keepsSite = !Retired.honoured || (Retired.chosen("pins.keep", store) ?? true)
         pinsGoHome = keepsSite
         ai = AI.shipped && store.bool(forKey: "ai")
         aiProvider = store.string(forKey: "ai.provider").flatMap(AIProvider.init(rawValue:))
         aiModels = store.dictionary(forKey: "ai.models") as? [String: String] ?? [:]
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        commandBar = store.object(forKey: "commandbar") as? Bool ?? true
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        commandBar = Retired.on("commandbar", store)
         handoff = store.bool(forKey: "handoff")
+        updateNote = store.object(forKey: Self.updateNoteKey) as? Bool ?? true
         floatingNewTab = store.bool(forKey: "newtab.floating")
         fieldOnWindow = store.bool(forKey: "field.window")
-        fieldHidesPage = store.bool(forKey: "field.hidesPage")
+        fieldHidesPage = Retired.off("field.hidesPage", store)
         launcher = store.bool(forKey: "launcher.on")
         launcherLittle = store.bool(forKey: "launcher.little")
         launcherKey = store.data(forKey: "launcher.key").flatMap { try? JSONDecoder().decode(LauncherKey.self, from: $0) }
-        recentInNewTab = store.bool(forKey: "newtab.recent")
+        recentInNewTab = Retired.on("newtab.recent", store)
         arcTabPopup = store.bool(forKey: "newtab.arc")
         returnTakesTop = store.bool(forKey: "field.top")
-        // On for everyone who never touched it (24 Oct 2026).
-        let history = store.object(forKey: "swipe.history") as? Bool ?? true
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        let history = Retired.on("swipe.history", store)
         holdsHistory = history
         PageView.holdsHistory = history
         // On for everyone who never touched these three switches (Drice,
@@ -1586,8 +1763,8 @@ final class Preferences: ObservableObject {
         let flicks = store.object(forKey: "float.flicks") as? Bool ?? true
         floatFlicks = flicks
         Float.flicks = flicks
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        let minimizes = store.object(forKey: "float.minimize") as? Bool ?? true
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        let minimizes = Retired.on("float.minimize", store)
         floatMinimizes = minimizes
         Float.minimizes = minimizes
         floatsAway = store.bool(forKey: "float.away")
@@ -1600,7 +1777,7 @@ final class Preferences: ObservableObject {
         translateTarget = store.string(forKey: "translate.target") ?? ""
         translateAlways = Set(store.stringArray(forKey: PageTranslator.alwaysKey) ?? [])
         installsUpdates = store.object(forKey: Updater.installKey) as? Bool ?? true
-        showsUpdateReady = store.object(forKey: UpdateNotice.key) as? Bool ?? true
+        showsUpdateReady = Retired.on(UpdateNotice.key, store)
         updateHiddenBuild = store.integer(forKey: UpdateNotice.hiddenKey)
         peeksLinks = store.object(forKey: "links.peek") as? Bool ?? true
         peekClick = store.string(forKey: "links.peekClick").flatMap(PeekClick.init(rawValue:)) ?? .shift
@@ -1609,9 +1786,9 @@ final class Preferences: ObservableObject {
         splitControls = store.bool(forKey: "split.controls")
         backspaceGoesBack = store.bool(forKey: Preferences.backspaceKey)
         pinsPeek = keepsSite
-        readsTwins = store.bool(forKey: "reader.twins")
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        readerFollowsLook = store.object(forKey: "reader.follows") as? Bool ?? true
+        readsTwins = Retired.off("reader.twins", store)
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        readerFollowsLook = Retired.on("reader.follows", store)
         littleLinks = store.bool(forKey: Preferences.littleKey)
         linksFindTabs = store.bool(forKey: "links.little.tabs")
         webmail = store.string(forKey: "mail.webmail").flatMap(Webmail.init(rawValue:)) ?? .none
@@ -1633,12 +1810,12 @@ final class Preferences: ObservableObject {
         let dusk = store.bool(forKey: "pages.dusk")
         darkensPages = dusk
         Dusk.shared.on = dusk
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        capturesPages = store.object(forKey: "pages.capture") as? Bool ?? true
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        capturesPages = Retired.on("pages.capture", store)
         copiesCapturesOnly = store.bool(forKey: "pages.capture.copyOnly")
         hidingShapes = store.bool(forKey: "hiding.shapes")
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        let styles = store.object(forKey: "sites.styles") as? Bool ?? true
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        let styles = Retired.on("sites.styles", store)
         sitesStyles = styles
         SiteStyles.shared.on = styles
         inspectorChrome = store.bool(forKey: "inspector.chrome")
@@ -1646,30 +1823,34 @@ final class Preferences: ObservableObject {
         let scrolls = store.bool(forKey: "autoscroll")
         autoScroll = scrolls
         AutoScroll.on = scrolls
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        let videoKeys = store.object(forKey: "video.keys") as? Bool ?? true
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        let videoKeys = Retired.on("video.keys", store)
         self.videoKeys = videoKeys
         VideoKeys.on = videoKeys
-        let meetPiP = store.object(forKey: "meet.pip") as? Bool ?? true
+        let meetPiP = Retired.on("meet.pip", store)
         self.meetPiP = meetPiP
         MeetPiP.on = meetPiP
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        let glides = store.object(forKey: "wheel.smooth") as? Bool ?? true
+        // Off unless turned on (27 Nov 2026, for 1.0.23): on for everyone
+        // from 25 Nov, but each notch cost about four times the CPU and a
+        // dozen GPU frames, and Safari doesn't smooth the wheel either. A
+        // line saying on, written by someone who turned it on, stands.
+        let glides = store.object(forKey: "wheel.smooth") as? Bool ?? false
         wheelGlides = glides
         WheelGlide.on = glides
-        let bouncing = store.bool(forKey: "pages.bounce")
+        let bouncing = Retired.off("pages.bounce", store)
         bounces = bouncing
         Swipe.bounces = bouncing
         // "pages.120" was a switch before it was three choices: on is now
-        // always, an explicit off never. Never touched: On power (24 Oct
-        // 2026), which changes nothing on battery.
+        // always, an explicit off never. Never touched: Never. It was On
+        // power from 24 Oct 2026, but that turns off WebKit's near-60 hold
+        // and busy pages stuttered (#1205, #1685); a choice made stands.
         let fast = store.string(forKey: "pages.120.mode").flatMap(FastPages.init)
             ?? (store.object(forKey: "pages.120") as? Bool).map { $0 ? FastPages.always : .never }
-            ?? .onPower
+            ?? .never
         fastPages = fast
         FrameRate.mode = fast
-        // On for everyone who never touched it (Drice, 25 Nov 2026).
-        lightMotion = store.object(forKey: Motion.lightKey) as? Bool ?? true
+        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
+        lightMotion = Retired.on(Motion.lightKey, store)
         animatesDownloads = store.bool(forKey: "motion.downloads")
         let instant = store.bool(forKey: Motion.instantKey)
         instantMotion = instant
@@ -1737,7 +1918,6 @@ final class Preferences: ObservableObject {
         take(\.look, "look", store.string(forKey: "look").flatMap(Look.init), or: .system)
         take(\.homeTheme, "home.theme", store.string(forKey: "home.theme").flatMap(HomeTheme.stored), or: .off)
         take(\.homeThemeImage, store.string(forKey: "home.theme.image"))
-        take(\.homeShuffle, store.bool(forKey: "home.shuffle"))
         take(\.homeTuning, "home.tuning", HomeTuning.read(store.string(forKey: "home.tuning")), or: HomeTuning())
         take(\.navigationLeft, store.bool(forKey: "toolbar.left"))
         take(\.compactStrip, store.bool(forKey: "tabs.compact"))
@@ -1752,7 +1932,7 @@ final class Preferences: ObservableObject {
         take(\.foldButton, store.bool(forKey: "sidebar.foldButton"))
         take(\.sideIcons, store.bool(forKey: "sidebar.icons"))
         take(\.foldsToIcons, store.bool(forKey: "sidebar.foldIcons"))
-        take(\.narrowsToIcons, store.bool(forKey: "sidebar.narrowIcons"))
+        take(\.narrowsToIcons, Retired.on("sidebar.narrowIcons", store))
         take(\.narrowed, store.bool(forKey: "sidebar.narrowed"))
         take(\.sideWidth, "sidebar.width", (store.object(forKey: "sidebar.width") as? Double).map { CGFloat($0) }
             .flatMap { (Metrics.sideMin...Metrics.sideMax).contains($0) ? $0 : nil }, or: Metrics.side)
@@ -1763,16 +1943,17 @@ final class Preferences: ObservableObject {
         take(\.addressLine, store.bool(forKey: "address.shown"))
         take(\.scrollbarsFade, store.bool(forKey: "scrollbars.fade"))
         take(\.addressWidth, "address.width", store.string(forKey: "address.width").flatMap(AddressWidth.init), or: .small)
+        take(\.addressPlace, "address.place", store.string(forKey: "address.place").flatMap(AddressPlace.init), or: .side)
         take(\.glass, store.bool(forKey: "window.glass"))
         take(\.glassGrain, "window.glass.grain", (store.object(forKey: "window.glass.grain") as? Double).map { min(1, max(0, $0)) }, or: 0.2)
         take(\.glassClear, "window.glass.clear", (store.object(forKey: "window.glass.clear") as? Double).map { min(1, max(0, $0)) }, or: 0.5)
         take(\.glassStyle, "window.glass.style", store.string(forKey: "window.glass.style").flatMap(GlassStyle.init), or: .frosted)
         take(\.liquidTabs, store.bool(forKey: "tabs.liquid"))
-        take(\.bounces, store.bool(forKey: "pages.bounce"))
+        take(\.bounces, Retired.off("pages.bounce", store))
         Swipe.bounces = bounces
         take(\.glyph, "glyph", store.string(forKey: "glyph").flatMap(Glyph.init), or: Glyph.standard)
-        take(\.tabsGive, store.bool(forKey: "tabs.give"))
-        take(\.tabClickAddressOnly, store.bool(forKey: "tabs.clickAddressOnly"))
+        take(\.tabsGive, Retired.off("tabs.give", store))
+        take(\.tabClickAddressOnly, Retired.off("tabs.clickAddressOnly", store))
         take(\.tabClickKeepsName, store.bool(forKey: "tabs.clickKeepsName"))
         take(\.tabClickRenames, store.bool(forKey: "tabs.clickRenames"))
         take(\.instantMotion, store.bool(forKey: Motion.instantKey))

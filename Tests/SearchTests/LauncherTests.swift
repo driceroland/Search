@@ -90,6 +90,15 @@ final class LauncherTests: XCTestCase {
         XCTAssertFalse(Launcher.standsAside(active: false, windowShowing: false))
     }
 
+    /// With Return opening a small window, which ⌘L can't, the key is the
+    /// launcher's with a window of Search's in front too (idea 1446).
+    func testKeyStaysTheLaunchersInSearchForASmallWindow() {
+        XCTAssertFalse(Launcher.standsAside(active: true, windowShowing: true, little: true))
+        XCTAssertFalse(Launcher.standsAside(active: true, windowShowing: false, little: true))
+        XCTAssertFalse(Launcher.standsAside(active: false, windowShowing: true, little: true))
+        XCTAssertTrue(Launcher.standsAside(active: true, windowShowing: true, little: false))
+    }
+
     func testReturnTakesTopSuggestionInGlobalField() throws {
         let page = try XCTUnwrap(URL(string: "https://global-field.example/"))
         _ = NSApplication.shared

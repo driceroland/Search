@@ -58,6 +58,43 @@ final class LittleWindowFrameTests: XCTestCase {
         }
     }
 
+    /// With no place kept, a new one goes toward the right of the screen,
+    /// inside its visible frame, clear of the Dock (idea 1446).
+    func testANewOneOpensTowardTheRightAndOnScreen() {
+        // A Dock on the left and the menu bar: the visible frame starts in.
+        let visible = NSRect(x: 80, y: 0, width: 1840, height: 1055)
+        let frame = LittleWindow.aside(NSSize(width: 900, height: 640), in: visible)
+        XCTAssertEqual(frame.size, NSSize(width: 900, height: 640))
+        XCTAssertTrue(visible.contains(frame))
+        XCTAssertEqual(frame.maxX, visible.maxX - 24)
+        XCTAssertGreaterThan(frame.midX, visible.midX)
+        // A little above the middle, as center() puts a window.
+        XCTAssertGreaterThanOrEqual(frame.midY, visible.midY)
+
+        // A second screen to the left, below the first, with a Dock at the foot.
+        let side = NSRect(x: -1440, y: -300, width: 1440, height: 830)
+        let there = LittleWindow.aside(NSSize(width: 900, height: 640), in: side)
+        XCTAssertTrue(side.contains(there))
+        XCTAssertEqual(there.maxX, side.maxX - 24)
+
+        // A screen smaller than the window: it shrinks to fit, all of it seen.
+        let small = NSRect(x: 0, y: 70, width: 800, height: 500)
+        let fitted = LittleWindow.aside(NSSize(width: 900, height: 640), in: small)
+        XCTAssertTrue(small.contains(fitted))
+        XCTAssertEqual(fitted.size, NSSize(width: 752, height: 452))
+    }
+
+    /// A real one, never shown, with no place kept: on the right of a screen.
+    func testPreviewWithNoKeptPlaceOpensOnTheRight() throws {
+        let saved = Store.settings.object(forKey: "little.frame")
+        defer { Store.settings.set(saved, forKey: "little.frame") }
+        Store.settings.removeObject(forKey: "little.frame")
+        let (little, window) = try preview(for: Browser(record: WindowRecord()))
+        defer { little.close() }
+        let screen = try XCTUnwrap(NSScreen.screens.first { $0.visibleFrame.contains(window.frame) })
+        XCTAssertGreaterThan(window.frame.midX, screen.visibleFrame.midX)
+    }
+
     func testPreviewSavesResizeBeforeItCloses() throws {
         let saved = Store.settings.object(forKey: "little.frame")
         defer { Store.settings.set(saved, forKey: "little.frame") }
