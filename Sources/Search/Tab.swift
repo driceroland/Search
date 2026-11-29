@@ -3738,6 +3738,7 @@ final class PageView: WKWebView {
                     return
                 }
                 asked = Date()
+                armSwipe()
                 tell()
                 return
             }
@@ -3918,6 +3919,35 @@ final class PageView: WKWebView {
             guard let self, pulls == mine else { return }
             going = false
             settle(nil)
+        }
+    }
+
+    /// The page's every frame told to listen to the wheel for a while
+    /// (Swipe.watch): only a sideways gesture needs the page's word, and a
+    /// page listening to the wheel all the time costs every scroll.
+    private func armSwipe() {
+        let arm = "window.__officeSwipeArm && window.__officeSwipeArm(); true"
+        let pick = NSSelectorFromString("_frames:")
+        guard responds(to: pick) else {
+            evaluateJavaScript(arm, in: nil, in: Web.world) { _ in }
+            return
+        }
+        typealias Frames = @convention(c) (AnyObject, Selector, @escaping @convention(block) (AnyObject?) -> Void) -> Void
+        let frames = unsafeBitCast(method(for: pick), to: Frames.self)
+        frames(self, pick) { [weak self] root in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                var nodes: [AnyObject] = root.map { [$0] } ?? []
+                var seen = 0
+                while let node = nodes.popLast(), seen < 200 {
+                    seen += 1
+                    if let info = node.value(forKey: "info") as? WKFrameInfo {
+                        self.evaluateJavaScript(arm, in: info, in: Web.world) { _ in }
+                    }
+                    nodes += (node.value(forKey: "childFrames") as? [AnyObject]) ?? []
+                }
+                if seen == 0 { self.evaluateJavaScript(arm, in: nil, in: Web.world) { _ in } }
+            }
         }
     }
 
