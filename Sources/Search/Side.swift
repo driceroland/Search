@@ -1024,7 +1024,8 @@ struct SideBar: View {
     private var marksHeight: CGFloat {
         guard showsMarks else { return 0 }
         let lines = SideBookmarks.lines(browser.bookmarks.roots, tiles: SideBookmarks.tiles(prefs, compact: icons),
-                                        room: width - 20, row: rowHeight)
+                                        room: width - 20, row: rowHeight,
+                                        open: SideBookmarks.open(browser.bookmarks, compact: icons))
         return SideBookmarks.height(lines.count, row: rowHeight, lined: marksLined)
     }
     /// The bookmarks' line under them, unless the keep line comes straight
