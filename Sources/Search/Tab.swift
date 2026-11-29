@@ -150,6 +150,38 @@ enum Web {
     /// Every page view there is, for the bench.
     @MainActor static let pages = NSHashTable<PageView>.weakObjects()
 
+    /// Closes a view's page now, as freeing the view would. The name is
+    /// outside the public framework, so it is asked first.
+    @MainActor static func close(_ web: WKWebView) {
+        let close = NSSelectorFromString("_close")
+        if web.responds(to: close) { web.perform(close) }
+    }
+
+    /// How long a view a tab let go of may stay in memory before its page
+    /// is closed by hand (#1806): time for WebKit's own answers to the
+    /// view's last calls, which hold it, to come back.
+    static let heldGrace: TimeInterval = 2
+
+    /// Closes the page of a view nobody should be using any more, if
+    /// something still holds the view after `delay` (#1806). The view is
+    /// never shown again: a tab builds a new one when it wakes.
+    @MainActor static func close(_ web: WKWebView, ifHeldFor delay: TimeInterval) {
+        weak let held = web
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            MainActor.assumeIsolated {
+                if let held { close(held) }
+            }
+        }
+    }
+
+    /// Whether a view's page has been closed: it has no process any more.
+    /// For the bench (Tests/closed_process.py).
+    @MainActor static func closed(_ web: WKWebView) -> Bool {
+        let key = "_webProcessIdentifier"
+        guard web.responds(to: NSSelectorFromString(key)) else { return false }
+        return (web.value(forKey: key) as? Int ?? 0) <= 0
+    }
+
     /// WebKit's "developer extras": Inspect Element in a page's right-click
     /// menu, and the Web Inspector the View menu opens (see Inspector.swift).
     /// isInspectable alone only lets Safari's Develop menu reach the page.
@@ -2700,6 +2732,19 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.navigationDelegate = nil
         web.uiDelegate = nil
         web.removeFromSuperview()
+        // WebKit closes a page only when its view is freed, and a view let
+        // go here can still be held a long while: by a call into the page
+        // still waiting for its answer (going to sleep asks the page three
+        // things, and each answer's closure holds the view), a picture being
+        // taken, anything else that kept it. A page that doesn't answer — one
+        // blocked or stuck — then never let go of its view, nor its view of
+        // its process: closed and slept tabs left page processes of hundreds
+        // of megabytes running for good (#1806). A view still there a moment
+        // on has its page closed by hand: its process, with no page left,
+        // ends (one too stuck to hear is ended by WebKit ten seconds later),
+        // and whatever still waits on the page hears it is gone and lets the
+        // view go. One freed by then went the usual way, untouched.
+        Web.close(web, ifHeldFor: Web.heldGrace)
     }
 }
 
