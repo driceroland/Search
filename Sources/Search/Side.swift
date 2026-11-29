@@ -591,8 +591,14 @@ struct SideBar: View {
             // the slide too. Only those in sight are moved (SwipeShift's
             // park); the rest stand still out of sight, not drawn again at
             // every frame of a slide.
+            let rows = browser.spaces.map { mapRow($0.id) }
+            let shared = rows.map(sharedRows)
+            let slots = Dictionary(browser.spaces.indices.map { (browser.mapSlot($0, from: at), $0) }) { first, _ in first }
             ForEach(Array(browser.spaces.enumerated()), id: \.element.id) { index, space in
-                mapPage(space.id)
+                let slot = browser.mapSlot(index, from: at)
+                let held = { (other: Int) in slots[other].map { SideBar.sameLead(shared[index], shared[$0]) } ?? 0 }
+                mapPage(space.id, row: rows[index],
+                        held: SwipeHeld(by: CGFloat(slot) * width, before: held(slot - 1), after: held(slot + 1)))
                     .modifier(SwipeShift(offset: offset, by: CGFloat(browser.mapSlot(index, from: at)) * width,
                                          across: true, park: width))
                     .accessibilityHidden(true)
@@ -603,18 +609,21 @@ struct SideBar: View {
     /// A space's rows in the map (pages), as the swipe draws them: this
     /// space's as they are, scrolled as the column is, another's as it was
     /// left. Its tab in front's ground glides nowhere (LiveMatch).
-    private func mapPage(_ space: UUID) -> some View {
-        let _ = Bench.count("map")
-        let here = space == browser.spaceID
-        let row = here
+    private func mapRow(_ space: UUID) -> Parked {
+        space == browser.spaceID
             ? Parked(tabs: browser.tabs, active: browser.activeID, splits: browser.splits, groups: browser.tabGroups)
             : browser.parked[space] ?? Parked(tabs: [], active: nil)
+    }
+
+    private func mapPage(_ space: UUID, row: Parked, held: SwipeHeld) -> some View {
+        let _ = Bench.count("map")
+        let here = space == browser.spaceID
         // Only when it isn't scrolled where the map would draw it anyway,
         // as it is once it has come: told every time, its rows in sight were
         // all made again as a swipe set off.
         let scrolled = here ? browser.mapScroll(fits: fits) : nil
         if here { browser.mapDrew = (fits, scrolled) }
-        return preview(row, space: space, pill: before, scrolled: scrolled)
+        return preview(row, space: space, pill: before, scrolled: scrolled, held: held)
             .padding(.horizontal, 10)
             .frame(width: width, alignment: .topLeading)
             .environment(\.inSpaceMap, true)
@@ -826,8 +835,8 @@ struct SideBar: View {
     /// Another space's rows, drawn with the same pieces as this one's so the
     /// two read as one column while they pass — and nothing to press until
     /// it is the one on screen.
-    private func preview(_ row: Parked, space: UUID, pill: Namespace.ID, scrolled at: CGFloat? = nil) -> some View {
-        let pins = row.tabs.filter { $0.pin != nil && !($0.listed && prefs.showsPinRows) }
+    private func preview(_ row: Parked, space: UUID, pill: Namespace.ID, scrolled at: CGFloat? = nil, held: SwipeHeld? = nil) -> some View {
+        let pins = squares(row)
         let listed = prefs.showsPinRows ? row.tabs.filter { $0.pin != nil && $0.listed } : []
         // In their folders, as on screen, with Folders in pinned rows on.
         let folders = prefs.showsPinFolders ? PinFolders.folders(space) : []
@@ -842,8 +851,13 @@ struct SideBar: View {
                 VStack(spacing: 0) {
                     PinGrid(cells: cells) {
                         ForEach(Array(pins.enumerated()), id: \.element.id) { index, tab in
-                            PinSquare(browser: browser, prefs: prefs, tab: tab, live: tab.id == row.active,
-                                      pill: pill, width: cells[index].width, height: cells[index].height)
+                            let square = PinSquare(browser: browser, prefs: prefs, tab: tab, live: tab.id == row.active,
+                                                   pill: pill, width: cells[index].width, height: cells[index].height)
+                            if let held, index < max(held.before, held.after) {
+                                square.modifier(SwipeHold(offset: browser.spaceSwipeOffset, held: held, index: index, page: width))
+                            } else {
+                                square
+                            }
                         }
                     }
                 }
@@ -1151,6 +1165,30 @@ struct SideBar: View {
     /// not each cell on its own — and every row is as tall as the narrowest
     /// cell allows, never taller than the classic square: past that a cell
     /// turns into a wide, short button rather than a bigger icon.
+    private func squares(_ row: Parked) -> [Tab] {
+        row.tabs.filter { $0.pin != nil && !($0.listed && prefs.showsPinRows) }
+    }
+
+    /// The rows of squares at the top made only of pins kept in every space.
+    private func sharedRows(_ row: Parked) -> [SharedRow] {
+        let tabs = squares(row)
+        let cells = pinCells(tabs.count)
+        var rows: [SharedRow] = []
+        var start = 0
+        while start < tabs.count {
+            let end = cells[start...].firstIndex { $0.minY != cells[start].minY } ?? tabs.count
+            guard tabs[start..<end].allSatisfy(\.everywhere) else { break }
+            rows.append(SharedRow(pins: tabs[start..<end].map(\.pinID), cells: Array(cells[start..<end])))
+            start = end
+        }
+        return rows
+    }
+
+    /// How many squares two pages have the same, row for row from the top.
+    static func sameLead(_ one: [SharedRow], _ other: [SharedRow]) -> Int {
+        zip(one, other).prefix { $0 == $1 }.reduce(0) { $0 + $1.0.pins.count }
+    }
+
     private func pinCells(_ count: Int) -> [CGRect] {
         let room = width - 20
         let gap = SideBar.pinGap
@@ -3047,5 +3085,36 @@ private struct FoldDoor: View {
             browser.toggleFold()
         }
         .accessibilityLabel(browser.folded ? "Show Sidebar" : "Hide Sidebar")
+    }
+}
+
+struct SharedRow: Equatable {
+    let pins: [UUID?]
+    let cells: [CGRect]
+}
+
+/// A page of the map's place in pages (`by`) and how many of its squares it
+/// shares with the page before and after.
+struct SwipeHeld {
+    let by: CGFloat
+    let before: Int
+    let after: Int
+}
+
+/// A square every space has in the same place stands still as the pages
+/// pass, drawn by whichever of the two pages is nearer.
+struct SwipeHold: ViewModifier {
+    @ObservedObject var offset: SwipeOffset
+    let held: SwipeHeld
+    let index: Int
+    let page: CGFloat
+    @Environment(\.displayScale) private var scale
+
+    func body(content: Content) -> some View {
+        let shift = offset.value + held.by
+        let holds = offset.value != 0 && abs(shift) < page && index < (shift < 0 ? held.after : held.before)
+        return content
+            .offset(x: holds ? -(shift * scale).rounded() / scale : 0)
+            .opacity(!holds || (shift > -page / 2 && shift <= page / 2) ? 1 : 0)
     }
 }
