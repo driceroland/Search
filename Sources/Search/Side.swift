@@ -2267,6 +2267,7 @@ private struct PinSquare: View, Equatable {
                     // pin barely showed among the others).
                     RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous)
                         .fill(greys.pinLive)
+                        .overlay { LiveContrastEdge(radius: scale * 9 / 34) }
                         .modifier(LiveMatch(id: LivePill.id(browser), in: pill))
                 } else {
                     RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous)
@@ -2639,6 +2640,8 @@ private struct SideRow: View, Equatable {
                         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { SideBar.liveRows[tab.id] = $0 }
                         .onDisappear { SideBar.liveRows[tab.id] = nil }
                 }
+                // Increase contrast on: an edge of ink (the glass is its own).
+                if !liquid { LiveContrastEdge(radius: 9) }
             }
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .modifier(LiveMatch(id: LivePill.id(browser), in: pill, tab: tab.id))
