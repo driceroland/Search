@@ -1170,7 +1170,11 @@ struct BookmarkDoor: View {
     }
 
     fileprivate static func door(_ browser: Browser, kept: Bool) -> some View {
-        Door(icon: kept ? "bookmark.fill" : "bookmark", help: "Bookmarks") { browser.toggleBookmarks() }
+        Door(icon: kept ? "bookmark.fill" : "bookmark",
+             help: "Bookmarks",
+             alternate: { browser.openBookmarksTab() }) {
+            browser.toggleBookmarks()
+        }
     }
 
     /// Watches the tab for where it goes and the bookmarks for what is

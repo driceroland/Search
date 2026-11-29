@@ -298,6 +298,14 @@ final class Browser: NSObject, ObservableObject {
         bookmarksOpen.toggle()
     }
 
+    /// Right-click or double-click on the bookmark button: put away its
+    /// dropdown and open the full Bookmarks tab (idea 1007).
+    func openBookmarksTab() {
+        bookmarksOpen = false
+        bookmarkCard = nil
+        bookmarking = true
+    }
+
     /// Another browser's bookmarks, folders and all — one profile's, or
     /// every profile's when nil — and, behind them, the icons it had for
     /// those sites, so the menu wears them from the start instead of a
