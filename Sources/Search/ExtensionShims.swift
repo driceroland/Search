@@ -4632,6 +4632,66 @@ enum ExtensionShims {
         });
         return chromeLine.get(listener);
       };
+      // WebKit tells onCompleted of a page reached through a redirect by
+      // the address it started from, so a listener waiting for where it
+      // ends hears nothing. OneNote Web Clipper opens its sign-in in a
+      // window of its own and listens, for that window, for its return to
+      // onenote.com/webclipper/auth, to close it and fetch the account: the
+      // sign-in comes back there through redirects, the window stayed on
+      // OneNote, the clipper waited, and every clip asked to sign in again
+      // (idea 1485). A listener held to a window or a tab is also told of
+      // the pages its tabs finish loading (tabs.onUpdated, "complete"), at
+      // the address they ended on: main frames only, held to its filter,
+      // only for a site the extension has been granted, and once for a
+      // page WebKit tells of too. tabs.onUpdated is heard only in a worker
+      // whose code mentions it (see the end of the script), as OneNote's does.
+      const viaTabs = new Map();
+      const watchTabs = (listener, filter, spec) => {
+        const tabs = chrome.tabs, heard = lined(listener);
+        if (typeof listener !== "function" || viaTabs.has(listener) || !filter || !Array.isArray(filter.urls)
+            || (filter.windowId === undefined && filter.tabId === undefined)
+            || (Array.isArray(filter.types) && !filter.types.includes("main_frame"))
+            || !tabs || !tabs.onUpdated || typeof tabs.onUpdated.addListener !== "function") return heard;
+        const told = new Set();
+        const tell = (key) => {
+          if (told.has(key)) return false;
+          told.add(key);
+          setTimeout(() => told.delete(key), 10000);
+          return true;
+        };
+        const native = function (details, ...rest) {
+          if (details && details.type === "main_frame" && !tell(details.tabId + " " + details.url)) return;
+          return heard.call(this, details, ...rest);
+        };
+        chromeLine.set(listener, native);
+        const onTab = (tabId, change, tab) => {
+          if (!change || change.status !== "complete" || !tab || typeof tab.url !== "string") return;
+          if (filter.tabId !== undefined && filter.tabId !== tabId) return;
+          if (filter.windowId !== undefined && filter.windowId !== tab.windowId) return;
+          let url;
+          try { url = new URL(tab.url); } catch (e) { return; }
+          if (!filter.urls.some((p) => patternMatches(p, url))) return;
+          const granted = chrome.permissions && typeof chrome.permissions.contains === "function"
+            ? chrome.permissions.contains({ origins: [url.origin + "/*"] }) : false;
+          // After WebKit's own word for the same page, which then goes alone.
+          setTimeout(() => Promise.resolve(granted).then((yes) => {
+            if (!yes || viaTabs.get(listener) !== onTab || !tell(tabId + " " + tab.url)) return;
+            const details = { requestId: "tab-" + tabId + "-" + Date.now(), url: tab.url, method: "GET", frameId: 0, parentFrameId: -1,
+                              tabId, windowId: tab.windowId, type: "main_frame", timeStamp: Date.now(), fromCache: false };
+            if (Array.isArray(spec) && spec.includes("responseHeaders")) details.responseHeaders = [];
+            listener(details);
+          }, () => {}), 250);
+        };
+        viaTabs.set(listener, onTab);
+        try { tabs.onUpdated.addListener(onTab); } catch (e) { viaTabs.delete(listener); }
+        return native;
+      };
+      const unwatchTabs = (listener) => {
+        const onTab = viaTabs.get(listener);
+        if (!onTab) return;
+        viaTabs.delete(listener);
+        try { chrome.tabs.onUpdated.removeListener(onTab); } catch (e) {}
+      };
       if (chrome.webRequest) for (const key of Object.keys(chrome.webRequest)) {
         const target = chrome.webRequest[key];
         if (!/^on[A-Z]/.test(key) || !target || typeof target.addListener !== "function") continue;
@@ -4641,6 +4701,7 @@ enum ExtensionShims {
           const remove = target.removeListener.bind(target);
           put(target, "removeListener", (listener) => {
             if (own) for (let i = own.length - 1; i >= 0; i--) if (own[i].listener === listener) own.splice(i, 1);
+            if (key === "onCompleted") unwatchTabs(listener);
             return remove(chromeLine.get(listener) || listener);
           });
         }
@@ -4676,7 +4737,7 @@ enum ExtensionShims {
           if (own && typeof listener === "function" && !own.some((e) => e.listener === listener)) {
             own.push({ listener, filter, spec: Array.isArray(spec) ? spec.slice() : [] });
           }
-          const heard = lined(listener);
+          const heard = key === "onCompleted" ? watchTabs(listener, filter, spec) : lined(listener);
           try {
             if (!Array.isArray(spec)) return add(heard, filter);
             const kept = spec.filter((s) => s === "requestHeaders" || s === "responseHeaders" || s === "requestBody");
