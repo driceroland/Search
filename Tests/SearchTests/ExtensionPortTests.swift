@@ -12,7 +12,7 @@ final class ExtensionPortTests: XCTestCase {
         for content in [true, false] {
             let js = try XCTUnwrap(JSContext())
             js.evaluateScript(#"""
-            const inContent = \#(content), own = "webkit-extension://test/";
+            const inContent = \#(content), own = "webkit-extension://test/", background = false;
             const put = (target, key, value) => { target[key] = value; };
             const untabbed = (sender) => sender;
             const makeEvent = () => {
