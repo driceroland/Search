@@ -2947,6 +2947,8 @@ struct PinCarried: ViewModifier {
     var cross: ((CGPoint) -> Bool)? = nil
     /// Let go: true when the tabs took it.
     var land: ((CGPoint?) -> Bool)? = nil
+    /// A Button also fires its press when a carry is let go over it.
+    var button = false
     let move: (Int) -> Void
 
     @State private var held = false
@@ -2972,35 +2974,38 @@ struct PinCarried: ViewModifier {
             .transaction { if held { $0.animation = nil } }
             .zIndex(held ? 1 : 0)
             .shadow(color: .black.opacity(held ? 0.16 : 0), radius: 10, y: 3)
-            // Measured in the grid's own space, not the square's: a square
-            // that has just been moved to a new cell would otherwise report
-            // the drag from where it now is, and shuttle between two cells.
-            .gesture(
-                DragGesture(minimumDistance: 5, coordinateSpace: .named("pins"))
-                    .updating($carrying) { _, carrying, _ in carrying = true }
-                    .onChanged { value in
-                        if !held {
-                            held = true
-                            from = index
-                            CarryGuard.open(ticket, end: callOff)
-                        }
-                        travel = value.translation
-                        if cross?(value.location) == true { return }
-                        let target = PinCarried.target(travel: travel, from: from, cells: cells)
-                        if target != index {
-                            withAnimation(Motion.settle) { move(target) }
-                        }
-                    }
-                    .onEnded { value in
-                        guard CarryGuard.close(ticket) else { return }
-                        _ = land?(value.location)
-                        withAnimation(Motion.settle) {
-                            held = false
-                            travel = .zero
-                        }
-                    }
-            )
+            .gesture(carry, including: button ? .subviews : .all)
+            .highPriorityGesture(carry, including: button ? .all : .subviews)
             .onChange(of: carrying) { _, now in if !now { callOff() } }
+    }
+
+    /// Measured in the grid's own space, not the square's: a square that
+    /// has just been moved to a new cell would otherwise report the drag
+    /// from where it now is, and shuttle between two cells.
+    private var carry: some Gesture {
+        DragGesture(minimumDistance: 5, coordinateSpace: .named("pins"))
+            .updating($carrying) { _, carrying, _ in carrying = true }
+            .onChanged { value in
+                if !held {
+                    held = true
+                    from = index
+                    CarryGuard.open(ticket, end: callOff)
+                }
+                travel = value.translation
+                if cross?(value.location) == true { return }
+                let target = PinCarried.target(travel: travel, from: from, cells: cells)
+                if target != index {
+                    withAnimation(Motion.settle) { move(target) }
+                }
+            }
+            .onEnded { value in
+                guard CarryGuard.close(ticket) else { return }
+                _ = land?(value.location)
+                withAnimation(Motion.settle) {
+                    held = false
+                    travel = .zero
+                }
+            }
     }
 
     /// Called off rather than let go: it stays in the cell it was last

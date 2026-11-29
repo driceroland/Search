@@ -1203,10 +1203,58 @@ final class Extensions: NSObject, ObservableObject {
     }
 
     func setPinned(_ id: String, _ on: Bool) {
-        guard let index = installed.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = installed.firstIndex(where: { $0.id == id }), (installed[index].pinned ?? false) != on else { return }
+        let order = Extensions.pinning(id, on, pinned: pinnedIDs)
         installed[index].pinned = on
         save()
-        actionsChanged += 1
+        pinnedOrder = order
+    }
+
+    /// Apart from `installed`, whose order picks the new tab page and the launch order.
+    private static let pinnedOrderKey = "extensions.pinnedOrder"
+
+    private var pinnedOrder: [String] {
+        get { Store.settings.stringArray(forKey: Extensions.pinnedOrderKey) ?? [] }
+        set {
+            Store.settings.set(newValue, forKey: Extensions.pinnedOrderKey)
+            actionsChanged += 1
+        }
+    }
+
+    private var pinnedIDs: [String] {
+        Extensions.ordered(installed.filter { $0.pinned == true }.map(\.id), by: pinnedOrder)
+    }
+
+    var pinnedButtons: [Button] {
+        let pressable = Dictionary(buttons.filter(\.pinned).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return pinnedIDs.compactMap { pressable[$0] }
+    }
+
+    func movePinned(_ id: String, to index: Int) {
+        let order = Extensions.moving(id, to: index, shown: pinnedButtons.map(\.id), all: pinnedIDs)
+        if order != pinnedOrder { pinnedOrder = order }
+    }
+
+    nonisolated static func ordered(_ ids: [String], by order: [String]) -> [String] {
+        let pinned = Set(ids)
+        var seen = Set<String>()
+        let listed = order.filter { pinned.contains($0) && seen.insert($0).inserted }
+        return listed + ids.filter { !seen.contains($0) }
+    }
+
+    nonisolated static func moving(_ id: String, to index: Int, shown: [String], all: [String]) -> [String] {
+        guard let from = shown.firstIndex(of: id), shown.indices.contains(index), from != index else { return all }
+        var now = shown
+        now.remove(at: from)
+        now.insert(id, at: index)
+        let moved = Set(shown)
+        var next = now.makeIterator()
+        return all.map { moved.contains($0) ? next.next() ?? $0 : $0 }
+    }
+
+    nonisolated static func pinning(_ id: String, _ on: Bool, pinned: [String]) -> [String] {
+        let others = pinned.filter { $0 != id }
+        return on ? others + [id] : others
     }
 
     /// Reads what was unpacked, asks, and — on yes — moves it into place and
@@ -1263,6 +1311,7 @@ final class Extensions: NSObject, ObservableObject {
         clickGrants[id] = nil
         Store.settings.removeObject(forKey: "extensions.kept.\(id)")
         ExtensionPopup.forget(id)
+        if pinnedOrder.contains(id) { pinnedOrder.removeAll { $0 == id } }
         installed.removeAll { $0.id == id }
         save()
         try? FileManager.default.removeItem(at: Extensions.folder(for: id))
@@ -2606,6 +2655,12 @@ struct ExtensionSlot: View {
             ExtensionButtons(browser: browser, extensions: .shared, edge: edge, room: room, puzzle: puzzle, live: live)
         }
     }
+
+    static let step: CGFloat = 26 + 2
+
+    static func cells(_ count: Int) -> [CGRect] {
+        (0..<count).map { CGRect(x: CGFloat($0) * step, y: 0, width: 26, height: 26) }
+    }
 }
 
 /// Whether one copy of a window's puzzle has its list open. The window's
@@ -2644,10 +2699,19 @@ private struct ExtensionButtons: View {
     var body: some View {
         if !extensions.installed.isEmpty {
             HStack(spacing: 2) {
-                ForEach(extensions.buttons.filter(\.pinned).prefix(room ?? .max)) { button in
-                    ActionButton(button: button) { extensions.press(button.id, in: browser) }
-                        .background(Anchor(id: button.id, browser: browser))
-                        .contextMenu { ExtensionActions(id: button.id, name: button.name, browser: browser, extensions: extensions) }
+                let pinned = Array(extensions.pinnedButtons.prefix(room ?? .max))
+                if !pinned.isEmpty {
+                    HStack(spacing: ExtensionSlot.step - 26) {
+                        ForEach(Array(pinned.enumerated()), id: \.element.id) { index, button in
+                            ActionButton(button: button) { extensions.press(button.id, in: browser) }
+                                .background(Anchor(id: button.id, browser: browser))
+                                .contextMenu { ExtensionActions(id: button.id, name: button.name, browser: browser, extensions: extensions) }
+                                .modifier(PinCarried(index: index, cells: ExtensionSlot.cells(pinned.count), button: true) {
+                                    extensions.movePinned(button.id, to: $0)
+                                })
+                        }
+                    }
+                    .coordinateSpace(name: "pins")
                 }
                 let key = Extensions.menuKey(browser)
                 Door(icon: "puzzlepiece.extension", on: PuzzleList.open(owner: extensions.menuOwner, key: key, live: live),
