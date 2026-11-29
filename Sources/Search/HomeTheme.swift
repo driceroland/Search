@@ -295,6 +295,10 @@ enum HomeRender {
 
 /// The background itself: a rendered image, or the chosen picture.
 struct HomeBackground: View {
+    /// How opaque the sidebar, tab strip and bars stay over a full-window
+    /// Home background (#1807), shared with the Themes preview so both match.
+    static let chromeTint: Double = 0.55
+
     /// Whether a theme lies behind a blank tab: a chosen picture that can't
     /// be read shows as Off.
     @MainActor static func behind(_ prefs: Preferences) -> Bool {
@@ -435,5 +439,19 @@ struct HomeBackground: View {
         if t.intensity < 0.999 {
             context.fill(Path(whole), with: .color(ground.opacity(1 - max(0, t.intensity))))
         }
+    }
+}
+
+extension Browser {
+    /// Whether the Home background covers the whole window behind a translucent
+    /// sidebar or tab strip (Settings › Themes, #1807): only when the switch is
+    /// on, a real theme is active, the window isn't on glass or in Split View,
+    /// and the front tab is blank (or there is none).
+    var homeBehindChrome: Bool {
+        prefs.homeThemeBehindSidebar
+            && !glassy
+            && activeSplit == nil
+            && (active?.isBlank ?? true)
+            && HomeBackground.behind(prefs)
     }
 }
