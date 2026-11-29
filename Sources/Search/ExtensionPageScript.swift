@@ -166,6 +166,46 @@ enum ExtensionPageScript {
 
     nonisolated static let movedMarker = "search: the page has moved on"
 
+    // MARK: - its address, as Chrome gives it (#1727)
+
+    /// In the page's own world, every frame, ahead of its scripts: a script
+    /// element's `src` that WebKit masks (webkit-masked-url://hidden/) is
+    /// asked of the extension that wrote it, by an event on the element; its
+    /// content-script world answers with the address only for its own
+    /// script element whose file the page already has (see the shim, by
+    /// "search-extension-address"). Anything else reads as before. Nil while
+    /// no loaded extension makes a file web-accessible: nothing to answer.
+    static var unmask: String? {
+        guard Extensions.shared.contexts.values.contains(where: {
+            !($0.webExtension.manifest["web_accessible_resources"] as? [Any] ?? []).isEmpty
+        }) else { return nil }
+        return unmaskSource
+    }
+
+    nonisolated static let unmaskSource = """
+    (() => {
+      const Script = window.HTMLScriptElement;
+      const d = Script && Object.getOwnPropertyDescriptor(Script.prototype, "src");
+      if (!d || !d.get || !d.configurable) return;
+      const apply = Reflect.apply, read = d.get, Ask = Event, target = EventTarget.prototype;
+      const dispatch = target.dispatchEvent, listen = target.addEventListener, unlisten = target.removeEventListener;
+      const prefix = String.prototype.startsWith;
+      const getter = Object.getOwnPropertyDescriptor({
+        get src() {
+          const value = apply(read, this, []);
+          if (typeof value !== "string" || !apply(prefix, value, ["webkit-masked-url:"])) return value;
+          let address = null;
+          const hear = (event) => { if (typeof event.detail === "string") address = event.detail; };
+          apply(listen, this, ["search-extension-address-is", hear]);
+          try { apply(dispatch, this, [new Ask("search-extension-address")]); } catch (e) {}
+          apply(unlisten, this, ["search-extension-address-is", hear]);
+          return address || value;
+        },
+      }, "src").get;
+      Object.defineProperty(Script.prototype, "src", { configurable: true, enumerable: d.enumerable, get: getter, set: d.set });
+    })();
+    """
+
     // MARK: - the handler
 
     /// One per extension, in its content-script world (attached beside

@@ -1410,6 +1410,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if let external = ExtensionExternal.script {
             add(external, .atDocumentStart, mainFrameOnly: false, in: .page)
         }
+        // Every frame, in the page's own world: an extension's script there
+        // reads its own address as in Chrome, not masked (see
+        // ExtensionPageScript.unmask). Only with an extension that makes a
+        // file web-accessible.
+        if #available(macOS 15.4, *), let unmask = ExtensionPageScript.unmask {
+            add(unmask, .atDocumentStart, mainFrameOnly: false, in: .page)
+        }
         // Passkeys stand in the page's own world — they replace the page's
         // functions — and reach Search through a bridge in Search's, off or on:
         // an extension's page script can carry the patch either way (see

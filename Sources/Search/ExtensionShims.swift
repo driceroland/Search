@@ -818,6 +818,31 @@ enum ExtensionShims {
           const f = Element.prototype.insertAdjacentElement;
           Object.defineProperty(Element.prototype, "insertAdjacentElement", { configurable: true, writable: true, value: function (where, node) { note(node); return f.call(this, where, node); } });
         }
+        // The page's own world reads the address masked too, its
+        // document.currentScript.src included, where Chrome gives it: a
+        // webpack bundle put in the page finds its other files from that
+        // address, and FrankerFaceZ's styles, font and chunks pointed at
+        // webkit-masked-url://hidden/ (#1727). Search's script in the page's
+        // world (ExtensionPageScript.unmask) asks for a masked script
+        // element's address by an event on it, and this world answers: only
+        // for a script element this world gave its own extension's address,
+        // and only once the page has that file — running now, loaded (a
+        // trusted load: WebKit lets a page load only what is web-accessible
+        // to it), or run for it by the browser after the same check (below).
+        // What Chrome shows the page of that element, and nothing more.
+        const shown = new WeakSet();
+        document.addEventListener("load", (event) => {
+          if (event.isTrusted && event.target instanceof root.HTMLScriptElement && written.has(event.target)) shown.add(event.target);
+        }, true);
+        document.addEventListener("search-extension-address", (event) => {
+          const element = event.target;
+          if (!(element instanceof root.HTMLScriptElement) || !written.has(element)) return;
+          if (element !== document.currentScript && !shown.has(element)) return;
+          let address;
+          try { address = new URL(written.get(element), document.baseURI).href; } catch (e) { return; }
+          if (!address.startsWith(own)) return;
+          element.dispatchEvent(new CustomEvent("search-extension-address-is", { detail: address }));
+        }, true);
         // Taken now: the page can't reach this world, and WebKit gives the
         // browser the tab and frame a message comes from.
         const pageScript = root.webkit && root.webkit.messageHandlers && root.webkit.messageHandlers.searchPageScript;
@@ -833,7 +858,7 @@ enum ExtensionShims {
           // The browser's script asks for its element by an event; this
           // world hands it over by dispatching on the element itself.
           const name = "search-page-script-" + token;
-          const handOver = () => element.dispatchEvent(new Event(name));
+          const handOver = () => { shown.add(element); element.dispatchEvent(new Event(name)); };
           document.addEventListener(name + "-ask", handOver);
           const done = (ran) => {
             document.removeEventListener(name + "-ask", handOver);

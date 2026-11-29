@@ -28,6 +28,10 @@ Not in this version, kept on main for a later one:
 
 - AI on pages, off unless you turn it on in Settings › AI: Summarize Page and Ask About This Page… in the View menu, answered where you choose — a model downloaded to this Mac (Apple Silicon: Qwen3 1.7B, 1.1 GB, checked before every use and run by a small program of Search's own that can't reach the network or your files), Ollama or LM Studio on this Mac, your own key for Anthropic, OpenAI, Google Gemini or OpenRouter, or signing in with your OpenRouter account. The answer comes in a panel beside the page, in plain text, marked as possibly wrong and with where it ran; follow-up questions stay in the panel, and nothing is kept once it closes. Only the page's visible text goes, never a password, a form or another tab; the page's words are given to the model as something to read, not orders, and any web address, email or phone number in the answer that isn't on the page is pointed out. Keys stay in this Mac's keychain and go only to their provider; a provider off this Mac is shown what it will be sent before the first request, and a private tab uses only what runs on this Mac.
 
+### Fixed
+
+- An extension's script that it puts in a page now reads its own address there as in Chrome, not webkit-masked-url://hidden/: FrankerFaceZ on Twitch finds its styles, icon font and add-ons again, as does any webpack bundle that locates its files from its script's address. Only the extension that added the script element is asked, and only once the page has that file (it is running, has loaded, or was run for it after the web_accessible_resources check), so a page learns no more than Chrome shows it; a file that isn't web-accessible, or a script the page adds itself, stays masked. `python3 Tests/extension_unmasked_address.py` ([#1727](https://github.com/driceroland/Search/issues/1727))
+
 ## 1.0.23 — 29 November 2026
 
 ### Added
