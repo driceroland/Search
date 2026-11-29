@@ -17,10 +17,10 @@ import WebKit
 // and keep nothing; "Sign out of everything" and a deleted space or profile
 // take the file with the cookies.
 //
-// Not kept: partitioned cookies (a site framed in another; skipped if the
-// store lists them with a "Partitioned" property, not measured), cookies the
-// store would refuse (a Secure cookie for a plain http page), and anything
-// saved more than two weeks ago.
+// Not kept: partitioned cookies (a site framed in another: HTTPCookie lists
+// them with a "StoragePartition" property), cookies the store would refuse
+// (a Secure cookie for a plain http page), anything saved more than two
+// weeks ago, and nothing at all while Search starts with a fresh window.
 
 struct SavedCookie: Codable, Equatable {
     var name: String
@@ -35,6 +35,7 @@ struct SavedCookie: Codable, Equatable {
     /// store's own to keep, a partitioned one can't be set back as it was.
     init?(_ cookie: HTTPCookie) {
         guard cookie.isSessionOnly, cookie.expiresDate == nil,
+              cookie.properties?[HTTPCookiePropertyKey("StoragePartition")] == nil,
               cookie.properties?[HTTPCookiePropertyKey("Partitioned")] == nil,
               !cookie.name.isEmpty else { return nil }
         name = cookie.name
@@ -203,14 +204,20 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
 
     /// A deleted space's or profile's store, by its id, opened this run or not.
     static func forget(identifier: UUID) {
-        shared.drop(identifier.uuidString.lowercased())
+        shared.drop(identifier.uuidString.lowercased(), erased: true)
     }
+
+    /// "Start with a fresh window": the tabs don't come back, nor do the
+    /// sign-ins they held. Nothing is kept while it is on.
+    private static var startsFresh: Bool { Store.settings.bool(forKey: Preferences.freshKey) }
 
     private func watch(_ store: WKWebsiteDataStore) {
         let key = Self.key(store)
         guard watched[key] == nil else { return }
         watched[key] = store
-        let saved = Self.read(key)
+        Self.clearLeftovers(key)
+        if Self.startsFresh { Self.remove(key) }
+        let saved = Self.startsFresh ? nil : Self.read(key)
         if let saved { written[key] = saved }
         let back = saved?.fresh() ?? []
         if !back.isEmpty {
@@ -291,7 +298,12 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         return true
     }
 
-    private func drop(_ key: String) {
+    /// `erased`: the store is gone for good (a deleted space or profile), so
+    /// it isn't held or read again; otherwise it lives on, emptied.
+    private func drop(_ key: String, erased: Bool = false) {
+        if erased, let store = watched.removeValue(forKey: key) {
+            store.httpCookieStore.remove(self)
+        }
         waiting[key]?.cancel()
         waiting[key] = nil
         written[key] = nil
@@ -323,6 +335,11 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         let all = await store.httpCookieStore.allCookies()
         // Forgotten meanwhile: what was read is what was being cleared.
         guard !Task.isCancelled, generation[key, default: 0] == asked else { return }
+        if Self.startsFresh {
+            written[key] = nil
+            Self.remove(key)
+            return
+        }
         let now = SavedCookies.keeping(all)
         if let before = written[key], before.same(as: now) { return }
         written[key] = now
@@ -339,6 +356,19 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
 
     nonisolated private static func remove(_ key: String) {
         try? FileManager.default.removeItem(at: file(key))
+        clearLeftovers(key)
+    }
+
+    /// A half-written copy a crash left beside the file holds the cookies
+    /// too: it goes with the file, and at the next launch.
+    nonisolated private static func clearLeftovers(_ key: String) {
+        let target = file(key)
+        let folder = target.deletingLastPathComponent()
+        let prefix = ".\(target.lastPathComponent)."
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+        for name in names where name.hasPrefix(prefix) && name.hasSuffix(".writing") {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
     }
 
     /// Written beside it, for this user alone from the first byte, and put in
