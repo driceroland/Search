@@ -18,6 +18,62 @@ final class LightsTests: XCTestCase {
         super.setUp()
     }
 
+    func testFloatingCardStandsInFromItsWindowEdges() {
+        XCTAssertEqual(Fold.lightsInset(floating: true, right: false, gap: 8), CGSize(width: 8, height: -8))
+        XCTAssertEqual(Fold.lightsInset(floating: true, right: true, gap: 8), CGSize(width: -8, height: -8))
+        for right in [false, true] {
+            XCTAssertEqual(Fold.lightsInset(floating: false, right: right, gap: 8), .zero)
+        }
+    }
+
+    func testButtonTakesClicksWhereTheCardPutsIt() {
+        let bar = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 52))
+        bar.wantsLayer = true
+        let button = NSButton(frame: NSRect(x: 19, y: 19, width: 14, height: 14))
+        bar.addSubview(button)
+        Fold.slide(bar, off: false, by: 200, inset: Fold.lightsInset(floating: true, right: false, gap: 8))
+        XCTAssertTrue(bar.hitTest(NSPoint(x: 34, y: 18)) === button)
+        Fold.reset(bar, hidden: false)
+        XCTAssertTrue(bar.hitTest(NSPoint(x: 26, y: 26)) === button)
+    }
+
+    func testFloatingStackKeepsRoomBelowZoom() throws {
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        var floats = false
+        Lights.keep(window, centreX: { _ in Lights.centre.x }, vertical: { _ in true },
+                    drop: { _ in floats ? Metrics.cardGap : 0 }) {}
+        let zoom = try XCTUnwrap(window.standardWindowButton(.zoomButton))
+        let bar = try XCTUnwrap(zoom.superview)
+        let container = try XCTUnwrap(bar.superview)
+        bar.wantsLayer = true
+        let docked = zoom.convert(zoom.bounds, to: nil)
+        let inset = Fold.lightsInset(floating: true, right: false, gap: Metrics.cardGap)
+        floats = true
+        Lights.refresh(window)
+        Fold.slide(bar, off: false, by: Metrics.iconColumn, inset: inset)
+        XCTAssertEqual(container.frame.height, Metrics.iconLights + Metrics.cardGap)
+        XCTAssertEqual(zoom.convert(zoom.bounds, to: nil), docked.offsetBy(dx: inset.width, dy: inset.height))
+        // Drawn whole, and clicked at its foot as well as its middle: the
+        // bar is as tall as its container, and it clips and hit-tests to
+        // its bounds, which the inset has moved along with the button.
+        XCTAssertTrue(container.bounds.contains(zoom.convert(zoom.bounds, to: container)))
+        XCTAssertTrue(bar.bounds.contains(zoom.frame))
+        let middle = zoom.convert(NSPoint(x: zoom.bounds.midX, y: zoom.bounds.midY), to: nil)
+        let foot = zoom.convert(NSPoint(x: zoom.bounds.midX, y: zoom.isFlipped ? zoom.bounds.maxY - 1 : zoom.bounds.minY + 1), to: nil)
+        for point in [middle, foot] {
+            XCTAssertTrue(container.hitTest(container.superview?.convert(point, from: nil) ?? point) === zoom)
+        }
+        floats = false
+        Lights.refresh(window)
+        Fold.reset(bar, hidden: false)
+        XCTAssertEqual(container.frame.height, Metrics.iconLights)
+        XCTAssertEqual(zoom.convert(zoom.bounds, to: nil), docked)
+    }
+
     func testAButtonMovedWhilePlacingIsPutBack() {
         let window = NSWindow(
             contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),

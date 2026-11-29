@@ -34,6 +34,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- When the folded column comes out as a card, the window's traffic lights stay in its corner, in line with back, forward and reload on either side of the window. `swift test --filter LightsTests`
 - Fewer wakeups while Search sits idle: the timers for Sync with iCloud, Sync with your other Macs, live folders and an extension's native-messaging heartbeat now carry a tolerance, so macOS can batch them with other work, as the updater's and tab sleep's already did. And two timers stop with what they serve: the floating video's half-second check and the site card's follow of the address no longer keep firing if their window or the browser goes without closing them first.
 - A site's HTTP sign-in prompt keeps long passwords and names on one line and scrolls with the caret. Pasting a long password no longer wraps it into hidden lines that the Up and Down keys can move between.
 - With the sidebar folded away, a link opened behind the page (⌘-click or the middle button) says so: "Opened in a new tab" rises at the bottom of the window for a moment, as Arc's notice does. Before, nothing on screen changed, and the click looked like it had done nothing. With the column or the tabs across the top on screen, the new row is the sign, and nothing is said. `swift test --filter OpenedBehindNoticeTests` ([#1773](https://github.com/driceroland/Search/issues/1773))
