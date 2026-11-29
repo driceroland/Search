@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 extension Browser {
@@ -77,7 +78,7 @@ struct BookmarksBar: View {
                 ForEach(Array(roots.enumerated()), id: \.element.id) { index, node in
                     Item(node: node, iconsOnly: browser.prefs.bookmarksIconsOnly) {
                         if node.isFolder {
-                            BookmarkMenu.shared.popUp(node)
+                            BookmarkFolderPanel.show(folder: node, in: browser)
                         } else if let text = node.url, let url = URL(string: text) {
                             browser.openBookmark(url)
                         }
@@ -94,7 +95,7 @@ struct BookmarksBar: View {
                             MiddleClick(command: true) { browser.openAll(node) }
                         }
                     }
-                    .contextMenu { BookmarkActions(browser: browser, bookmarks: bookmarks, node: node) }
+                    .contextMenu { BookmarkActions(browser: browser, bookmarks: bookmarks, node: node, parentID: .some(nil)) }
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
                         widths[node.id] = $0.width
                         Bench.barLaid(node.id, $0)
@@ -110,7 +111,7 @@ struct BookmarksBar: View {
         .clipped()
         .overlay(alignment: .trailing) {
             if !hidden.isEmpty {
-                More { BookmarkMenu.shared.popUp(hidden, title: "More Bookmarks") }
+                More { BookmarkFolderPanel.show(overflow: hidden, in: browser) }
                     .padding(.trailing, BookmarksBar.air - 4)
             }
         }
@@ -227,71 +228,290 @@ struct BookmarksBar: View {
     }
 }
 
-/// What a right-click on a bookmark or a folder offers, on the bar above the
-/// page and in the column alike (SideBookmarks).
+/// What a right-click on a bookmark or a folder offers everywhere bookmarks
+/// are shown: the bar, the sidebar, the button's dropdown, the manager (tree
+/// and search results), folder menus and the bar's overflow menu (#1802).
 struct BookmarkActions: View {
     let browser: Browser
     let bookmarks: Bookmarks
     let node: Bookmark
+    /// The item's direct parent folder when the caller already knows it,
+    /// avoiding a DFS lookup in large trees (nil = unknown, .some(nil) = top level).
+    var parentID: Bookmark.ID?? = nil
+    /// Present in the list and search results, where a click opens directly
+    /// and the menu also offers Open at the top.
+    var open: (() -> Void)? = nil
+    /// Present in the manager's search results to jump back to the tree.
+    var showInFolder: (() -> Void)? = nil
+    /// Precomputed folder list so large outlines don't walk the tree per row.
+    var folders: [(node: Bookmark, depth: Int)]? = nil
+    /// Called with the new folder's id after New Folder Inside… creates one.
+    var onNewFolder: ((Bookmark.ID) -> Void)? = nil
+    /// Closes a floating folder or overflow panel before running an action.
+    var dismiss: (() -> Void)? = nil
+    /// True in the button's dropdown popover so actions that bring a page,
+    /// window or sheet forward don't leave the popover hanging over it.
+    var closesDropdown = false
+
+    struct MoveTarget: Equatable, Identifiable {
+        let id: Bookmark.ID
+        let title: String
+        let depth: Int
+    }
+
+    /// A declarative menu item so the SwiftUI context menu and unit tests
+    /// share the exact same structure and visibility rules.
+    enum Entry: Equatable {
+        case open
+        case openInNewTab(URL)
+        case openInNewWindow([URL], folder: Bool)
+        case openInSplitView(URL)
+        case openInPrivateTab(URL)
+        case openAllInNewTabs(enabled: Bool)
+        case openAllInTabGroup([URL], title: String, enabled: Bool)
+        case showInFolder
+        case rename
+        case editAddress
+        case copyLink(URL)
+        case newFolderInside
+        case moveTo(topLevel: Bool, folders: [MoveTarget])
+        case remove
+        case divider
+    }
+
+    /// A bookmark's URL when Search can open it as a page — javascript:
+    /// bookmarklets are blocked by navigation policy, so opening them only
+    /// spawns an empty tab or window, while Copy Link and Edit Address stay.
+    static func openableURL(for node: Bookmark) -> URL? {
+        guard !node.isFolder, let text = node.url, let url = URL(string: text) else { return nil }
+        guard url.scheme?.lowercased() != "javascript" else { return nil }
+        return url
+    }
+
+    static func directURLs(in folder: Bookmark) -> [URL] {
+        (folder.children ?? []).compactMap(openableURL(for:))
+    }
+
+    /// Stops at the second openable URL so large folders don't parse every child
+    /// just to decide whether to show the Open All footer.
+    static func hasMultipleDirectURLs(in folder: Bookmark) -> Bool {
+        var found = 0
+        for child in folder.children ?? [] where openableURL(for: child) != nil {
+            found += 1
+            if found > 1 { return true }
+        }
+        return false
+    }
+
+    private static func folderSubtreeIDs(of node: Bookmark) -> Set<Bookmark.ID> {
+        guard node.isFolder else { return [] }
+        var ids: Set<Bookmark.ID> = [node.id]
+        func walk(_ nodes: [Bookmark]) {
+            for child in nodes where child.isFolder {
+                ids.insert(child.id)
+                if let kids = child.children { walk(kids) }
+            }
+        }
+        if let kids = node.children { walk(kids) }
+        return ids
+    }
+
+    static func moveTargets(for node: Bookmark, in bookmarks: Bookmarks,
+                            parentID: Bookmark.ID?? = nil,
+                            folders: [(node: Bookmark, depth: Int)]? = nil) -> (topLevel: Bool, folders: [MoveTarget]) {
+        let currentParent: Bookmark.ID? = parentID ?? bookmarks.parent(of: node.id)
+        let topLevel = currentParent != nil
+        var excluded = folderSubtreeIDs(of: node)
+        if let currentParent { excluded.insert(currentParent) }
+        let targets = (folders ?? Bookmarks.folders(bookmarks.roots))
+            .filter { !excluded.contains($0.node.id) }
+            .map { MoveTarget(id: $0.node.id, title: $0.node.title, depth: $0.depth) }
+        return (topLevel, targets)
+    }
+
+    static func copyLink(_ url: URL, to pasteboard: NSPasteboard = .general) {
+        pasteboard.clearContents()
+        pasteboard.setString(url.absoluteString, forType: .string)
+    }
+
+    static func plan(for node: Bookmark, in browser: Browser, bookmarks: Bookmarks,
+                     parentID: Bookmark.ID?? = nil,
+                     hasOpen: Bool = false, hasShowInFolder: Bool = false,
+                     folders: [(node: Bookmark, depth: Int)]? = nil) -> [Entry] {
+        var entries: [Entry] = []
+        let move = moveTargets(for: node, in: bookmarks, parentID: parentID, folders: folders)
+        if node.isFolder {
+            let urls = directURLs(in: node)
+            let enabled = !urls.isEmpty
+            entries.append(.openAllInNewTabs(enabled: enabled))
+            entries.append(.openInNewWindow(urls, folder: true))
+            if browser.prefs.usesTabGroups {
+                entries.append(.openAllInTabGroup(urls, title: node.title, enabled: enabled))
+            }
+            if hasShowInFolder {
+                entries.append(.divider)
+                entries.append(.showInFolder)
+            }
+            entries.append(.divider)
+            entries.append(.rename)
+            entries.append(.newFolderInside)
+            entries.append(.divider)
+            if move.topLevel || !move.folders.isEmpty {
+                entries.append(.moveTo(topLevel: move.topLevel, folders: move.folders))
+            }
+            entries.append(.remove)
+            return entries
+        }
+
+        let openable = openableURL(for: node)
+        let rawURL = node.url.flatMap(URL.init(string:))
+        if hasOpen, openable != nil {
+            entries.append(.open)
+        }
+        if let openable {
+            entries.append(.openInNewTab(openable))
+            entries.append(.openInNewWindow([openable], folder: false))
+            if browser.prefs.splitView {
+                entries.append(.openInSplitView(openable))
+            }
+            entries.append(.openInPrivateTab(openable))
+            entries.append(.divider)
+        }
+        if hasShowInFolder {
+            entries.append(.showInFolder)
+            entries.append(.divider)
+        }
+        entries.append(.rename)
+        if node.url != nil {
+            entries.append(.editAddress)
+        }
+        if let rawURL {
+            entries.append(.copyLink(rawURL))
+        }
+        entries.append(.divider)
+        if move.topLevel || !move.folders.isEmpty {
+            entries.append(.moveTo(topLevel: move.topLevel, folders: move.folders))
+        }
+        entries.append(.remove)
+        return entries
+    }
 
     var body: some View {
-        if node.isFolder {
-            folderMenu(node)
-        } else if let url = node.url.flatMap(URL.init(string:)) {
-            bookmarkMenu(node, url)
+        let entries = Self.plan(
+            for: node,
+            in: browser,
+            bookmarks: bookmarks,
+            parentID: parentID,
+            hasOpen: open != nil,
+            hasShowInFolder: showInFolder != nil,
+            folders: folders
+        )
+        ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+            render(entry)
         }
     }
 
     @ViewBuilder
-    func bookmarkMenu(_ node: Bookmark, _ url: URL) -> some View {
-        Button("Open in New Tab") { browser.pickBookmark(url, inNewTab: true) }
-        Button("Open in New Window") { browser.openInNewWindow([url]) }
-        if browser.prefs.splitView {
-            Button("Open in Split View") { browser.openInSplit(url) }
-        }
-        Button("Open in Private Tab") { browser.openShy(url) }
-        Divider()
-        Button("Rename…") { bookmarks.askRename(node) }
-        Button("Edit Address…") { bookmarks.askAddress(node) }
-        Button("Copy Link") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(url.absoluteString, forType: .string)
-        }
-        Divider()
-        moveMenu(node)
-        Button("Remove", role: .destructive) { bookmarks.askRemove(node) }
-    }
-
-    @ViewBuilder
-    func folderMenu(_ node: Bookmark) -> some View {
-        let urls = (node.children ?? []).compactMap { $0.url.flatMap(URL.init(string:)) }
-        Button("Open All in New Tabs") { browser.openAll(node) }
-        .disabled(urls.isEmpty)
-        Button("Open All in New Window") { browser.openInNewWindow(urls) }
+    private func render(_ entry: Entry) -> some View {
+        switch entry {
+        case .open:
+            if let open {
+                Button("Open") {
+                    dismiss?()
+                    open()
+                }
+            }
+        case .openInNewTab(let url):
+            Button("Open in New Tab") {
+                dismiss?()
+                browser.pickBookmark(url, inNewTab: true)
+            }
+        case .openInNewWindow(let urls, let folder):
+            Button(folder ? "Open All in New Window" : "Open in New Window") {
+                dismiss?()
+                if closesDropdown { browser.bookmarksOpen = false }
+                browser.openInNewWindow(urls)
+            }
             .disabled(urls.isEmpty)
-        if browser.prefs.usesTabGroups {
-            Button("Open All in Tab Group") { browser.openInTabGroup(urls, named: node.title) }
-                .disabled(urls.isEmpty)
-        }
-        Divider()
-        Button("Rename…") { bookmarks.askRename(node) }
-        Button("New Folder Inside…") { bookmarks.askNewFolder(in: node.id) }
-        Divider()
-        moveMenu(node)
-        Button("Remove", role: .destructive) { bookmarks.askRemove(node) }
-    }
-
-    @ViewBuilder
-    func moveMenu(_ node: Bookmark) -> some View {
-        let targets = Bookmarks.folders(bookmarks.roots).filter { !Bookmarks.holds($0.node.id, node) }
-        if !targets.isEmpty {
+        case .openInSplitView(let url):
+            Button("Open in Split View") {
+                dismiss?()
+                if closesDropdown { browser.bookmarksOpen = false }
+                browser.openInSplit(url)
+            }
+        case .openInPrivateTab(let url):
+            Button("Open in Private Tab") {
+                dismiss?()
+                if closesDropdown { browser.bookmarksOpen = false }
+                browser.openShy(url)
+            }
+        case .openAllInNewTabs(let enabled):
+            Button("Open All in New Tabs") {
+                dismiss?()
+                browser.openAll(node)
+            }
+            .disabled(!enabled)
+        case .openAllInTabGroup(let urls, let title, let enabled):
+            Button("Open All in Tab Group") {
+                dismiss?()
+                if closesDropdown { browser.bookmarksOpen = false }
+                browser.openInTabGroup(urls, named: title)
+            }
+            .disabled(!enabled)
+        case .showInFolder:
+            if let showInFolder {
+                Button("Show in Folder") {
+                    dismiss?()
+                    showInFolder()
+                }
+            }
+        case .rename:
+            Button("Rename…") {
+                dismiss?()
+                if closesDropdown { browser.bookmarksOpen = false }
+                bookmarks.askRename(node, in: browser.window)
+            }
+        case .editAddress:
+            Button("Edit Address…") {
+                dismiss?()
+                if closesDropdown { browser.bookmarksOpen = false }
+                bookmarks.askAddress(node, in: browser.window)
+            }
+        case .copyLink(let url):
+            Button("Copy Link") {
+                dismiss?()
+                Self.copyLink(url)
+            }
+        case .newFolderInside:
+            Button("New Folder Inside…") {
+                dismiss?()
+                if closesDropdown { browser.bookmarksOpen = false }
+                bookmarks.askNewFolder(in: node.id, window: browser.window) { onNewFolder?($0) }
+            }
+        case .moveTo(let topLevel, let targets):
             Menu("Move to") {
-                ForEach(targets, id: \.node.id) { target in
-                    Button(String(repeating: "   ", count: target.depth) + target.node.title) {
-                        bookmarks.move(node.id, into: target.node.id)
+                if topLevel {
+                    Button("Top Level") {
+                        dismiss?()
+                        bookmarks.move(node.id, into: nil)
+                    }
+                    if !targets.isEmpty { Divider() }
+                }
+                ForEach(targets) { target in
+                    Button(String(repeating: "   ", count: target.depth) + target.title) {
+                        dismiss?()
+                        bookmarks.move(node.id, into: target.id)
                     }
                 }
             }
+        case .remove:
+            Button("Remove", role: .destructive) {
+                dismiss?()
+                if closesDropdown { browser.bookmarksOpen = false }
+                bookmarks.askRemove(node, in: browser.window)
+            }
+        case .divider:
+            Divider()
         }
     }
 }
@@ -433,7 +653,7 @@ struct SideBookmarks: View {
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .onTapGesture {
                 if node.isFolder {
-                    BookmarkMenu.shared.popUp(node)
+                    BookmarkFolderPanel.show(folder: node, in: browser)
                 } else if let url {
                     browser.openBookmark(url)
                 }
@@ -446,7 +666,7 @@ struct SideBookmarks: View {
                 }
             }
             .onHover { hovering = $0 }
-            .contextMenu { BookmarkActions(browser: browser, bookmarks: bookmarks, node: node) }
+            .contextMenu { BookmarkActions(browser: browser, bookmarks: bookmarks, node: node, parentID: .some(nil)) }
             .help(compact ? title : tile ? BookmarksBar.Item.tip(node, iconsOnly: true) : (node.url ?? node.title))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
@@ -465,6 +685,497 @@ struct SideBookmarks: View {
                 Mark(icon: tile || prefs.glyph == .icons ? Favicons.shared.cached(for: node.address) : nil,
                      letter: String((node.host ?? "•").prefix(1)).uppercased(), size: compact ? 16 : 15)
             }
+        }
+    }
+}
+
+/// Floating cascading menu for bookmark bar folders, sidebar folders and the
+/// bar's » overflow button. AppKit's NSMenu tracking loop swallows right-clicks
+/// on items, so a borderless non-activating panel (like FolderPeek) lets every
+/// nested bookmark and subfolder open BookmarkActions on right-click (#1802).
+@MainActor
+enum BookmarkFolderPanel {
+    static let didClose = Notification.Name("SearchBookmarkFolderPanelDidClose")
+
+    enum Source: Equatable {
+        case folder(Bookmark.ID)
+        case overflow([Bookmark.ID])
+
+        var key: String {
+            switch self {
+            case .folder(let id): return "folder:\(id.uuidString)"
+            case .overflow: return "overflow"
+            }
+        }
+
+        var parentID: Bookmark.ID? {
+            switch self {
+            case .folder(let id): return id
+            case .overflow: return nil
+            }
+        }
+    }
+
+    private struct Level {
+        let panel: Panel
+        let source: Source
+    }
+
+    private static var levels: [Level] = []
+    private static weak var browser: Browser?
+    private static var rootKey: String?
+    private static var lastClosed: (key: String, at: TimeInterval)?
+    private static var pendingSubmenu: (id: Bookmark.ID, level: Int, work: DispatchWorkItem)?
+    private static var monitor: Any?
+    private static var observers: [Any] = []
+    private static var trackingMenus: Set<ObjectIdentifier> = []
+
+    static var isShown: Bool { !levels.isEmpty }
+    static var levelCount: Int { levels.count }
+
+    static func isShown(in candidate: Browser) -> Bool {
+        !levels.isEmpty && browser === candidate
+    }
+
+    /// Resolves the items for a panel source in O(N) over top-level roots for
+    /// overflow so large bookmark bars never do O(N²) per-id DFS lookups.
+    static func resolvedNodes(for source: Source, in bookmarks: Bookmarks) -> [Bookmark] {
+        switch source {
+        case .folder(let id):
+            return bookmarks.bookmark(id)?.children ?? []
+        case .overflow(let ids):
+            let wanted = Set(ids)
+            return bookmarks.roots.filter { wanted.contains($0.id) }
+        }
+    }
+
+    static func show(folder: Bookmark, in browser: Browser) {
+        show(source: .folder(folder.id), in: browser, fallback: { BookmarkMenu.shared.popUp(folder) })
+    }
+
+    static func show(overflow nodes: [Bookmark], in browser: Browser) {
+        show(source: .overflow(nodes.map(\.id)), in: browser,
+             fallback: { BookmarkMenu.shared.popUp(nodes, title: "More Bookmarks") })
+    }
+
+    private static func show(source: Source, in browser: Browser, fallback: () -> Void) {
+        let key = "\(ObjectIdentifier(browser)):\(source.key)"
+        if let closed = lastClosed, closed.key == key,
+           ProcessInfo.processInfo.systemUptime - closed.at < 0.25 {
+            lastClosed = nil
+            return
+        }
+        lastClosed = nil
+        if rootKey == key, !levels.isEmpty {
+            hide(rememberToggle: false)
+            return
+        }
+        guard let window = browser.window else {
+            fallback()
+            return
+        }
+        hide(rememberToggle: false)
+        self.browser = browser
+        self.rootKey = key
+        let pointer = NSEvent.mouseLocation
+        let visible = screenFrame(containing: pointer, fallback: window)
+        let panel = makePanel(source: source, level: 0, in: browser, window: window, visible: visible)
+        let origin = placeRoot(size: panel.frame.size, at: pointer, in: visible)
+        panel.setFrameOrigin(origin)
+        window.addChildWindow(panel, ordered: .above)
+        levels = [Level(panel: panel, source: source)]
+        installMonitors(for: window, bookmarks: browser.bookmarks)
+    }
+
+    static func hoverSubfolder(_ folder: Bookmark, level: Int, beside rect: NSRect, immediately: Bool = false) {
+        guard trackingMenus.isEmpty else { return }
+        pendingSubmenu?.work.cancel()
+        pendingSubmenu = nil
+        if levels.indices.contains(level + 1), levels[level + 1].source == .folder(folder.id) { return }
+        // Guard against cycles if malformed data nests a folder inside itself.
+        if levels.prefix(level + 1).contains(where: { $0.source == .folder(folder.id) }) { return }
+        let open = {
+            guard trackingMenus.isEmpty, let browser, let window = browser.window,
+                  levels.indices.contains(level) else { return }
+            closeLevels(from: level + 1)
+            let anchor = NSPoint(x: rect.midX, y: rect.midY)
+            let visible = screenFrame(containing: anchor, fallback: window)
+            let panel = makePanel(source: .folder(folder.id), level: level + 1, in: browser, window: window, visible: visible)
+            let origin = placeSubmenu(size: panel.frame.size, beside: rect, in: visible)
+            panel.setFrameOrigin(origin)
+            window.addChildWindow(panel, ordered: .above)
+            levels.append(Level(panel: panel, source: .folder(folder.id)))
+        }
+        if immediately {
+            open()
+        } else {
+            let work = DispatchWorkItem {
+                MainActor.assumeIsolated {
+                    pendingSubmenu = nil
+                    open()
+                }
+            }
+            pendingSubmenu = (folder.id, level, work)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14, execute: work)
+        }
+    }
+
+    static func cancelPending(for folderID: Bookmark.ID, level: Int) {
+        guard let pending = pendingSubmenu, pending.id == folderID, pending.level == level else { return }
+        pending.work.cancel()
+        pendingSubmenu = nil
+    }
+
+    static func hoverBookmark(level: Int) {
+        guard trackingMenus.isEmpty else { return }
+        pendingSubmenu?.work.cancel()
+        pendingSubmenu = nil
+        closeLevels(from: level + 1)
+    }
+
+    static func hide(rememberToggle: Bool = false) {
+        pendingSubmenu?.work.cancel()
+        pendingSubmenu = nil
+        let closingBrowser = browser
+        let wasShown = !levels.isEmpty
+        if rememberToggle, let key = rootKey {
+            lastClosed = (key, ProcessInfo.processInfo.systemUptime)
+        } else {
+            lastClosed = nil
+        }
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers = []
+        trackingMenus.removeAll()
+        closeLevels(from: 0)
+        rootKey = nil
+        browser = nil
+        if wasShown, let closingBrowser {
+            NotificationCenter.default.post(name: didClose, object: closingBrowser)
+        }
+    }
+
+    static func placeRoot(size: CGSize, at point: NSPoint, in visible: NSRect?) -> NSPoint {
+        var origin = NSPoint(x: point.x, y: point.y - size.height)
+        guard let visible else { return origin }
+        if origin.y < visible.minY + 4 {
+            origin.y = min(visible.maxY - size.height - 4, point.y)
+        }
+        origin.x = max(visible.minX + 4, min(origin.x, visible.maxX - size.width - 4))
+        origin.y = max(visible.minY + 4, min(origin.y, visible.maxY - size.height - 4))
+        return origin
+    }
+
+    static func placeSubmenu(size: CGSize, beside row: NSRect, in visible: NSRect?) -> NSPoint {
+        var x = row.maxX - 4
+        var y = row.maxY + 6 - size.height
+        guard let visible else { return NSPoint(x: x, y: y) }
+        if x + size.width > visible.maxX - 4 {
+            x = row.minX - size.width + 4
+        }
+        x = max(visible.minX + 4, min(x, visible.maxX - size.width - 4))
+        y = max(visible.minY + 4, min(y, visible.maxY - size.height - 4))
+        return NSPoint(x: x, y: y)
+    }
+
+    private static func screenFrame(containing point: NSPoint, fallback window: NSWindow) -> NSRect? {
+        NSScreen.screens.first(where: { $0.frame.contains(point) })?.visibleFrame
+            ?? window.screen?.visibleFrame
+            ?? NSScreen.main?.visibleFrame
+    }
+
+    private static func closeLevels(from index: Int) {
+        guard index < levels.count else { return }
+        for level in levels[index...].reversed() {
+            level.panel.parent?.removeChildWindow(level.panel)
+            level.panel.orderOut(nil)
+        }
+        levels.removeSubrange(index...)
+    }
+
+    private static func makePanel(source: Source, level: Int, in browser: Browser,
+                                  window: NSWindow, visible: NSRect?) -> Panel {
+        let maxHeight = min(CGFloat(480), max(CGFloat(160), (visible?.height ?? 600) - 80))
+        let view = BookmarkFolderList(browser: browser, bookmarks: browser.bookmarks,
+                                      source: source, level: level, maxHeight: maxHeight)
+        let host = Host(rootView: AnyView(view))
+        let size = host.fittingSize
+        host.frame = NSRect(origin: .zero, size: size)
+        let panel = Panel(contentRect: host.frame, styleMask: [.borderless, .nonactivatingPanel],
+                          backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.contentView = host
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.hidesOnDeactivate = true
+        panel.appearance = window.appearance
+        return panel
+    }
+
+    private static func installMonitors(for window: NSWindow, bookmarks: Bookmarks) {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]) { event in
+            let isKey = event.type == .keyDown
+            let isEscape = isKey && event.keyCode == 53
+            let eventWindow = event.window
+            let consume = MainActor.assumeIsolated { () -> Bool in
+                guard !levels.isEmpty else { return false }
+                guard trackingMenus.isEmpty else { return false }
+                if isKey {
+                    hide(rememberToggle: false)
+                    return isEscape
+                }
+                if !levels.contains(where: { $0.panel === eventWindow }) {
+                    hide(rememberToggle: true)
+                }
+                return false
+            }
+            return consume ? nil : event
+        }
+        let center = NotificationCenter.default
+        // Delivered synchronously (queue: nil) so trackingMenus updates before
+        // any pending submenu timer or window-change event can race it.
+        observers = [
+            center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: nil) { _ in
+                MainActor.assumeIsolated { hide(rememberToggle: false) }
+            },
+            center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { _ in
+                MainActor.assumeIsolated { hide(rememberToggle: false) }
+            },
+            center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: nil) { _ in
+                MainActor.assumeIsolated {
+                    if trackingMenus.isEmpty { hide(rememberToggle: false) }
+                }
+            },
+            center.addObserver(forName: NSWindow.willMiniaturizeNotification, object: window, queue: nil) { _ in
+                MainActor.assumeIsolated { hide(rememberToggle: false) }
+            },
+            center.addObserver(forName: Bookmarks.saved, object: bookmarks, queue: nil) { _ in
+                MainActor.assumeIsolated {
+                    if trackingMenus.isEmpty { hide(rememberToggle: false) }
+                }
+            },
+            center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
+                MainActor.assumeIsolated {
+                    guard let menu = note.object as? NSMenu else { return }
+                    // Opening the macOS menu bar dismisses our floating panel
+                    // rather than pinning it beside the main menu.
+                    if menu === NSApp.mainMenu {
+                        hide(rememberToggle: false)
+                        return
+                    }
+                    pendingSubmenu?.work.cancel()
+                    pendingSubmenu = nil
+                    trackingMenus.insert(ObjectIdentifier(menu))
+                }
+            },
+            center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { note in
+                MainActor.assumeIsolated {
+                    if let menu = note.object as? NSMenu { trackingMenus.remove(ObjectIdentifier(menu)) }
+                }
+            },
+        ]
+    }
+
+    private final class Panel: NSPanel {
+        override var canBecomeKey: Bool { false }
+        override var canBecomeMain: Bool { false }
+    }
+
+    /// Takes left and right clicks immediately though its panel never becomes key.
+    private final class Host: NSHostingView<AnyView> {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    }
+}
+
+private struct BookmarkFolderList: View {
+    let browser: Browser
+    let bookmarks: Bookmarks
+    let source: BookmarkFolderPanel.Source
+    let level: Int
+    let maxHeight: CGFloat
+
+    private static let width: CGFloat = 240
+    private static let rowHeight: CGFloat = 26
+
+    private var nodes: [Bookmark] {
+        BookmarkFolderPanel.resolvedNodes(for: source, in: bookmarks)
+    }
+
+    private var folder: Bookmark? {
+        guard case .folder(let id) = source else { return nil }
+        return bookmarks.bookmark(id)
+    }
+
+    private var showsOpenAll: Bool {
+        guard let folder else { return false }
+        return BookmarkActions.hasMultipleDirectURLs(in: folder)
+    }
+
+    var body: some View {
+        let items = nodes
+        let listHeight = min(maxHeight, CGFloat(max(items.count, 1)) * Self.rowHeight + 12)
+        VStack(alignment: .leading, spacing: 0) {
+            if items.isEmpty {
+                Text("Empty")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.faint)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+            } else {
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: 1) {
+                        ForEach(items) { node in
+                            BookmarkFolderRow(
+                                browser: browser,
+                                bookmarks: bookmarks,
+                                node: node,
+                                parentID: source.parentID,
+                                level: level
+                            )
+                        }
+                    }
+                    .padding(6)
+                }
+                .frame(height: listHeight)
+            }
+            if showsOpenAll, let folder {
+                Divider().overlay(Palette.hairline)
+                BookmarkFolderFoot(title: "Open All in New Tabs", level: level) {
+                    BookmarkFolderPanel.hide(rememberToggle: false)
+                    browser.openAll(folder)
+                }
+                .padding(6)
+            }
+        }
+        .frame(width: Self.width, alignment: .leading)
+        .background(Palette.ground)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
+        .padding(1)
+    }
+}
+
+private struct BookmarkFolderRow: View {
+    let browser: Browser
+    let bookmarks: Bookmarks
+    let node: Bookmark
+    let parentID: Bookmark.ID?
+    let level: Int
+
+    @State private var hovering = false
+    @State private var spot = FolderPeek.Spot()
+
+    private var url: URL? { BookmarkActions.openableURL(for: node) }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if node.isFolder {
+                Mark(icon: nil, letter: "", size: 15)
+                    .overlay(
+                        Image(systemName: "folder.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(Palette.muted)
+                    )
+            } else {
+                Mark(icon: Favicons.shared.cached(for: node.address),
+                     letter: String((node.host ?? "•").prefix(1)).uppercased(), size: 15)
+            }
+            Text(node.label)
+                .font(.system(size: 12.5))
+                .foregroundStyle(node.unnamed ? Palette.muted : Palette.ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 4)
+            if node.isFolder {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(Palette.faint)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 25)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hovering ? Palette.wash : .clear))
+        .background(FolderPeek.Holder(spot: spot))
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if node.isFolder {
+                openSubfolder(immediately: true)
+            } else if let url {
+                BookmarkFolderPanel.hide(rememberToggle: false)
+                browser.openBookmark(url)
+            }
+        }
+        .overlay {
+            if let url {
+                MiddleClick(firstMouse: true) {
+                    if NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
+                        BookmarkFolderPanel.hide(rememberToggle: false)
+                    }
+                    browser.pickBookmark(url, inNewTab: true)
+                }
+            } else if node.isFolder {
+                MiddleClick(command: true, firstMouse: true) {
+                    BookmarkFolderPanel.hide(rememberToggle: false)
+                    browser.openAll(node)
+                }
+            }
+        }
+        .onHover { inside in
+            hovering = inside
+            if !inside {
+                if node.isFolder { BookmarkFolderPanel.cancelPending(for: node.id, level: level) }
+                return
+            }
+            if node.isFolder {
+                openSubfolder(immediately: false)
+            } else {
+                BookmarkFolderPanel.hoverBookmark(level: level)
+            }
+        }
+        .contextMenu {
+            BookmarkActions(
+                browser: browser,
+                bookmarks: bookmarks,
+                node: node,
+                parentID: .some(parentID),
+                dismiss: { BookmarkFolderPanel.hide(rememberToggle: false) }
+            )
+        }
+        .help(node.url ?? node.label)
+    }
+
+    private func openSubfolder(immediately: Bool) {
+        guard let view = spot.view, let window = view.window else { return }
+        let rect = window.convertToScreen(view.convert(view.bounds, to: nil))
+        BookmarkFolderPanel.hoverSubfolder(node, level: level, beside: rect, immediately: immediately)
+    }
+}
+
+private struct BookmarkFolderFoot: View {
+    let title: String
+    let level: Int
+    let act: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 12.5))
+                .foregroundStyle(Palette.ink)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 25)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hovering ? Palette.wash : .clear))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: act)
+        .onHover { inside in
+            hovering = inside
+            if inside { BookmarkFolderPanel.hoverBookmark(level: level) }
         }
     }
 }

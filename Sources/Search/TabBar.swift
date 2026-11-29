@@ -2478,6 +2478,9 @@ struct MiddleClick: NSViewRepresentable {
     /// bookmarks bar, opened all at once as Chrome does (idea 959). Every
     /// other left click goes through to what is under it.
     var command = false
+    /// Non-activating panels (BookmarkFolderPanel) never become key, so a
+    /// ⌘-click on a subfolder row needs first-mouse delivery.
+    var firstMouse = false
     let act: () -> Void
 
     func makeNSView(context: Context) -> NSView { Catch() }
@@ -2485,12 +2488,16 @@ struct MiddleClick: NSViewRepresentable {
     func updateNSView(_ view: NSView, context: Context) {
         (view as? Catch)?.act = act
         (view as? Catch)?.command = command
+        (view as? Catch)?.firstMouse = firstMouse
     }
 
     final class Catch: NSView {
         var act: () -> Void = {}
         var command = false
+        var firstMouse = false
         private var pressed = false
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { firstMouse }
 
         /// Whether it takes this event: the middle button's, or with
         /// `command` a ⌘-click's.

@@ -638,15 +638,15 @@ final class Bookmarks {
 
     /// A folder of your own, its name asked for as a rename's is: inside
     /// `parent`, or at the top level for nil. An empty name makes none.
-    func askNewFolder(in parent: Bookmark.ID?, made: @escaping (Bookmark.ID) -> Void = { _ in }) {
-        Ask.name("New Folder", placeholder: "Folder name", confirm: "Make") { name in
+    func askNewFolder(in parent: Bookmark.ID?, window: NSWindow? = nil, made: @escaping (Bookmark.ID) -> Void = { _ in }) {
+        Ask.name("New Folder", placeholder: "Folder name", confirm: "Make", in: window) { name in
             made(self.insert(.folder(name, []), into: parent).id)
         }
     }
 
     /// A folder with bookmarks in it asks first: they all go with it, and
     /// there is no taking it back. Anything else goes at once.
-    func askRemove(_ node: Bookmark) {
+    func askRemove(_ node: Bookmark, in window: NSWindow? = nil) {
         guard node.isFolder, let kids = node.children, !kids.isEmpty else { return remove(node.id) }
         let count = Bookmarks.count(kids)
         let detail = switch count {
@@ -654,7 +654,7 @@ final class Bookmarks {
         case 1: "The bookmark in it goes too."
         default: "The \(count) bookmarks in it go too."
         }
-        Ask.sure("Remove \u{201C}\(node.title)\u{201D}?", detail: detail, confirm: "Remove") {
+        Ask.sure("Remove \u{201C}\(node.title)\u{201D}?", detail: detail, confirm: "Remove", in: window) {
             self.remove(node.id)
         }
     }
@@ -664,14 +664,14 @@ final class Bookmarks {
     /// folder brought in from another browser is called after it. The name
     /// it has arrives in the field. An empty one changes nothing for a
     /// folder; a bookmark left without one is its icon alone on the bar.
-    func askRename(_ node: Bookmark) {
+    func askRename(_ node: Bookmark, in window: NSWindow? = nil) {
         if node.isFolder {
-            Ask.name("Rename Folder", placeholder: node.title, initial: node.title, confirm: "Rename") {
+            Ask.name("Rename Folder", placeholder: node.title, initial: node.title, confirm: "Rename", in: window) {
                 self.update(node.id, title: $0, url: nil)
             }
         } else {
             Ask.name("Rename Bookmark", detail: "Without a name, the bookmarks bar shows its icon alone.",
-                     placeholder: node.label, initial: node.title, confirm: "Rename", empty: true) {
+                     placeholder: node.label, initial: node.title, confirm: "Rename", empty: true, in: window) {
                 self.update(node.id, title: $0, url: nil)
             }
         }
@@ -681,12 +681,12 @@ final class Bookmarks {
     /// field reads what is typed. What that refuses, a bookmarklet or a
     /// word, isn't saved: the question comes back with it in the field and a
     /// line on why, and Cancel keeps the address the bookmark had.
-    func askAddress(_ node: Bookmark, typed: String? = nil) {
+    func askAddress(_ node: Bookmark, typed: String? = nil, in window: NSWindow? = nil) {
         guard let current = node.url else { return }
         let detail = typed.map { "Search can\u{2019}t open \u{201C}\($0)\u{201D} as a page. Cancel keeps the address the bookmark has." }
-        Ask.name("Edit Address", detail: detail, placeholder: "https://example.com", initial: typed ?? current, confirm: "Save") { typed in
+        Ask.name("Edit Address", detail: detail, placeholder: "https://example.com", initial: typed ?? current, confirm: "Save", in: window) { typed in
             guard let url = Address.url(from: typed) else {
-                DispatchQueue.main.async { self.askAddress(node, typed: typed) }
+                DispatchQueue.main.async { self.askAddress(node, typed: typed, in: window) }
                 return
             }
             self.update(node.id, title: nil, url: url.absoluteString)
@@ -753,12 +753,16 @@ final class Bookmarks {
 /// for a right-click too. Used both in the small dropdown off the button and
 /// in the full manager — the interaction is the same size either way.
 struct BookmarkOutline: View {
+    let browser: Browser
     let bookmarks: Bookmarks
     /// The folders open, kept by whoever shows the outline, so the manager
     /// can open the way down to one it was asked to show.
     @Binding var expanded: Set<Bookmark.ID>
     /// A row to wash for a moment, after a search showed where it is.
     var shown: Bookmark.ID? = nil
+    /// True in the button's dropdown popover so actions that bring a page or
+    /// window forward close the popover.
+    var closesDropdown = false
     let open: (URL) -> Void
     let openInNewTab: (URL) -> Void
 
@@ -832,7 +836,10 @@ struct BookmarkOutline: View {
     private func row(_ line: Shown, arrows: Bool, folders: [(node: Bookmark, depth: Int)]) -> some View {
         let node = line.node, depth = line.depth, parent = line.parent, index = line.index, isOpen = line.isOpen
         return Row(
+            browser: browser,
+            bookmarks: bookmarks,
             node: node,
+            parentID: parent,
             depth: depth,
             // A folder's arrow has a place in front of every row, so the
             // icons line up; with no folder at all, it is only a gap.
@@ -844,14 +851,10 @@ struct BookmarkOutline: View {
             dragging: dragging == node.id,
             aim: aimed?.id == node.id ? aimed?.zone : nil,
             shown: shown == node.id,
+            closesDropdown: closesDropdown,
             toggle: node.isFolder ? { toggle(node.id) } : nil,
-            moveTargets: { folders.filter { !Bookmarks.holds($0.node.id, node) } },
-            moveTo: { bookmarks.move(node.id, into: $0) },
-            rename: { bookmarks.askRename(node) },
-            newFolder: node.isFolder ? {
-                bookmarks.askNewFolder(in: node.id) { _ in expanded.insert(node.id) }
-            } : nil,
-            remove: { bookmarks.askRemove(node) }
+            folders: folders,
+            onNewFolder: node.isFolder ? { _ in expanded.insert(node.id) } : nil
         )
         .id(node.id)
         .overlay {
@@ -1023,7 +1026,10 @@ struct BookmarkOutline: View {
     }
 
     private struct Row: View {
+        let browser: Browser
+        let bookmarks: Bookmarks
         let node: Bookmark
+        let parentID: Bookmark.ID?
         let depth: Int
         let arrows: Bool
         /// Nil for a folder — folders open in place, not out to a page.
@@ -1033,14 +1039,10 @@ struct BookmarkOutline: View {
         /// Where a drag over this row would land, if one is.
         let aim: Zone?
         let shown: Bool
+        let closesDropdown: Bool
         let toggle: (() -> Void)?
-        /// Worked out as the menu is, not with every row.
-        let moveTargets: () -> [(node: Bookmark, depth: Int)]
-        let moveTo: (Bookmark.ID?) -> Void
-        let rename: () -> Void
-        /// A folder in this one: only on a folder.
-        let newFolder: (() -> Void)?
-        let remove: () -> Void
+        let folders: [(node: Bookmark, depth: Int)]
+        let onNewFolder: ((Bookmark.ID) -> Void)?
 
         @State private var hovering = false
 
@@ -1091,28 +1093,16 @@ struct BookmarkOutline: View {
             .onTapGesture { open?() ?? toggle?() }
             .onHover { hovering = $0 }
             .contextMenu {
-                if let open {
-                    Button("Open", action: open)
-                    Divider()
-                }
-                Button("Rename…", action: rename)
-                if let newFolder {
-                    Button("New Folder Inside…", action: newFolder)
-                }
-                Menu("Move to") {
-                    Button("Top Level", action: { moveTo(nil) })
-                    let targets = moveTargets()
-                    if !targets.isEmpty {
-                        Divider()
-                        ForEach(targets, id: \.node.id) { target in
-                            Button(String(repeating: "   ", count: target.depth) + target.node.title) {
-                                moveTo(target.node.id)
-                            }
-                        }
-                    }
-                }
-                Divider()
-                Button("Remove", role: .destructive, action: remove)
+                BookmarkActions(
+                    browser: browser,
+                    bookmarks: bookmarks,
+                    node: node,
+                    parentID: .some(parentID),
+                    open: open,
+                    folders: folders,
+                    onNewFolder: onNewFolder,
+                    closesDropdown: closesDropdown
+                )
             }
             .animation(Motion.quick, value: hovering)
             .animation(Motion.quick, value: dragging)
@@ -1327,7 +1317,7 @@ struct BookmarksDropdown: View {
                     .padding(14)
             } else {
                 ScrollView {
-                    BookmarkOutline(bookmarks: bookmarks, expanded: $expanded) { url in
+                    BookmarkOutline(browser: browser, bookmarks: bookmarks, expanded: $expanded, closesDropdown: true) { url in
                         browser.pickBookmark(url)
                     } openInNewTab: { url in
                         browser.pickBookmark(url, inNewTab: true)
@@ -1444,7 +1434,7 @@ struct BookmarksPanel: View {
                     ScrollViewReader { scroller in
                         ScrollView {
                             Card {
-                                BookmarkOutline(bookmarks: bookmarks, expanded: $expanded, shown: shown) { url in
+                                BookmarkOutline(browser: browser, bookmarks: bookmarks, expanded: $expanded, shown: shown) { url in
                                     browser.pickBookmark(url)
                                 } openInNewTab: { url in
                                     browser.pickBookmark(url, inNewTab: true)
@@ -1499,6 +1489,8 @@ struct BookmarksPanel: View {
                     ForEach(Array(hits.enumerated()), id: \.element.node.id) { index, hit in
                         if index > 0 { Rule(inset: 40) }
                         Found(
+                            browser: browser,
+                            bookmarks: bookmarks,
                             node: hit.node,
                             path: hit.path,
                             open: hit.node.url.flatMap(URL.init(string:)).map { url in { browser.pickBookmark(url) } },
@@ -1533,6 +1525,8 @@ struct BookmarksPanel: View {
 
     /// One line of what was found: its title, then where it is.
     private struct Found: View {
+        let browser: Browser
+        let bookmarks: Bookmarks
         let node: Bookmark
         let path: [String]
         /// Nil for a folder, which is shown in the tree instead.
@@ -1572,8 +1566,13 @@ struct BookmarksPanel: View {
             .onTapGesture { open?() ?? show() }
             .onHover { hovering = $0 }
             .contextMenu {
-                if let open { Button("Open", action: open) }
-                Button("Show in Folder", action: show)
+                BookmarkActions(
+                    browser: browser,
+                    bookmarks: bookmarks,
+                    node: node,
+                    open: open,
+                    showInFolder: show
+                )
             }
             .animation(Motion.quick, value: hovering)
         }

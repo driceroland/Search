@@ -717,14 +717,20 @@ struct Fold: View {
         .onChange(of: browser.bookmarksOpen) { _, open in
             if !open, !inside, browser.peeking { peek(false) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: BookmarkFolderPanel.didClose)) { note in
+            guard (note.object as? Browser) === browser, !inside, browser.peeking else { return }
+            peek(false)
+        }
     }
 
     /// A popover opened from a button in the column, still open: the
-    /// bookmarks list or the extensions menu. Folding the column would take
-    /// it along, so it holds the column out wherever the pointer has gone,
-    /// on the way to a bookmark over the page included (#88).
+    /// bookmarks list, a sidebar bookmark folder panel, or the extensions menu.
+    /// Folding the column would take it along, so it holds the column out
+    /// wherever the pointer has gone, on the way to a bookmark over the page
+    /// included (#88).
     private var holding: Bool {
         if browser.bookmarksOpen { return true }
+        if BookmarkFolderPanel.isShown(in: browser) { return true }
         if #available(macOS 15.4, *), Extensions.shared.menuOpen { return true }
         return false
     }

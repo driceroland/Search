@@ -2878,16 +2878,16 @@ final class Bench {
             let dropdown = BookmarksDropdown(browser: browser, bookmarks: browser.bookmarks)
             let whole = NSHostingView(rootView: dropdown).fittingSize
             let all = Set(Bookmarks.folders(browser.bookmarks.roots).map(\.node.id))
-            let outline = BookmarkOutline(bookmarks: browser.bookmarks, expanded: .constant(all), open: { _ in }, openInNewTab: { _ in })
+            let outline = BookmarkOutline(browser: browser, bookmarks: browser.bookmarks, expanded: .constant(all), open: { _ in }, openInNewTab: { _ in })
                 .padding(6)
                 .frame(width: 280)
             // As it opens, folders closed: what the list was once sized by.
-            let closed = BookmarkOutline(bookmarks: browser.bookmarks, expanded: .constant([]), open: { _ in }, openInNewTab: { _ in })
+            let closed = BookmarkOutline(browser: browser, bookmarks: browser.bookmarks, expanded: .constant([]), open: { _ in }, openInNewTab: { _ in })
                 .padding(6)
                 .frame(width: 280)
             // And as it opens now, with what opens with it.
             let opening = BookmarksDropdown.opening(browser.bookmarks.roots)
-            let shown = BookmarkOutline(bookmarks: browser.bookmarks, expanded: .constant(opening), open: { _ in }, openInNewTab: { _ in })
+            let shown = BookmarkOutline(browser: browser, bookmarks: browser.bookmarks, expanded: .constant(opening), open: { _ in }, openInNewTab: { _ in })
                 .padding(6)
                 .frame(width: 280)
             answer(["height": Double(whole.height), "width": Double(whole.width), "list": Double(dropdown.listHeight),
@@ -3023,7 +3023,7 @@ final class Bench {
             // the light, off every screen.
             if let path = request["path"] as? String {
                 let all = Set(Bookmarks.folders(browser.bookmarks.roots).map(\.node.id))
-                let host = NSHostingView(rootView: BookmarkOutline(bookmarks: browser.bookmarks, expanded: .constant(all), open: { _ in }, openInNewTab: { _ in })
+                let host = NSHostingView(rootView: BookmarkOutline(browser: browser, bookmarks: browser.bookmarks, expanded: .constant(all), open: { _ in }, openInNewTab: { _ in })
                     .padding(6)
                     .frame(width: 280)
                     .background(Palette.ground))

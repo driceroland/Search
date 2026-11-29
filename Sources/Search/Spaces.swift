@@ -1270,7 +1270,7 @@ enum Ask {
 
     /// `empty`: an empty name is an answer too (a bookmark's, see
     /// Bookmarks.askRename); otherwise it is taken as no answer.
-    static func name(_ title: String, detail: String? = nil, placeholder: String, initial: String = "", confirm: String, empty: Bool = false, then: @escaping (String) -> Void) {
+    static func name(_ title: String, detail: String? = nil, placeholder: String, initial: String = "", confirm: String, empty: Bool = false, in window: NSWindow? = nil, then: @escaping (String) -> Void) {
         let alert = NSAlert()
         alert.messageText = title
         if let detail { alert.informativeText = detail }
@@ -1281,7 +1281,7 @@ enum Ask {
         alert.addButton(withTitle: confirm)
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = field
-        show(alert) { ok in
+        show(alert, in: window) { ok in
             let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if ok, empty || !name.isEmpty { then(name) }
         }
@@ -1321,7 +1321,7 @@ enum Ask {
     }
 
     /// `returnCancels`: Return is Cancel's, for a yes that can't be undone.
-    static func sure(_ title: String, detail: String, confirm: String, returnCancels: Bool = false, then: @escaping () -> Void) {
+    static func sure(_ title: String, detail: String, confirm: String, returnCancels: Bool = false, in window: NSWindow? = nil, then: @escaping () -> Void) {
         if Store.testing, let yes = testing {
             if yes { then() }
             return
@@ -1333,7 +1333,7 @@ enum Ask {
         yes.hasDestructiveAction = true
         let no = alert.addButton(withTitle: "Cancel")
         guard returnCancels else {
-            show(alert) { ok in if ok { then() } }
+            show(alert, in: window) { ok in if ok { then() } }
             return
         }
         yes.keyEquivalent = ""
@@ -1345,7 +1345,7 @@ enum Ask {
             no.performClick(nil)
             return nil
         }
-        show(alert) { ok in
+        show(alert, in: window) { ok in
             if let escape { NSEvent.removeMonitor(escape) }
             if ok { then() }
         }
@@ -1364,8 +1364,8 @@ enum Ask {
         }
     }
 
-    private static func show(_ alert: NSAlert, _ done: @escaping (Bool) -> Void) {
-        guard let window = Links.window else {
+    private static func show(_ alert: NSAlert, in target: NSWindow? = nil, _ done: @escaping (Bool) -> Void) {
+        guard let window = target ?? Links.window else {
             done(alert.runModal() == .alertFirstButtonReturn)
             return
         }
