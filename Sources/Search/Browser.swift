@@ -1967,7 +1967,10 @@ final class Browser: NSObject, ObservableObject {
         for store in Spaces.stores(of: profileID) {
             SessionCookies.forget(store)
             cleared.enter()
-            store.removeData(ofTypes: types, modifiedSince: .distantPast) { cleared.leave() }
+            store.removeData(ofTypes: types, modifiedSince: .distantPast) {
+                SessionCookies.forgotten(store)
+                cleared.leave()
+            }
         }
         cleared.notify(queue: .main, execute: done)
         // And the tabs Backups kept copies of (see Backups).
@@ -9453,6 +9456,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        SessionCookies.activity(in: webView.configuration.websiteDataStore)
         guard let navigation, let tab = tab(for: webView) else { return }
         let redirect = tab.extensionReturn.redirected(navigation, to: webView.url)
         guard let redirect, #available(macOS 15.4, *),
@@ -10390,6 +10394,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        SessionCookies.activity(in: webView.configuration.websiteDataStore)
         // Another page now: what the one before was asked goes with it.
         // (Not at the start of a load: WebKit opens the connection before
         // that, and its certificate question would be taken down under you.)

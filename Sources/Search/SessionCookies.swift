@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import WebKit
 
@@ -82,6 +83,48 @@ struct SavedCookies: Codable, Equatable {
     }
 
     func same(as other: SavedCookies) -> Bool { cookies == other.cookies }
+
+    /// What to set back of `back` in a jar that already holds `present`:
+    /// only the cookies it has none of by name, domain and path. One already
+    /// there was set this run, or kept with an expiry, and is newer than
+    /// the file.
+    static func missing(_ back: [HTTPCookie], from present: [HTTPCookie]) -> [HTTPCookie] {
+        func id(_ c: HTTPCookie) -> String { "\(c.name)\u{0}\(c.domain.lowercased())\u{0}\(c.path.isEmpty ? "/" : c.path)" }
+        let there = Set(present.map(id))
+        return back.filter { !there.contains(id($0)) }
+    }
+}
+
+/// When a store's cookies are looked at again without being told: WebKit
+/// announces no change in a store made by identifier (a space's or a
+/// profile's own), and none at all for a cookie a page's fetch or XHR set,
+/// which a single-page app's sign-in is. So after anything that can set one
+/// — a page committed or finished, a redirect, a click or a key in Search —
+/// the store is read every few seconds for a minute, and written only if
+/// its session cookies changed. Left alone, nothing is read: a browser at
+/// rest wakes no process for this. Quitting reads every store once more.
+struct CookiePolls: Equatable {
+    /// How long after the last sign of activity a store is still read.
+    static let window: TimeInterval = 60
+    /// How often, meanwhile.
+    static let every: TimeInterval = 5
+
+    private(set) var until: [String: Date] = [:]
+
+    /// Something happened in this store: read it for a minute from now.
+    mutating func arm(_ key: String, at now: Date = Date()) {
+        until[key] = max(until[key] ?? .distantPast, now.addingTimeInterval(Self.window))
+    }
+
+    mutating func disarm(_ key: String) { until[key] = nil }
+
+    /// The stores to read now, the ones whose minute is up dropped.
+    mutating func due(at now: Date = Date()) -> [String] {
+        until = until.filter { $0.value > now }
+        return until.keys.sorted()
+    }
+
+    var idle: Bool { until.isEmpty }
 }
 
 @MainActor
@@ -97,6 +140,17 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
 
     /// A moment after the last change: sites set cookies in bursts.
     private static let quiet: Duration = .milliseconds(400)
+
+    /// Stores read again every few seconds after activity (CookiePolls).
+    private var polls = CookiePolls()
+    private var polling: Task<Void, Never>?
+    /// A click or a key anywhere in Search: a single-page app signs in on
+    /// one with no page load after it.
+    private var input: Any?
+    /// Raised by forget: a read begun before it writes nothing after it.
+    private var generation: [String: Int] = [:]
+    /// The last save at quit, begun or done.
+    private var quitSave = false
 
     private static func key(_ store: WKWebsiteDataStore) -> String {
         store.identifier?.uuidString.lowercased() ?? "default"
@@ -118,11 +172,32 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     static func pageFinished(in store: WKWebsiteDataStore) {
         guard store.isPersistent else { return }
         shared.changed(Self.key(store))
+        shared.arm(Self.key(store))
+    }
+
+    /// A response has come in (a page committed, a redirect followed): it
+    /// may have set cookies, and the page's own scripts may be about to.
+    static func activity(in store: WKWebsiteDataStore) {
+        guard store.isPersistent else { return }
+        shared.arm(Self.key(store))
+    }
+
+    /// Search is quitting: every store watched is read once more and what
+    /// changed written, `done` called once that is over or after a second
+    /// at most. False, and `done` never called, if there is nothing to read.
+    static func saveBeforeQuit(within limit: TimeInterval = 1, then done: @escaping @MainActor () -> Void) -> Bool {
+        shared.saveAll(within: limit, then: done)
     }
 
     /// A store's cookies gone, in Settings or with its space or profile: the
     /// file goes too, and nothing is brought back at the next launch.
     static func forget(_ store: WKWebsiteDataStore) {
+        shared.drop(Self.key(store))
+    }
+
+    /// The same, once the store has been emptied: a read that was on its way
+    /// when it was asked to forget can't put the file back.
+    static func forgotten(_ store: WKWebsiteDataStore) {
         shared.drop(Self.key(store))
     }
 
@@ -139,22 +214,89 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         if let saved { written[key] = saved }
         let back = saved?.fresh() ?? []
         if !back.isEmpty {
-            // Told to the store before the page that wants them is made: the
-            // network process hears this first.
+            // Asked of the store before the page that wants them is made: the
+            // network process hears this first. Only those it has none of:
+            // a cookie of the same name already there (one with an expiry,
+            // kept by WebKit itself) is newer than the file.
             let jar = store.httpCookieStore
-            for cookie in back { jar.setCookie(cookie) {} }
+            jar.getAllCookies { present in
+                for cookie in SavedCookies.missing(back, from: present) { jar.setCookie(cookie) {} }
+            }
         } else if saved != nil {
             // Too old to bring back: not kept either.
             Self.remove(key)
             written[key] = nil
         }
         store.httpCookieStore.add(self)
+        watchInput()
+    }
+
+    private func watchInput() {
+        guard input == nil, NSApp != nil else { return }
+        input = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseUp, .keyUp]) { event in
+            MainActor.assumeIsolated { SessionCookies.shared.acted() }
+            return event
+        }
+    }
+
+    /// A click or a key: every store watched is read for a minute. Only a
+    /// date is changed here, on every key; the reading is the timer's.
+    private func acted() {
+        let now = Date()
+        for key in watched.keys { polls.arm(key, at: now) }
+        poll()
+    }
+
+    private func arm(_ key: String) {
+        guard watched[key] != nil else { return }
+        polls.arm(key)
+        poll()
+    }
+
+    /// One loop for every store, while any is armed; gone when none is.
+    private func poll() {
+        guard polling == nil, !polls.idle else { return }
+        polling = Task { @MainActor [weak self] in
+            while let self {
+                try? await Task.sleep(for: .seconds(CookiePolls.every))
+                if Task.isCancelled { return }
+                let due = self.polls.due()
+                if due.isEmpty { self.polling = nil; return }
+                for key in due { await self.save(key) }
+            }
+        }
+    }
+
+    private func saveAll(within limit: TimeInterval, then done: @escaping @MainActor () -> Void) -> Bool {
+        guard !quitSave, !watched.isEmpty else { return false }
+        quitSave = true
+        polling?.cancel(); polling = nil
+        for task in waiting.values { task.cancel() }
+        waiting.removeAll()
+        var answered = false
+        let answer: @MainActor () -> Void = {
+            guard !answered else { return }
+            answered = true
+            done()
+        }
+        // A network process that doesn't answer doesn't keep Search open.
+        DispatchQueue.main.asyncAfter(deadline: .now() + limit) { MainActor.assumeIsolated { answer() } }
+        let keys = watched.keys.sorted()
+        Task { @MainActor [weak self] in
+            await withTaskGroup(of: Void.self) { group in
+                for key in keys { group.addTask { @MainActor in await self?.save(key) } }
+            }
+            answer()
+        }
+        return true
     }
 
     private func drop(_ key: String) {
         waiting[key]?.cancel()
         waiting[key] = nil
         written[key] = nil
+        polls.disarm(key)
+        generation[key, default: 0] += 1
         Self.remove(key)
     }
 
@@ -177,8 +319,10 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
 
     private func save(_ key: String) async {
         guard let store = watched[key] else { return }
+        let asked = generation[key, default: 0]
         let all = await store.httpCookieStore.allCookies()
-        guard !Task.isCancelled else { return }
+        // Forgotten meanwhile: what was read is what was being cleared.
+        guard !Task.isCancelled, generation[key, default: 0] == asked else { return }
         let now = SavedCookies.keeping(all)
         if let before = written[key], before.same(as: now) { return }
         written[key] = now
