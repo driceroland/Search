@@ -54,12 +54,22 @@ final class CloseClickTests: XCTestCase {
         }
     }
 
+    override class func setUp() {
+        // Before anything reads Store: run alone, the first test here read
+        // the person's own Search folder and the world's check then failed.
+        TestWorld.enter()
+        super.setUp()
+    }
+
     override func setUp() async throws {
         try await super.setUp()
         let app = NSApplication.shared
         activationPolicy = app.activationPolicy()
-        app.setActivationPolicy(.accessory)
-        app.finishLaunching()
+        // Never .accessory and finishLaunching here: the clicks below then
+        // brought the test run forward for real, over the person's own app,
+        // and it stayed in front for every test after (DownloadLifecycleTests,
+        // ExtensionPopupWindowTests: "the app came forward").
+        app.setActivationPolicy(.prohibited)
         // Headless, NSApp.isActive stays false and AppKit holds the first
         // click back from an inactive app's window. Reported active until
         // tearDown.

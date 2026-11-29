@@ -32,12 +32,20 @@ final class DragStripDoubleClickTests: XCTestCase {
         }
     }
 
+    override class func setUp() {
+        // Before anything reads Store: run alone, the first test here read
+        // the person's own Search folder and the world's check then failed.
+        TestWorld.enter()
+        super.setUp()
+    }
+
     override func setUp() async throws {
         try await super.setUp()
         let app = NSApplication.shared
         activationPolicy = app.activationPolicy()
-        app.setActivationPolicy(.accessory)
-        app.finishLaunching()
+        // Never .accessory and finishLaunching: the clicks then brought the
+        // test run forward over the person's own app (see CloseClickTests).
+        app.setActivationPolicy(.prohibited)
         // Under headless/locked-screen `swift test`, NSApp.isActive stays false
         // and AppKit skips title bar gesture recognizers. Temporarily report
         // active and restore in tearDown.

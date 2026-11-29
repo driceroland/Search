@@ -49,6 +49,7 @@ enum TestWorld {
             Browsers.restoreOnce()
         }
         XCTestObservationCenter.shared.addTestObserver(Cleanup.shared)
+        sweepEarlierRuns()
     }
 
     /// The world removed once the run is over: its folder, and its settings,
@@ -64,12 +65,44 @@ enum TestWorld {
                 UserDefaults.standard.removePersistentDomain(forName: suite)
                 CFPreferencesAppSynchronize(suite as CFString)
                 // The emptied file too, from the real home: this run's own.
-                if let entry = getpwuid(getuid()), let dir = entry.pointee.pw_dir {
-                    let plist = URL(fileURLWithPath: String(cString: dir))
-                        .appendingPathComponent("Library/Preferences/\(suite).plist")
-                    try? FileManager.default.removeItem(at: plist)
+                // cfprefsd writes the emptied domain back a moment later, so
+                // removing it once left a 42-byte file behind most runs —
+                // thousands of them. Removed until it stays gone.
+                if let preferences {
+                    let plist = preferences.appendingPathComponent("\(suite).plist")
+                    var quiet = 0
+                    for _ in 0..<30 where quiet < 5 {
+                        if FileManager.default.fileExists(atPath: plist.path) {
+                            try? FileManager.default.removeItem(at: plist)
+                            quiet = 0
+                        } else {
+                            quiet += 1
+                        }
+                        Thread.sleep(forTimeInterval: 0.1)
+                    }
                 }
             }
+        }
+    }
+
+    /// The real ~/Library/Preferences, whatever CFFIXED_USER_HOME says.
+    private static var preferences: URL? {
+        guard let entry = getpwuid(getuid()), let dir = entry.pointee.pw_dir else { return nil }
+        return URL(fileURLWithPath: String(cString: dir)).appendingPathComponent("Library/Preferences", isDirectory: true)
+    }
+
+    /// Settings files of earlier runs that never reached their cleanup (a
+    /// crash, a run stopped by hand): com.officecommun.search.test.unit-<pid>
+    /// whose process is gone. A run still going keeps its own.
+    private static func sweepEarlierRuns() {
+        guard let preferences,
+              let names = try? FileManager.default.contentsOfDirectory(atPath: preferences.path) else { return }
+        let prefix = "com.officecommun.search.test.unit-", suffix = ".plist"
+        for name in names where name.hasPrefix(prefix) && name.hasSuffix(suffix) {
+            let digits = name.dropFirst(prefix.count).dropLast(suffix.count)
+            guard let pid = pid_t(digits), String(pid) == digits, pid != getpid() else { continue }
+            guard kill(pid, 0) != 0, errno == ESRCH else { continue }
+            try? FileManager.default.removeItem(at: preferences.appendingPathComponent(name))
         }
     }
 }

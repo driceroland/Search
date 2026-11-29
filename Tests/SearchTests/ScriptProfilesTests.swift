@@ -87,7 +87,10 @@ final class ScriptProfilesTests: XCTestCase {
         let previous = Front.shared.browser
         defer { Front.shared.set(previous) }
         let personal = Browser(record: WindowRecord(space: Space.firstID))
-        defer { personal.closeAll() }
+        // Its window closed and let go, not only its tabs: left open, it
+        // was still on the list for every test after (SidePanelPrivacyTests
+        // "a window was shown", SidePanelRetirementTests' last window).
+        defer { Browsers.discard(personal) }
         Browsers.open(personal, frame: nil)
         Front.shared.set(personal)
 
@@ -99,7 +102,7 @@ final class ScriptProfilesTests: XCTestCase {
 
         app.scriptCurrentProfile = "Script Switch"
         let opened = try XCTUnwrap(Browsers.all.last { $0.profileID == work.id })
-        defer { opened.closeAll() }
+        defer { Browsers.discard(opened) }
         Front.shared.set(opened)
         XCTAssertEqual((app.scriptCurrentProfile as? ScriptProfile)?.profileID, work.id)
 

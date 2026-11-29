@@ -247,7 +247,15 @@ final class TabCaptureTests: XCTestCase {
     private func ended(_ web: WKWebView) async throws {
         // Retaining the old view makes teardown independent of deallocation.
         try await waitUntil("capture ends") { web.cameraCaptureState == .none && web.microphoneCaptureState == .none }
-        let states = try await web.evaluateJavaScript("window.captureStream.getTracks().map(track => track.readyState)") as? [String]
+        // Held here after its tab let it go, the view has its page closed
+        // two seconds on (#1806, Web.heldGrace): a page gone has no tracks
+        // left to ask about, and that is the capture ended too.
+        let states: [String]?
+        do {
+            states = try await web.evaluateJavaScript("window.captureStream.getTracks().map(track => track.readyState)") as? [String]
+        } catch where Web.closed(web) {
+            return
+        }
         XCTAssertEqual(states?.sorted(), ["ended", "ended"])
     }
 
