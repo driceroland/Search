@@ -834,7 +834,15 @@ enum ExtensionShims {
         document.addEventListener("load", (event) => {
           if (event.isTrusted && event.target instanceof root.HTMLScriptElement && written.has(event.target)) shown.add(event.target);
         }, true);
-        document.addEventListener("search-extension-address", (event) => {
+        // An extension that asked for use_dynamic_url hides its address
+        // from pages, as Chrome does with a per-session one: never answered.
+        let dynamic = false;
+        try {
+          const manifest = root.chrome && root.chrome.runtime && root.chrome.runtime.getManifest && root.chrome.runtime.getManifest();
+          dynamic = !!(manifest && Array.isArray(manifest.web_accessible_resources) &&
+            manifest.web_accessible_resources.some((entry) => entry && typeof entry === "object" && entry.use_dynamic_url === true));
+        } catch (e) { dynamic = true; }
+        if (!dynamic) document.addEventListener("search-extension-address", (event) => {
           const element = event.target;
           if (!(element instanceof root.HTMLScriptElement) || !written.has(element)) return;
           if (element !== document.currentScript && !shown.has(element)) return;
