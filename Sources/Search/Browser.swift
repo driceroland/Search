@@ -1969,6 +1969,8 @@ final class Browser: NSObject, ObservableObject {
             store.removeData(ofTypes: types, modifiedSince: .distantPast) { cleared.leave() }
         }
         cleared.notify(queue: .main, execute: done)
+        // And the tabs Backups kept copies of (see Backups).
+        Backups.wipe()
         announce("Signed out of everything")
     }
 
@@ -2025,6 +2027,9 @@ final class Browser: NSObject, ObservableObject {
         Favicons.shared.forgetAll()
         SiteSearch.forget()
         Shared.forgetDownloadAddresses()
+        // The copies Backups keeps of every row of tabs are where you have
+        // been too: all of them go, whichever history was cleared.
+        Backups.wipe()
         announce("History cleared")
     }
 

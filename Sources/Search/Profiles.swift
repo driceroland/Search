@@ -200,12 +200,14 @@ final class Profiles: ObservableObject {
         let gone = all.filter { $0.profileID == id }
         Spaces.write(all.filter { $0.profileID != id })
         for space in gone {
-            Session.erase(space: space.id)
+            Session.erase(space: space.id, .forGood)
             Pins.forget(space.id)
             // A space with sign-ins of its own has a store of its own.
             if space.sharesSignIns != true { Spaces.erase(space.id) }
         }
         Pins.forgetShared(of: id)
+        // Their tabs and pins as Backups kept them go too.
+        Backups.forget(spaces: gone.map(\.id))
         Spaces.eraseStore(Profiles.stores.removeValue(forKey: id), id: id)
         Profiles.histories.removeValue(forKey: id)?.retire()
         Profiles.bookmarkLists.removeValue(forKey: id)?.retire()

@@ -257,8 +257,18 @@ enum Store {
 ///   - Backups/shrunk/<stem>.<stamp>.json: the file as it was before being
 ///     replaced by one under a quarter of its size, a full row by an empty
 ///     one; the last 30 are kept.
-///   - Backups/removed/<name>.<stamp>: a space's session file when the
-///     space is deleted, here or by sync; the last 30 are kept.
+///   - Backups/removed/<stem>.<stamp>.json: a space's session file when
+///     sync deleted the space (another device's list); the last 30 kept.
+///   - Backups/deleted/<stem>.<stamp>.json: the same for a space you
+///     deleted yourself, kept 7 days in case it was a slip.
+///
+/// They hold the addresses of tabs, so they go with what they record:
+/// clearing history or signing out of everything empties Backups/ whole
+/// (`wipe`), and deleting a profile takes its spaces' copies and every
+/// copy of the files all profiles share (`forget`). Backups/ is in
+/// Search's own folder only: neither sync (Sync.swift writes its own
+/// folder from values, ICloudSync sends records) ever reads it. Time
+/// Machine keeps it, as it keeps the files themselves.
 ///
 /// A copy, not a hard link: a link shares the file's bytes, and anything
 /// that ever wrote the file in place would spoil its backup with it. A copy
@@ -274,6 +284,18 @@ enum Backups {
 
     static let days = 14
     static let most = 30
+    /// How long a space you deleted yourself keeps its tabs here.
+    static let deletedFor: TimeInterval = 7 * 24 * 3600
+
+    /// Why a space's session file is going (Session.erase).
+    enum Going {
+        /// Sync deleted the space: kept in removed/.
+        case bySync
+        /// You deleted it: kept in deleted/ for 7 days.
+        case byYou
+        /// Gone with its profile, or anything else: not kept.
+        case forGood
+    }
 
     static var folder: URL { Store.folder.appendingPathComponent("Backups", isDirectory: true) }
 
@@ -319,16 +341,77 @@ enum Backups {
         try? data.write(to: latest.appendingPathComponent(name), options: .atomic)
     }
 
-    /// A space's session file, its space deleted: moved here, not removed.
-    static func setAside(_ file: URL) {
+    /// A space's session file, its space deleted: moved here, or for good.
+    static func setAside(_ file: URL, _ going: Going) {
         guard FileManager.default.fileExists(atPath: file.path) else { return }
         lock.lock()
         defer { lock.unlock() }
-        let removed = folder.appendingPathComponent("removed", isDirectory: true)
-        try? FileManager.default.createDirectory(at: removed, withIntermediateDirectories: true)
-        let to = removed.appendingPathComponent("\(stem(file.lastPathComponent)).\(stamp()).json")
-        if (try? FileManager.default.moveItem(at: file, to: to)) == nil { try? FileManager.default.removeItem(at: file) }
-        trim(removed)
+        let files = FileManager.default
+        let into: URL
+        switch going {
+        case .bySync: into = folder.appendingPathComponent("removed", isDirectory: true)
+        case .byYou: into = folder.appendingPathComponent("deleted", isDirectory: true)
+        case .forGood:
+            try? files.removeItem(at: file)
+            return
+        }
+        try? files.createDirectory(at: into, withIntermediateDirectories: true)
+        let to = into.appendingPathComponent("\(stem(file.lastPathComponent)).\(stamp()).json")
+        if (try? files.moveItem(at: file, to: to)) == nil { try? files.removeItem(at: file) }
+        trim(into)
+        expire()
+    }
+
+    /// Everything kept, gone: history cleared, or signed out of everything.
+    /// What is being written as this runs lands in the folder made again.
+    static func wipe() {
+        lock.lock()
+        defer { lock.unlock() }
+        try? FileManager.default.removeItem(at: folder)
+        // And the files set aside for not reading (Store.quarantine): they
+        // hold the same rows.
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: Store.folder.path)) ?? []
+        where unreadable(name) != nil {
+            try? FileManager.default.removeItem(at: Store.file(name))
+        }
+    }
+
+    /// The kept file's name a file set aside for not reading was, or nil.
+    private static func unreadable(_ name: String) -> String? {
+        guard let range = name.range(of: ".unreadable-") else { return nil }
+        let was = String(name[..<range.lowerBound]) + ".json"
+        return keeps(was) ? was : nil
+    }
+
+    /// A profile deleted: every copy of its spaces' session files, and of
+    /// the files every profile shares (they list its spaces, pins and
+    /// windows), wherever they are kept.
+    static func forget(spaces: [UUID]) {
+        lock.lock()
+        defer { lock.unlock() }
+        let ids = spaces.map(\.uuidString)
+        let shared = ["spaces", "pins", "pin-folders", "windows", "profiles"]
+        let files = FileManager.default
+        guard let walk = files.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey]) else { return }
+        for case let url as URL in walk {
+            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true else { continue }
+            let name = url.lastPathComponent
+            let base = name.split(separator: ".").first.map(String.init) ?? name
+            if ids.contains(where: name.contains) || shared.contains(base) { try? files.removeItem(at: url) }
+        }
+        for name in (try? files.contentsOfDirectory(atPath: Store.folder.path)) ?? [] {
+            guard let was = unreadable(name), ids.contains(where: was.contains) || shared.contains(stem(was)) else { continue }
+            try? files.removeItem(at: Store.file(name))
+        }
+    }
+
+    /// What you deleted yourself, gone once it is a week old.
+    static func expire(now: Date = Date()) {
+        let deleted = folder.appendingPathComponent("deleted", isDirectory: true)
+        for url in (try? FileManager.default.contentsOfDirectory(at: deleted, includingPropertiesForKeys: nil)) ?? []
+        where now.timeIntervalSince(modified(url)) > deletedFor {
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     /// Every kept copy of a file, newest first: the ones kept before it
@@ -364,6 +447,7 @@ enum Backups {
     private static func prune() {
         let all = dayFolders()
         for old in all.dropLast(days) { try? FileManager.default.removeItem(at: old) }
+        expire()
     }
 
     private static func trim(_ folder: URL) {

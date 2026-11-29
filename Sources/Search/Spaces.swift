@@ -822,7 +822,9 @@ extension Browser {
     /// the profile can go, its home included, as in Arc: the next one in
     /// the order becomes the home, signed in where it was. A space signed
     /// in with the others has no store of its own, so nothing is erased.
-    func deleteSpace(_ id: UUID) {
+    /// `bySync`: deleted on another device (Sync, ICloudSync), not by you
+    /// here; its tabs are kept longer (Backups.Going).
+    func deleteSpace(_ id: UUID, bySync: Bool = false) {
         guard canDeleteSpace(id) else { return }
         // Asked before the list changes: whether its store is its own or
         // the profile's, which stays.
@@ -844,7 +846,7 @@ extension Browser {
         if id == Space.firstID {
             Session.write(now: true, space: id, Session.Shape(tabs: [], active: 0))
         } else {
-            Session.erase(space: id)
+            Session.erase(space: id, bySync ? .bySync : .byYou)
         }
         // Gone from the other windows too: their rows there, and the space
         // itself if one was showing it (the list's change moves it).

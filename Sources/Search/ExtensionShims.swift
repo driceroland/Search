@@ -7104,6 +7104,8 @@ enum ExtensionShims {
             }
         }
         if what["history"] == true, origins == nil {
+            // Tabs Backups kept copies of are history too, whatever the range.
+            await MainActor.run { Backups.wipe() }
             for trace in browser.history.everything() where trace.last >= since { browser.history.forget(trace.key) }
             Shared.forgetDownloadAddresses()
         }

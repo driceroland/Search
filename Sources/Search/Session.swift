@@ -117,11 +117,11 @@ enum Session {
         return Shape(tabs: tabs, active: -1, groups: keptGroups.isEmpty ? nil : keptGroups, splits: splits)
     }
 
-    /// A space deleted, here or by sync: its file set aside in Backups
-    /// rather than removed, so tabs a sync took away can still be found.
-    static func erase(space: UUID) {
+    /// A space deleted: its file set aside in Backups (see Backups.Going),
+    /// so tabs a sync took away, or a slip, can still be found.
+    static func erase(space: UUID, _ going: Backups.Going) {
         guard space != Space.firstID else { return }
-        Backups.setAside(file(space))
+        Backups.setAside(file(space), going)
     }
 
     static func read(space: UUID = Space.firstID) -> Shape {

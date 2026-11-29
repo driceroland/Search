@@ -383,7 +383,7 @@ final class ImportFileTests: XCTestCase {
             Profiles.shared.rehome(browser.profileID, to: previousHome)
             for space in Spaces.read() where space.name == workName || space.name == personalName {
                 Pins.forget(space.id)
-                Session.erase(space: space.id)
+                Session.erase(space: space.id, .forGood)
             }
             // The profile Arc's second one became, and everything in it.
             for profile in Profiles.shared.list where !previousProfiles.contains(profile.id) {

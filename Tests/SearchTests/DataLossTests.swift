@@ -102,6 +102,9 @@ final class DataLossTests: XCTestCase {
                 .forEach { try? files.removeItem(at: Store.file($0)) }
         }
         let work = Space(id: UUID(), name: "Work", colour: 1), play = Space(id: UUID(), name: "Play", colour: 2)
+        // No list before it: the day's copy is then this one, whatever
+        // another suite left today.
+        try? files.removeItem(at: file)
         Spaces.write([Space.first(), work, play])
         let more = Space(id: UUID(), name: "More", colour: 3)
         Spaces.write([Space.first(), work, play, more])
@@ -118,11 +121,67 @@ final class DataLossTests: XCTestCase {
     func testADeletedSpacesSessionIsSetAside() throws {
         let space = UUID()
         Session.write(now: true, space: space, row(3))
-        Session.erase(space: space)
+        Session.erase(space: space, .bySync)
         XCTAssertFalse(files.fileExists(atPath: Store.file("session-\(space.uuidString).json").path))
         let removed = copies("removed")
         XCTAssertEqual(removed.count, 1)
         XCTAssertTrue(removed[0].hasPrefix("session-\(space.uuidString)."))
+    }
+
+    /// A space you deleted yourself: kept a week, then gone; one gone with
+    /// its profile, not kept at all.
+    func testASpaceYouDeletedIsKeptAWeek() throws {
+        let mine = UUID(), profiles = UUID()
+        Session.write(now: true, space: mine, row(3))
+        Session.erase(space: mine, .byYou)
+        XCTAssertEqual(copies("deleted").count, 1)
+        XCTAssertTrue(copies("removed").isEmpty)
+        Backups.expire(now: Date().addingTimeInterval(6 * 24 * 3600))
+        XCTAssertEqual(copies("deleted").count, 1, "six days on: still there")
+        Backups.expire(now: Date().addingTimeInterval(7 * 24 * 3600 + 60))
+        XCTAssertTrue(copies("deleted").isEmpty, "a week on: gone")
+        Session.write(now: true, space: profiles, row(3))
+        Session.erase(space: profiles, .forGood)
+        XCTAssertFalse(files.fileExists(atPath: Store.file("session-\(profiles.uuidString).json").path))
+        XCTAssertTrue(copies("deleted").isEmpty && copies("removed").isEmpty)
+    }
+
+    /// Clearing history, from History or from an extension, and signing out
+    /// of everything: Backups/ goes whole, and with it the rows set aside.
+    func testClearingHistoryOrSigningOutEmptiesBackups() throws {
+        let browser = Browser(record: WindowRecord())
+        for clear in [{ browser.clearHistory() }, { browser.clearHistory(in: Space.firstID) }, { browser.clearSites() }] {
+            let space = UUID()
+            Session.write(now: true, space: space, row(3))
+            Session.write(now: true, space: space, row(4))
+            let aside = Store.file("session-\(space.uuidString).unreadable-1.json")
+            try Data("{".utf8).write(to: aside)
+            XCTAssertTrue(files.fileExists(atPath: Backups.folder.path))
+            clear()
+            XCTAssertFalse(files.fileExists(atPath: Backups.folder.path))
+            XCTAssertFalse(files.fileExists(atPath: aside.path), "a row set aside goes too")
+            try? files.removeItem(at: Store.file("session-\(space.uuidString).json"))
+        }
+    }
+
+    /// A profile deleted: its spaces' copies and every copy of the shared
+    /// files go; another space's stay.
+    func testDeletingAProfileTakesItsBackups() throws {
+        let made = Profiles.shared.add(named: "Backed up")
+        let theirs = try XCTUnwrap(Spaces.read(profile: made.id).first?.id)
+        let other = UUID()
+        for space in [theirs, other] {
+            Session.write(now: true, space: space, row(3))
+            Session.write(now: true, space: space, row(4))
+        }
+        Spaces.write(Spaces.read())
+        Spaces.write(Spaces.read())
+        Profiles.shared.delete(made.id)
+        Disk.drain()
+        let left = (files.enumerator(atPath: Backups.folder.path)?.allObjects as? [String]) ?? []
+        XCTAssertFalse(left.contains { $0.contains(theirs.uuidString) }, "\(left)")
+        XCTAssertTrue(left.contains { $0.hasSuffix("session-\(other.uuidString).json") }, "\(left)")
+        try? files.removeItem(at: Store.file("session-\(other.uuidString).json"))
     }
 
     /// pins.json that doesn't read: its copy, never pins rebuilt from the
