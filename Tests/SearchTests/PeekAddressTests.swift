@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Search
 
@@ -20,7 +21,7 @@ final class PeekAddressTests: XCTestCase {
     /// `fieldOnWindow`, `addressLine` and `peekStays` leave it.
     private func peeking(
         splitView: Bool = true, fieldOnWindow: Bool = false, addressLine: Bool = false, peekStays: Bool = false
-    ) throws -> (Browser, Tab, Tab, () -> Void) {
+    ) throws -> (Browser, Search.Tab, Search.Tab, () -> Void) {
         _ = NSApplication.shared
         let prefs = Shared.prefs
         let before = (prefs.splitView, prefs.fieldOnWindow, prefs.addressLine, prefs.peekStays)
@@ -130,7 +131,7 @@ final class PeekAddressTests: XCTestCase {
         browser.edit()
         XCTAssertTrue(browser.fieldOverPeek)
         browser.newTab()
-        let other = try XCTUnwrap(browser.active)
+        let other: Search.Tab = try XCTUnwrap(browser.active)
         other.go(to: URL(string: "https://other.example/second")!)
         XCTAssertFalse(browser.peekInFront)
         browser.edit()
@@ -147,6 +148,44 @@ final class PeekAddressTests: XCTestCase {
         browser.newTab()
         XCTAssertFalse(browser.editing)
         XCTAssertFalse(browser.editingPeek)
+    }
+
+    func testEscapePutsTheFieldAwayBeforeThePeek() async throws {
+        let (browser, _, _, done) = try peeking()
+        defer { done() }
+        browser.edit()
+        XCTAssertTrue(browser.fieldOverPeek)
+        XCTAssertNil(browser.picked)
+
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: ContentView(browser: browser))
+        window.orderBack(nil)
+        defer {
+            ContentView.forget(browser)
+            window.contentView = nil
+            window.close()
+        }
+        let id = ObjectIdentifier(browser)
+        for _ in 0..<50 where ContentView.keyHooks[id] == nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let take = try XCTUnwrap(ContentView.keyHooks[id])
+
+        func escape() throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        }
+
+        XCTAssertNil(take(try escape()), "Escape is taken by the field over the peek")
+        XCTAssertFalse(browser.editing, "the field goes first")
+        XCTAssertTrue(browser.peekInFront, "the peek stays")
+        XCTAssertNil(take(try escape()))
+        XCTAssertFalse(browser.peekInFront, "the next Escape puts the peek away")
     }
 
     func testTheFieldGoesWhenThePeekCloses() throws {

@@ -60,6 +60,18 @@ try:
         hit = sv.cmd({"do": "hit", "x": x + w / 2, "y": y + h / 2})
         t.ok("…above the peek panel, not under it", hit["view"] != "PageView", (hit["view"], frame))
 
+    # Escape puts the field away first, one step at a time: the peek stays.
+    sv.cmd({"do": "keyeq", "chars": "\u001b", "code": 53})
+    time.sleep(0.5)
+    p = sv.cmd({"do": "probe"})
+    t.ok("Escape puts the field away first", not p["field"], p)
+    t.ok("…and leaves the peek up", p["peekShown"], p)
+    t.ok("…with its address", p["peek"] == peek, p["peek"])
+
+    command_l()
+    p = sv.cmd({"do": "probe"})
+    t.ok("⌘L raises the field again", p["field"] and p["fieldText"] == peek, p)
+
     # Return takes the peek to the address, and the pin stays on its page.
     sv.cmd({"do": "field", "text": f"{sv.BASE}/next", "go": True})
     time.sleep(1)
