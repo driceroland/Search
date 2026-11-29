@@ -226,7 +226,9 @@ final class SettingsIndexTests: XCTestCase {
         for line in lined {
             let row = SettingsIndex.item(line.within!)
             XCTAssertNotNil(row, line.id)
-            XCTAssertEqual(row?.kind, .wide, line.id)
+            // A row of lines alone is wide; one with a switch of its own
+            // keeps it on the right, its lines under it (idea 1484).
+            if row?.keys.isEmpty == true { XCTAssertEqual(row?.kind, .wide, line.id) }
             XCTAssertEqual(row?.page, line.page, line.id)
             XCTAssertEqual(row?.advanced, line.advanced, line.id)
             XCTAssertNil(row?.within, line.id)

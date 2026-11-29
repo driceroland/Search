@@ -639,15 +639,27 @@ struct SettingsPanel: View {
         let counts = SettingsIndex.applies(item, prefs)
         // The switch that swaps ⌘1–⌘9 and ⌃1–⌃9 names both as they were.
         let relabel: (String) -> String = item.id == "spaces.commandNumbers" ? { $0 } : shortcuts.relabel
-        return SettingRow(
-            icon: item.icon,
-            title: relabel(title(of: item)),
-            detail: relabel(counts ? detail(of: item) : SettingsIndex.needs(item)),
-            more: counts ? item.more.map(relabel) : nil,
-            wide: item.kind == .wide,
-            lit: lit == item.id
-        ) {
-            control(item)
+        // A row with a switch of its own keeps it on the right, and its
+        // lines that count go under it (Roomier tabs › Bigger pinned
+        // squares, idea 1484).
+        let under = item.keys.isEmpty ? [] : SettingsIndex.lines(of: item.id).filter(shown)
+        return VStack(alignment: .leading, spacing: 0) {
+            SettingRow(
+                icon: item.icon,
+                title: relabel(title(of: item)),
+                detail: relabel(counts ? detail(of: item) : SettingsIndex.needs(item)),
+                more: counts ? item.more.map(relabel) : nil,
+                wide: item.kind == .wide,
+                lit: lit == item.id
+            ) {
+                control(item)
+            }
+            if !under.isEmpty {
+                lines(of: item)
+                    .padding(.leading, 52)
+                    .padding(.trailing, 14)
+                    .padding(.bottom, 10)
+            }
         }
         .disabled(!counts)
         .opacity(counts ? 1 : 0.5)
@@ -793,7 +805,7 @@ struct SettingsPanel: View {
         // Always there now, with nothing to set: what the find field says.
         if item.kind == .note {
             Always()
-        } else if !SettingsIndex.lines(of: item.id).isEmpty {
+        } else if item.keys.isEmpty, !SettingsIndex.lines(of: item.id).isEmpty {
             lines(of: item)
         } else {
             pageControl(item)
@@ -978,6 +990,11 @@ struct SettingsPanel: View {
             Switch(on: Binding(
                 get: { prefs.roomyTabs },
                 set: { on in withAnimation(Motion.glide) { prefs.roomyTabs = on } }
+            ))
+        case "sidebar.roomy.squares":
+            Switch(on: Binding(
+                get: { prefs.roomySquares },
+                set: { on in withAnimation(Motion.glide) { prefs.roomySquares = on } }
             ))
         case "sidebar.foldButton": Switch(on: $prefs.foldButton)
         case "sidebar.doorsUp":

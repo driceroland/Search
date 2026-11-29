@@ -391,6 +391,12 @@ final class Preferences: ObservableObject {
     @Published var roomyTabs: Bool {
         didSet { store.set(roomyTabs, forKey: "sidebar.roomy") }
     }
+    /// With Roomier tabs, the pinned squares grow with the rows (idea 1383);
+    /// turned off, roomy rows keep the usual squares, as in Arc, for a small
+    /// screen (idea 1484). On unless turned off: no line reads as on.
+    @Published var roomySquares: Bool {
+        didSet { store.set(roomySquares, forKey: "sidebar.roomy.squares") }
+    }
     /// The foot's doors — spaces, extensions, bookmarks, downloads — up in
     /// the lights' row, right of back, forward and reload, and no foot.
     /// Only where they fit; a column too narrow keeps them at the bottom.
@@ -463,6 +469,8 @@ final class Preferences: ObservableObject {
     /// One tab's line in the column, and the size its title is set in.
     var sideRow: CGFloat { iconColumn ? Metrics.iconTile : roomyTabs ? 36 : 28 }
     var sideTitle: CGFloat { roomyTabs ? 14 : 12.5 }
+    /// A pinned square at its tallest in the column (SideBar.square).
+    var pinSquare: CGFloat { SideBar.square(roomy: roomyTabs, squares: roomySquares) }
     /// How wide the column is. Pulled by its edge, and remembered.
     @Published var sideWidth: CGFloat {
         didSet { store.set(Double(sideWidth), forKey: "sidebar.width") }
@@ -1649,6 +1657,7 @@ final class Preferences: ObservableObject {
         sideHides = store.bool(forKey: "sidebar.hides")
         slidesColumn = store.bool(forKey: Motion.slidesKey)
         roomyTabs = store.bool(forKey: "sidebar.roomy")
+        roomySquares = store.object(forKey: "sidebar.roomy.squares") as? Bool ?? true
         doorsUp = store.bool(forKey: "sidebar.doorsUp")
         extensionsAtAddress = store.bool(forKey: "extensions.atAddress")
         foldButton = store.bool(forKey: "sidebar.foldButton")
@@ -2010,6 +2019,7 @@ final class Preferences: ObservableObject {
         take(\.sideHides, store.bool(forKey: "sidebar.hides"))
         take(\.slidesColumn, store.bool(forKey: Motion.slidesKey))
         take(\.roomyTabs, store.bool(forKey: "sidebar.roomy"))
+        take(\.roomySquares, "sidebar.roomy.squares", store.object(forKey: "sidebar.roomy.squares") as? Bool, or: true)
         take(\.doorsUp, store.bool(forKey: "sidebar.doorsUp"))
         take(\.extensionsAtAddress, store.bool(forKey: "extensions.atAddress"))
         take(\.foldButton, store.bool(forKey: "sidebar.foldButton"))

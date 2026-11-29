@@ -97,8 +97,9 @@ struct SideBar: View {
     private static let groupInset: CGFloat = 4
     /// A pinned square at its tallest: the classic 34, or, with Roomier
     /// tabs, as much taller as the rows are (36 for 28), so its icon grows
-    /// with it (PinSquare draws everything off its shorter edge).
-    static func square(roomy: Bool) -> CGFloat { roomy ? 44 : 34 }
+    /// with it (PinSquare draws everything off its shorter edge). Bigger
+    /// pinned squares turned off, roomy rows keep the classic 34 (idea 1484).
+    static func square(roomy: Bool, squares: Bool = true) -> CGFloat { roomy && squares ? 44 : 34 }
     private static let pinGap: CGFloat = 4
 
     private var onRight: Bool { prefs.sidePosition == .right }
@@ -1213,7 +1214,7 @@ struct SideBar: View {
     private func pinCells(_ count: Int) -> [CGRect] {
         let room = width - 20
         let gap = SideBar.pinGap
-        let square = SideBar.square(roomy: prefs.roomyTabs)
+        let square = prefs.pinSquare
         let fits = Int((room + gap) / (square + gap))
         let rows = SideBar.pinRows(count, most: min(4, max(1, fits)))
         // A row of fewer than three keeps three places.
