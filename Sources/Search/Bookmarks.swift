@@ -74,15 +74,28 @@ final class Bookmarks {
     /// Its profile deleted: nothing more is written.
     private var retired = false
 
+    /// The folders open in the column's bookmarks (Show the bookmarks bar
+    /// in the sidebar), kept between launches, each profile its own.
+    private(set) var sideOpen: Set<Bookmark.ID> = []
+    private var sideOpenKey: String { "bookmarks.sideOpen." + fileName }
+
     init(file: String = "bookmarks.json") {
         fileName = file
         load()
+        sideOpen = Set((Store.settings.stringArray(forKey: sideOpenKey) ?? []).compactMap(UUID.init(uuidString:)))
+    }
+
+    /// A folder in the column folded open, or folded away again.
+    func toggleSideOpen(_ id: Bookmark.ID) {
+        if sideOpen.contains(id) { sideOpen.remove(id) } else { sideOpen.insert(id) }
+        Store.settings.set(sideOpen.map(\.uuidString).sorted(), forKey: sideOpenKey)
     }
 
     /// Its profile deleted: its file removed, and nothing written again.
     func retire() {
         retired = true
         Disk.remove(file)
+        Store.settings.removeObject(forKey: sideOpenKey)
     }
 
     var isEmpty: Bool { roots.isEmpty }
