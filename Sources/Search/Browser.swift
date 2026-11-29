@@ -2610,16 +2610,34 @@ final class Browser: NSObject, ObservableObject {
     func pinDropped(_ tab: Tab, listed: Bool, at slot: Int) -> Bool {
         // A split goes among the rows, whole, never into the squares.
         if !listed, split(for: tab) != nil { return false }
-        if tab.pin == nil {
-            guard pinsByDrag(tab) else { return false }
-            pin(tab, listed: listed)
-            guard tab.pin != nil else { return false }
-        } else if tab.listed != listed {
-            setListed(tab, listed)
+        // Snapshot the carried selection before pinning changes tab.pin and
+        // would leave the rest of the picked tabs out (#1395, idea 930).
+        let batch = carried(with: tab)
+        var pinned: [Tab] = []
+        for item in batch {
+            if !listed, split(for: item) != nil { continue }
+            if item.pin == nil {
+                guard pinsByDrag(item) else { continue }
+                pin(item, listed: listed)
+                guard item.pin != nil else { continue }
+            } else if item.listed != listed {
+                setListed(item, listed)
+            }
+            pinned.append(item)
         }
-        let at = pinSlot(tab, listed: listed, proposed: slot)
-        // A split pinned whole lands as one, its pages in their order.
-        let moving = pinnedPair(of: tab).map { pair in pair.tabs.compactMap { id in tabs.first { $0.id == id } } } ?? [tab]
+        guard !pinned.isEmpty else { return false }
+        let lead = pinned.contains(where: { $0.id == tab.id }) ? tab : pinned[0]
+        let at = pinSlot(lead, listed: listed, proposed: slot)
+        // A split pinned whole lands as one, and a picked selection keeps its order.
+        var movingIDs = Set<Tab.ID>()
+        for item in pinned {
+            if let pair = pinnedPair(of: item) {
+                movingIDs.formUnion(pair.tabs)
+            } else {
+                movingIDs.insert(item.id)
+            }
+        }
+        let moving = tabs.filter { movingIDs.contains($0.id) }
         let carried = Set(moving.map(\.id))
         let pins = tabs.filter { $0.pin != nil }
         var tier = pins.filter { $0.listed == listed && !carried.contains($0.id) }
