@@ -32,4 +32,19 @@ final class CertificateExceptionTests: XCTestCase {
         XCTAssertFalse(Dialogs.excused.contains(Dialogs.excuse("other.test", a)), "A on another name: asked again")
         XCTAssertFalse(Dialogs.excused.contains("bad.test"), "the name alone is never what is trusted")
     }
+
+    /// A site's certificate is checked away from the main thread, which the
+    /// check can hold up while it waits on the network (idea 1456), and the
+    /// answer comes back on the main thread.
+    func testCertificateCheckedOffTheMainThread() throws {
+        let checked = expectation(description: "answered")
+        Dialogs.lastCheckOnMain = nil
+        Dialogs.evaluate(try trust(Self.a)) { trusted in
+            XCTAssertTrue(Thread.isMainThread, "answered on the main thread")
+            XCTAssertFalse(trusted, "a self-signed certificate is not trusted")
+            checked.fulfill()
+        }
+        wait(for: [checked], timeout: 10)
+        XCTAssertEqual(Dialogs.lastCheckOnMain, false, "checked off the main thread")
+    }
 }

@@ -275,10 +275,24 @@ extension Browser {
             completionHandler(.performDefaultHandling, nil)
             return
         }
-        if SecTrustEvaluateWithError(trust, nil) {
-            completionHandler(.performDefaultHandling, nil)
-            return
+        // Checked away from the main thread: the check may go to the network
+        // (a missing intermediate, revocation) and wait on trustd, and a page
+        // like Gmail or YouTube opens dozens of connections as it loads, each
+        // one asking. On the main thread every wait was the window's.
+        Dialogs.evaluate(trust) { [weak self] trusted in
+            if trusted { return completionHandler(.performDefaultHandling, nil) }
+            guard let self else { return completionHandler(.cancelAuthenticationChallenge, nil) }
+            self.untrusted(webView, challenge, trust, completionHandler)
         }
+    }
+
+    /// A certificate the system doesn't hold up (see `trust`).
+    private func untrusted(
+        _ webView: WKWebView,
+        _ challenge: URLAuthenticationChallenge,
+        _ trust: SecTrust,
+        _ completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
         let host = challenge.protectionSpace.host.lowercased()
         // The exact certificate that was shown, not the site: another bad one
         // on the same name asks again.
@@ -429,6 +443,26 @@ enum Dialogs {
     /// Bad certificates that were accepted, each with its site, for this
     /// launch only. See `excuse`.
     static var excused = Set<String>()
+
+    /// Where a site's certificate is checked: never the main thread, which
+    /// Apple's own documentation warns against, since the check can wait on
+    /// the network.
+    private static let trustQueue = DispatchQueue(label: "Search.trust", qos: .userInitiated, attributes: .concurrent)
+
+    /// For tests: whether the last check ran on the main thread.
+    nonisolated(unsafe) static var lastCheckOnMain: Bool?
+
+    /// Whether the system trusts `trust`, checked on `trustQueue`, answered
+    /// on the main thread.
+    static func evaluate(_ trust: SecTrust, then answer: @escaping @MainActor (Bool) -> Void) {
+        nonisolated(unsafe) let trust = trust
+        nonisolated(unsafe) let answer = answer
+        trustQueue.async {
+            lastCheckOnMain = Thread.isMainThread
+            let trusted = SecTrustEvaluateWithError(trust, nil)
+            DispatchQueue.main.async { MainActor.assumeIsolated { answer(trusted) } }
+        }
+    }
 
     /// A site and the SHA-256 of the leaf certificate it showed.
     static func excuse(_ host: String, _ trust: SecTrust) -> String {
