@@ -83,6 +83,24 @@ enum WhatsNew {
         Toggle(title: "AI on pages", detail: "Summarize a page or ask about it. Choose where it runs in Settings › AI.",
                since: "1.0.5", get: { $0.ai }, set: { $0.ai = $1 }),
     ] : []) + [
+        Toggle(title: "Address bar above the page", detail: "With the tabs down a side, the address in a row of its own across the page's top, as in Chrome.",
+               since: "1.0.23", get: { $0.addressPlace == .page }, set: { $0.addressPlace = $1 ? .page : .side },
+               shown: { $0.addressLine && $0.sidebar }),
+
+        Toggle(title: "Peek into folded folders", detail: "Rest the pointer on a folded pin folder for a list of its pages; a click opens one.",
+               since: "1.0.23", get: { $0.pinFolderPeek }, set: { $0.pinFolderPeek = $1 },
+               shown: { $0.sidebar && $0.listsPins && $0.pinFolders }),
+
+        Toggle(title: "A pinned row's cross deletes the pin", detail: "The cross takes the pin and its page away in one click; ⇧⌘T brings the page back.",
+               since: "1.0.23", get: { $0.pinCrossDeletes }, set: { $0.pinCrossDeletes = $1 },
+               shown: { $0.sidebar && $0.listsPins }),
+
+        Toggle(title: "Double-click beside the tabs acts as the title bar", detail: "Zoom, minimise or nothing, as macOS says, instead of a new tab.",
+               since: "1.0.23", get: { $0.tabRowDoubleClickLikeTitleBar }, set: { $0.tabRowDoubleClickLikeTitleBar = $1 }),
+
+        Toggle(title: "Loading line along the page's top", detail: "A thin line shows how far a page has loaded.",
+               since: "1.0.23", get: { $0.showsLoadingLine }, set: { $0.showsLoadingLine = $1 }),
+
         Toggle(title: "Site tiles on a new tab", detail: "Small chips of your sites under the address field; add, edit and move them right there.",
                since: "1.0.22", get: { $0.homeTiles }, set: { $0.homeTiles = $1 }),
 
@@ -242,8 +260,9 @@ enum WhatsNew {
 
     /// Newest first. A release fills in its counts, settings and lines.
     static let releases: [Release] = [
-        Release(version: "1.0.23",
-                settings: ["sidebar.roomy", "fold.loadingLine"],
+        Release(version: "1.0.23", changes: 27, fixes: 62,
+                settings: ["sidebar.roomy", "fold.loadingLine", "address.place", "pins.folderPeek", "pins.crossDeletes",
+                           "tabs.doubleClickTitleBar", "sites.keep", "news.note"],
                 lines: [
                     "Find a setting still finds every one, and opens Advanced to show it.",
                     "Taken out: the reading fill in a tab, tabs giving when pressed, Markdown copies in reading mode, hiding the page behind the ⌘T field, a click on a tab editing its address only, and the page bounce.",
@@ -420,14 +439,36 @@ enum WhatsNew {
     /// Newest first.
     static let notes: [Notes] = [
         Notes(
-            version: "1.0.23", date: "Coming next",
-            headline: "Settings, half as long.",
-            new: [],
+            version: "1.0.23", date: "29 November 2026",
+            headline: "Signed in after a relaunch, your spaces and pins safer with iCloud, lighter scrolling and much faster agents.",
+            new: [
+                "The address bar can sit above the page with the tabs down a side, as in Chrome, in Settings › Appearance.",
+                "Peek into folded pin folders, a pinned row's cross deleting the pin, a double-click beside the tabs acting as the title bar, and the loading line along the page's top, each off until you turn it on.",
+                "Coding agents do a whole task in one call with run, wait only as long as a page takes and spend far fewer tokens.",
+                "Sync with iCloud and Sync Macs through a folder can be on together, a Mac bridging the two.",
+                "A pin's pale or dark icon sits on a small plate so it stands out on its square; an icon like X's keeps its own tile.",
+                "Holding ⌃ shows each space's number, and a picture opened on its own sits on dark grey.",
+            ],
             better: [
                 "Settings are half as long. Most switches are built in now: what everyone wants simply works, with nothing to turn on. The rare ones wait under Advanced at the foot of each page, and Find a setting still finds every one and opens Advanced to show it.",
                 "Taken out: the reading fill in the tab you're on, tabs giving when pressed, reading a site's Markdown copy, hiding the page behind the ⌘T field, a click on the tab editing its address only, the page bounce, and Home background's Wall painting and Stickers (set to one of them, it is Off; Solid colour, Gradient and Image are there).",
+                "Scrolling costs less: the wheel is listened to only during a sideways swipe, the scroll position is noted ten times a second, and Glass no longer blurs behind the page.",
+                "A site's certificate is checked off the main thread, so Gmail and YouTube no longer hold the window as they load.",
+                "Stop trackers following you between sites is off unless you turn it on, as in Chrome; private tabs keep it.",
+                "Suggestions lead with the page's title, and a tab in a group closes with one click.",
             ],
-            fixed: []
+            fixed: [
+                "Sites that keep your sign-in as a session cookie signing you out at every relaunch.",
+                "Sync with iCloud emptying a Mac's pins or spaces after an empty or partial list from another device; spaces, pins and tabs are now also kept in backups.",
+                "Pins not coming over with Sync with iCloud and spaces off.",
+                "A full-screen video not coming back after a swipe, a click on its tab or ⌘1–⌘9.",
+                "YouTube's Sponsored tiles and banners with Shield on, and the ad-blocker walls of YouMath and Chimica-online; ads on RaiPlay are blocked.",
+                "A tab Coupert or another extension opens as pinned becoming one of your pins.",
+                "Bookmarks from a big import never reaching the iPhone.",
+                "Google Meet not finding your camera and microphone on a site you always allow.",
+                "The Play key opening Music after a pause, and MetaMask stuck loading.",
+                "Typing in Find a setting lagging, and ⌘V in Settings' fields.",
+            ]
         ),
         Notes(
             version: "1.0.22", date: "27 November 2026",
