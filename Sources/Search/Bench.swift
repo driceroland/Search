@@ -1836,6 +1836,12 @@ final class Bench {
             guard Store.testing else { answer(["error": "foldframes is for test runs"]); return }
             FoldFrames.run(browser, request, answer)
 
+        case "scrollframes":
+            // A page flung up and down, frame by frame, in the staged window
+            // or a bare WKWebView beside it (ScrollFrames.swift).
+            guard Store.testing else { answer(["error": "scrollframes is for test runs"]); return }
+            ScrollFrames.run(browser, request, answer)
+
         case "foldtime":
             // ⌘S, timed: each pass of the main run loop for the next 0.7 s,
             // from waking to going back to sleep, with when it started after
@@ -6380,6 +6386,8 @@ final class Bench {
             if let on = request["sharedpins"] as? Bool { browser.prefs.sharesPins = on }
             if let on = request["hides"] as? Bool { browser.prefs.sideHides = on }
             if let on = request["cards"] as? Bool { browser.prefs.cards = on }
+            if let on = request["glass"] as? Bool, Store.testing { browser.prefs.glass = on }
+            if let on = request["shield"] as? Bool, Store.testing { browser.prefs.shielded = on }
             if let on = request["address"] as? Bool { browser.prefs.showsAddress = on }
             // Settings › Videos wait for a click, moved as its switch moves it.
             if let on = request["waits"] as? Bool, Store.testing { browser.prefs.waitsForPlay = on }

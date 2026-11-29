@@ -131,6 +131,10 @@
     ./bench quit                       test run: quit the app as ⌘Q does
     ./bench middle ID X Y              test run: the middle button clicked at X Y of a tab's page
     ./bench pin ID [off|home]          test run: pin a tab, unpin it, or double-click it (home)
+    ./bench scrollframes [bare] [census] test run, probe started hidden: the page in front flung up and down in the
+                                       window staged off every screen (or a bare WKWebView beside it), each display
+                                       frame timed; census: the window's layers the window server draws apart
+                                       (Tests/scroll_perf.py drives it)
     ./bench fill [STEPS]               test run: the page reporting its scroll STEPS times, each timed until the window rests
     ./bench peek URL|close             test run: the peek panel over the tab in front, as a shift-click opens it
     ./bench window                     test run: open the browser's window if a hidden probe came up without it
@@ -155,7 +159,7 @@
                                        import on|off|extensions|BROWSER,
                                        look light|dark|system, sidebar on|off, side left|right, spaces on|off, sharedpins on|off, swipepages on|off, confirm on|off, hides on|off,
                                        folded on|off, peek on|off, peeklink keep|close, pages120 never|onPower|always,
-                                       cards on|off (the page as a card), fullscreen on|off (test run: the
+                                       cards on|off (the page as a card), glass on|off, shield on|off (test run), fullscreen on|off (test run: the
                                        window's full screen as the chrome sees it, the window staying put),
                                        gpc on|off, clickids on|off (test run: Settings › Privacy's switches)
 
@@ -555,6 +559,10 @@ def main(argv):
         request["id"] = args[0]
         request["off"] = args[1:] == ["off"]
         request["home"] = args[1:] == ["home"]
+    elif verb == "scrollframes":
+        if any(a not in ("bare", "census") for a in args): sys.exit("usage: bench scrollframes [bare] [census]")
+        request["bare"] = "bare" in args
+        if "census" in args: request["action"] = "census"
     elif verb == "fill":
         if len(args) > 1: sys.exit("usage: bench fill [STEPS]")
         if args: request["steps"] = int(args[0])
