@@ -409,6 +409,93 @@ enum PageScripts {
         call(checkBody, [condition])
     }
 
+    /// One element found by a CSS selector ("css") or by what it says
+    /// ("text": its name, as a read gives it: label, words, aria-label or
+    /// placeholder; the same words whole before a part of them, a control
+    /// before a heading), visible, first in the document. Added to the read
+    /// kept under `key` when that is still read `snap`, so the handles
+    /// before go on working; otherwise it starts read `next`.
+    static func locate(key: String, snap: Int, next: Int, how: String, want: String) -> String {
+        call(#"""
+        (function (key, snap, next, how, want) {
+          function no(code, message) { return JSON.stringify({ error: code, message: message }); }
+          var el = null, hits = 0, said = JSON.stringify(String(want).slice(0, 80));
+          if (how === 'css') {
+            var all;
+            try { all = document.querySelectorAll(want); } catch (e) { return no('bad_selector', 'Not a CSS selector: ' + said); }
+            for (var i = 0; i < all.length; i++) if (visible(all[i])) { hits++; if (!el) el = all[i]; }
+            if (!el && all.length) return no('not_visible', 'What ' + said + ' matches is hidden');
+          } else {
+            var w = squash(want).toLowerCase(), exact = [], part = [];
+            if (!w) return no('bad_request', 'Say what the element says');
+            candidates().forEach(function (c) {
+              var r = wanted(c);
+              if (!r || !visible(c)) return;
+              var n = name(c).toLowerCase();
+              if (n === w) exact.push(c); else if (n.indexOf(w) !== -1) part.push(c);
+            });
+            var pool = exact.length ? exact : part;
+            hits = pool.length;
+            el = pool.filter(function (c) { return wanted(c) !== 'heading'; })[0] || pool[0] || null;
+          }
+          if (!el) return no('not_found', 'Nothing visible on the page ' + (how === 'css' ? 'matches ' : 'says ') + said);
+          var out = { ok: true, role: wanted(el) || role(el), name: name(el).slice(0, 80) };
+          if (hits > 1) out.matches = hits;
+          var kept = globalThis[key];
+          if (kept && kept.snap === snap) { kept.els.push(el); out.snap = snap; out.index = kept.els.length - 1; }
+          else { globalThis[key] = { snap: next, els: [el] }; out.snap = next; out.index = 0; }
+          return JSON.stringify(out);
+        })
+        """#, [key, snap, next, how, want])
+    }
+
+    /// The words of the first visible element a CSS selector matches, or of
+    /// the whole page: what the page shows, as read_page's text is (a
+    /// field's value is no part of it).
+    static func text(css: String?, longest: Int) -> String {
+        call(#"""
+        (function (css, longest) {
+          function no(code, message) { return JSON.stringify({ error: code, message: message }); }
+          var el = document.body;
+          if (css) {
+            var all, said = JSON.stringify(String(css).slice(0, 80));
+            try { all = document.querySelectorAll(css); } catch (e) { return no('bad_selector', 'Not a CSS selector: ' + said); }
+            el = null;
+            for (var i = 0; i < all.length && !el; i++) if (visible(all[i])) el = all[i];
+            if (!el) return no('not_found', 'Nothing visible on the page matches ' + said);
+          }
+          var text = el ? String(el.innerText || '') : '';
+          var out = { text: text.slice(0, longest), url: location.href, title: document.title };
+          if (text.length > longest) out.cut = text.length;
+          return JSON.stringify(out);
+        })
+        """#, [css ?? NSNull(), longest])
+    }
+
+    /// Which document the tab has now, and how far along it is: for waiting
+    /// on a new page's DOMContentLoaded rather than its every image.
+    static let ready = "JSON.stringify({ r: document.readyState, o: performance.timeOrigin, u: location.href })"
+
+    /// Resolves once the document has gone `quiet` ms without a change to
+    /// its DOM (and is past loading), or after `cap` ms whatever happens:
+    /// for callAsyncJavaScript, after an action, instead of a fixed wait.
+    static let quiet = #"""
+    return await new Promise(function (done) {
+      var start = performance.now(), last = start, watch = null;
+      try {
+        watch = new MutationObserver(function () { last = performance.now(); });
+        watch.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+      } catch (e) {}
+      (function tick() {
+        var now = performance.now();
+        if ((now - last >= quiet && document.readyState !== 'loading') || now - start >= cap) {
+          if (watch) watch.disconnect();
+          done(true);
+        } else setTimeout(tick, 8);
+      })();
+    });
+    """#
+
 
     /// The page scrolled by so many CSS pixels, or to its "top" or "bottom".
     static func scroll(dx: Double, dy: Double, to end: String?) -> String {

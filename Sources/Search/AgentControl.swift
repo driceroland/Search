@@ -1112,25 +1112,27 @@ final class AgentControl: ObservableObject {
                 tabs(session, browser, answer)
             case "open":
                 guard let url = AgentRules.address(request["url"] as? String ?? "") else { throw Self.badAddress }
+                let since = Date()
                 let tab = browser.benchOpen(url, agent: true)
                 session.own.insert(tab.id)
                 work(on: tab, session)
                 PageRoom.shared.house(tab)
-                settle(tab, session, timeout: request["timeout"] as? Double ?? 20, answer)
+                settled(tab, session, since: since, from: nil, going: true, timeout: request["timeout"] as? Double ?? 20, answer)
             case "go":
                 let tab = try self.tab(request, session, browser, .drive)
                 guard let url = AgentRules.address(request["url"] as? String ?? "") else { throw Self.badAddress }
+                let since = Date(), before = tab.address
                 tab.go(to: url)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-                    self?.settle(tab, session, timeout: request["timeout"] as? Double ?? 20, answer)
-                }
+                settled(tab, session, since: since, from: before, going: true, timeout: request["timeout"] as? Double ?? 20, answer)
             case "back", "forward":
                 let tab = try self.tab(request, session, browser, .drive)
                 PageRoom.shared.house(tab)
-                if verb == "back" { tab.web.goBack() } else { tab.web.goForward() }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                    self?.settle(tab, session, timeout: request["timeout"] as? Double ?? 20, answer)
+                let since = Date(), before = tab.address
+                guard verb == "back" ? tab.web.canGoBack : tab.web.canGoForward else {
+                    return answer(describe(tab, session).merging(["moved": false]) { a, _ in a })
                 }
+                if verb == "back" { tab.web.goBack() } else { tab.web.goForward() }
+                settled(tab, session, since: since, from: before, going: true, timeout: request["timeout"] as? Double ?? 20, answer)
             case "close":
                 let tab = try self.tab(request, session, browser, .drive)
                 let handle = request["page"] as? String ?? ""
@@ -1143,11 +1145,13 @@ final class AgentControl: ObservableObject {
             case "outline":
                 try outline(request, session, browser, answer)
             case "check":
-                try check(request, session, browser, answer)
+                try located(request, session, browser, answer) { try self.check($0, session, browser, answer) }
             case "click":
-                try click(request, session, browser, answer)
+                try located(request, session, browser, answer) { try self.click($0, session, browser, answer) }
             case "type":
-                try type(request, session, browser, answer)
+                try located(request, session, browser, answer) { try self.type($0, session, browser, answer) }
+            case "text":
+                try text(request, session, browser, answer)
             case "press":
                 let tab = try self.tab(request, session, browser, .drive)
                 guard let key = AgentRules.key(request["key"] as? String ?? "") else {
@@ -1156,12 +1160,11 @@ final class AgentControl: ObservableObject {
                 }
                 guard live(session) else { throw AgentRefusal(code: "stopped", message: "Stopped in Search") }
                 PageRoom.shared.house(tab)
+                let since = Date(), before = tab.address
                 PageHands.key(tab.web, code: key.code, characters: key.characters, flags: key.flags)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                    self?.settle(tab, session, timeout: 10, answer)
-                }
+                settled(tab, session, since: since, from: before, timeout: 10, answer)
             case "scroll":
-                try scroll(request, session, browser, answer)
+                try located(request, session, browser, answer) { try self.scroll($0, session, browser, answer) }
             case "wait_for":
                 try waitFor(request, session, browser, answer)
             case "shot":
@@ -1291,6 +1294,138 @@ final class AgentControl: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { look() }
         }
         look()
+    }
+
+    /// Once an action's effect has come, and no later. Gone elsewhere (or
+    /// `going`, as open and navigate are): the new document past its
+    /// DOMContentLoaded, not its every image, then quiet a moment. Still
+    /// here: the DOM quiet for 40 ms, watching a tenth of a second for a
+    /// navigation the action may have started. A quick page is answered
+    /// quickly; nothing waits a fixed time.
+    private func settled(_ tab: Tab, _ session: AgentSession, since: Date, from before: URL?, going: Bool = false,
+                         timeout: Double, _ answer: @escaping ([String: Any]) -> Void) {
+        let began = Date()
+        // The new document's clock starts after this: the one before's, before it.
+        let origin = since.timeIntervalSince1970 * 1000
+        let limit = began.addingTimeInterval(min(max(timeout, 0), 30))
+        let web = tab.web
+        var answered = false
+        var sawLoading = tab.loading
+        func finish(late: Bool = false) {
+            guard !answered else { return }
+            answered = true
+            var out = describe(tab, session)
+            if late { out["timeout"] = true }
+            answer(out)
+        }
+        func gone() -> Bool { tab.loading || tab.address != before }
+        // The DOM quiet for `ms`, at most `cap`: the page's own timer, and
+        // Search's in case the page's never fires.
+        func quiet(_ ms: Int, cap: Int, then: @escaping () -> Void) {
+            var once = false
+            let go = { if !once { once = true; then() } }
+            web.callAsyncJavaScript(PageScripts.quiet, arguments: ["quiet": ms, "cap": cap], in: nil, in: Web.world) { _ in go() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(cap + 60) / 1000) { go() }
+        }
+        func arrived() {
+            guard !answered else { return }
+            guard Date() < limit else { return finish(late: true) }
+            if tab.loading { sawLoading = true }
+            web.evaluateJavaScript(PageScripts.ready, in: nil, in: Web.world) { result in
+                let said = ((try? result.get()) as? String)?.data(using: .utf8)
+                    .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+                // Not the blank document a new view starts with, which the page replaces.
+                let fresh = (said?["o"] as? Double ?? 0) > origin && (said?["r"] as? String ?? "loading") != "loading"
+                    && !(said?["u"] as? String ?? "about:").hasPrefix("about:")
+                if tab.loading { sawLoading = true }
+                // A page from the back-forward cache keeps its old clock: it
+                // has come once loading has been and gone, or the address moved.
+                let done = !tab.loading && tab.address != nil && (sawLoading || tab.address != before)
+                if fresh || done {
+                    quiet(30, cap: 250) { finish() }
+                } else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { arrived() }
+                }
+            }
+        }
+        if going { return arrived() }
+        // Watched every 15 ms while the DOM quiets: a navigation, once it
+        // starts, is waited for at once.
+        var decided = false
+        func decide(_ away: Bool) {
+            guard !decided, !answered else { return }
+            decided = true
+            away ? arrived() : finish()
+        }
+        func watch() {
+            guard !decided, !answered else { return }
+            if gone() { return decide(true) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) { watch() }
+        }
+        watch()
+        quiet(40, cap: 400) {
+            let waited = Date().timeIntervalSince(began)
+            guard waited < 0.1 else { return decide(gone()) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1 - waited) { decide(gone()) }
+        }
+    }
+
+    /// An element named by what it says or by a CSS selector (`find`:
+    /// {"text": …} or {"css": …}) rather than by a handle: found on the
+    /// page first, as a read would (PageScripts.locate), then handed to the
+    /// verb as the handle it is, so the verb's own checks are all made.
+    private func located(_ request: [String: Any], _ session: AgentSession, _ browser: Browser,
+                         _ answer: @escaping ([String: Any]) -> Void,
+                         _ then: @escaping ([String: Any]) throws -> Void) throws {
+        guard let find = request["find"] as? [String: Any] else { return try then(request) }
+        let how = find["css"] != nil ? "css" : "text"
+        guard let want = find[how] as? String, !want.trimmingCharacters(in: .whitespaces).isEmpty else {
+            throw AgentRefusal(code: "bad_request", message: "find is {\"text\": words it says} or {\"css\": a selector}")
+        }
+        let tab = try self.tab(request, session, browser, .drive)
+        let handle = session.handle(for: tab)
+        let snap = session.snaps[handle] ?? 0
+        page(tab, session, PageScripts.locate(key: Self.key, snap: snap, next: snap + 1, how: how, want: String(want.prefix(500)))) { result in
+            switch result {
+            case .failure(let refusal):
+                answer(AgentRefusal(code: refusal.code, message: AgentRules.scrubbed(refusal.message),
+                                    hint: refusal.code == "not_found" ? "outline_page or find_in_page to see what the page says." : refusal.hint).said)
+            case .success(let out):
+                let made = out["snap"] as? Int ?? snap + 1
+                session.snaps[handle] = made
+                var request = request
+                request["find"] = nil
+                request["element"] = "\(handle).s\(made).e\(out["index"] as? Int ?? 0)"
+                do {
+                    try then(request)
+                } catch let refusal as AgentRefusal {
+                    answer(refusal.said)
+                } catch {
+                    answer(AgentRefusal(code: "internal", message: error.localizedDescription).said)
+                }
+            }
+        }
+    }
+
+    /// The words of one element (the first visible one a CSS selector
+    /// matches) or of the page, at most `chars` of them: a read that gives
+    /// and ends no handles, with the secrets of each address in it taken
+    /// out as everywhere else.
+    private func text(_ request: [String: Any], _ session: AgentSession, _ browser: Browser, _ answer: @escaping ([String: Any]) -> Void) throws {
+        let tab = try self.tab(request, session, browser, .read)
+        let handle = session.handle(for: tab)
+        let css = (request["css"] as? String).map { String($0.prefix(500)) }
+        let longest = min(max((request["chars"] as? NSNumber)?.intValue ?? 2000, 1), 200_000)
+        page(tab, session, PageScripts.text(css: css?.isEmpty == true ? nil : css, longest: longest)) { result in
+            switch result {
+            case .failure(let refusal): answer(refusal.said)
+            case .success(let out):
+                var said: [String: Any] = ["page": handle, "text": AgentRules.scrubbed(out["text"] as? String ?? ""),
+                                           "url": AgentRules.url(out["url"] as? String ?? ""), "title": out["title"] ?? ""]
+                if let cut = out["cut"] { said["cut"] = cut }
+                answer(said)
+            }
+        }
     }
 
     private func tabs(_ session: AgentSession, _ browser: Browser, _ answer: @escaping ([String: Any]) -> Void) {
@@ -1450,17 +1585,16 @@ final class AgentControl: ObservableObject {
             case .failure(let refusal): answer(refusal.said)
             case .success(let seen):
                 guard self.live(session) else { return answer(AgentRefusal(code: "stopped", message: "Stopped in Search").said) }
+                let since = Date()
                 guard let at = seen["at"] as? [Double], PageHands.click(tab.web, at: at) else {
                     answer(AgentRefusal(code: "not_clicked", message: "The page had nowhere to click").said)
                     return
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    self.settle(tab, session, timeout: request["timeout"] as? Double ?? 10) { out in
-                        var out = out
-                        out["page"] = page
-                        out["navigated"] = tab.address != before
-                        answer(out)
-                    }
+                self.settled(tab, session, since: since, from: before, timeout: request["timeout"] as? Double ?? 10) { out in
+                    var out = out
+                    out["page"] = page
+                    out["navigated"] = tab.address != before
+                    answer(out)
                 }
             }
         }
@@ -1484,11 +1618,10 @@ final class AgentControl: ObservableObject {
         }
         func finish(_ out: [String: Any]) {
             guard request["submit"] as? Bool == true else { return answer(out) }
+            let since = Date(), before = tab.address
             touch("submit", "") { [weak self] _ in
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    self?.settle(tab, session, timeout: request["timeout"] as? Double ?? 10) { state in
-                        answer(out.merging(state) { mine, _ in mine })
-                    }
+                self?.settled(tab, session, since: since, from: before, timeout: request["timeout"] as? Double ?? 10) { state in
+                    answer(out.merging(state) { mine, _ in mine })
                 }
             }
         }
