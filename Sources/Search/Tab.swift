@@ -1757,17 +1757,38 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         loadGeneration &+= 1
         // Not before Shield's list is ready, at launch (see Shield.whenReady).
         let token = loadGeneration
-        Shield.shared.whenReady { [weak self] in
-            guard let self, self.loadGeneration == token else { return }
-            // Out of sight, in its turn (LoadTurns).
-            let view = self.web
-            view.inTurn { [weak self, weak view] in
-                guard let self, let view, self.loadGeneration == token, self.built === view else { return false }
-                view.open(url)
-                // Back, from a page that came out of one of Search's own, goes there.
-                self.steps()
-                return true
+        whenExternalReady(for: url, token: token) { tab in
+            Shield.shared.whenReady { [weak tab] in
+                guard let tab, tab.loadGeneration == token else { return }
+                // Out of sight, in its turn (LoadTurns).
+                let view = tab.web
+                view.inTurn { [weak tab, weak view] in
+                    guard let tab, let view, tab.loadGeneration == token, tab.built === view else { return false }
+                    view.open(url)
+                    // Back, from a page that came out of one of Search's own, goes there.
+                    tab.steps()
+                    return true
+                }
             }
+        }
+    }
+
+    private var waitingForExternal: UInt64?
+
+    /// At launch a page may need an extension's bridge from its first script.
+    private func whenExternalReady(for url: URL, token: UInt64, _ load: @escaping (Tab) -> Void) {
+        guard #available(macOS 15.4, *), !shy || carriesExtensions else { return load(self) }
+        let extensions = Extensions.shared
+        let ids = extensions.pendingExternalIDs(for: url)
+        guard !ids.isEmpty else { return load(self) }
+        waitingForExternal = token
+        extensions.whenLoaded(ids: ids, within: Extensions.externalStartupLimit) { [weak self] in
+            guard let self, self.loadGeneration == token else { return }
+            self.waitingForExternal = nil
+            // The stage may already have made the view. Give its first
+            // document the listings now, including when restoring its history.
+            self.arm(hiding: self.veils, to: url)
+            load(self)
         }
     }
 
@@ -2029,14 +2050,18 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// take — no error, no navigation, just a view that goes on sitting on
     /// about:blank with nothing left to say so. Still there, or still
     /// answering for a process that's already gone, is asked once more.
-    private func loadAndVerify(_ url: URL, state: Any? = nil) {
+    private func loadAndVerify(_ url: URL, state: Any? = nil, waking: Bool = false) {
         loadGeneration &+= 1
         let token = loadGeneration
         let view = web
-        // Not before Shield's list is ready, at launch (see Shield.whenReady).
-        Shield.shared.whenReady { [weak self] in
-            self?.continueLoadAndVerify(url, state: state, view: view, token: token, waited: false)
+        let load: (Tab) -> Void = { [weak view] tab in
+            // Not before Shield's list is ready, at launch (see Shield.whenReady).
+            Shield.shared.whenReady { [weak tab] in
+                guard let view else { return }
+                tab?.continueLoadAndVerify(url, state: state, view: view, token: token, waited: false)
+            }
         }
+        if waking { whenExternalReady(for: url, token: token, load) } else { load(self) }
     }
 
     private func continueLoadAndVerify(_ url: URL, state: Any?, view: PageView, token: UInt64, waited: Bool) {
@@ -2105,6 +2130,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Asked anything at all, the page answers with one particular error, and
     /// the answer to that is to load it again.
     func revive() {
+        guard waitingForExternal != loadGeneration else { return }
         if stale {
             stale = false
             recoverFromCrash()
@@ -2183,7 +2209,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             uncover(after: 4)
         }
         picture = nil
-        loadAndVerify(url, state: state)
+        loadAndVerify(url, state: state, waking: true)
         return true
     }
 
@@ -2229,7 +2255,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         guard page == nil else { return }
         // A pin put down with ⌘W has no view left to reload; waking it is
         // the reload.
-        guard !wake() else { return }
+        guard !wake(), waitingForExternal != loadGeneration else { return }
         reader = false
         // Try again where it failed, not the page underneath (idea 1080).
         // The failure stays up until that load arrives or fails again.
