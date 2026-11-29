@@ -486,6 +486,13 @@ enum ICloudMerge {
     }
 
     /// Joining: iCloud's spaces, then ours it doesn't have.
+    /// Whether a spaces list takes away two or more of the spaces here
+    /// (the first never counts: it is never taken away).
+    static func dropsSeveral(theirs: [Space], before: [Space]) -> Bool {
+        let kept = Set(theirs.map(\.id))
+        return before.filter { !$0.isFirst && !kept.contains($0.id) }.count >= 2
+    }
+
     static func union(spaces theirs: [Space], _ ours: [Space]) -> [Space] {
         theirs + ours.filter { mine in !theirs.contains { $0.id == mine.id } }
     }
@@ -1261,6 +1268,16 @@ final class ICloudSync: ObservableObject {
             // No spaces at all is never a choice (there is always one): a
             // list that didn't read on the device that wrote it.
             if !joining, theirs.isEmpty, !before.isEmpty {
+                refuseEmpty(["spaces": ICloudMerge.outgoing(before.map(ICloudMerge.forCloud), over: nil, shape: .spaces)])
+                return
+            }
+            // Several of this Mac's spaces gone at once (idea 1458): a list
+            // written by a device that hadn't read its own — a new install,
+            // a spaces.json that didn't read — far likelier than spaces
+            // deleted one after another elsewhere while this Mac was away.
+            // Taken, each would be deleted here with its tabs, pins and
+            // folders. Refused as an empty list is: ours stay, and go back.
+            if !joining, ICloudMerge.dropsSeveral(theirs: theirs, before: before) {
                 refuseEmpty(["spaces": ICloudMerge.outgoing(before.map(ICloudMerge.forCloud), over: nil, shape: .spaces)])
                 return
             }

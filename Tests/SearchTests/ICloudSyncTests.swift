@@ -820,6 +820,32 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertEqual(mac.marks.map(\.title), ["Two"])
     }
 
+    /// Idea 1458: a spaces list that has lost several of this Mac's spaces
+    /// at once (a new install's, or one written from a spaces.json that
+    /// didn't read) is refused: taken, each would be deleted here with its
+    /// tabs, pins and folders. Ours stay and go back up.
+    func testASpacesListMissingSeveralOfOursIsNotTaken() async throws {
+        let mac = FakeMac(), engine = FakeEngine()
+        let work = Space(id: UUID(), name: "Work", colour: 1), play = Space(id: UUID(), name: "Play", colour: 2)
+        let study = Space(id: UUID(), name: "Study", colour: 3)
+        mac.spaceList = [Space.first(), work, play, study]
+        let sync = await joined(mac, engine)
+        engine.saved = []
+        mac.adopted = []
+        let later = Date(timeIntervalSinceNow: 60)
+        sync.arrived("spaces", data: json([ICloudMerge.forCloud(Space.first())]), at: later, fields: nil)
+        XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, work.id, play.id, study.id])
+        XCTAssertEqual(mac.adopted, [])
+        XCTAssertEqual(engine.saved, ["spaces"])
+        XCTAssertGreaterThan(try XCTUnwrap(sync.ledger.at["spaces"]), later)
+        // One deleted elsewhere still carries, and a new one comes in.
+        let fresh = Space(id: UUID(), name: "New", colour: 4)
+        sync.arrived("spaces", data: json([Space.first(), work, play, fresh].map(ICloudMerge.forCloud)),
+                     at: Date(timeIntervalSinceNow: 120), fields: nil)
+        XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, work.id, play.id, fresh.id])
+        XCTAssertTrue(mac.removedSpaces)
+    }
+
     func testAConflictKeepsTheNewer() async {
         let mac = FakeMac(), engine = FakeEngine()
         let sync = await joined(mac, engine)

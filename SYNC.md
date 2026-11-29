@@ -149,6 +149,13 @@ additively:
   takes the Mac's list when it comes back; with no pins of its own and
   pins in its iCloud copy, it puts those back instead of sending `[]`. It
   never writes `spaces`.
+- **Spaces go one at a time (idea 1458).** A `spaces` list that lacks two or
+  more of the spaces a Mac has (the first never counts) is taken for a
+  device that hadn't read its own, not for deletions: the Mac keeps its
+  list and writes it again, as for an empty one. A device writes `spaces`
+  after each deletion, so deleting several, one after another, still
+  carries; only a list that drops several at once (a Mac that was away
+  while two were deleted) doesn't.
 - **No echo.** Each app keeps the last JSON it wrote or read per record, in
   its own canonical encoding (sorted keys), and sends only when the new
   JSON differs.
