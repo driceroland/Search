@@ -71,6 +71,8 @@ struct SideBar: View {
     /// only when the answer changes, from the room under the pins and what
     /// the rows add up to, which are kept where changing them draws nothing.
     @State private var fits = true
+    @State private var inColumn = false
+    @State private var extensionRows: CGFloat = 0
     /// The space whose row the scroll last went to: another one is a space
     /// coming in, not a tab picked (see the rows' onChange).
     @State private var scrolledSpace: UUID?
@@ -294,10 +296,17 @@ struct SideBar: View {
                     // The page's address, when it is to be in sight here and
                     // not above the page (Toolbar).
                     if prefs.addressLine && !prefs.toolbar {
-                        AddressLine(browser: browser, height: prefs.sideRow)
+                        let atAddress = prefs.extensionsAtAddressShown
+                        AddressLine(browser: browser, height: prefs.sideRow,
+                                    trailing: atAddress ? AnyView(ExtensionsAtAddress(browser: browser, width: width - 20,
+                                                                                     beside: true, shown: inColumn || onEdge || browser.folded)) : nil)
                             .padding(.bottom, 6)
                             // Its suggestions hang over the rows below.
                             .zIndex(1)
+                        if atAddress {
+                            ExtensionsAtAddress(browser: browser, width: width - 20, beside: false)
+                                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { extensionRows = $0 }
+                        }
                     }
                 }
 
@@ -391,6 +400,7 @@ struct SideBar: View {
         .environment(\.greys, greys)
         .frame(width: width)
         .frame(maxHeight: .infinity)
+        .onHover { inColumn = $0 }
         // ⌘S to icons only while the edge is held takes the edge away, and
         // its gesture ends without onEnded: let go of the held width too.
         .onChange(of: icons) { _, now in
@@ -1002,7 +1012,7 @@ struct SideBar: View {
     private var rowsEnd: CGFloat {
         let pins = browser.squarePins.count
         let pinBlock = pins == 0 ? 0 : (pinCells(pins).map(\.maxY).max() ?? 0) + 10
-        return top + pinBlock + marksHeight + rowsHeight
+        return top + (prefs.extensionsAtAddressShown ? extensionRows : 0) + pinBlock + marksHeight + rowsHeight
     }
 
     /// The bookmarks bar in the column (SideBookmarks), when it is there.
@@ -2032,13 +2042,13 @@ private struct SideFoot: View {
                 FetchDoor(browser: browser, fetches: fetches, arrowEdge: .bottom, live: live)
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: .bottom) }
                 SpaceButtons(browser: browser)
-                if !prefs.toolbar { ExtensionSlot(browser: browser, edge: .bottom, room: room, puzzle: !prefs.hidesExtensionsDoor, live: live) }
+                if !prefs.toolbar { ExtensionSlot(browser: browser, edge: .bottom, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: !prefs.hidesExtensionsDoor, live: live) }
             }
         } else {
             HStack(spacing: 2) {
                 if prefs.showsProfileDoor { ProfileBadge(browser: browser) }
                 if prefs.usesSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser) }
-                if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: room, puzzle: !prefs.hidesExtensionsDoor, live: live) }
+                if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: !prefs.hidesExtensionsDoor, live: live) }
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
                 SpaceButtons(browser: browser, squeezes: true)
                 // Only while a download is running, and a moment after.
@@ -2100,7 +2110,7 @@ private struct SideFoot: View {
 /// can't take them along: folded with ⌘S and brought back, the squares stood
 /// in place while the column came in beneath them. A dozen squares need no
 /// laziness.
-private struct PinGrid: Layout {
+struct PinGrid: Layout {
     /// Each square's place, worked out by the column (see pinCells).
     let cells: [CGRect]
 

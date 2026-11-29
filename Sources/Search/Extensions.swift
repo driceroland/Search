@@ -2617,6 +2617,66 @@ struct ExtensionSlot: View {
     }
 }
 
+struct ExtensionsAtAddress: View {
+    var browser: Browser?
+    let width: CGFloat
+    let beside: Bool
+    var shown = true
+
+    var body: some View {
+        if #available(macOS 15.4, *) {
+            Placed(browser: browser, extensions: .shared, width: width, beside: beside, shown: shown)
+        }
+    }
+
+    static let height: CGFloat = 28
+    static let gap: CGFloat = 8
+    static let narrowest: CGFloat = 40
+    static let most = 5
+    /// 96 pt of address text, its padding, the gaps between its parts and the site card button.
+    static let addressRoom: CGFloat = 96 + 10 + 4 + 3 * 6 + 22
+
+    static func beside(width: CGFloat) -> Int {
+        max(0, Int(((width - addressRoom + ExtensionSlot.step - 26) / ExtensionSlot.step).rounded(.down)))
+    }
+
+    static func cells(_ count: Int, width: CGFloat) -> [CGRect] {
+        let fits = min(most, max(1, Int(((width + gap) / (narrowest + gap)).rounded(.down))))
+        return SideBar.pinRows(count, most: fits).enumerated().flatMap { row, n in
+            let cell = (width - CGFloat(n - 1) * gap) / CGFloat(n)
+            return (0..<n).map { CGRect(x: CGFloat($0) * (cell + gap), y: CGFloat(row) * (height + gap), width: cell, height: height) }
+        }
+    }
+
+    @available(macOS 15.4, *)
+    private struct Placed: View {
+        var browser: Browser?
+        @ObservedObject var extensions: Extensions
+        let width: CGFloat
+        let beside: Bool
+        let shown: Bool
+
+        var body: some View {
+            let pinned = extensions.pinnedButtons
+            let fit = pinned.count <= ExtensionsAtAddress.beside(width: width)
+            if beside, fit, !pinned.isEmpty {
+                // Trailing: the anchors stay put under an open popup.
+                ExtensionButtons.PinnedExtensions(browser: browser, extensions: extensions, buttons: pinned,
+                                                  cells: ExtensionSlot.cells(pinned.count))
+                    .opacity(shown ? 1 : 0)
+                    .frame(width: shown ? nil : 0, alignment: .trailing)
+                    .allowsHitTesting(shown)
+            } else if !beside, !fit {
+                ExtensionButtons.PinnedExtensions(browser: browser, extensions: extensions, buttons: pinned,
+                                                  cells: ExtensionsAtAddress.cells(pinned.count, width: width), plated: true)
+                    .padding(.bottom, ExtensionsAtAddress.gap)
+            } else if !beside {
+                Color.clear.frame(height: 0)
+            }
+        }
+    }
+}
+
 /// Whether one copy of a window's puzzle has its list open. The window's
 /// flag (Extensions.menuOwner) says that its list is open; only the copy
 /// in sight holds it. Both copies of the doors' row were bound to the flag
@@ -2655,17 +2715,7 @@ private struct ExtensionButtons: View {
             HStack(spacing: 2) {
                 let pinned = Array(extensions.pinnedButtons.prefix(room ?? .max))
                 if !pinned.isEmpty {
-                    HStack(spacing: ExtensionSlot.step - 26) {
-                        ForEach(Array(pinned.enumerated()), id: \.element.id) { index, button in
-                            ActionButton(button: button) { extensions.press(button.id, in: browser) }
-                                .background(Anchor(id: button.id, browser: browser))
-                                .contextMenu { ExtensionActions(id: button.id, name: button.name, browser: browser, extensions: extensions) }
-                                .modifier(PinCarried(index: index, cells: ExtensionSlot.cells(pinned.count), button: true) {
-                                    extensions.movePinned(button.id, to: $0)
-                                })
-                        }
-                    }
-                    .coordinateSpace(name: "pins")
+                    PinnedExtensions(browser: browser, extensions: extensions, buttons: pinned, cells: ExtensionSlot.cells(pinned.count))
                 }
                 let key = Extensions.menuKey(browser)
                 Door(icon: "puzzlepiece.extension", on: PuzzleList.open(owner: extensions.menuOwner, key: key, live: live),
@@ -2689,20 +2739,46 @@ private struct ExtensionButtons: View {
         }
     }
 
+    fileprivate struct PinnedExtensions: View {
+        var browser: Browser?
+        @ObservedObject var extensions: Extensions
+        let buttons: [Extensions.Button]
+        let cells: [CGRect]
+        var plated = false
+
+        var body: some View {
+            PinGrid(cells: cells) {
+                ForEach(Array(buttons.enumerated()), id: \.element.id) { index, button in
+                    ActionButton(button: button, size: cells.indices.contains(index) ? cells[index].size : CGSize(width: 26, height: 26),
+                                 plated: plated) { extensions.press(button.id, in: browser) }
+                        .background(Anchor(id: button.id, browser: browser))
+                        .contextMenu { ExtensionActions(id: button.id, name: button.name, browser: browser, extensions: extensions) }
+                        .modifier(PinCarried(index: index, cells: cells, button: true) { extensions.movePinned(button.id, to: $0) })
+                }
+            }
+            .coordinateSpace(name: "pins")
+        }
+    }
+
     private struct ActionButton: View {
         let button: Extensions.Button
+        var size = CGSize(width: 26, height: 26)
+        var plated = false
         let press: () -> Void
+        @Environment(\.greys) private var greys
         @State private var hovering = false
+
+        private var corner: CGFloat { plated ? size.height * 9 / 34 : 8 }
+        private var ground: Color {
+            plated ? (hovering ? greys.tileHover : greys.tile) : hovering ? Palette.hover : .clear
+        }
 
         var body: some View {
             SwiftUI.Button(action: press) {
                 ExtensionIcon(button: button, size: 15)
-                    .frame(width: 26, height: 26)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(hovering ? Palette.hover : .clear)
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .frame(width: size.width, height: size.height)
+                    .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(ground))
+                    .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }

@@ -51,6 +51,8 @@ final class FollowFileTests: XCTestCase {
             "bookmarksIconsOnly",
             // The address bar above the page or in the sidebar (#15).
             "addressPlace",
+            // Pinned extensions at the address (#1793).
+            "extensionsAtAddress",
         ])
     }
 
