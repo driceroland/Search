@@ -482,7 +482,13 @@ enum Browsers {
             browser.shut = true
             browser.flushSession()
             save(now: true)
+            // Its sound stops with it (#1825); a moment on, once WebKit
+            // says the paused pages are quiet, they can sleep too.
+            let hushed = browser.hushShut()
             browser.sleepShut()
+            if !hushed.isEmpty {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak browser] in browser?.sleepShut(again: false) }
+            }
             return
         }
         // A merged window closes whole: the windows tucked behind this one go
