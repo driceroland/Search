@@ -876,6 +876,14 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             if (pin == nil) != (oldValue == nil) { Tab.membership &+= 1 }
         }
     }
+    /// Pinned by an extension (chrome.tabs.create or tabs.update with
+    /// pinned: true), not by you: Coupert opens its affiliate redirect that
+    /// way on every checkout page, and each one became a pin, written to
+    /// pins.json, synced and back at every launch (idea 1462). It is an
+    /// ordinary tab at the top of the row instead, which reads back pinned
+    /// to extensions (ExtensionTab.isPinned) for as long as it is open. Kept
+    /// in memory only: the session doesn't write it.
+    @Published var extensionPinned = false
     /// Counts every change of any tab's group or of whether it is a pin:
     /// what the row worked out by group stays good until it moves
     /// (Browser.grouped).

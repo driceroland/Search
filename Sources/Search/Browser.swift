@@ -2300,6 +2300,8 @@ final class Browser: NSObject, ObservableObject {
         tab.groupID = nil
         removeEmptyGroup(previousGroup)
         tab.pin = tab.monogram
+        // Yours now: no longer only an extension's (Tab.extensionPinned).
+        tab.extensionPinned = false
         // A pin's back from its first page goes nowhere.
         armSwipeClose(tab)
         tab.home = tab.pending ?? tab.address
@@ -2312,6 +2314,22 @@ final class Browser: NSObject, ObservableObject {
         // address and applied. Changing it is a separate act, for the day it
         // matters — which is why it is not folded into this one.
         writeSession(now: true)
+    }
+
+    /// Pinned by an extension (see Tab.extensionPinned): never a pin of
+    /// yours, which is kept in pins.json and synced, but an ordinary tab
+    /// moved to the top of the row, under the pins, that extensions read
+    /// as pinned. One in a group or a Split View stays where it is.
+    func pinForExtension(_ tab: Tab) {
+        guard tab.pin == nil, !tab.extensionPinned, tabs.contains(where: { $0 === tab }) else { return }
+        tab.extensionPinned = true
+        guard tab.groupID == nil, split(for: tab) == nil,
+              let from = tabs.firstIndex(where: { $0 === tab }) else { return }
+        var row = tabs
+        row.remove(at: from)
+        row.insert(tab, at: row.filter { $0.pin != nil }.count)
+        tabs = row
+        writeSession()
     }
 
     /// The pages of the tab's Split View, when every one of them could be a

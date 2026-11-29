@@ -410,6 +410,16 @@ def main():
             heard = [e["name"] for e in events if (told(e) or {}).get("id") == front or (e["name"] == "onActivated" and e["args"][0]["tabId"] == front)]
             t.ok("a new tab's onCreated still comes before its onActivated", "onCreated" in heard and heard.index("onCreated") < heard.index("onActivated"), heard)
             run(a, f"await chrome.tabs.remove({front});")
+            # Coupert's affiliate tab (idea 1462): pinned by an extension, it
+            # reads back pinned, but is no pin of yours and never in pins.json.
+            held = run(a, f"return (await chrome.tabs.create({{url: '{BASE}/extension-pinned', active: false, pinned: true}})).id;")
+            got = run(a, f"return (await chrome.tabs.get({held})).pinned;")
+            t.ok("a tab an extension pins reads back pinned", got is True, got)
+            st = sv.sp("state")
+            pins_file = Path(sv.SUPPORT, "pins.json")
+            kept = pins_file.read_text() if pins_file.exists() else ""
+            t.ok("a tab an extension pins is no saved pin", not any(sv.url(st, x).endswith("/extension-pinned") for x in st["pins"]) and "extension-pinned" not in kept, (st["pins"], kept))
+            run(a, f"await chrome.tabs.remove({held});")
 
             consent(marker, True)
             tab, got = opened(True, "back", SCRIPTED)
