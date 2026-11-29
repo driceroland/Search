@@ -4,6 +4,14 @@ import XCTest
 
 @MainActor
 final class PasskeyAssertionTests: XCTestCase {
+    /// A passkey picked under the field may not be the one the site named:
+    /// its largeBlob can be read, never written.
+    func testLargeBlobIsNotWrittenToAPasskeyPickedUnderTheField() {
+        XCTAssertNotNil(Passkeys.largeBlobAssertion(["write": "AQ"]))
+        XCTAssertNil(Passkeys.largeBlobAssertion(["write": "AQ"], writing: false))
+        XCTAssertNotNil(Passkeys.largeBlobAssertion(["read": true], writing: false))
+    }
+
     func testSecurityKeyCanOmitUserHandle() throws {
         let reply = reply(from: Assertion())
         XCTAssertTrue(reply["userHandle"] is NSNull)
