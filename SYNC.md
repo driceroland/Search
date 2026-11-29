@@ -144,7 +144,11 @@ additively:
   over a non-empty one of its own: it keeps its own and writes it again with
   `at` later than the empty one's, so every device gets it back. (So
   removing a list's last items on another device doesn't carry to a Mac
-  that still has them; `spaces` is never empty.)
+  that still has them; `spaces` is never empty.) The iPhone sends `[]` for
+  `pins.<space>` only after the last pin is unpinned by hand there, and
+  takes the Mac's list when it comes back; with no pins of its own and
+  pins in its iCloud copy, it puts those back instead of sending `[]`. It
+  never writes `spaces`.
 - **No echo.** Each app keeps the last JSON it wrote or read per record, in
   its own canonical encoding (sorted keys), and sends only when the new
   JSON differs.
