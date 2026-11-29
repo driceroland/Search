@@ -540,7 +540,7 @@ enum ICloudMerge {
     /// and whether it has sign-ins of its own (fixed once it is made: a
     /// store can't change under its open tabs), kept from here; the first
     /// space never taken away.
-    static func adopt(spaces theirs: [Space], local: [Space]) -> [Space] {
+    static func adopt(spaces theirs: [Space], local: [Space], home: UUID = Spaces.home(of: Profile.personalID)) -> [Space] {
         var out = theirs.map { space -> Space in
             var space = forCloud(space)
             if let mine = local.first(where: { $0.id == space.id }) {
@@ -550,7 +550,7 @@ enum ICloudMerge {
             return space
         }
         // Unless it was deleted here, and Personal's home is another space.
-        if !out.contains(where: \.isFirst), Spaces.home(of: Profile.personalID) == Space.firstID {
+        if !out.contains(where: \.isFirst), home == Space.firstID {
             out.insert(local.first(where: \.isFirst) ?? Space.first(), at: 0)
         }
         return out
@@ -571,6 +571,24 @@ enum ICloudMerge {
             def.folder = mine.folder
             return def
         }
+    }
+
+    /// The space this Mac takes as Personal's home, if any (idea 1457).
+    /// With spaces off a Mac shows only its home, and each Mac keeps its
+    /// own: a Mac whose import replaced the first space (Browser.takeArc)
+    /// has an imported space for home, a new Mac the first space. Its pins
+    /// and pin folders came, but under a space this Mac never shows. So a
+    /// Mac still on the first space, with nothing of its own pinned there,
+    /// takes the first space of iCloud's `spaces` (the one the iPhone
+    /// shows, SYNC.md) when that one holds pins or folders here, and is
+    /// signed in as the first space is (the same store: no page reopens
+    /// signed out). `holds`: whether a space has pins or pin folders here.
+    static func home(here: UUID, cloud: [Space], local: [Space], holds: (UUID) -> Bool) -> UUID? {
+        guard here == Space.firstID, !holds(here),
+              let top = cloud.first, top.id != here,
+              let mine = local.first(where: { $0.id == top.id }), mine.sharesSignIns == true,
+              holds(top.id) else { return nil }
+        return top.id
     }
 
     @MainActor static func settings(_ prefs: Preferences) -> SharedSettings {
@@ -626,6 +644,15 @@ protocol ICloudLocal: AnyObject {
     func adopt(bookmarks: [Bookmark])
     func settings() -> SharedSettings
     func adopt(settings: SharedSettings)
+    /// Whether spaces are on (Settings › Spaces): off, a window shows only
+    /// Personal's home.
+    var spacesOn: Bool { get }
+    /// Personal's home: the space a window shows with spaces off.
+    func home() -> UUID
+    /// Personal's home moved to `space`, one this Mac has: the windows
+    /// showing the old one go there with their open tabs, and the old one,
+    /// left with nothing, goes, as an import leaves it (ICloudMerge.home).
+    func take(home space: UUID)
 }
 
 extension ICloudLocal {
@@ -1074,6 +1101,7 @@ final class ICloudSync: ObservableObject {
     func publish() {
         guard engine != nil, ledger.joined else { return }
         catchUp()
+        settleHome()
         let now = Date()
         var due: [String] = []
         // The tabs, stamped only when the list itself changed: the stamp in
@@ -1111,6 +1139,20 @@ final class ICloudSync: ObservableObject {
         guard !due.isEmpty else { return }
         save()
         engine?.save(due)
+    }
+
+    /// With spaces off, the home the other devices show (idea 1457): see
+    /// ICloudMerge.home. Before anything goes up, so the spaces and pins
+    /// that go are the ones after it. Once: from then on the home here
+    /// isn't the first space.
+    private func settleHome() {
+        guard !local.spacesOn, let data = ledger.values["spaces"],
+              let cloud = ICloudMerge.decode([Space].self, data) else { return }
+        let local = self.local
+        guard let space = ICloudMerge.home(here: local.home(), cloud: cloud, local: local.spaces(),
+                                           holds: { !local.pins($0).isEmpty || !local.pinFolders($0).isEmpty })
+        else { return }
+        local.take(home: space)
     }
 
     /// The bookmarks, offered: one record while they fit, several past
@@ -1222,7 +1264,8 @@ final class ICloudSync: ObservableObject {
                 refuseEmpty(["spaces": ICloudMerge.outgoing(before.map(ICloudMerge.forCloud), over: nil, shape: .spaces)])
                 return
             }
-            let list = ICloudMerge.adopt(spaces: joining ? ICloudMerge.union(spaces: theirs, before) : theirs, local: before)
+            let list = ICloudMerge.adopt(spaces: joining ? ICloudMerge.union(spaces: theirs, before) : theirs, local: before,
+                                         home: local.home())
             if list != before { local.adopt(spaces: list, removing: !joining) }
             // Folders and pins that came before their space did.
             for space in list where !before.contains(where: { $0.id == space.id }) {
@@ -1582,6 +1625,26 @@ final class MacSide: ICloudLocal {
     func settings() -> SharedSettings { ICloudMerge.settings(Shared.prefs) }
 
     func adopt(settings: SharedSettings) { ICloudMerge.apply(settings, to: Shared.prefs) }
+
+    var spacesOn: Bool { Shared.prefs.usesSpaces }
+
+    func home() -> UUID { Spaces.home(of: Profile.personalID) }
+
+    func take(home space: UUID) {
+        let profile = Profile.personalID
+        let old = home()
+        guard old != space, spaces().contains(where: { $0.id == space }) else { return }
+        Profiles.shared.rehome(profile, to: space)
+        let windows = Browsers.all.filter { $0.profileID == profile && !$0.isPopup }
+        for window in windows { window.followHome(from: old) }
+        // The old home, its tabs gone with the windows: as an import leaves
+        // an untouched home (Browser.takeArc), it goes. One still holding
+        // something (no window open to carry its tabs) stays, a space like
+        // any other.
+        if let window = windows.first(where: { $0.spaces.contains { $0.id == old } }), window.isUntouched(old) {
+            window.deleteSpace(old)
+        }
+    }
 }
 
 // MARK: - CloudKit

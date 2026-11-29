@@ -6252,8 +6252,9 @@ final class Browser: NSObject, ObservableObject {
     }
 
     @discardableResult
-    private func finishMove(_ tab: Tab, toSpace id: UUID, group: TabGroup? = nil, quietly: Bool = false) -> Bool {
-        guard prefs.usesSpaces, id != spaceID,
+    private func finishMove(_ tab: Tab, toSpace id: UUID, group: TabGroup? = nil, quietly: Bool = false,
+                            spacesOff: Bool = false) -> Bool {
+        guard prefs.usesSpaces || spacesOff, id != spaceID,
               let destination = spaces.first(where: { $0.id == id }),
               let index = tabs.firstIndex(where: { $0.id == tab.id })
         else { return false }
@@ -6311,6 +6312,33 @@ final class Browser: NSObject, ObservableObject {
         writeSession(now: true, space: id, row: row)
         announce("Moved to \(destination.name)")
         return true
+    }
+
+    /// Personal's home moved to another space while spaces are off (iCloud
+    /// sync taking the first space the other devices show, idea 1457): this
+    /// window, showing the old home, goes to the new one, and the tabs open
+    /// here go with it, groups and all, the one in front still in front.
+    /// Nothing is left behind but an empty tab, which goes with the row.
+    /// Only between spaces signed in alike, so no page reopens signed out.
+    func followHome(from old: UUID) {
+        let home = homeSpaceID
+        guard !isPopup, !websitePopup, !prefs.usesSpaces, spaceID == old, home != old,
+              spaces.contains(where: { $0.id == home }), Spaces.store(for: home) === Spaces.store(for: old)
+        else { return }
+        let front = activeID
+        let groups = tabGroups
+        let going = tabs.filter { $0.pin == nil && !$0.bench && !($0.isBlank && $0.pending == nil) }
+        for tab in going {
+            finishMove(tab, toSpace: home, group: groups.first { $0.id == tab.groupID }, quietly: true, spacesOff: true)
+        }
+        if let front, parked[home]?.tabs.contains(where: { $0.id == front }) == true { parked[home]?.active = front }
+        enter(home)
+        // The old home's row, an empty tab at most now: closed, as spaces
+        // turned off close the others' (leaveSpaces), and its file emptied
+        // after the row enter() wrote, so nothing comes back from it.
+        for tab in parked.removeValue(forKey: old)?.tabs ?? [] { tab.close() }
+        writeRow(old, Session.Shape(tabs: [], active: 0), now: true)
+        writeSession(now: true)
     }
 
     // MARK: - a tab to another window

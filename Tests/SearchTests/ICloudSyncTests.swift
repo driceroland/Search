@@ -86,6 +86,17 @@ final class ICloudSyncTests: XCTestCase {
         func adopt(bookmarks: [Bookmark]) { marks = bookmarks; adopted.append("bookmarks") }
         func settings() -> SharedSettings { shared }
         func adopt(settings: SharedSettings) { shared = settings; adopted.append("settings") }
+        var spacesOn = true
+        var homeID = Space.firstID
+        func home() -> UUID { homeID }
+        /// As MacSide does with its windows' tabs carried: the old home,
+        /// left with no pins or folders, goes.
+        func take(home space: UUID) {
+            let old = homeID
+            homeID = space
+            adopted.append("home")
+            if pins(old).isEmpty, pinFolders(old).isEmpty { spaceList.removeAll { $0.id == old } }
+        }
     }
 
     private var defaults: UserDefaults!
@@ -955,6 +966,156 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertTrue(sync.others.isEmpty)
         XCTAssertFalse(sync.joined)
         XCTAssertTrue(sync.ledger.values.isEmpty)
+    }
+
+    // MARK: - spaces off on both Macs, homes that differ (idea 1457)
+
+    /// The Mac mini: spaces imported (the first space replaced by the
+    /// imported home, as Browser.takeArc does), then spaces turned off. Its
+    /// home shows three squares and six pin folders, each with a row in it.
+    private func importedMini() -> (mac: FakeMac, home: Space, other: Space, folders: [PinFolder], pins: [PinDef]) {
+        let mini = FakeMac()
+        let home = Space(id: UUID(), name: "Perso", colour: 1, icon: "house", sharesSignIns: true)
+        let other = Space(id: UUID(), name: "Work", colour: 2, icon: "briefcase", sharesSignIns: true)
+        mini.spaceList = [home, other]
+        mini.homeID = home.id
+        mini.spacesOn = false
+        let folders = (1...6).map { PinFolder(id: UUID(), name: "Folder \($0)") }
+        let squares = [pin("I", "https://instagram.com/"), pin("G", "https://mail.google.com/"), pin("C", "https://calendar.google.com/")]
+        let rows = folders.enumerated().map { n, folder -> PinDef in
+            var def = row("r\(n)", in: folder.id)
+            def.home = "https://site\(n).example/"
+            return def
+        }
+        mini.folderList[home.id] = folders
+        mini.pinList[home.id] = squares + rows
+        mini.pinList[other.id] = [pin("W", "https://work.example/")]
+        return (mini, home, other, folders, squares + rows)
+    }
+
+    /// The second Mac joins from what the first sent.
+    private func join(_ b: FakeMac, _ eb: FakeEngine, from sa: ICloudSync, _ ea: FakeEngine) async -> ICloudSync {
+        let other = "\(suite!)-b"
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: other) }
+        let sb = make(b, eb, defaults: UserDefaults(suiteName: other))
+        sb.turnOn()
+        for key in Array(NSOrderedSet(array: ea.saved)) as! [String] {
+            if let out = sa.outgoing(key) { eb.cloud.append((key, out.data, out.at)) }
+        }
+        ea.saved = []
+        await sb.join()
+        XCTAssertTrue(sb.joined)
+        return sb
+    }
+
+    func testWithSpacesOffANewMacShowsTheHomeTheOtherMacShows() async throws {
+        let m = importedMini(), ea = FakeEngine()
+        let sa = await joined(m.mac, ea)
+        XCTAssertTrue(ea.saved.contains("pins.\(m.home.id.uuidString)"))
+        XCTAssertTrue(ea.saved.contains(ICloudMerge.foldersKey(m.home.id)))
+
+        // The new MacBook Air: spaces off, its first space, nothing pinned.
+        let air = FakeMac(), eb = FakeEngine()
+        air.spacesOn = false
+        let sb = await join(air, eb, from: sa, ea)
+
+        // What a window shows with spaces off there: the home's pins.
+        XCTAssertEqual(air.home(), m.home.id, "the home the Mini shows, and the iPhone (first in spaces)")
+        XCTAssertEqual(air.pins(air.home()), m.pins, "the squares and the rows, in order")
+        XCTAssertEqual(air.pinFolders(air.home()).map(\.name), m.folders.map(\.name), "the six folders")
+        XCTAssertEqual(air.pins(air.home()).compactMap(\.folder), m.folders.map(\.id), "each row in its folder")
+        XCTAssertFalse(air.spaceList.contains { $0.isFirst }, "the empty first space went, as an import leaves it")
+
+        // What goes up from the Air: the spaces without it, and no empty
+        // pins over the Mini's.
+        let sent = try XCTUnwrap(sb.outgoing("spaces")).data
+        XCTAssertEqual(try JSONDecoder().decode([Space].self, from: sent).map(\.id), [m.home.id, m.other.id])
+        XCTAssertNil(sb.outgoing("pins.\(Space.firstID.uuidString)"))
+        try await relay(sb, eb, to: ea)
+        XCTAssertEqual(m.mac.homeID, m.home.id)
+        XCTAssertEqual(m.mac.spaceList.map(\.id), [m.home.id, m.other.id], "the Mini gets no first space back")
+        XCTAssertEqual(m.mac.pins(m.home.id), m.pins)
+
+        // From then on one list: a pin added on the Air is on the Mini.
+        air.pinList[m.home.id]?.append(pin("N", "https://news.example/"))
+        sb.publish()
+        try await relay(sb, eb, to: ea)
+        XCTAssertEqual(m.mac.pins(m.home.id).last?.home, "https://news.example/")
+    }
+
+    /// A Mac that joined before this fix, spaces on then or not: the next
+    /// look with spaces off puts it right.
+    func testAMacThatJoinedBeforeTakesTheHomeOnItsNextLook() async throws {
+        let m = importedMini(), ea = FakeEngine()
+        let sa = await joined(m.mac, ea)
+        let air = FakeMac(), eb = FakeEngine()
+        air.spacesOn = true
+        let sb = await join(air, eb, from: sa, ea)
+        XCTAssertEqual(air.home(), Space.firstID, "spaces on: every space shows, nothing to settle")
+        XCTAssertEqual(air.spaceList.map(\.id), [m.home.id, m.other.id, Space.firstID], "as a join before the fix left it")
+        try await relay(sb, eb, to: ea)
+        XCTAssertEqual(m.mac.spaceList.map(\.id), [m.home.id, m.other.id, Space.firstID])
+
+        air.spacesOn = false
+        sb.publish()
+        XCTAssertEqual(air.home(), m.home.id)
+        XCTAssertEqual(air.pins(air.home()), m.pins)
+        XCTAssertEqual(air.pinFolders(air.home()).map(\.name), m.folders.map(\.name))
+        try await relay(sb, eb, to: ea)
+        XCTAssertEqual(m.mac.spaceList.map(\.id), [m.home.id, m.other.id], "the empty first space leaves the Mini too")
+        XCTAssertEqual(m.mac.homeID, m.home.id)
+
+        // Once: nothing more moves.
+        air.adopted = []
+        sb.publish()
+        XCTAssertFalse(air.adopted.contains("home"))
+    }
+
+    func testAHomeIsOnlyTakenOverAnEmptyFirstSpaceSignedInAlike() {
+        let top = Space(id: UUID(), name: "Perso", colour: 1, sharesSignIns: true)
+        let first = Space.first()
+        let holding: Set<UUID> = [top.id]
+        func take(here: UUID = Space.firstID, cloud: [Space]? = nil, local: [Space]? = nil, holds: Set<UUID> = holding) -> UUID? {
+            ICloudMerge.home(here: here, cloud: cloud ?? [top, first], local: local ?? [top, first], holds: { holds.contains($0) })
+        }
+        XCTAssertEqual(take(), top.id)
+        XCTAssertNil(take(here: top.id), "a home that isn't the first space is the person's choice")
+        XCTAssertNil(take(holds: [top.id, Space.firstID]), "a first space with pins of its own stays the home")
+        XCTAssertNil(take(holds: []), "nothing to gain from an empty space")
+        XCTAssertNil(take(cloud: [first, top]), "iCloud's first is this home already")
+        XCTAssertNil(take(cloud: []))
+        var own = top
+        own.sharesSignIns = false
+        XCTAssertNil(take(local: [own, first]), "a space with sign-ins of its own would open signed out")
+        own.sharesSignIns = nil
+        XCTAssertNil(take(local: [own, first]))
+        XCTAssertNil(take(local: [first]), "not a space this Mac has")
+    }
+
+    func testWithSpacesOnTheHomeStays() async throws {
+        // Every space shows: the home moves nowhere.
+        let m = importedMini(), ea = FakeEngine()
+        let sa = await joined(m.mac, ea)
+        let air = FakeMac(), eb = FakeEngine()
+        air.spacesOn = true
+        let sb = await join(air, eb, from: sa, ea)
+        sb.publish()
+        XCTAssertEqual(air.home(), Space.firstID)
+        XCTAssertEqual(air.pins(m.home.id), m.pins, "the pins are in their space")
+    }
+
+    func testAHomeWithPinsOfItsOwnStays() async throws {
+        // Spaces off, pins of its own in its home: joining merges into
+        // spaces as always, and the home is the one it had.
+        let m = importedMini(), ea = FakeEngine()
+        let sa = await joined(m.mac, ea)
+        let air = FakeMac(), eb = FakeEngine()
+        air.spacesOn = false
+        air.pinList[Space.firstID] = [pin("o", "https://own.example/")]
+        _ = await join(air, eb, from: sa, ea)
+        XCTAssertEqual(air.home(), Space.firstID)
+        XCTAssertEqual(air.pins(Space.firstID).map(\.letter), ["o"])
+        XCTAssertTrue(air.spaceList.contains { $0.isFirst })
     }
 
     // MARK: - pin folders, between two Macs (idea 903)

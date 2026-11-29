@@ -157,6 +157,11 @@ additively:
 - **Spaces.** A space deleted on the Mac leaves `spaces`, the first one
   included. Its `pins.<space>` record may stay in iCloud; it's ignored.
   An iPhone showing a space that's gone falls back to the first in `spaces`.
+  A Mac with spaces off shows only its home, which each Mac keeps on its
+  own; one whose home is still the first space, with no pins or pin
+  folders there, takes the first in `spaces` as its home when that one has
+  some (and shares the first's sign-ins), and its empty first space leaves
+  `spaces` (idea 1457). Records and the iPhone are unchanged.
 - **Mac only, not in this contract:** pins shown in every space (shared
   pins), the folder sync (it may be on beside this one: that Mac then
   carries pins, spaces, bookmarks and settings between the two), a space's

@@ -35,6 +35,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- Sync with iCloud with spaces off on two Macs: a Mac whose import of spaces replaced its first space showed its pins and pin folders, and a new Mac stayed on an empty first space, so none of them came. A Mac on its untouched first space now takes the space the other devices show (the first in iCloud's list, the iPhone's too) as its home, its open tabs going with it, and the empty first space goes, as after an import. Spaces on, or a first space with pins of its own, nothing moves. `swift test --filter ICloudSyncTests` (idea 1457)
 - When the folded column comes out as a card, the window's traffic lights stay in its corner, in line with back, forward and reload on either side of the window. `swift test --filter LightsTests`
 - Fewer wakeups while Search sits idle: the timers for Sync with iCloud, Sync with your other Macs, live folders and an extension's native-messaging heartbeat now carry a tolerance, so macOS can batch them with other work, as the updater's and tab sleep's already did. And two timers stop with what they serve: the floating video's half-second check and the site card's follow of the address no longer keep firing if their window or the browser goes without closing them first.
 - A site's HTTP sign-in prompt keeps long passwords and names on one line and scrolls with the caret. Pasting a long password no longer wraps it into hidden lines that the Up and Down keys can move between.
