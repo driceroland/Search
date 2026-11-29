@@ -4050,11 +4050,15 @@ final class ScrollRelay: NSObject, WKScriptMessageHandler {
         MainActor.assumeIsolated { tab?.scrolled(to: y, of: ceiling, screens: screens) }
     }
 
-    /// Reports at most once a frame, and passively, so a page that scrolls
-    /// smoothly without us keeps scrolling smoothly with us.
+    /// Reports passively, and at most ten times a second while the page
+    /// scrolls, with the last place always told once it stops. Once a
+    /// frame, it woke the page's script, read the page's height (a layout,
+    /// on a page that had just changed) and sent a message to the app's
+    /// main thread 60 to 120 times a second for a fill that moves in
+    /// hundredths and eases over 0.15 s anyway, and is off unless asked for.
     static let script = """
     (function () {
-      var waiting = false;
+      var waiting = false, last = 0;
       function tell() {
         var root = document.documentElement;
         var y = window.scrollY || root.scrollTop || 0;
@@ -4065,7 +4069,10 @@ final class ScrollRelay: NSObject, WKScriptMessageHandler {
       window.addEventListener('scroll', function () {
         if (waiting) return;
         waiting = true;
-        requestAnimationFrame(function () { waiting = false; tell(); });
+        var wait = Math.max(0, 100 - (Date.now() - last));
+        setTimeout(function () {
+          requestAnimationFrame(function () { waiting = false; last = Date.now(); tell(); });
+        }, wait);
       }, { passive: true });
       tell();
     })();
