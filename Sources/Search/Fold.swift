@@ -536,6 +536,15 @@ struct Fold: View {
     /// out over it on the way.
     static func edgeBrings(pressed buttons: Int) -> Bool { buttons & 1 == 0 }
 
+    /// Whether the pointer is watched at all for the column's edge: not with
+    /// the column folded by hand and Only ⌘S brings the folded column back
+    /// on, where ⌘S alone brings it out. One already out stays watched, so
+    /// it still goes once the pointer leaves it. The strip across the top,
+    /// and a column hidden until the edge, are watched as before.
+    static func edgeWatched(sidebar: Bool, hides: Bool, staysPut: Bool, peeking: Bool) -> Bool {
+        !(sidebar && !hides && staysPut && !peeking)
+    }
+
     /// Whether the pointer, from `last` to `point` in the window's own
     /// coordinates, is still going up: on its way past the strip's edge to
     /// the menu bar rather than come to rest on it. Against the screen's
@@ -805,6 +814,9 @@ struct Fold: View {
     /// edge stopped opening it.
     private func follow() {
         guard folding, let window = pointer.window, window.isVisible else { return pass() }
+        guard Fold.edgeWatched(sidebar: prefs.sidebar, hides: prefs.sideHides,
+                               staysPut: prefs.foldStaysPut, peeking: browser.peeking)
+        else { return pass() }
         let screen = NSEvent.mouseLocation
         let point = window.convertPoint(fromScreen: screen)
         let size = window.frame.size
