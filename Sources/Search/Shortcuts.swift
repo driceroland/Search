@@ -339,6 +339,8 @@ struct Command: Identifiable {
         Command("tabs.closeOthers", "Close Other Tabs", .tabs, nil) { browser in
             if let tab = browser.active { browser.closeOthers(but: tab) }
         },
+        // No key until you give one, as Pin Tab (#1790).
+        Command("tabs.sleep", "Put Tab to Sleep", .tabs, nil) { $0.sleepFront() },
         Command("tabs.mute", "Stop Sound in Tab", .tabs, KeyCombo("m", shift: true)) { $0.pauseMedia() },
 
         Command("bookmarks.add", "Add This Page", .bookmarks, KeyCombo("b", shift: true)) { $0.bookmarkCurrent() },

@@ -430,6 +430,12 @@ struct SearchApp: App {
                 Button("Close Other Tabs") { if let tab = browser.active { browser.closeOthers(but: tab) } }
                     .shortcut("tabs.closeOthers")
                     .disabled(browser.tabs.count < 2)
+                // The right-click menu's Put to Sleep, for the tab in front,
+                // where App Shortcuts and Settings › Shortcuts can reach it
+                // (#1729). Why a tab stays awake is said when it's chosen.
+                Button("Put Tab to Sleep") { browser.sleepFront() }
+                    .shortcut("tabs.sleep")
+                    .disabled(!(browser.active?.isWeb ?? false) || browser.activeSplit != nil)
                 Button("Stop Sound in Tab") { browser.pauseMedia() }
                     .shortcut("tabs.mute")
             }

@@ -5558,8 +5558,9 @@ final class Browser: NSObject, ObservableObject {
     /// Tabs › Closing a tab goes back to the one before, the tab viewed
     /// before this one, pin or not, as closing any other tab goes back: two
     /// pins open, closing one landed on a new tab rather than the other pin
-    /// (idea 1063). Never one put down: that is the bounce.
-    private func leave(_ tab: Tab) {
+    /// (idea 1063). Never one put down: that is the bounce. Put Tab to Sleep
+    /// leaves the tab in front the same way (Sleep.swift).
+    func leave(_ tab: Tab) {
         let others = tabs.filter { $0.id != tab.id && !$0.asleep }
         if prefs.closeGoesBack,
            let id = tabSwitcher.lastLeft(among: Set(others.filter(standsInRow).map(\.id)), other: tab.id),
