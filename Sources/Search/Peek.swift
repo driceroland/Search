@@ -45,6 +45,7 @@ extension Browser {
             if web.microphoneCaptureState == from { web.setMicrophoneCaptureState(to) {} }
         }
         if !shown {
+            putAwayPeekField()
             settleCapture(for: page)
             if let web = page.built { cancelDisplay(for: web) }
         }
@@ -144,9 +145,18 @@ extension Browser {
         return Vault.registrable(host) == peeked.site
     }
 
+    /// The field raised for the peek, if it is up, goes with the peek: left
+    /// up, it would edit the tab that comes after it (see Browser.edit).
+    private func putAwayPeekField() {
+        guard editingPeek else { return }
+        editing = false
+        typed = ""
+    }
+
     /// Put away: the page goes with the panel.
     func closePeek() {
         guard let page = peekTab else { return }
+        putAwayPeekField()
         peekPinch = 0
         peekFill = false
         withAnimation(Motion.quick) {

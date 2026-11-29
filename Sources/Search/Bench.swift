@@ -1607,6 +1607,12 @@ final class Bench {
             let shown = Bench.addressField(in: (browser.window ?? Links.window)?.contentView)
             out["placeholder"] = shown?.placeholderAttributedString?.string ?? shown?.placeholderString ?? ""
             out["fieldName"] = shown?.accessibilityLabel() ?? ""
+            // Where the field sits in the window, from its top-left, in
+            // points, for what is over what (see `hit`).
+            if let shown, let window = browser.window ?? Links.window {
+                let r = shown.convert(shown.bounds, to: nil)
+                out["fieldFrame"] = [Int(r.minX), Int(window.frame.height - r.maxY), Int(r.width), Int(r.height)]
+            }
             out["windows"] = NSApp.windows.map { window -> [String: Any] in
                 [
                     "kind": "\(type(of: window))",

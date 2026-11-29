@@ -208,8 +208,9 @@ private struct PaneLayers: View {
 
             if focused {
                 if tab.isBlank { HomeGrid(browser: browser) }
-                // Over a page with the field on the window, the window's.
-                if !(browser.fieldOnWindow && !tab.isBlank) {
+                // Over a peek the window draws the field, above the panel
+                // that would cover this one (see fieldOverPeek).
+                if !(browser.fieldOnWindow && !tab.isBlank), !browser.fieldOverPeek {
                     Omnibox(browser: browser, over: !tab.isBlank, fitted: true, tab: tab.id)
                 }
             }
