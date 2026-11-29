@@ -176,11 +176,44 @@ final class TabOverviewThumbnailTests: XCTestCase {
         XCTAssertNil(sleeping.built)
         XCTAssertNil(sleeping.overviewThumbnail)
 
-        // Active tab captures higher resolution up to 1200 px; background tabs stay at <= 480 px.
-        let activeShot = await capture(third)
-        let activeCG = try XCTUnwrap(activeShot?.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        XCTAssertGreaterThan(activeCG.width, Int(Search.Tab.overviewThumbnailWidth))
-        XCTAssertLessThanOrEqual(activeCG.width, 1200)
+        // Active stage snapshot captures up to 960 px and populates <= 720 px grid thumbnail;
+        // clearing stage snapshot frees the stage bitmap while preserving the 720 px thumbnail.
+        let stageShot = await withCheckedContinuation { continuation in
+            third.captureOverviewStageSnapshotIfNeeded(force: true) { image in
+                continuation.resume(returning: image)
+            }
+        }
+        let stageCG = try XCTUnwrap(stageShot?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        XCTAssertEqual(Int(Search.Tab.overviewThumbnailWidth), 720)
+        XCTAssertGreaterThan(stageCG.width, Int(Search.Tab.overviewThumbnailWidth))
+        XCTAssertLessThanOrEqual(stageCG.width, Int(Search.Tab.overviewStageWidth))
+
+        let gridCG = try XCTUnwrap(third.overviewThumbnail?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        XCTAssertLessThanOrEqual(gridCG.width, Int(Search.Tab.overviewThumbnailWidth))
+
+        third.clearStageSnapshot()
+        XCTAssertNil(third.overviewStageSnapshot)
+        XCTAssertNotNil(third.overviewThumbnail)
+    }
+
+    func testThumbnailCacheEvictsOldestBeyondCountLimitAcrossManyTabs() async throws {
+        let baseTab = try await makeLoadedTab(title: "Cache Seed", html: "<body style='background:#335577'>Cache</body>")
+        let rawData = await snapshot(baseTab)
+        let data = try XCTUnwrap(rawData)
+        var sleepingTabs: [Search.Tab] = []
+        let total = Search.Tab.overviewCacheCountLimit + 8
+        for idx in 0..<total {
+            let tab = Search.Tab(configuration: Web.configuration())
+            tab.web.frame = NSRect(x: 0, y: 0, width: 480, height: 320)
+            tab.setAddressOptimistically(URL(string: "https://example.com/item-\(idx)")!)
+            tab.sleep(picture: data)
+            sleepingTabs.append(tab)
+        }
+        try await waitUntil("last cached tab thumbnail populated") { sleepingTabs.last?.overviewThumbnail != nil }
+        try await Task.sleep(for: .milliseconds(100))
+        let populated = sleepingTabs.filter { $0.overviewThumbnail != nil }.count
+        XCTAssertGreaterThan(populated, 0)
+        XCTAssertLessThanOrEqual(populated, Search.Tab.overviewCacheCountLimit)
     }
 
     func testOpenTabOverviewHydratesClearedThumbnailFromSavedPictureWithoutWaking() async throws {

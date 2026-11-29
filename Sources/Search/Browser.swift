@@ -180,17 +180,25 @@ final class Browser: NSObject, ObservableObject {
         return Set(pair.tabs)
     }
 
-    /// Cache overview thumbnails for visible tabs while their views hold valid bounds.
-    /// Active tabs capture crisp `min(stageWidth, 1200)` px snapshots; outgoing/background
-    /// tabs capture `480` px thumbnails via `width`. Never wakes sleeping tabs.
+    /// Captures overview thumbnails (`720` px for outgoing/background tabs, or
+    /// `<= 960` px stage snapshots when `stageResolution == true`). Never wakes sleeping tabs.
     func captureVisibleOverviewSnapshots(
         except targetID: Tab.ID? = nil,
-        width: CGFloat? = nil,
+        stageResolution: Bool = false,
         force: Bool = false
     ) {
         for tab in tabs where visibleTabIDs.contains(tab.id) && tab.id != targetID {
-            let captureWidth = width ?? (targetID != nil ? Tab.overviewThumbnailWidth : nil)
-            tab.captureOverviewSnapshotIfNeeded(width: captureWidth, force: force)
+            if stageResolution {
+                tab.captureOverviewStageSnapshotIfNeeded(force: force)
+            } else {
+                tab.captureOverviewSnapshotIfNeeded(force: force)
+            }
+        }
+    }
+
+    private func clearAllOverviewStageSnapshots() {
+        for tab in tabs {
+            tab.clearStageSnapshot()
         }
     }
 
@@ -8236,7 +8244,7 @@ final class Browser: NSObject, ObservableObject {
             typed = ""
         }
         if captureSnapshots {
-            captureVisibleOverviewSnapshots()
+            captureVisibleOverviewSnapshots(stageResolution: true)
         }
         hydrateOverviewThumbnailsFromPictures()
         let anchorID = activeSplit.flatMap { split in
@@ -8287,6 +8295,7 @@ final class Browser: NSObject, ObservableObject {
         overviewMotion.anchorTabID = nil
         overviewMotion.hoveredTabID = nil
         overviewMotion.progress = 0
+        clearAllOverviewStageSnapshots()
     }
 
     /// Closes Tab Overview when selecting `tab` (e.g. from the top tab bar,
@@ -8348,22 +8357,7 @@ final class Browser: NSObject, ObservableObject {
         tabOverview = false
         tabOverviewQuery = ""
         tabOverviewSelectedID = nil
-
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.overviewMotion.generation == gen, !self.tabOverview else { return }
-            withAnimation(TabOverviewMotion.settleCurve) {
-                self.overviewMotion.progress = 0
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + TabOverviewMotion.settleDuration + 0.01) { [weak self] in
-                guard let self,
-                      self.overviewMotion.generation == gen,
-                      !self.tabOverview,
-                      !self.overviewMotion.isInteracting else { return }
-                self.overviewMotion.isSettling = false
-                self.overviewMotion.closingSnapshot = nil
-                self.overviewMotion.anchorTabID = nil
-            }
-        }
+        scheduleOverviewCloseSettle(generation: gen)
     }
 
     /// Decodes cached `picture` snapshots into `overviewThumbnail` for any
@@ -8528,7 +8522,7 @@ final class Browser: NSObject, ObservableObject {
             now: now,
             currentProgress: overviewMotion.progress,
             onPreparePinchInSnapshot: { [weak self] in
-                self?.captureVisibleOverviewSnapshots(force: true)
+                self?.captureVisibleOverviewSnapshots(stageResolution: true, force: true)
                 self?.hydrateOverviewThumbnailsFromPictures()
             },
             onBeginOpenInteractive: { [weak self] in
@@ -8605,13 +8599,14 @@ final class Browser: NSObject, ObservableObject {
         let gen = overviewMotion.generation
         overviewMotion.isInteracting = false
         overviewMotion.isSettling = false
+        overviewMotion.closingSnapshot = nil
         tabOverview = true
         if Motion.reduced {
             overviewMotion.progress = 1
             overviewMotion.anchorTabID = nil
             return
         }
-        withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: duration)) {
+        withAnimation(TabOverviewMotion.settleCurve) {
             overviewMotion.progress = 1
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.01) { [weak self] in
@@ -8632,6 +8627,10 @@ final class Browser: NSObject, ObservableObject {
             return
         }
         overviewMotion.isSettling = true
+        scheduleOverviewCloseSettle(generation: gen)
+    }
+
+    private func scheduleOverviewCloseSettle(generation gen: UInt64) {
         DispatchQueue.main.async { [weak self] in
             guard let self,
                   self.overviewMotion.generation == gen,
@@ -8639,7 +8638,10 @@ final class Browser: NSObject, ObservableObject {
             withAnimation(TabOverviewMotion.settleCurve) {
                 self.overviewMotion.progress = 0
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + TabOverviewMotion.settleDuration + 0.01) { [weak self] in
+            // Unmount 0.04s before the 0.32s ease-out tail (already > 99% full stage)
+            // so the live WKWebView takes over without holding a static frame at rest.
+            let handoffDelay = max(0, TabOverviewMotion.settleDuration - 0.04)
+            DispatchQueue.main.asyncAfter(deadline: .now() + handoffDelay) { [weak self] in
                 guard let self,
                       self.overviewMotion.generation == gen,
                       !self.tabOverview,
@@ -8647,6 +8649,7 @@ final class Browser: NSObject, ObservableObject {
                 self.overviewMotion.isSettling = false
                 self.overviewMotion.closingSnapshot = nil
                 self.overviewMotion.anchorTabID = nil
+                self.clearAllOverviewStageSnapshots()
             }
         }
     }

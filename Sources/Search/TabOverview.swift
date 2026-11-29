@@ -154,12 +154,19 @@ struct TabOverviewOverlay: View {
                                                     headerHeight: Self.headerHeight,
                                                     cornerRadius: Self.cardCornerRadius * progress,
                                                     chromeProgress: progress,
+                                                    preferStageSnapshot: tab.id == anchorID || isActive || motion.hoveredTabID == tab.id,
                                                     isActive: isActive,
                                                     isSelected: isSelected,
                                                     isHovered: motion.hoveredTabID == tab.id,
                                                     onHover: { hovering in
                                                         if hovering {
                                                             motion.hoveredTabID = tab.id
+                                                            if !tab.asleep && tab.built != nil {
+                                                                tab.captureOverviewStageSnapshotIfNeeded()
+                                                            }
+                                                            if let partner, !partner.asleep && partner.built != nil {
+                                                                partner.captureOverviewStageSnapshotIfNeeded()
+                                                            }
                                                         } else if motion.hoveredTabID == tab.id {
                                                             motion.hoveredTabID = nil
                                                         }
@@ -292,9 +299,8 @@ struct TabOverviewOverlay: View {
         return min(40, max(20, safeW * 0.035))
     }
 
-    /// Computes the exact preview rect of card `index` inside the grid using the same
-    /// padding, spacing, and column math as `gridLayout(for:availableWidth:aspectRatio:)`,
-    /// without any `PreferenceKey` or nested `GeometryReader` measurements.
+    /// Computes the preview rect of card `index` inside the grid using the same
+    /// padding, spacing, and column math as `gridLayout(for:availableWidth:aspectRatio:)`.
     static func targetCardRect(
         for index: Int,
         total: Int,
@@ -399,6 +405,7 @@ private struct TabOverviewCard: View {
     let headerHeight: CGFloat
     let cornerRadius: CGFloat
     let chromeProgress: CGFloat
+    let preferStageSnapshot: Bool
     let isActive: Bool
     let isSelected: Bool
     let isHovered: Bool
@@ -474,11 +481,11 @@ private struct TabOverviewCard: View {
                 ZStack {
                     if let partner {
                         HStack(spacing: 2) {
-                            TabOverviewThumbnail(tab: tab, iconSize: 24, fallbackOpacity: safeChrome)
-                            TabOverviewThumbnail(tab: partner, iconSize: 24, fallbackOpacity: safeChrome)
+                            TabOverviewThumbnail(tab: tab, iconSize: 24, fallbackOpacity: safeChrome, preferStageSnapshot: preferStageSnapshot)
+                            TabOverviewThumbnail(tab: partner, iconSize: 24, fallbackOpacity: safeChrome, preferStageSnapshot: preferStageSnapshot)
                         }
                     } else {
-                        TabOverviewThumbnail(tab: tab, iconSize: 32, fallbackOpacity: safeChrome)
+                        TabOverviewThumbnail(tab: tab, iconSize: 32, fallbackOpacity: safeChrome, preferStageSnapshot: preferStageSnapshot)
                     }
                 }
                 .onAppear {
