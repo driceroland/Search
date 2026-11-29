@@ -251,6 +251,9 @@ enum SettingsIndex {
         .init(id: "layout.cardsFullScreen", group: "window", icon: "arrow.up.left.and.arrow.down.right",
               title: "Keep the card in full screen", detail: "Off, the page goes edge to edge when the window fills the screen",
               keys: ["layout.cardsFullScreen"], words: ["full screen", "fullscreen", "card", "margin", "rounded", "zen", "arc"], advanced: true, within: "window.column"),
+        .init(id: "window.squareFolded", group: "window", icon: "square",
+              title: "Square window corners with the column folded away", detail: "⌘S takes the window's rounded corners with the column, and gives them back with it",
+              keys: ["window.squareFolded"], words: ["corners", "corner radius", "rounded", "square", "edge to edge", "edgeless", "hide sidebar", "fold"], advanced: true, within: "window.column"),
         .init(id: "window.top", group: "window", icon: "rectangle.topthird.inset.filled",
               title: "Tabs across the top", detail: "Back, forward and reload on the left, and a shorter tab bar",
               kind: .wide, advanced: true),
@@ -976,6 +979,7 @@ enum SettingsIndex {
         case "sidebar.roomy", "sidebar.player", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons": return prefs.sidebar && !prefs.sideIcons
         case "sidebar.hides", "sidebar.slides", "layout.cards", "pins.list": return prefs.sidebar
         case "layout.cardsFullScreen": return prefs.sidebar && prefs.cards
+        case "window.squareFolded": return prefs.sidebar
         case "address.width": return prefs.addressLine && !prefs.sidebar
         case "address.place": return prefs.addressLine && prefs.sidebar
         case "tabs.clickKeepsName": return prefs.addressLine && !prefs.iconColumn && !prefs.tabClickRenames
