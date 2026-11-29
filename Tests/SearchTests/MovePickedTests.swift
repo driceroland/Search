@@ -20,7 +20,12 @@ final class MovePickedTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for browser in browsers { browser.closeAll() }
+        for browser in browsers {
+            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            PinFolders.set(browser.spaceID, [], from: browser)
+            browser.closeAll()
+            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+        }
         restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         Browser.lastMove = nil
@@ -97,6 +102,60 @@ final class MovePickedTests: XCTestCase {
         browser.move(t[4], toGroup: GroupDropTarget(group: work))
         XCTAssertEqual(browser.tabs(in: work).map(\.id), [t[0], t[4]].map(\.id))
         XCTAssertNil(browser.group(of: t[3]))
+    }
+
+    func testDraggingPickedUnpinnedTabsIntoAPinFolderPinsAndMovesAllInOrder() {
+        let browser = makeBrowser()
+        browser.prefs.listsPins = true
+        let t = browser.tabs
+        // Restore real web URLs so canEnterFolder / pin treat them as web tabs.
+        for (i, tab) in t.enumerated() {
+            tab.restore(url: URL(string: "https://example.com/page\(i)")!, title: "Page \(i)")
+        }
+        guard let folder = browser.newPinFolder(named: "Reading", rename: false) else {
+            return XCTFail("no pin folder")
+        }
+        browser.select(t[0])
+        let picked = [t[1], t[2], t[4]]
+        for tab in picked { browser.extendTabSelection(to: tab, modifiers: .command) }
+        browser.extendTabSelection(to: t[0], modifiers: .command)
+        XCTAssertEqual(browser.pickedTabs.map(\.id), picked.map(\.id))
+
+        // Mirrors Side.land when dropping a picked unpinned tab onto a pinned folder.
+        XCTAssertTrue(browser.pinDropped(t[2], listed: true, at: 0))
+        browser.movePin(t[2], to: PinTree.Place(folder: folder, anchor: nil, after: false))
+
+        for tab in picked {
+            XCTAssertNotNil(tab.pin)
+            XCTAssertTrue(tab.listed)
+            XCTAssertEqual(tab.pinFolder, folder)
+        }
+        XCTAssertNil(t[0].pin)
+        XCTAssertNil(t[3].pin)
+        let inFolder = browser.tabs.filter { $0.pinFolder == folder }.map(\.id)
+        XCTAssertEqual(inFolder, picked.map(\.id))
+    }
+
+    func testNewFolderAndMoveToFolderWorkForPickedUnpinnedTabs() {
+        let browser = makeBrowser()
+        browser.prefs.listsPins = true
+        let t = browser.tabs
+        for (i, tab) in t.enumerated() {
+            tab.restore(url: URL(string: "https://example.com/site\(i)")!, title: "Site \(i)")
+        }
+        let firstBatch = [t[1], t[2]]
+        let secondBatch = [t[4], t[5]]
+        XCTAssertTrue(firstBatch.allSatisfy { browser.canEnterFolder($0) })
+
+        guard let made = browser.newPinFolder(named: "Research", holding: firstBatch, rename: false) else {
+            return XCTFail("expected new pin folder from unpinned tabs")
+        }
+        XCTAssertEqual(browser.tabs.filter { $0.pinFolder == made }.map(\.id), firstBatch.map(\.id))
+
+        browser.putInFolder(secondBatch, into: made)
+        XCTAssertEqual(browser.tabs.filter { $0.pinFolder == made }.map(\.id), (firstBatch + secondBatch).map(\.id))
+        XCTAssertNil(t[0].pin)
+        XCTAssertNil(t[3].pin)
     }
 
     private func makeBrowser() -> Browser {

@@ -2041,21 +2041,20 @@ struct TabMenu: View {
             .disabled(browser.tabs.count <= count)
     }
 
-    /// Picked pinned rows, all of them into a folder, in their order (idea
-    /// 1092): only when every one of them can go in one.
+    /// Picked pinned rows or unpinned web tabs, all of them into a folder, in
+    /// their order (#1395, #1402, idea 930 & 1092).
     @ViewBuilder
     private func pickedFolderMenu(_ picked: [Tab]) -> some View {
-        if browser.prefs.showsPinFolders && picked.allSatisfy({ browser.takesFolder($0) }), let first = picked.first {
-            Button("New Folder with \(picked.count) Pins") {
-                browser.undoableMove {
-                    if let made = browser.newPinFolder(holding: first) { browser.movePins(picked, into: made) }
-                }
+        if browser.prefs.showsPinFolders && picked.allSatisfy({ browser.canEnterFolder($0) }), !picked.isEmpty {
+            let allPinned = picked.allSatisfy { $0.pin != nil }
+            Button(allPinned ? "New Folder with \(picked.count) Pins" : "New Folder with \(picked.count) Tabs") {
+                _ = browser.newPinFolder(holding: picked)
             }
             let folders = browser.pinFolders
             if !folders.isEmpty {
                 Menu("Move to Folder") {
                     ForEach(PinFolderMenu.entries(folders), id: \.folder.id) { entry in
-                        Button(entry.title) { browser.movePins(picked, into: entry.folder.id) }
+                        Button(entry.title) { browser.putInFolder(picked, into: entry.folder.id) }
                             .disabled(picked.allSatisfy { $0.pinFolder == entry.folder.id })
                     }
                     if picked.contains(where: { $0.pinFolder != nil }) {
