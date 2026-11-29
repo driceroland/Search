@@ -2353,6 +2353,20 @@ private struct LooseRow: Identifiable {
 /// the settings change (==): watching the whole Browser, every row was drawn
 /// again for anything that changed in the window. The Browser is kept for
 /// what a click on the row does.
+/// What a row's mark under the pointer is: a loose or grouped tab's cross,
+/// a pin's minus that puts it down (#1050: none once it is down), or with
+/// Settings › Spaces & Pins › A pinned row's cross deletes the pin, a
+/// pin's cross that deletes it, put down or not (idea 1453).
+enum RowCross {
+    static func symbol(pinned: Bool, deletes: Bool) -> String {
+        pinned && !deletes ? "minus" : "xmark"
+    }
+
+    static func shows(pinned: Bool, asleep: Bool, deletes: Bool) -> Bool {
+        !pinned || !asleep || deletes
+    }
+}
+
 private struct SideRow: View, Equatable {
     @Environment(\.liquidTabs) private var liquid
     @Environment(\.greys) private var greys
@@ -2430,7 +2444,11 @@ private struct SideRow: View, Equatable {
     private var rest: AtRest? { live && !editing ? AtRest.said(tab.restAddress, always: prefs.showsAddress) : nil }
     private var atRest: Bool { rest != nil }
     /// A pin already put down has nothing left to put down: no minus (#1050).
-    private var closable: Bool { tab.pin == nil || !tab.asleep }
+    /// Its cross, which deletes it (idea 1453), still has something to do.
+    private var closable: Bool { RowCross.shows(pinned: tab.pin != nil, asleep: tab.asleep, deletes: prefs.pinCrossDeletes) }
+    /// A pinned row whose cross deletes the pin (Settings › Spaces & Pins ›
+    /// A pinned row's cross deletes the pin).
+    private var deletes: Bool { tab.pin != nil && prefs.pinCrossDeletes }
     /// A grouped tab holding no page — put away with its minus (Browser.putAway),
     /// put to sleep, or not opened since launch: the row stays, dimmed as a
     /// pin put down is, so the minus is seen to have done something. Lit
@@ -2556,7 +2574,7 @@ private struct SideRow: View, Equatable {
                         // Browser.close), and says so, as Arc's does. A
                         // grouped tab's cross closes it, as a loose tab's
                         // does (idea 1412).
-                        Image(systemName: tab.pin != nil ? "minus" : "xmark")
+                        Image(systemName: RowCross.symbol(pinned: tab.pin != nil, deletes: prefs.pinCrossDeletes))
                             .font(.system(size: 8, weight: .semibold))
                             .foregroundStyle(Palette.muted)
                             .frame(width: 15, height: 15)
@@ -2569,7 +2587,10 @@ private struct SideRow: View, Equatable {
                     Color.clear
                         .frame(width: 30, height: prefs.sideRow)
                         .contentShape(Rectangle())
-                        .onTapGesture { if hovering && closable { close() } }
+                        .onTapGesture {
+                            guard hovering && closable else { return }
+                            if deletes { browser.deletePin(tab) } else { close() }
+                        }
                 }
                 .padding(.trailing, 7)
             }

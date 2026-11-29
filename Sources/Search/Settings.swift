@@ -1150,6 +1150,7 @@ struct SettingsPanel: View {
         case "pins.folderPeek": Switch(on: $prefs.pinFolderPeek)
         case "pins.commandNewTab": Switch(on: $prefs.pinCommandOpensTab)
         case "pins.linksNewTab": Switch(on: $prefs.pinLinksOpenTabs)
+        case "pins.crossDeletes": Switch(on: $prefs.pinCrossDeletes)
         case "newtab.floating": Switch(on: $prefs.floatingNewTab)
         case "field.window": Switch(on: $prefs.fieldOnWindow)
         case "newtab.arc": Switch(on: $prefs.arcTabPopup)

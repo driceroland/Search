@@ -2067,15 +2067,7 @@ struct TabMenu: View {
             // × took three (#834); ⇧⌘T brings it back as a tab. A pinned
             // pair goes together, so Delete on either is Close Both Pages
             // with its pins taken off (see unpin).
-            Button("Delete") {
-                let members = browser.pinnedPair(of: tab)
-                    .map { pair in pair.tabs.compactMap { id in browser.tabs.first { $0.id == id } } }
-                    ?? [tab]
-                browser.unpin(tab)
-                for member in members where browser.tabs.contains(where: { $0.id == member.id }) {
-                    browser.close(member)
-                }
-            }
+            Button("Delete") { browser.deletePin(tab) }
         }
         // A shared pin is in every space already: nowhere to move it.
         if browser.prefs.usesSpaces, !tab.bench, !tab.everywhere,

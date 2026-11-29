@@ -1388,6 +1388,12 @@ final class Preferences: ObservableObject {
     @Published var pinLinksOpenTabs: Bool {
         didSet { store.set(pinLinksOpenTabs, forKey: "pins.linksNewTab") }
     }
+    /// A pinned row wears a cross rather than a minus, and the cross deletes
+    /// the pin, as the tab menu's Delete does (idea 1453); a pin put down
+    /// keeps its cross too. Off, the minus puts the pin down, as in Arc.
+    @Published var pinCrossDeletes: Bool {
+        didSet { store.set(pinCrossDeletes, forKey: "pins.crossDeletes") }
+    }
     /// A pin's ⌘ number pressed again, on that pin, goes back to the tab
     /// you were on before it.
     /// Always on since the Settings rework (Drice, 24 Oct 2026): it only
@@ -1743,6 +1749,7 @@ final class Preferences: ObservableObject {
         pinFolderPeek = store.bool(forKey: "pins.folderPeek")
         pinCommandOpensTab = store.bool(forKey: "pins.commandNewTab")
         pinLinksOpenTabs = store.bool(forKey: "pins.linksNewTab")
+        pinCrossDeletes = store.bool(forKey: "pins.crossDeletes")
         // "Pins keep their site": built in, with no switch since 27 Nov 2026
         // (see Retired). Its two keys are read as the switch read them (see
         // Retired.chosen). Nothing is written here.
