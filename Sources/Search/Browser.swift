@@ -5690,9 +5690,13 @@ final class Browser: NSObject, ObservableObject {
         // ⌘W) goes back to that pin, as before, rather than closing the window:
         // it isn't a page, and the pin is where you were (#1577). Closing the
         // last real page still leaves a new tab, and with only pins put down
-        // beside it, it closes the window below (#1480).
+        // beside it, it closes the window below (#1480). With Settings › Tabs
+        // › Closing a tab goes back to the one before, a page closed goes
+        // back to the pin still open that was viewed before it, as any
+        // other tab closed goes back (#1767).
         let onlyPinsBeside = !tabs.contains { $0.id != tab.id && $0.pin == nil }
-        let backToPin = tab.isBlank && !besideGroups && onlyPinsBeside
+        let cameFromPin = prefs.closeGoesBack && tabBefore(tab, awake: true)?.pin != nil
+        let backToPin = (tab.isBlank || cameFromPin) && !besideGroups && onlyPinsBeside
             && tabs.contains { $0.id != tab.id && $0.pin != nil && !$0.asleep }
         let onlyPins = prefs.newTabAfterLast && !backToPin && onlyPinsBeside
         let onlyKept = besideGroups && !kept(tab) && !tabs.contains { $0.id != tab.id && !kept($0) }
