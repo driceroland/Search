@@ -58,7 +58,8 @@ struct SplitStage: View {
             pairing: browser.applePairing.map { (browser, $0) },
             corner: corner,
             squareTop: squareTop,
-            immersed: immersed
+            immersed: immersed,
+            transparent: browser.homeBehindChrome
         )
         .overlay(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {

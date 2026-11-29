@@ -44,7 +44,7 @@ struct Page: View {
             // Split panes draw their layers through here too.
             // Cut to the card's corners itself, as Search's own pages are:
             // the card's clip doesn't reach under the page's AppKit view.
-            if tab.isBlank {
+            if tab.isBlank && browser?.homeBehindChrome != true {
                 BlankWall()
                     .clipShape(Metrics.cardOutline(corner, squareTop: squareTop))
             }

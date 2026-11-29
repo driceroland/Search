@@ -50,6 +50,7 @@ struct ThemesPage: View {
 
             if family != .off && (family != .image || HomeBackground.load(prefs.homeThemeImage) != nil) {
                 sliders
+                behindSwitch
             }
         }
     }
@@ -98,6 +99,9 @@ struct ThemesPage: View {
     @ViewBuilder
     private func tabs(side: Bool, right: Bool) -> some View {
         let bar = RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Palette.muted.opacity(0.35))
+        let fill = prefs.homeThemeBehindSidebar
+            ? Palette.ground.opacity(HomeBackground.chromeTint)
+            : Palette.ground
         if side {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(0..<4, id: \.self) { _ in bar.frame(height: 8) }
@@ -106,7 +110,10 @@ struct ThemesPage: View {
             .padding(10)
             .frame(width: 70)
             .frame(maxHeight: .infinity)
-            .background(Palette.ground.opacity(0.55))
+            .background(fill)
+            .overlay(alignment: right ? .leading : .trailing) {
+                Rectangle().fill(Palette.hairline).frame(width: 1)
+            }
             .frame(maxWidth: .infinity, alignment: right ? .trailing : .leading)
         } else {
             HStack(spacing: 6) {
@@ -116,7 +123,10 @@ struct ThemesPage: View {
             .padding(.horizontal, 10)
             .frame(height: 26)
             .frame(maxWidth: .infinity)
-            .background(Palette.ground.opacity(0.55))
+            .background(fill)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Palette.hairline).frame(height: 1)
+            }
             .frame(maxHeight: .infinity, alignment: .top)
         }
     }
@@ -261,6 +271,23 @@ struct ThemesPage: View {
                 prefs.homeTuning.intensity = $0 / 100
             }
         }
+    }
+
+    private var behindSwitch: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Show behind the tabs")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Palette.ink)
+                Text("Extends the background behind the sidebar or tab bar on a blank tab.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Palette.muted)
+            }
+            Spacer(minLength: 8)
+            Switch(on: $prefs.homeThemeBehindSidebar)
+        }
+        .frame(maxWidth: 480)
+        .padding(.top, 2)
     }
 }
 

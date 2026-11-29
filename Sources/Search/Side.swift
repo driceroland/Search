@@ -413,10 +413,13 @@ struct SideBar: View {
         .clipped()
         .onAppear { SpaceSwipe.shared.start(for: browser) }
         .background {
+            let overHome = browser.homeBehindChrome && !browser.folded
             ZStack {
                 // On glass the window's ground shows through (Glass.swift).
                 if browser.columnGlass {
                     GlassGround(prefs: prefs, look: browser.wash, frosted: true)
+                } else if overHome {
+                    Palette.ground.opacity(HomeBackground.chromeTint)
                 } else if browser.columnGround {
                     onFrame ? Palette.frame : Palette.ground
                 }
@@ -424,7 +427,7 @@ struct SideBar: View {
                 // The space's colour, if it has one: over the ground, so the
                 // column stays opaque and folded out over the page it brings
                 // the same wash along. On glass the glass wears it.
-                if browser.columnGround { SpaceWash(look: browser.wash) }
+                if browser.columnGround && !overHome { SpaceWash(look: browser.wash) }
                 if prefs.splitView {
                     SplitDropZone(browser: browser, tab: nil, kind: .strip)
                 }
@@ -432,7 +435,9 @@ struct SideBar: View {
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         }
         .overlay(alignment: innerEdge) {
-            if !onFrame { Rectangle().fill(Palette.hairline).frame(width: 1) }
+            if !onFrame || (browser.homeBehindChrome && !browser.folded) {
+                Rectangle().fill(Palette.hairline).frame(width: 1)
+            }
         }
         // A fixed width with icons only: nothing to pull. The strip keeps
         // its edge, to be pulled back out to titles.

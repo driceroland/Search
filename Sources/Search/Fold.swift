@@ -618,7 +618,8 @@ struct Fold: View {
                         .frame(maxHeight: .infinity, alignment: .top)
                         .modifier(FoldShadow(x: onRight ? -4 : 4, behind: true,
                                              strength: browser.folded && browser.peeking ? 1 : 0,
-                                             ground: browser.columnGround, corner: floating ? Metrics.cardRadius : 0))
+                                             ground: browser.columnGround && !(browser.homeBehindChrome && !browser.folded),
+                                             corner: floating ? Metrics.cardRadius : 0))
                         // Folded away beside a page that is a card, the
                         // page has the whole window, and the column comes
                         // out over it as a card of its own, as Arc's does:

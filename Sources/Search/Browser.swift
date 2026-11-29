@@ -8237,6 +8237,18 @@ final class Browser: NSObject, ObservableObject {
             .sink { [weak self] _ in self?.rememberSession() }
             .store(in: &tab.subscriptions)
 
+        // When the front tab leaves or returns to blank, the window's chrome
+        // (such as a Home background behind the sidebar) follows it (#1807).
+        Publishers.CombineLatest(tab.$address.map { $0 == nil }, tab.$page.map { $0 == nil })
+            .map { $0 && $1 }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self, weak tab] _ in
+                guard let self, let tab, tab.id == activeID else { return }
+                objectWillChange.send()
+            }
+            .store(in: &tab.subscriptions)
+
         tab.$muted
             .dropFirst()
             .sink { [weak self] _ in self?.rememberSession() }

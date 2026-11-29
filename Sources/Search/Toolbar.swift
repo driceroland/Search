@@ -54,9 +54,15 @@ struct Toolbar: View {
             ZStack(alignment: .bottom) {
                 // In the card, the card's own ground (CardEdge); on glass
                 // the window's shows through (Glass.swift).
-                if ground != .card, !browser.glassy { ground == .frame ? Palette.frame : Palette.ground }
-                // The space's wash carried on under it, as under the column.
-                if ground != .card, !browser.glassy { SpaceWash(look: browser.wash) }
+                if ground != .card {
+                    if browser.homeBehindChrome {
+                        Palette.ground.opacity(HomeBackground.chromeTint)
+                    } else if !browser.glassy {
+                        ground == .frame ? Palette.frame : Palette.ground
+                    }
+                    // The space's wash carried on under it, as under the column.
+                    if !browser.glassy && !browser.homeBehindChrome { SpaceWash(look: browser.wash) }
+                }
                 // Under the row, not over it: the suggestions hang across
                 // this line and on down over the page. Beside or inside a
                 // card, the card's edge is the line.
