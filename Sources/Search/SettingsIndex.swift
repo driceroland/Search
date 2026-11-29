@@ -705,7 +705,7 @@ enum SettingsIndex {
               more: "On YouTube, the ads announced in the player's own data are taken out before the video starts. Turn it off for one site in its card: click the tab you're on.",
               keys: ["shield"], words: ["adblock", "ad blocker", "ads", "youtube"]),
         .init(id: "sites.keep", group: "blocking", icon: "eye.slash",
-              title: "Stop trackers following you between sites", detail: "Stops trackers following you from site to site, as Safari does. Private tabs keep it on",
+              title: "Stop trackers following you between sites", detail: "Off unless turned on, as in Chrome. Private tabs keep it on",
               more: "On, as in Safari, a site you mostly reach from a tracker's link (YouTube from Google, GitHub from a sign-in button) can lose its saved preferences, and in time its sign-in, after a week of browsing without a click or typing on it. Off, sites you rarely open keep their sign-ins, and trackers inside other sites can follow you across them again, as in Chrome.",
               keys: ["sites.keep"], words: ["itp", "cookies", "tracking", "cross-site", "intelligent tracking prevention"]),
         .init(id: "privacy.clickIDs", group: "blocking", icon: "scissors",

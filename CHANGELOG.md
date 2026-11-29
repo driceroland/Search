@@ -20,6 +20,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Changed
 
+- Settings › Privacy › Stop trackers following you between sites is now off unless you turn it on, as in Chrome: with it on, YouTube asked to accept its cookies on every visit and some sites reached from a Google link signed you out. Private tabs keep it on, and a choice you made before stands
 - The address field from any app, with Open in a small window on, comes up with Search in front too (before, the key went to the page there), and a new small window opens toward the right of the screen it opens on rather than in the middle, fully on screen and clear of the Dock; one you moved keeps its place. No new setting. `swift test --filter LauncherTests`, `swift test --filter LittleWindowFrameTests` (idea 1446)
 - Sync with iCloud and Sync Macs through a folder can be on together. Such a Mac is a bridge: your iPhone and the Macs on your iCloud share pins, spaces, bookmarks and settings with Macs on another iCloud account that use the same folder. Open tabs stay with iCloud. Before, each switch was off while the other was on. `swift test --filter ICloudSyncTests`, `swift test --filter SyncDefaultTests`
 

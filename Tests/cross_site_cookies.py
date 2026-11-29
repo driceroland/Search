@@ -40,7 +40,7 @@ def framed(again=False, **prefs):
     """What the frame's server was sent and its script could read."""
     if again:
         # The run before's store kept: only the switch goes back on.
-        sv.quit(); subprocess.run(["defaults", "delete", sv.SUITE, "sites.keep"])
+        sv.quit(); subprocess.run(["defaults", "write", sv.SUITE, "sites.keep", "-bool", "NO"])
     else:
         sv.setup(**prefs)
     sv.launch()
@@ -53,7 +53,8 @@ def framed(again=False, **prefs):
 
 t = sv.T()
 try:
-    got = framed()
+    # Off by default since 29 Nov 2026: turned on (sites.keep false) here.
+    got = framed(**{"sites.keep": False})
     t.ok("prevention on: the frame gets no cookie", got == "sent:none read:none", got)
     # sites.keep is the switch turned off (Prefs.keepsSignIns).
     got = framed(**{"sites.keep": True})
