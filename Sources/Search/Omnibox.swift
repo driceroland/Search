@@ -262,15 +262,15 @@ struct Omnibox: View {
                     }
                 }
                 .frame(width: 14, height: 14)
-                // The row reads as 1.0.4's did, without the www; the key
-                // itself keeps it, for completing and going there.
-                Text(offer.kind == .suggested || offer.kind == .searched ? offer.key : Address.withoutWWW(offer.key))
+                let words = Row.words(for: offer)
+                Text(words.lead)
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
+                    .layoutPriority(1)
 
-                if !offer.title.isEmpty {
-                    Text(offer.title)
+                if let after = words.after {
+                    Text(after)
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
                         .lineLimit(1)
@@ -313,6 +313,26 @@ struct Omnibox: View {
             Image(systemName: name)
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(Palette.muted)
+        }
+
+        /// What the row says, in order: a page's title, then its address in
+        /// grey, as an open tab's row already read (idea 1450). Led by the
+        /// address, five Google Docs read as five docs.google.com/document/d/…
+        /// with their names cut off after them. Without a title, or with one
+        /// that is only its address, the address alone. The address loses
+        /// the www, as in 1.0.4; the key keeps it, for completing and going
+        /// there. Words, commands and other devices' tabs read as before.
+        static func words(for offer: Suggestion) -> (lead: String, after: String?) {
+            let address = offer.kind == .suggested || offer.kind == .searched ? offer.key : Address.withoutWWW(offer.key)
+            let title = offer.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch offer.kind {
+            case .visited, .bookmark, .known:
+                let bare = address.hasSuffix("/") ? String(address.dropLast()) : address
+                guard !title.isEmpty, title.lowercased() != bare.lowercased() else { return (address, nil) }
+                return (title, address)
+            default:
+                return (address, title.isEmpty ? nil : offer.title)
+            }
         }
 
         /// The site's first letter, as History's lines wear it: an open
