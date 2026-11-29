@@ -56,4 +56,24 @@ final class FileReadRootTests: XCTestCase {
         XCTAssertTrue(WKWebView.isVolume(URL(fileURLWithPath: "/")))
         XCTAssertFalse(WKWebView.isVolume(home))
     }
+
+    /// A file under /private/tmp: its folder standardizes to /tmp, so the
+    /// page is asked for as /tmp too, or WebKit finds it outside the folder
+    /// it may read and loads nothing.
+    func testPrivateTmpIsAskedForAsTheFolderIsSpelled() throws {
+        let file = URL(fileURLWithPath: "/private/tmp/readroot-spelling-\(UUID().uuidString).html")
+        try "<title>ok</title>".write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        let folder = file.deletingLastPathComponent().standardizedFileURL
+        let page = WKWebView.spelledLike(folder, file)
+        XCTAssertTrue(page.path.hasPrefix(folder.path + "/"), "\(page.path) is outside \(folder.path)")
+        XCTAssertEqual(page.lastPathComponent, file.lastPathComponent)
+    }
+
+    func testSpellingKeepsQueryAndFragment() throws {
+        let page = try XCTUnwrap(URL(string: "file:///private/tmp/site/index.html?tab=2#top"))
+        let moved = WKWebView.spelledLike(URL(fileURLWithPath: "/tmp/site"), page)
+        XCTAssertEqual(moved.absoluteString, "file:///tmp/site/index.html?tab=2#top")
+    }
 }
