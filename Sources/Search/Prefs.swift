@@ -777,6 +777,13 @@ final class Preferences: ObservableObject {
     @Published var tabClickRenames: Bool {
         didSet { store.set(tabClickRenames, forKey: "tabs.clickRenames") }
     }
+    /// A double-click on the empty space beside or below the tabs does what
+    /// a title bar's does (System Settings › Desktop & Dock: zoom, minimise
+    /// or nothing) instead of opening a new tab (idea 1447). Off unless
+    /// turned on.
+    @Published var tabRowDoubleClickLikeTitleBar: Bool {
+        didSet { store.set(tabRowDoubleClickLikeTitleBar, forKey: "tabs.doubleClickTitleBar") }
+    }
     /// The ad blocker. On unless turned off; there is nothing else to it.
     @Published var shielded: Bool {
         didSet { store.set(shielded, forKey: "shield") }
@@ -1663,6 +1670,7 @@ final class Preferences: ObservableObject {
         tabClickAddressOnly = Retired.off("tabs.clickAddressOnly", store)
         tabClickKeepsName = store.bool(forKey: "tabs.clickKeepsName")
         tabClickRenames = store.bool(forKey: "tabs.clickRenames")
+        tabRowDoubleClickLikeTitleBar = store.bool(forKey: "tabs.doubleClickTitleBar")
         shielded = store.object(forKey: "shield") as? Bool ?? true
         let keeps = store.bool(forKey: "sites.keep")
         keepsSignIns = keeps
@@ -1956,6 +1964,7 @@ final class Preferences: ObservableObject {
         take(\.tabClickAddressOnly, Retired.off("tabs.clickAddressOnly", store))
         take(\.tabClickKeepsName, store.bool(forKey: "tabs.clickKeepsName"))
         take(\.tabClickRenames, store.bool(forKey: "tabs.clickRenames"))
+        take(\.tabRowDoubleClickLikeTitleBar, store.bool(forKey: "tabs.doubleClickTitleBar"))
         take(\.instantMotion, store.bool(forKey: Motion.instantKey))
         take(\.showsTabShortcuts, store.bool(forKey: "tabs.shortcuts"))
         take(\.spacesOnCommand, store.bool(forKey: Preferences.spacesOnCommandKey))

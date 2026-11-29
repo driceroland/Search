@@ -1366,16 +1366,32 @@ struct DragStrip: NSViewRepresentable {
         func performDoubleClick(at inside: NSPoint) {
             guard let window else { return }
             // Above or below the tabs is title bar, not empty tab row.
-            if let onDoubleClick, inside.x >= reserved, inside.x <= bounds.width - trailing {
-                onDoubleClick()
-                return
+            let onTabRow = onDoubleClick != nil && inside.x >= reserved && inside.x <= bounds.width - trailing
+            switch DoubleClick.decide(onTabRow: onTabRow, likeTitleBar: Shared.prefs.tabRowDoubleClickLikeTitleBar,
+                                      system: UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")) {
+            case .newTab: onDoubleClick?()
+            case .zoom: window.zoom(nil)
+            case .minimize: window.miniaturize(nil)
+            case .nothing: break
             }
-            // System Settings › Desktop & Dock: what double-clicking a title
-            // bar should do. Unset means the default, which fills the screen.
-            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
-            case "Minimize": window.miniaturize(nil)
-            case "None": break
-            default: window.zoom(nil)
+        }
+    }
+
+    /// What a double-click on a strip does.
+    enum DoubleClick: Equatable {
+        case newTab, zoom, minimize, nothing
+
+        /// On empty tab row, a new tab, unless Settings › Tabs › "Double-click
+        /// beside the tabs acts as the title bar" is on (idea 1447); then,
+        /// and anywhere else on the strip, what System Settings › Desktop &
+        /// Dock says for a title bar (`AppleActionOnDoubleClick`). Unset or
+        /// "Maximize" fills the screen.
+        static func decide(onTabRow: Bool, likeTitleBar: Bool, system: String?) -> DoubleClick {
+            if onTabRow && !likeTitleBar { return .newTab }
+            switch system {
+            case "Minimize": return .minimize
+            case "None": return .nothing
+            default: return .zoom
             }
         }
     }

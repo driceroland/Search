@@ -113,6 +113,50 @@ final class DragStripDoubleClickTests: XCTestCase {
         XCTAssertTrue(window.isZoomed)
     }
 
+    /// Idea 1447: off (as built in), empty tab row opens a new tab; on, it
+    /// does what the title bar does, as System Settings says.
+    func testDecision() {
+        typealias D = DragStrip.DoubleClick
+        for system in [nil, "Maximize", "Minimize", "None"] {
+            XCTAssertEqual(D.decide(onTabRow: true, likeTitleBar: false, system: system), .newTab, "\(system ?? "unset")")
+        }
+        XCTAssertEqual(D.decide(onTabRow: true, likeTitleBar: true, system: nil), .zoom)
+        XCTAssertEqual(D.decide(onTabRow: true, likeTitleBar: true, system: "Maximize"), .zoom)
+        XCTAssertEqual(D.decide(onTabRow: true, likeTitleBar: true, system: "Minimize"), .minimize)
+        XCTAssertEqual(D.decide(onTabRow: true, likeTitleBar: true, system: "None"), .nothing)
+        // Off the tab row it is the title bar either way.
+        for like in [false, true] {
+            XCTAssertEqual(D.decide(onTabRow: false, likeTitleBar: like, system: nil), .zoom)
+            XCTAssertEqual(D.decide(onTabRow: false, likeTitleBar: like, system: "Minimize"), .minimize)
+            XCTAssertEqual(D.decide(onTabRow: false, likeTitleBar: like, system: "None"), .nothing)
+        }
+    }
+
+    func testSwitchOffUnlessTurnedOn() {
+        TestWorld.enter()
+        let key = "tabs.doubleClickTitleBar"
+        let saved = Store.settings.object(forKey: key)
+        defer { Store.settings.set(saved, forKey: key) }
+        Store.settings.removeObject(forKey: key)
+        XCTAssertFalse(Preferences().tabRowDoubleClickLikeTitleBar)
+        XCTAssertTrue(SettingsIndex.find("title bar").contains { $0.id == key })
+        XCTAssertTrue(SettingsIndex.find("double click zoom").contains { $0.id == key })
+    }
+
+    func testEmptyTabRowActsAsTitleBarWhenTurnedOn() async throws {
+        let prefs = Shared.prefs
+        let was = prefs.tabRowDoubleClickLikeTitleBar
+        prefs.tabRowDoubleClickLikeTitleBar = true
+        defer { prefs.tabRowDoubleClickLikeTitleBar = was }
+        var opened = 0
+        let (window, strip) = makeWindow(reserved: 250, trailing: 80) { opened += 1 }
+        strip.performDoubleClick(at: NSPoint(x: 400, y: 26))
+
+        XCTAssertEqual(opened, 0, "turned on, empty tab row no longer opens a new tab")
+        let system = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")
+        XCTAssertEqual(window.zoomCalls, system == nil || system == "Maximize" ? 1 : 0, "it does what the title bar does")
+    }
+
     // MARK: - harness
 
     private func makeWindow(
