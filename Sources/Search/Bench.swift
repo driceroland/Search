@@ -2690,6 +2690,11 @@ final class Bench {
             let sw = browser.tabSwitcher
             // "keys": Settings › Tabs › Keys in the tab switcher, on or off.
             if let on = request["keys"] as? Bool { browser.prefs.switcherKeys = on }
+            // "clickAt": [x, y], a click in the window's top-left points, as
+            // the window's own monitor hands it on (Browser.clickTabSwitcher).
+            if let at = request["clickAt"] as? [Double], at.count == 2 {
+                _ = browser.clickTabSwitcher(at: CGPoint(x: at[0], y: at[1]))
+            }
             // A moon (a small window's tab) by its address.
             func short(_ id: Tab.ID?) -> String {
                 guard let id else { return "" }
@@ -2706,6 +2711,7 @@ final class Bench {
                 "muted": (browser.tabs + LittleWindow.all.map(\.tab)).filter(\.muted).map { short($0.id) },
                 "panel": box(sw.panelFrame),
                 "cards": Dictionary(sw.cardFrames.map { (short($0.key), box($0.value)) }, uniquingKeysWith: { a, _ in a }),
+                "closes": Dictionary(sw.closeFrames.map { (short($0.key), box($0.value)) }, uniquingKeysWith: { a, _ in a }),
                 "active": short(browser.activeID),
             ])
 
