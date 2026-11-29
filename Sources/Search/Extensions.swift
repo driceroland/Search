@@ -1220,6 +1220,7 @@ final class Extensions: NSObject, ObservableObject {
         loadedBefore.remove(id)
         installing.remove(id)
         Store.settings.removeObject(forKey: "extensions.newtab.\(id)")
+        Store.settings.removeObject(forKey: Browser.ownBoxKey(id))
         Store.settings.removeObject(forKey: "extensions.private.\(id)")
         SiteAccess.forget(id)
         clickGrants[id] = nil

@@ -5232,11 +5232,15 @@ final class Browser: NSObject, ObservableObject {
             let tab = open(page, foreground: true)
             summoning = false
             // The keys go to the address field, empty, over the extension's
-            // page, as Chrome and Safari give a new tab's to theirs (#1627).
+            // page, as Chrome and Safari give a new tab's to theirs (#1627),
+            // unless that page focused a box of its own last time.
             typed = ""
-            editing = true
-            focusRequest += 1
-            ownBoxWatch = tab.id
+            if coverExtensionNewTab(tab) {
+                editing = true
+                focusRequest += 1
+            } else {
+                editing = false
+            }
             rememberSession()
             Extensions.shared.offerNewTabPage(into: tab)
             return
@@ -5274,10 +5278,34 @@ final class Browser: NSObject, ObservableObject {
         if #available(macOS 15.4, *) { Extensions.shared.offerNewTabPage(into: tab) }
     }
 
-    /// The extension's new tab page ⌘T just opened under the field, until
-    /// it has loaded: if it puts the caret in a box of its own as it does,
-    /// the field goes away and the keys are the page's (#1714).
-    private var ownBoxWatch: Tab.ID?
+    /// The extension's new tab page ⌘T just opened, until it has loaded,
+    /// and whose page it is. `trusted`: opened with no field over it, as the
+    /// page focused a box of its own the last time (see coverExtensionNewTab).
+    private struct OwnBoxWatch {
+        let tab: Tab.ID
+        let extensionID: String
+        let trusted: Bool
+    }
+    private var ownBoxWatch: OwnBoxWatch?
+
+    /// The extension's new tab page focused a box of its own as it loaded
+    /// the last time it was opened, so the next ⌘T leaves the field down
+    /// and the page takes the keys at once, rather than the field coming up
+    /// and going away again a moment later.
+    static func ownBoxKey(_ extensionID: String) -> String { "extensions.newtab.ownbox.\(extensionID)" }
+
+    /// Sets the watch on the extension's new tab page ⌘T just opened, and
+    /// says whether the field should come up over it: true unless that
+    /// extension's page focused a box of its own last time.
+    private func coverExtensionNewTab(_ tab: Tab) -> Bool {
+        guard #available(macOS 15.4, *), let id = Extensions.shared.newTabPageID else {
+            ownBoxWatch = nil
+            return true
+        }
+        let trusted = Store.settings.bool(forKey: Browser.ownBoxKey(id))
+        ownBoxWatch = OwnBoxWatch(tab: tab.id, extensionID: id, trusted: trusted)
+        return !trusted
+    }
 
     /// An extension's new tab page with a search box of its own, focused as
     /// it loads (`autofocus`, or `focus()` from its script): the field over
@@ -5287,18 +5315,21 @@ final class Browser: NSObject, ObservableObject {
     /// typed into the field, or another tab, and nothing changes. Asked as
     /// it finishes loading and twice more within a second, for a page whose
     /// script focuses its box a moment later.
+    ///
+    /// What it finds is kept for that extension: the next ⌘T opens its page
+    /// with no field at all (`trusted`). If that page then focuses nothing,
+    /// the field comes up after all, and is kept up the time after.
     private func watchOwnBox(_ tab: Tab, tries: Int = 3) {
-        guard ownBoxWatch == tab.id, activeID == tab.id, editing, typed.isEmpty,
-              let web = tab.built
+        guard let watch = ownBoxWatch, watch.tab == tab.id, stillWatching(watch), let web = tab.built
         else { ownBoxWatch = nil; return }
         web.evaluateInSearch(Browser.ownBox) { [weak self, weak tab] value in
             MainActor.assumeIsolated {
-                guard let self, let tab else { return }
-                guard self.ownBoxWatch == tab.id, self.activeID == tab.id, self.editing, self.typed.isEmpty
+                guard let self, let tab, let watch = self.ownBoxWatch, watch.tab == tab.id, self.stillWatching(watch)
                 else { return }
                 if value as? Bool == true {
                     self.ownBoxWatch = nil
-                    self.editing = false
+                    Store.settings.set(true, forKey: Browser.ownBoxKey(watch.extensionID))
+                    if !watch.trusted { self.editing = false }
                 } else if tries > 1 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self, weak tab] in
                         guard let self, let tab else { return }
@@ -5306,9 +5337,22 @@ final class Browser: NSObject, ObservableObject {
                     }
                 } else {
                     self.ownBoxWatch = nil
+                    guard watch.trusted else { return }
+                    // Kept down for a box the page no longer focuses: the
+                    // field comes up after all, and next time from the start.
+                    Store.settings.removeObject(forKey: Browser.ownBoxKey(watch.extensionID))
+                    self.typed = ""
+                    self.editing = true
+                    self.focusRequest += 1
                 }
             }
         }
+    }
+
+    /// The tab is still in front and nothing has changed since ⌘T: the
+    /// field still up and empty over it, or, kept down, still down.
+    private func stillWatching(_ watch: OwnBoxWatch) -> Bool {
+        activeID == watch.tab && typed.isEmpty && editing != watch.trusted
     }
 
     /// Whether the page's focus is in a box you type into: a text field,
@@ -5353,9 +5397,9 @@ final class Browser: NSObject, ObservableObject {
             var placed = row
             placed.insert(tab, at: endOfGroup(id, in: row))
             tabs = placed
-            // The field over the extension's page takes the keys (#1627).
-            editing = true
-            ownBoxWatch = tab.id
+            // The field over the extension's page takes the keys (#1627),
+            // unless that page focused a box of its own last time.
+            editing = coverExtensionNewTab(tab)
         } else {
             tab = Tab(configuration: Web.configuration(space: spaceID))
             prepare(tab)
@@ -10402,7 +10446,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // done, and it is shown.
         (webView as? PageView)?.showFirstFrame()
         guard let tab = anyTab(for: webView), let url = tab.address else { return }
-        if ownBoxWatch == tab.id { watchOwnBox(tab) }
+        if ownBoxWatch?.tab == tab.id { watchOwnBox(tab) }
         let typed = typedTo.removeValue(forKey: tab.id)
         tab.uncover()
         // And again once it has all come in, for a page that drew its look

@@ -12,6 +12,9 @@ with only a new tab page, allowed to replace new tabs:
 - script: the page's script focuses its box 300 ms after loading;
 - none: no box focused, so the field comes up over the page, as #1627 made
   it (Tests/newtab_extension_focus.py covers that case in full).
+
+A page that focused its box is remembered: from the next ⌘T on, the field
+never comes up over it, not even for the moment before the page loads.
 """
 import json
 import subprocess
@@ -49,8 +52,15 @@ def add(path, name):
         if found: return found[0]
         time.sleep(0.2)
     raise RuntimeError(f"{name} didn't load")
+flashed = False
 def cmd_t():
-    sv.cmd({"do": "press", "code": 17, "chars": "t", "mods": ["cmd"]}); time.sleep(2.0)
+    """⌘T, watching the field for 2 s: `flashed` says whether it was ever up."""
+    global flashed
+    sv.cmd({"do": "press", "code": 17, "chars": "t", "mods": ["cmd"]})
+    flashed, end = False, time.time() + 2.0
+    while time.time() < end:
+        flashed = flashed or bool(field().get("editing"))
+        time.sleep(0.05)
     st = sv.sp("state")
     return next(x for x in st["tabs"] if x["id"] == st["activeID"])
 def field(): return sv.cmd({"do": "sitesearch", "action": "state"})
@@ -79,6 +89,9 @@ try:
             else:
                 t.ok(f"{case} ⌘T #{n}: the page's box is focused", focused == "box", focused)
                 t.ok(f"{case} ⌘T #{n}: no field over the page", not f.get("editing"), f)
+                if n == 3:
+                    # Remembered from ⌘T #2: the field never came up at all.
+                    t.ok(f"{case} ⌘T #{n}: the field never showed, even for a moment", not flashed)
                 t.ok(f"{case} ⌘T #{n}: the page has the keys", keys(), sv.cmd({"do": "probe"}).get("pageActivity"))
                 sv.cmd({"do": "press", "code": 7, "chars": "x", "mods": []}); time.sleep(0.6)
                 value = sv.ev(tab["id"], "box.value")
