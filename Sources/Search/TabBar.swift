@@ -1034,7 +1034,7 @@ private struct TabPill: View, Equatable {
                         Ring(size: 11)
                     } else if prefs.glyph == .icons, let icon = tab.icon {
                         Mark(icon: icon, letter: tab.pin ?? "", size: 16, dim: tab.asleep,
-                             contrast: prefs.highContrastText)
+                             contrast: prefs.highContrastText, backdrop: true)
                     } else {
                         Text(tab.pin ?? "")
                             .font(.system(size: 12, weight: .medium))

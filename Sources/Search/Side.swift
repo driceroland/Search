@@ -2248,7 +2248,7 @@ private struct PinSquare: View, Equatable {
                 Ring(size: scale * 11 / 34)
             } else if prefs.glyph == .icons, let icon = tab.icon {
                 Mark(icon: icon, letter: tab.pin ?? "", size: scale * 16 / 34, dim: tab.asleep,
-                     contrast: prefs.highContrastText)
+                     contrast: prefs.highContrastText, backdrop: true)
             } else {
                 Text(tab.pin ?? "")
                     .font(.system(size: scale * 12 / 34, weight: .medium))

@@ -779,6 +779,9 @@ struct Mark: View {
     /// text), instead of the soft grey a resting mark usually wears: the
     /// ground's own, as the doors' (see Door), so it still reads on glass.
     var contrast = false
+    /// A plate behind an icon that would fade into a pinned square
+    /// (IconBackdrop, idea 1454).
+    var backdrop = false
 
     var body: some View {
         Group {
@@ -798,6 +801,7 @@ struct Mark: View {
                     .interpolation(.high)
                     .frame(width: size, height: size)
                     .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+                    .background { if backdrop { IconPlate(icon: icon, size: size) } }
             } else {
                 Text(letter)
                     .font(.system(size: size * 0.56, weight: .medium))
