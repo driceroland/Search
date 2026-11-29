@@ -1061,6 +1061,7 @@ struct SettingsPanel: View {
         case "tabs.clickKeepsName": Switch(on: $prefs.tabClickKeepsName)
         case "tabs.clickRenames": Switch(on: $prefs.tabClickRenames)
         case "tabs.doubleClickTitleBar": Switch(on: $prefs.tabRowDoubleClickLikeTitleBar)
+        case "tabs.tidy": Switch(on: $prefs.tidiesTitles)
         case "note.groups", "note.awake": Always()
         default: EmptyView()
         }

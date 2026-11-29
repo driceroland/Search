@@ -2566,7 +2566,7 @@ private struct SideRow: View, Equatable {
                     // The page is translated (Translate.swift).
                     TranslateSign(tab: tab, colour: colour)
                     TitleAtRest(label: tab.label, rest: rest, shown: atRest, hovering: hovering,
-                                size: prefs.sideTitle, colour: ink, roomy: true, dim: putAway || dim, memory: memory)
+                                size: prefs.sideTitle, colour: ink, roomy: true, dim: putAway || dim, memory: memory, tidy: tab.glint)
                 }
             }
             // Pushed to the leading edge by its frame, not a Spacer: the
