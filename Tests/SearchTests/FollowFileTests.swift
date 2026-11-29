@@ -55,6 +55,8 @@ final class FollowFileTests: XCTestCase {
             "addressPlace",
             // A double click beside the tabs acts as the title bar (idea 1447).
             "tabRowDoubleClickLikeTitleBar",
+            // Pinned extensions at the address (#1793).
+            "extensionsAtAddress",
         ])
     }
 

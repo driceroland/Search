@@ -984,6 +984,11 @@ struct SettingsPanel: View {
                 get: { prefs.doorsUp },
                 set: { on in withAnimation(Motion.glide) { prefs.doorsUp = on } }
             ))
+        case "extensions.atAddress":
+            Switch(on: Binding(
+                get: { prefs.extensionsAtAddress },
+                set: { on in withAnimation(Motion.glide) { prefs.extensionsAtAddress = on } }
+            ))
         case "helm.shown":
             Ticks(items: [("Back", Binding(get: { !prefs.hidesBack }, set: { on in withAnimation(Motion.glide) { prefs.hidesBack = !on } })),
                           ("Forward", Binding(get: { !prefs.hidesForward }, set: { on in withAnimation(Motion.glide) { prefs.hidesForward = !on } })),
