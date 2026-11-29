@@ -23,13 +23,26 @@ enum IconBackdrop {
     /// icons; most site icons are drawn for a white page and pass well
     /// over 2:1 on it, so only those that really fade get one.
     static let least = 1.9
+    /// An icon with this share of its pixels standing out from the square
+    /// reads already: X's white cross on its own black tile, a white glyph
+    /// on a dark badge. Only an icon that is one tone all over fades.
+    static let readable = 0.08
 
     /// What the icon needs on a square of the given look, if anything.
     static func kind(for icon: NSImage, dark: Bool) -> Kind? {
         guard !icon.isTemplate, let shade = shade(of: icon) else { return nil }
         let ground = dark ? darkGround : lightGround
-        guard contrast(shade, ground) < least else { return nil }
+        guard contrast(shade.mean, ground) < least else { return nil }
+        guard (dark ? shade.lightShare : shade.darkShare) < readable else { return nil }
         return dark ? .light : .dark
+    }
+
+    /// What was measured of an icon: its mean luminance, and the share of
+    /// it that stands out (3:1) on the dark square and on the light one.
+    struct Shade: Equatable {
+        let mean: Double
+        let lightShare: Double
+        let darkShare: Double
     }
 
     static func contrast(_ a: Double, _ b: Double) -> Double {
@@ -40,7 +53,7 @@ enum IconBackdrop {
     /// the same NSImage is handed to every square wearing it (Favicons).
     /// Weakly, so an icon dropped is forgotten with it. nil when it has
     /// nothing opaque enough to judge.
-    static func shade(of icon: NSImage) -> Double? {
+    static func shade(of icon: NSImage) -> Shade? {
         if let known = shades.object(forKey: icon) { return known.value }
         let measured = measure(icon)
         shades.setObject(Box(measured), forKey: icon)
@@ -51,15 +64,15 @@ enum IconBackdrop {
     private(set) static var measured = 0
 
     private final class Box: NSObject {
-        let value: Double?
-        init(_ value: Double?) { self.value = value }
+        let value: Shade?
+        init(_ value: Shade?) { self.value = value }
     }
 
     private static let shades = NSMapTable<NSImage, Box>.weakToStrongObjects()
 
     /// The mean relative luminance of its pixels that are more there than
     /// not, drawn at 16×16: what the eye sees against the square.
-    private static func measure(_ icon: NSImage) -> Double? {
+    private static func measure(_ icon: NSImage) -> Shade? {
         measured += 1
         let side = 16
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
@@ -75,7 +88,10 @@ enum IconBackdrop {
             return true
         }
         guard drawn else { return nil }
-        var total = 0.0, weight = 0.0
+        var total = 0.0, weight = 0.0, light = 0.0, darkWeight = 0.0
+        // 3:1 against each square's luminance.
+        let lightEnough = 3 * (darkGround + 0.05) - 0.05
+        let darkEnough = (lightGround + 0.05) / 3 - 0.05
         for index in stride(from: 0, to: pixels.count, by: 4) {
             let alpha = Double(pixels[index + 3]) / 255
             guard alpha > 0.5 else { continue }
@@ -87,8 +103,11 @@ enum IconBackdrop {
             let lum = 0.2126 * channel(pixels[index]) + 0.7152 * channel(pixels[index + 1]) + 0.0722 * channel(pixels[index + 2])
             total += lum * alpha
             weight += alpha
+            if lum >= lightEnough { light += alpha }
+            if lum <= darkEnough { darkWeight += alpha }
         }
-        return weight > 0 ? total / weight : nil
+        guard weight > 0 else { return nil }
+        return Shade(mean: total / weight, lightShare: light / weight, darkShare: darkWeight / weight)
     }
 }
 

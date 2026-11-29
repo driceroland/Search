@@ -46,6 +46,20 @@ final class IconBackdropTests: XCTestCase {
         let template = icon(.black)
         template.isTemplate = true
         XCTAssertNil(IconBackdrop.kind(for: template, dark: true), "Search's own symbols take the row's ink")
+        // X's icon: a white cross on its own black tile reads on the dark
+        // square, and the yellow badge with a black glyph on the light one.
+        let x = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).fill()
+            NSColor.white.setStroke()
+            for (a, b) in [(NSPoint(x: 8, y: 8), NSPoint(x: 24, y: 24)), (NSPoint(x: 8, y: 24), NSPoint(x: 24, y: 8))] {
+                let line = NSBezierPath(); line.move(to: a); line.line(to: b); line.lineWidth = 4; line.stroke()
+            }
+            return true
+        }
+        XCTAssertNil(IconBackdrop.kind(for: x, dark: true), "A tile that carries its own light glyph reads")
+        let badge = icon(NSColor(srgbRed: 1, green: 0.93, blue: 0.3, alpha: 1), ring: .black)
+        XCTAssertNil(IconBackdrop.kind(for: badge, dark: false), "A pale badge with a dark ring reads")
         let empty = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { _ in true }
         XCTAssertNil(IconBackdrop.kind(for: empty, dark: false), "Nothing opaque, nothing to judge")
     }
