@@ -4076,12 +4076,163 @@ enum ExtensionShims {
         const offset = id - madeBase, k = offset % madeStride, from = (offset - k) / madeStride;
         return k && present.has(from) ? from : null;
       };
+      // A pattern's choices written out one rule each, as expandRegex does,
+      // but keeping the groups a redirect's substitution reads by number:
+      // each rule comes with the numbers its groups had in the pattern as
+      // written, in the order they stand in the rule (null for one the
+      // pattern didn't have, a `(?:…)` kept as `(…)` for a count after it),
+      // and the words a choice it reads had where they are fixed in it.
+      // [] for a pattern that can't be written without what WebKit refuses.
+      const expandNumbered = (source, limit = 24) => {
+        let i = 0, ng = 0;
+        const counted = (atom) => {
+          const m = /^\{(\d+)(,(\d*))?\}/.exec(source.slice(i));
+          if (!m) return atom;
+          const least = Number(m[1]), most = m[2] === undefined ? least : m[3] === "" ? null : Number(m[3]);
+          if (most === null || most < least || most > 12) return null;
+          i += m[0].length;
+          return { t: atom.t.repeat(least) + (atom.t + "?").repeat(most - least), g: atom.g, b: atom.b };
+        };
+        const alternatives = () => {
+          let options = [{ t: "", g: [], b: {} }];
+          const all = [];
+          while (i < source.length) {
+            const c = source[i];
+            if (c === "\\") {
+              const kind = source[i + 1];
+              const size = kind === "x" ? 4 : kind === "c" ? 3
+                : kind === "u" ? (source[i + 2] === "{" ? source.indexOf("}", i) + 1 - i : 6) : 2;
+              if (size < 2 || /[1-9]/.test(kind || "")) return null;
+              const t = source.slice(i, i + size);
+              i += size;
+              const piece = counted({ t, g: [], b: {} });
+              if (piece === null) return null;
+              options = options.map((o) => ({ t: o.t + piece.t, g: o.g, b: { ...o.b } }));
+              continue;
+            }
+            if (c === "[") {
+              let j = i + 1;
+              if (source[j] === "^") j++;
+              if (source[j] === "]") j++;
+              while (j < source.length && source[j] !== "]") { if (source[j] === "\\") j++; j++; }
+              const t = source.slice(i, j + 1);
+              i = j + 1;
+              const piece = counted({ t, g: [], b: {} });
+              if (piece === null) return null;
+              options = options.map((o) => ({ t: o.t + piece.t, g: o.g, b: { ...o.b } }));
+              continue;
+            }
+            if (c === "|") { all.push(...options); options = [{ t: "", g: [], b: {} }]; i++; continue; }
+            if (c === ")") break;
+            if (c === "(") {
+              i++;
+              const flat = source.startsWith("?:", i);
+              if (flat) i += 2;
+              else if (source[i] === "?") return null;
+              const num = flat ? null : ++ng;
+              const inner = alternatives();
+              if (inner === null || source[i] !== ")") return null;
+              i++;
+              const q = source[i];
+              // A choice inside a repeated or counted group can't be written
+              // out (and a count would copy the group, renumbering what a
+              // substitution reads after it).
+              if (q === "{" || ((q === "*" || q === "+" || q === "?") && inner.length > 1)) return null;
+              const quant = (q === "*" || q === "+" || q === "?") ? q : null;
+              if (quant) i++;
+              if (inner.length > 1) {
+                // (a|b): the group is gone in each rule. Where the choice a
+                // rule reads is fixed words with no groups of its own, they
+                // go in with the rule, under the group's number.
+                options = options.flatMap((o) => inner.map((x) => ({
+                  t: o.t + x.t,
+                  g: [...o.g, ...x.g],
+                  b: { ...o.b, ...x.b, ...((num !== null && x.g.length === 0) ? { [num]: x.t } : {}) },
+                })));
+                if (options.length > limit) return null;
+                continue;
+              }
+              const x = inner[0];
+              if (flat) {
+                if (quant) {
+                  // (?:X)? can't stay non-capturing for WebKit, and can't be
+                  // spliced with the count on it: it becomes a group the
+                  // pattern didn't have, which no substitution reads.
+                  options = options.map((o) => ({
+                    t: o.t + "(" + x.t + ")" + quant, g: [...o.g, null, ...x.g], b: { ...o.b, ...x.b },
+                  }));
+                } else {
+                  options = options.flatMap((o) => [{ t: o.t + x.t, g: [...o.g, ...x.g], b: { ...o.b, ...x.b } }]);
+                }
+              } else {
+                options = options.map((o) => ({
+                  t: o.t + "(" + x.t + ")" + (quant || ""), g: [...o.g, num, ...x.g], b: { ...o.b, ...x.b },
+                }));
+              }
+              if (options.length > limit) return null;
+              continue;
+            }
+            i++;
+            if (/[.\w/:-]/.test(c)) {
+              const piece = counted({ t: c, g: [], b: {} });
+              if (piece === null) return null;
+              options = options.map((o) => ({ t: o.t + piece.t, g: o.g, b: { ...o.b } }));
+            } else {
+              options = options.map((o) => ({ t: o.t + c, g: o.g, b: { ...o.b } }));
+            }
+          }
+          all.push(...options);
+          return all.length > limit ? null : all;
+        };
+        const out = alternatives();
+        return out === null || i !== source.length ? null : out;
+      };
+      // One rule's pattern written out choice by choice, with its redirect's
+      // substitution reading the groups each choice keeps: `\2` becomes the
+      // number the group has in that choice, and a choice the substitution
+      // reads whole becomes its fixed words. null where a number it reads
+      // is gone in a way no words can stand in for.
+      const spreadSubstitution = (rule) => {
+        const c = rule.condition, pattern = c && c.regexFilter;
+        const substitution = rule.action && rule.action.redirect && rule.action.redirect.regexSubstitution;
+        if (typeof pattern !== "string" || typeof substitution !== "string") return null;
+        const branches = expandNumbered(pattern);
+        if (!branches || !branches.length) return null;
+        const out = [];
+        for (const { t, g, b } of branches) {
+          let ok = true;
+          const rewritten = substitution.replace(/\\([1-9])/g, (m, d) => {
+            const at = g.indexOf(Number(d));
+            if (at !== -1) return "\\" + (at + 1);
+            if (Object.prototype.hasOwnProperty.call(b, d) && !/\\/.test(b[d])) return b[d];
+            ok = false;
+            return m;
+          });
+          if (!ok) return null;
+          out.push({ regexFilter: t, substitution: rewritten });
+        }
+        return out;
+      };
       const spread = (name, rule, taken) => {
         const c = rule && rule.condition;
         const pattern = c && c.regexFilter;
         if (typeof pattern !== "string" || !/\||\(\?:|\{\d/.test(pattern)) return [rule];
         const substitution = rule.action && rule.action.redirect && rule.action.redirect.regexSubstitution;
-        if (typeof substitution === "string" && /\\[1-9]/.test(substitution)) return [rule];
+        // A redirect reading the groups by number: write the pattern's
+        // choices out with the numbers following the groups each choice
+        // keeps (see spreadSubstitution). Where a number it reads is gone,
+        // the rule stays whole, for WebKit to take or refuse as before.
+        if (typeof substitution === "string" && /\\[1-9]/.test(substitution)) {
+          const split = spreadSubstitution(rule);
+          if (split) {
+            const ids = madeIds(rule.id);
+            if (split.length > 1 && (ids.length < split.length - 1 || ids.slice(0, split.length - 1).some((id) => taken.has(id)))) return [rule];
+            return split.map(({ regexFilter, substitution }, k) => ({ ...rule, id: k === 0 ? rule.id : ids[k - 1],
+              action: { ...rule.action, redirect: { ...rule.action.redirect, regexSubstitution: substitution } },
+              condition: { ...c, regexFilter } }));
+          }
+          return [rule];
+        }
         const patterns = expandRegex(pattern);
         if (!patterns || !patterns.length) return [rule];
         const ids = madeIds(rule.id);
@@ -4320,9 +4471,21 @@ enum ExtensionShims {
           if (!r) return [];
           const c = r.condition, pattern = c && c.regexFilter;
           // A redirect's \1 counts groups a split takes away: such a rule is
-          // kept whole, as spread leaves it, for WebKit to take or refuse.
+          // written out with the numbers following the groups, the same as
+          // a dynamic one (see spreadSubstitution), and kept whole only
+          // where no words can stand in for a number it reads.
           const substitution = r.action && r.action.redirect && r.action.redirect.regexSubstitution;
           const whole = typeof substitution === "string" && /\\[1-9]/.test(substitution);
+          if (whole && typeof pattern === "string" && /\||\(\?:|\{\d/.test(pattern)) {
+            const split = spreadSubstitution(r);
+            if (!split || !split.length || split.length > keptStride) {
+              try { native("debug.error", ["declarativeNetRequest: session rule " + r.id + " left out — its regex can't be split into ones WebKit takes"]).catch(() => {}); } catch (x) {}
+              return [];
+            }
+            return split.map(({ regexFilter, substitution }, k) => ({ ...r, id: keptBase + r.id * keptStride + k,
+              action: { ...r.action, redirect: { ...r.action.redirect, regexSubstitution: substitution } },
+              condition: { ...c, regexFilter } }));
+          }
           const patterns = typeof pattern === "string" && !whole && /\||\(\?:|\{\d/.test(pattern) ? expandRegex(pattern) : [pattern];
           if (!patterns || !patterns.length || patterns.length > keptStride) {
             try { native("debug.error", ["declarativeNetRequest: session rule " + r.id + " left out — its regex can't be split into ones WebKit takes"]).catch(() => {}); } catch (x) {}

@@ -19,6 +19,12 @@ shape checks it:
 - a redirect with a pattern beside a list of sites, `\\.listed\\.invalid\\/go`,
   acts on that site, and not on a page elsewhere whose address carries the
   same text (WebKit would take the pattern for every site);
+- a redirect reading numbered groups from a pattern with choices, as
+  Clickbait Remover for YouTube writes it
+  (`…/(vi|vi_webp)/…/(default|…)…` → `…/\1/…\5`), images only with an
+  optional custom suffix, as a session rule and as a dynamic one: each
+  loads, and each sends its addresses to the fixed file (before, both
+  were left out whole);
 - a header rule of that shape with a condition on a response's headers is
   still left out, pinned or not.
 """
@@ -78,8 +84,25 @@ chrome.declarativeNetRequest.getSessionRules().then((old) => chrome.declarativeN
         { header: 'Referer', operation: 'set', value: 'https://www.google.com/' } ] },
       condition: { regexFilter: '\\\\.listed\\\\.invalid\\\\/hdr', requestDomains: ['listed.invalid'],
         responseHeaders: [{ header: 'content-type', values: ['text/html'] }], resourceTypes: ['main_frame'] } },
+    // A redirect reading numbered groups from a pattern with choices, as
+    // Clickbait Remover for YouTube writes it: kept as one rule per
+    // choice, with the numbers following the groups each choice keeps.
+    { id: 8, priority: 1, action: { type: 'redirect',
+        redirect: { regexSubstitution: 'http://127.0.0.1:__PORT__/done/\\\\1.jpg\\\\3' } },
+      condition: { regexFilter: '^http://127\\.0\\.0\\.1:[0-9]+/(vi|vi_webp)/pose/(default|hqdefault)\\.jpg(.*)' } },
   ],
-})).then(() => chrome.storage.session.set({ ready: true }), (e) => chrome.storage.session.set({ ready: String(e && e.message || e) }));
+})).then(() => chrome.declarativeNetRequest.getDynamicRules().then((old) => chrome.declarativeNetRequest.updateDynamicRules({
+  removeRuleIds: old.map((r) => r.id),
+  addRules: [
+    // The same shape, as a dynamic rule: written out the same way. The
+    // full Clickbait shape: five filename choices, an optional custom
+    // suffix group, images only.
+    { id: 10, priority: 1, action: { type: 'redirect',
+        redirect: { regexSubstitution: 'http://127.0.0.1:__PORT__/done/\\\\1.jpg\\\\5' } },
+      condition: { regexFilter: '^http://127\\.0\\.0\\.1:[0-9]+/(vi|vi_webp)/(.*)/(default|hqdefault|mqdefault|sddefault|hq720)(_custom_[0-9]+)?\\.jpg(.*)',
+        resourceTypes: ['image'] } },
+  ],
+}))).then(() => chrome.storage.session.set({ ready: true }), (e) => chrome.storage.session.set({ ready: String(e && e.message || e) }));
 """,
     "blocked.html": "<!doctype html><title>Blocked</title><p>blocked</p>",
     "page.html": "<!doctype html><title>page</title>",
@@ -101,6 +124,11 @@ class Pages(sv.H):
             body, kind = b"<!doctype html><title>uncounted</title><script src='/meter1234.js'></script>", "text/html"
         elif self.path.startswith("/meter-page"):
             body, kind = b"<!doctype html><title>free</title><script src='/metering.js'></script>", "text/html"
+        elif self.path.startswith("/done/"):
+            body, kind = b"fixed", "text/plain"
+        elif self.path.startswith(("/vi/", "/vi_webp/", "/pose/")):
+            # Reached only if no redirect rule sent the request to /done/.
+            body, kind = b"unfixed", "text/plain"
         else:
             return super().do_GET()
         self.send_response(200)
@@ -143,6 +171,8 @@ def look(url, within=8):
     return tab
 
 
+
+
 def wait_for(name, within=30):
     end = time.time() + within
     while time.time() < end:
@@ -182,7 +212,7 @@ def main():
         folder = work / "shapes"
         folder.mkdir()
         for name, body in FILES.items():
-            (folder / name).write_text(body)
+            (folder / name).write_text(body.replace("__PORT__", str(PORT)))
         sv.cmd({"do": "ext-folder", "path": str(folder), "yes": True})
         ext = wait_for("ShapesLike")
         t.ok("the extension with these rule shapes loads", ext is not None)
@@ -208,7 +238,79 @@ def main():
              pinned.get("regexFilter", "").startswith("^") and "requestDomains" not in pinned, pinned)
         print(f"       pinned: {pinned.get('regexFilter')!r}")
         t.ok("… but not one on a response's headers, which is left out", 7 not in rules, rules.get(7))
-        sv.cmd({"do": "close", "id": page})
+        t.ok("the redirect reading groups is kept as a session rule", 8 in rules, sorted(rules))
+        dyn = {r["id"] for r in read(page, "chrome.declarativeNetRequest.getDynamicRules()") or []}
+        t.ok("and as a dynamic rule", dyn == {10}, sorted(dyn))
+        sv.cmd({"do": "close", "id": page })
+
+
+        def fresh_site():
+            """A new tab: resource-timing entries start empty in each one."""
+            seen = {t["id"] for t in sv.cmd({"do": "tabs"})["tabs"]}
+            sv.cmd({"do": "open", "url": f"{BASE}/plain"})
+            end = time.time() + 8
+            tab = None
+            while time.time() < end:
+                tabs = [t for t in sv.cmd({"do": "tabs"})["tabs"] if t["id"] not in seen]
+                tab = tabs[-1] if tabs else None
+                if tab and not tab["loading"]:
+                    break
+                time.sleep(0.25)
+            return tab
+
+        def imgEntries(tab, path):
+            """Load path as an image (image rules name images; the session
+            rule names everything) and return the resource-timing entry
+            names: a redirect shows up under the fixed file's address
+            (WebKit leaves redirectCount unset)."""
+            sv.ev(tab["id"], f"""window.__o = 'pending';
+                new Promise((done) => {{
+                    const img = new Image();
+                    img.onload = img.onerror = () => done();
+                    img.src = '{path}';
+                    setTimeout(done, 8000);
+                }}).then(() => {{
+                    window.__o = JSON.stringify(performance.getEntriesByType('resource').map((e) => e.name));
+                }}); 1""")
+            end = time.time() + 12
+            while time.time() < end:
+                got = sv.ev(tab["id"], "window.__o")
+                if got != "pending":
+                    print("ENTRIES for", path, ":", got, flush=True)
+                    return json.loads(got) if isinstance(got, str) else got
+                time.sleep(0.25)
+            return None
+
+        site = fresh_site()
+        if site:
+            t.ok("… but not one no choice names",
+                  imgEntries(site, "/vi/abc/maxresdefault.jpg") == [f"{BASE}/vi/abc/maxresdefault.jpg"])
+            sv.cmd({"do": "close", "id": site["id"]})
+        site = fresh_site()
+        if site:
+            t.ok("the dynamic redirect sends its addresses to the fixed file",
+                  imgEntries(site, "/vi/abc/default.jpg") == [f"{BASE}/done/vi.jpg"])
+            sv.cmd({"do": "close", "id": site["id"]})
+        site = fresh_site()
+        if site:
+            t.ok("… in every choice of the pattern",
+                  imgEntries(site, "/vi/abc/hqdefault.jpg") == [f"{BASE}/done/vi.jpg"])
+            sv.cmd({"do": "close", "id": site["id"]})
+        site = fresh_site()
+        if site:
+            t.ok("… and for webp choices",
+                  imgEntries(site, "/vi_webp/abc/sddefault_custom_0.jpg") == [f"{BASE}/done/vi_webp.jpg"])
+            sv.cmd({"do": "close", "id": site["id"]})
+        site = fresh_site()
+        if site:
+            t.ok("the session redirect sends its addresses to the fixed file",
+                  imgEntries(site, "/vi/pose/default.jpg") == [f"{BASE}/done/vi.jpg"])
+            sv.cmd({"do": "close", "id": site["id"]})
+        site = fresh_site()
+        if site:
+            t.ok("… in every choice of the pattern, kept",
+                  imgEntries(site, "/vi_webp/pose/hqdefault.jpg") == [f"{BASE}/done/vi_webp.jpg"])
+            sv.cmd({"do": "close", "id": site["id"]})
 
         tab = look(f"{BASE}/ua-page")
         t.ok("a page is sent the User-Agent the rule sets", tab and tab["title"] == "ShapesBot/1.0", tab)
