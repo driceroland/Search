@@ -818,6 +818,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var imageFrame: WKFrameInfo? { images.frame }
     var searchName: (() -> String?)?
     var onSearch: ((Tab, String) -> Void)?
+    /// Bookmark This Page in the page's right-click menu (Browser.bookmark),
+    /// and whether the page is kept already, for its title.
+    var onBookmark: ((Tab) -> Void)?
+    var isKept: ((Tab) -> Bool)?
     /// "Add to Search" was pressed on the Chrome Web Store page this tab shows.
     var onStoreAdd: ((Tab) -> Void)?
     /// The middle button was let go over a link. The browser opens it in a
@@ -1196,6 +1200,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.onMenuClosed = { [weak self] in self?.popupGesture.menuClosed() }
         web.onKeys = { [weak self] in if let self { self.onKeys?(self) } }
         web.searchName = { [weak self] in self?.searchName?() }
+        web.bookmarked = { [weak self] in self.flatMap { $0.isKept?($0) } ?? false }
+        web.onBookmark = { [weak self] in if let self { self.onBookmark?(self) } }
         web.translating = { [weak self] in self.map { $0.translator != nil && $0.translation?.failed != true } ?? false }
         web.onTranslate = { [weak self] in self?.toggleTranslation() }
         web.onImage = { [weak self] url, copy in
@@ -2715,6 +2721,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.onTouch = nil
         web.onKeys = nil
         web.searchName = nil
+        web.bookmarked = nil
+        web.onBookmark = nil
         web.translating = nil
         web.onTranslate = nil
         web.onImage = nil
@@ -3101,6 +3109,21 @@ final class PageView: WKWebView {
             clean.representedObject = url
             menu.insertItem(clean, at: index + 1)
         }
+        // Bookmark This Page (Settings › Bookmarks from the right-click
+        // menu): on the page itself, where Reload is, after Copy Clean Link
+        // if that is there. Not over a link or a picture, whose menus are
+        // theirs; a private page can be bookmarked from the Bookmarks menu
+        // too, so it is here as well.
+        if Shared.prefs.bookmarksFromMenu, onBookmark != nil,
+           let reload = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierReload" }) {
+            var at = reload + 1
+            if at < menu.items.count, menu.items[at].identifier?.rawValue == "SearchCopyCleanLink" { at += 1 }
+            let item = NSMenuItem(title: bookmarked?() == true ? "Edit Bookmark\u{2026}" : "Bookmark This Page",
+                                  action: #selector(bookmarkPage(_:)), keyEquivalent: "")
+            item.identifier = NSUserInterfaceItemIdentifier("SearchBookmarkPage")
+            item.target = self
+            menu.insertItem(item, at: at)
+        }
         // The bench's linkmenu: the item it names is chosen as the menu
         // comes up, the way a hand would choose it, and the menu goes.
         if Store.testing, let title = PageView.picking {
@@ -3161,6 +3184,11 @@ final class PageView: WKWebView {
     var searchName: (() -> String?)?
     var onSearch: ((String) -> Void)?
     private var selection: String?
+    /// Bookmark This Page, or Edit Bookmark… once it is kept: with
+    /// Settings › Bookmarks from the right-click menu on.
+    var bookmarked: (() -> Bool)?
+    var onBookmark: (() -> Void)?
+    @objc private func bookmarkPage(_ item: NSMenuItem) { onBookmark?() }
 
     /// The words selected where the right-click was, read when the menu
     /// opens. The selection of a text field is its own, not the page's, so a

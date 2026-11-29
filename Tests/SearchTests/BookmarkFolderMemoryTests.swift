@@ -65,6 +65,42 @@ final class BookmarkFolderMemoryTests: XCTestCase {
         XCTAssertNil(bookmarks.parent(of: fourth))
     }
 
+    /// Bookmark This Tab / This Page (Settings › Mouse and key habits ›
+    /// Bookmark from the right-click menu): the tab right-clicked, in front
+    /// or not, kept as ⇧⌘B keeps the one in front; kept already, its card.
+    func testBookmarkingATabBehindKeepsThatTabsPage() {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        let bookmarks = browser.bookmarks
+        let saved = bookmarks.lastFolder
+        var made: [Bookmark.ID] = []
+        defer {
+            for id in made { bookmarks.remove(id) }
+            bookmarks.lastFolder = saved
+            browser.closeAll()
+        }
+        bookmarks.lastFolder = nil
+        browser.folded = false
+        let front = try! XCTUnwrap(browser.active)
+        front.restore(url: URL(string: "https://example.com/front-\(UUID().uuidString)")!, title: "front")
+        browser.newTab()
+        let behind = try! XCTUnwrap(browser.active)
+        behind.restore(url: URL(string: "https://example.com/behind-\(UUID().uuidString)")!, title: "behind")
+        browser.select(front)
+        XCTAssertEqual(browser.active?.id, front.id)
+
+        browser.bookmark(behind)
+        let kept = try! XCTUnwrap(bookmarks.bookmark(for: behind.address!))
+        made.append(kept.id)
+        XCTAssertFalse(bookmarks.contains(front.address!), "the tab in front is left alone")
+        XCTAssertEqual(browser.bookmarkCard, kept.id)
+        // Again: the same one, its card, not a second.
+        browser.bookmarkCard = nil
+        browser.bookmark(behind)
+        XCTAssertEqual(browser.bookmarkCard, kept.id)
+        XCTAssertEqual(bookmarks.bookmark(for: behind.address!)?.id, kept.id)
+    }
+
     /// Each profile's bookmarks remember their own folder.
     func testEachProfileRemembersItsOwn() {
         let tag = UUID().uuidString

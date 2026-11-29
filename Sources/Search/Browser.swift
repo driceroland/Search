@@ -276,7 +276,14 @@ final class Browser: NSObject, ObservableObject {
     /// there is nothing to hang the card from, and a word says what
     /// happened instead (#1496).
     func bookmarkCurrent() {
-        guard let tab = active, let url = tab.address else { return }
+        active.map(bookmark)
+    }
+
+    /// One tab's page, as ⇧⌘B does for the tab in front: from the tab's
+    /// right-click menu and the page's, with Settings › Bookmarks from the
+    /// right-click menu on. The card names it and files it whichever tab it is.
+    func bookmark(_ tab: Tab) {
+        guard let url = tab.address else { return }
         let kept = bookmarks.bookmark(for: url)
         guard let id = (kept ?? bookmarks.add(url, title: tab.title))?.id else { return }
         // A new one goes into the folder picked last on the card, not the
@@ -8354,6 +8361,8 @@ final class Browser: NSObject, ObservableObject {
             if copy { copyImage(at: url, in: tab) } else { downloadImage(at: url, from: web) }
         }
         tab.searchName = { [weak self] in self.map { $0.prefs.engine.name(custom: $0.prefs.customEngine) } }
+        tab.onBookmark = { [weak self] tab in self?.bookmark(tab) }
+        tab.isKept = { [weak self] tab in self.flatMap { browser in tab.address.map(browser.bookmarks.contains) } ?? false }
         tab.onSearch = { [weak self] tab, text in
             guard let self, let url = self.searchURL(for: text) else { return }
             // From a private tab, the search is private too (see open(_:foreground:atEnd:from:)).
