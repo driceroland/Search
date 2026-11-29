@@ -11,7 +11,7 @@ line on stdio, nothing but the standard library, and one connection to
 Search, opened at the first tool call, not before.
 
 That first call puts a question in Search's window: "<agent> wants to use
-Search", Allow or Don't Allow. It waits for the answer (two minutes at a
+Search", Allow or Don't Allow. It waits for the answer (45 seconds at a
 time; a call after that goes on waiting). Allowed, the agent works in tabs
 of its own, and the window says so until the agent is done or the person
 presses Stop. Everything that matters is decided in Search, not here: what
@@ -39,8 +39,13 @@ import sys
 
 HOME = os.path.expanduser("~")
 VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"]
-# How long a call waits for the person to answer the question in the window.
-ASKING = 120.0
+# How long a call waits for the person to answer the question in the window,
+# before saying so and returning: under the 60 s a client such as Codex gives
+# a tool call by default. Waiting longer, the client gave up first and the
+# person saw only a timeout; the call still blocked this server, so the next
+# one timed out too. The question stays up in Search, and the next call goes
+# on waiting for the same answer.
+ASKING = 45.0
 
 
 def world_from_args():
