@@ -104,4 +104,16 @@ final class SharedPinsTests: XCTestCase {
         let keys = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any]).keys
         XCTAssertFalse(keys.contains("shared"))
     }
+
+    func testSwipeHoldsOnlyTheRowsBothPagesShareFromTheTop() {
+        let (a, b, c) = (UUID(), UUID(), UUID())
+        let top = SharedRow(pins: [a, b], cells: [CGRect(x: 0, y: 0, width: 50, height: 40), CGRect(x: 56, y: 0, width: 50, height: 40)])
+        let second = SharedRow(pins: [c], cells: [CGRect(x: 0, y: 46, width: 50, height: 40)])
+        let wider = SharedRow(pins: [a, b], cells: [CGRect(x: 0, y: 0, width: 70, height: 40), CGRect(x: 76, y: 0, width: 70, height: 40)])
+        XCTAssertEqual(SideBar.sameLead([top, second], [top, second]), 3)
+        XCTAssertEqual(SideBar.sameLead([top, second], [top]), 2)
+        XCTAssertEqual(SideBar.sameLead([top], [wider]), 0)
+        XCTAssertEqual(SideBar.sameLead([second, top], [top, second]), 0)
+        XCTAssertEqual(SideBar.sameLead([top], []), 0)
+    }
 }
