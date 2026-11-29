@@ -440,7 +440,6 @@ enum PageScripts {
           }
           if (!el) return no('not_found', 'Nothing visible on the page ' + (how === 'css' ? 'matches ' : 'says ') + said);
           var out = { ok: true, role: wanted(el) || role(el), name: name(el).slice(0, 80) };
-          if (hits > 1) out.matches = hits;
           var kept = globalThis[key];
           if (kept && kept.snap === snap) { kept.els.push(el); out.snap = snap; out.index = kept.els.length - 1; }
           else { globalThis[key] = { snap: next, els: [el] }; out.snap = next; out.index = 0; }

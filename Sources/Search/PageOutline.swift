@@ -40,6 +40,9 @@ extension PageScripts {
       // searched, not research.
       var wantRe = want ? new RegExp('(^|[^\\p{L}\\p{N}])' + want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu') : null;
       function has(t) { return !!wantRe && wantRe.test(String(t || '')); }
+      // Where a link goes, without its query and fragment: a token there is
+      // not for finding by guessing it.
+      function bare(h) { return String(h || '').split(/[?#]/)[0]; }
       var high = innerHeight, wide = innerWidth;
       var PRESS = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[contenteditable=""],[contenteditable=true],' +
         '[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=radio],[role=switch],[role=textbox],' +
@@ -305,8 +308,14 @@ extension PageScripts {
           var summary = el.querySelector('summary');
           n = node('collapsed', summary ? cut(summary.innerText, 80) : 'details', el);
           adopt(n, n.label);
-          var inner = Array.prototype.filter.call(el.childNodes, function (c) { return c !== summary; })
-            .map(function (c) { return c.nodeType === 1 && /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(c.tagName) ? '' : c.textContent || ''; }).join(' ');
+          // Its words as they would show, from a copy without what never
+          // shows at any depth: scripts (often JSON), styles, fields, hidden.
+          var copy = el.cloneNode(true);
+          Array.prototype.forEach.call(copy.querySelectorAll('script,style,noscript,template,textarea,input,select,[hidden],[aria-hidden=true]'),
+            function (c) { c.remove(); });
+          var copied = copy.querySelector('summary');
+          if (copied) copied.remove();
+          var inner = copy.textContent || '';
           n.hidden = count(inner);
           if (summary) n.controls.push(summary);
           top().collapsed++;
@@ -357,7 +366,7 @@ extension PageScripts {
             top()[family(kind(el))]++;
             top().controls.push(el);
             if (el.getAttribute('aria-expanded') === 'false') top().collapsed++;
-            if (want && matches.length < 40 && (has(called(el)) || has(el.href))) matches.push({ n: top(), el: el });
+            if (want && matches.length < 40 && (has(called(el)) || has(bare(el.href)))) matches.push({ n: top(), el: el });
             inside++;
           }
         }
@@ -640,7 +649,7 @@ extension PageScripts {
           n.controls.forEach(function (c) {
             var q = choice(c) && question(c);
             if (has(called(c)) || (q && has(q.text))) { item(c); named++; }
-            else if (c.href && has(c.href)) byAddress.push(c);
+            else if (c.href && has(bare(c.href))) byAddress.push(c);
           });
           n.kids.forEach(each);
         })(root);

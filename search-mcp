@@ -466,11 +466,29 @@ def tool_read_page(args):
     return answer
 
 
+class TooLong(Exception):
+    pass
+
+
+def too_long(*_):
+    raise TooLong
+
+
 def matched(text, pattern):
+    """The first match of the agent's pattern in the page's words: at most
+    100,000 characters of them, and a second at most, so a page written to
+    make the pattern backtrack can't hold the connection."""
+    previous = signal.signal(signal.SIGALRM, too_long)
+    signal.setitimer(signal.ITIMER_REAL, 1.0)
     try:
-        found = re.search(pattern, text, re.S | re.I)
+        found = re.search(pattern, text[:100_000], re.S | re.I)
     except re.error as error:
         raise Refusal("bad_request", f"match isn't a regular expression: {error}") from None
+    except TooLong:
+        raise Refusal("bad_request", "match took more than a second: make it simpler, or read less") from None
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
     if not found:
         raise Refusal("no_match", f"Nothing on the page matches {pattern!r}")
     return found.group(1) if found.groups() else found.group(0)
@@ -569,10 +587,8 @@ def tool_run(args):
             elif verb == "wait":
                 cond = step["wait"]
                 cond = {"text": cond} if isinstance(cond, str) else dict(cond or {})
-                if isinstance(cond.get("css"), str):
-                    cond["selector"] = cond.pop("css")
                 request = {"do": "wait_for", "page": page, "timeout": timeout}
-                request.update({k: cond[k] for k in ("text", "url", "selector", "role", "name", "gone") if k in cond})
+                request.update({k: cond[k] for k in ("text", "url", "role", "name", "gone") if k in cond})
                 search.ask(request, float(timeout) + 30)
             elif verb == "read":
                 out.append(reading(step["read"], page, step))
@@ -630,9 +646,10 @@ LOOK = {"type": "boolean", "description": "Return the outline after"}
 SECTION = {"description": "Section id(s) from an outline", "anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}
 STEP_DOC = (
     "Do several steps in ONE call; only read steps return anything. Steps, in order: {open: url} | {go: url} | "
-    "{click: el} | {fill: {el: text|true|false}, submit?: true} | {press: key} | {wait: text|{text,css,url,gone}} | "
+    "{click: el} | {fill: {el: text|true|false}, submit?: true} | {press: key} | {wait: text|{text,url,role,name,gone}} | "
     "{read: page|outline|§section|find:words|css:sel|url|title, match?: regex, chars?: n} | {back: true} | "
-    "{scroll: top|bottom|dy|el}. el: handle, css:<selector>, or the words it says (label, text, placeholder). "
+    "{scroll: top|bottom|dy|el}. el: handle, the words it says (label, text, placeholder), or css:<selector> "
+    "(tags, #id, .class, :nth-child, :not, [name|type|role|aria-label|placeholder|data-testid]; no :has, value, href). "
     "Any step may set page. Stops at the first failure, returning the step, the error and an outline. "
     "Example: [{open: url}, {fill: {Email: a@b.c}}, {click: Send}, {read: css:.result}]"
 )
@@ -706,8 +723,8 @@ TOOLS = [
     (
         "wait_for",
         acting("wait_for", ["page", "text", "url", "selector", "role", "name", "gone", "timeout"]),
-        "Wait until text, url, selector, or role/name holds (gone: until not); none: until loaded.",
-        page_arg({"text": {"type": "string"}, "url": {"type": "string"}, "selector": {"type": "string"},
+        "Wait until text, url, or role/name holds (gone: until not); none: until loaded.",
+        page_arg({"text": {"type": "string"}, "url": {"type": "string"},
                   "role": {"type": "string"}, "name": {"type": "string"}, "gone": {"type": "boolean"},
                   "timeout": SECONDS, "look": LOOK}),
     ),

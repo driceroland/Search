@@ -212,6 +212,61 @@ enum AgentRules {
         }
     }
 
+    /// Whether a CSS selector an agent gives may be used to find or read an
+    /// element: one that can only say where something is, never what a
+    /// field holds or what state it is in. Otherwise a selector is a yes or
+    /// no, asked as often as the agent likes, on a value nothing hands over
+    /// (`body:has(input[value^="hun"])`, `a[href*="token=abc"]`, `:autofill`),
+    /// which is why wait_for takes none. Allowed: tags, ids, classes,
+    /// combinators, `*`, the structural pseudo-classes and :not(), and
+    /// attributes that name or label an element, never one that holds a
+    /// value, an address or content. No escapes.
+    nonisolated static let selectorPseudo: Set<String> = [
+        "first-child", "last-child", "only-child", "nth-child", "nth-of-type", "first-of-type", "last-of-type", "not",
+    ]
+    nonisolated static let selectorAttributes: Set<String> = [
+        "name", "type", "role", "aria-label", "placeholder", "id", "for", "data-testid", "data-test", "data-qa", "data-cy",
+    ]
+    nonisolated static func selector(_ text: String) -> Bool {
+        guard !text.isEmpty, text.count <= 300,
+              text.range(of: #"^[A-Za-z0-9_\-#. >+~,*:()\[\]="']+$"#, options: .regularExpression) != nil else { return false }
+        // Each attribute: [name], [name=value], [name^="value" i]…, on an
+        // allowed name; nothing bracketed, quoted or equated outside one.
+        guard let brackets = try? NSRegularExpression(pattern: #"\[\s*([A-Za-z_-][A-Za-z0-9_-]*)\s*(?:([~|^$*]?=)\s*("[^"\[\]]*"|'[^'\[\]]*'|[A-Za-z0-9_-]+)\s*(?:[is]\s*)?)?\]"#) else { return false }
+        var rest = text
+        for match in brackets.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+            guard let name = Range(match.range(at: 1), in: text), let whole = Range(match.range, in: rest) else { return false }
+            guard selectorAttributes.contains(text[name].lowercased()) else { return false }
+            rest.replaceSubrange(whole, with: "")
+        }
+        guard !rest.contains(where: { "[]=\"'".contains($0) }) else { return false }
+        // Each pseudo-class, an allowed one; never a pseudo-element.
+        guard !rest.contains("::"), let pseudo = try? NSRegularExpression(pattern: #":([A-Za-z-]*)(\()?"#) else { return false }
+        var opened = 0
+        for match in pseudo.matches(in: rest, range: NSRange(rest.startIndex..., in: rest)) {
+            guard let name = Range(match.range(at: 1), in: rest), selectorPseudo.contains(rest[name].lowercased()) else { return false }
+            let call = match.range(at: 2).location != NSNotFound
+            let takes = rest[name].lowercased().hasPrefix("nth") || rest[name].lowercased() == "not"
+            guard call == takes else { return false }
+            if call { opened += 1 }
+        }
+        // Every parenthesis is one of theirs; an nth's is a number like 2n+1.
+        guard rest.filter({ $0 == "(" }).count == opened, rest.filter({ $0 == ")" }).count == opened else { return false }
+        if let nth = try? NSRegularExpression(pattern: #":nth-(?:child|of-type)\(([^)]*)\)"#, options: .caseInsensitive) {
+            for match in nth.matches(in: rest, range: NSRange(rest.startIndex..., in: rest)) {
+                guard let arg = Range(match.range(at: 1), in: rest) else { return false }
+                let said = rest[arg].trimmingCharacters(in: .whitespaces).lowercased()
+                guard said == "odd" || said == "even" || said.range(of: #"^[0-9n+\- ]+$"#, options: .regularExpression) != nil else { return false }
+            }
+        }
+        return true
+    }
+
+    static let badSelector = AgentRefusal(
+        code: "bad_selector", message: "That selector isn't one an agent may use",
+        hint: "Tags, #id, .class, combinators, :nth-child(), :not(), and [name], [type], [role], [aria-label], [placeholder], [id], [for] or [data-testid]; or name the element by the words it says."
+    )
+
     static func condition(_ request: [String: Any], own: Bool) -> Result<Condition, AgentRefusal> {
         if request["selector"] != nil {
             return .failure(AgentRefusal(code: "bad_condition", message: "wait_for takes no selector",
@@ -1314,6 +1369,7 @@ final class AgentControl: ObservableObject {
         func finish(late: Bool = false) {
             guard !answered else { return }
             answered = true
+            guard live(session) else { return answer(AgentRefusal(code: "stopped", message: "Stopped in Search").said) }
             var out = describe(tab, session)
             if late { out["timeout"] = true }
             answer(out)
@@ -1382,6 +1438,7 @@ final class AgentControl: ObservableObject {
         guard let want = find[how] as? String, !want.trimmingCharacters(in: .whitespaces).isEmpty else {
             throw AgentRefusal(code: "bad_request", message: "find is {\"text\": words it says} or {\"css\": a selector}")
         }
+        if how == "css", !AgentRules.selector(want) { throw AgentRules.badSelector }
         let tab = try self.tab(request, session, browser, .drive)
         let handle = session.handle(for: tab)
         let snap = session.snaps[handle] ?? 0
@@ -1414,9 +1471,18 @@ final class AgentControl: ObservableObject {
     private func text(_ request: [String: Any], _ session: AgentSession, _ browser: Browser, _ answer: @escaping ([String: Any]) -> Void) throws {
         let tab = try self.tab(request, session, browser, .read)
         let handle = session.handle(for: tab)
-        let css = (request["css"] as? String).map { String($0.prefix(500)) }
+        let css = (request["css"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        if let css {
+            // On the person's tab, the page's words or nothing: a selector
+            // there would be a question asked of what they are doing.
+            guard session.own.contains(tab.id) else {
+                throw AgentRefusal(code: "bad_request", message: "On the person's tab, no selector: the page's words only",
+                                   hint: "Open the address in a tab of your own to read part of it.")
+            }
+            guard AgentRules.selector(css) else { throw AgentRules.badSelector }
+        }
         let longest = min(max((request["chars"] as? NSNumber)?.intValue ?? 2000, 1), 200_000)
-        page(tab, session, PageScripts.text(css: css?.isEmpty == true ? nil : css, longest: longest)) { result in
+        page(tab, session, PageScripts.text(css: css, longest: longest)) { result in
             switch result {
             case .failure(let refusal): answer(refusal.said)
             case .success(let out):

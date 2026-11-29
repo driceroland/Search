@@ -583,4 +583,22 @@ final class AgentControlTests: XCTestCase {
         XCTAssertNil(AgentRules.key("ctrl+y"))
     }
 
+
+    /// A selector can only say where something is: never a yes or no on what
+    /// a field holds, where a link goes or what state something is in.
+    func testSelectorsThatAnswerNothingSecret() {
+        for good in ["#delivery strong", "#code", ".result > a", "form#checkout input[name=email]",
+                     "ul li:nth-child(2n+1)", "li:first-child", "tr:nth-of-type(odd) td", "button:not(.ghost)",
+                     "[data-testid=\"submit\"]", "input[type=password]", "[aria-label='Close' i]", "a ~ b, c + d, *"] {
+            XCTAssertTrue(AgentRules.selector(good), good)
+        }
+        for bad in ["body:has(input[type=password][value^=\"hun\"])", "html:has(input[name=csrf][value^=\"C\"])",
+                    "input[value^=a]", "a[href*=\"token=abc\"]", "img[src*=x]", "form[action*=x]", "meta[content]",
+                    "input:autofill", "input:placeholder-shown", "input:invalid", "input:checked", ":is(a)", ":where(a)",
+                    "a:visited", "p::first-line", "li:nth-child(2 of .x)", "input[na\\6d e=pw]", "#a\\:b",
+                    "input[type=text]:not(:placeholder-shown)", "a[href]", "x[name=\"a]\"]", "=a", "", "a\"b",
+                    String(repeating: "a", count: 301), "li:nth-child", "a:not"] {
+            XCTAssertFalse(AgentRules.selector(bad), bad)
+        }
+    }
 }
