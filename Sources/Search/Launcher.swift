@@ -63,6 +63,9 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// The window whose profile answers what is typed, and that Return goes
     /// to: the one in front when the key was pressed.
     private weak var target: Browser?
+    /// The app in front when the field came up over it, for Escape to give
+    /// it back: none when it was Search itself (idea 1449).
+    private var previous: NSRunningApplication?
     private var panel: LauncherPanel?
     private var keys: Any?
     private var clicks: Any?
@@ -145,7 +148,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     private func noticed(_ note: Notification) {
         // Search brought forward some other way — its Dock icon, a link —
         // with the field up over the app it left: the field goes too.
-        if note.name == NSApplication.didBecomeActiveNotification, up { dismiss() }
+        if note.name == NSApplication.didBecomeActiveNotification, up { dismiss(away: .searchCame) }
         // After a window closing has closed.
         DispatchQueue.main.async { [weak self] in self?.refresh() }
     }
@@ -154,7 +157,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     func refresh() {
         let prefs = Shared.prefs
         if !prefs.launcher || prefs.launcherKey == nil {
-            if up { dismiss(keeping: false) }
+            if up { dismiss(keeping: false, away: .elsewhere) }
             refusal = nil
         }
         guard wants, !Self.benchDriven, let key = prefs.launcherKey else {
@@ -188,6 +191,27 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
     func toggle() { up ? dismiss() : show() }
 
+    /// How the field went away.
+    enum Away {
+        /// Escape, ⌘W, the key again, a click beside the field: nowhere.
+        case put
+        /// Return: a page, a tab or a command, in Search.
+        case opened
+        /// Another window or app took the keys, or a click landed in one.
+        case elsewhere
+        /// Search brought forward some other way.
+        case searchCame
+    }
+
+    /// Whether the app the field came up over is given the front back: only
+    /// when the field was put away with nothing opened, over an app that
+    /// wasn't Search. A click in another app goes to that app, and Search
+    /// left in front stays (idea 1449).
+    nonisolated static func handsBack(_ away: Away, previous: pid_t?, own: pid_t) -> Bool {
+        guard away == .put, let previous else { return false }
+        return previous != own
+    }
+
     func show() {
         guard Shared.prefs.launcher, !up else { return }
         target = Browsers.front.flatMap { $0.isPopup ? nil : $0 } ?? Browsers.primary ?? SceneSlot.shared.browser
@@ -203,14 +227,19 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
     /// Put away. What was typed waits for the next time, unless it went
     /// somewhere.
-    func dismiss(keeping: Bool = true) {
+    func dismiss(keeping: Bool = true, away: Away = .put) {
         guard up else { return }
+        let before = previous
+        previous = nil
         draft = keeping ? typed : ""
         up = false
         typed = ""
         offers = []
         ending = nil
         picked = nil
+        if let before, Self.handsBack(away, previous: before.processIdentifier, own: getpid()) {
+            Self.handBack(to: before)
+        }
         panel?.orderOut(nil)
         if let clicks { NSEvent.removeMonitor(clicks) }
         clicks = nil
@@ -220,17 +249,36 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        if up { dismiss() }
+        if up { dismiss(away: .elsewhere) }
+    }
+
+    /// The panel takes the keys without making Search the active app, but
+    /// put away it left them to a window of Search's, which came in front of
+    /// the app the field was over. That app is asked forward again, handed
+    /// the front as macOS 14 wants, and asked once more a moment later if
+    /// Search is still the one in front.
+    private static func handBack(to app: NSRunningApplication) {
+        guard !app.isTerminated else { return }
+        NSApp.yieldActivation(to: app)
+        app.activate(from: .current, options: [])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            guard !app.isTerminated, !shared.up,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid()
+            else { return }
+            app.activate()
+        }
     }
 
     private func present() {
+        let front = NSWorkspace.shared.frontmostApplication
+        previous = front?.processIdentifier == getpid() ? nil : front
         let panel = self.panel ?? makePanel()
         self.panel = panel
         panel.present()
         // A click anywhere else: in another app's window, the panel never
         // sees it, but this does.
         clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.dismiss() }
+            MainActor.assumeIsolated { self?.dismiss(away: .elsewhere) }
         }
     }
 
@@ -393,7 +441,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
         if let chosen, let id = chosen.tab,
            let owner = Browsers.all.first(where: { browser in browser.tabs.contains { $0.id == id } }) {
-            dismiss(keeping: false)
+            dismiss(keeping: false, away: .opened)
             go(to: id, in: owner)
             comeForward()
             return
@@ -401,7 +449,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
         // A command is only ever on top, and there it is what Return does.
         if address == nil, case .command(let command) = (chosen ?? offers.first)?.kind {
-            dismiss(keeping: false)
+            dismiss(keeping: false, away: .opened)
             let browser = Browsers.ensureWindow()
             command.run(on: browser)
             Self.bringUp(browser)
@@ -423,7 +471,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
             refusals += 1
             return
         }
-        dismiss(keeping: false)
+        dismiss(keeping: false, away: .opened)
         // search://settings and the rest: the page's own tab, one of each.
         if let page = InternalPage(url: url) {
             let browser = Browsers.ensureWindow()

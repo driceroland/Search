@@ -99,6 +99,22 @@ final class LauncherTests: XCTestCase {
         XCTAssertTrue(Launcher.standsAside(active: true, windowShowing: true, little: false))
     }
 
+    /// Escape gives the app the field came up over its place in front back;
+    /// opening something, or a click into another app, doesn't; and with
+    /// Search itself in front (a small window), nothing is handed (idea 1449).
+    func testPutAwayHandsTheFrontBackToTheAppItWasOver() {
+        let own: pid_t = 100
+        let other: pid_t = 200
+        XCTAssertTrue(Launcher.handsBack(.put, previous: other, own: own))
+        XCTAssertFalse(Launcher.handsBack(.opened, previous: other, own: own))
+        XCTAssertFalse(Launcher.handsBack(.elsewhere, previous: other, own: own))
+        XCTAssertFalse(Launcher.handsBack(.searchCame, previous: other, own: own))
+        // Raised with Search in front, as Open in a small window allows.
+        XCTAssertFalse(Launcher.handsBack(.put, previous: own, own: own))
+        XCTAssertFalse(Launcher.handsBack(.put, previous: nil, own: own))
+        XCTAssertFalse(Launcher.handsBack(.opened, previous: own, own: own))
+    }
+
     func testReturnTakesTopSuggestionInGlobalField() throws {
         let page = try XCTUnwrap(URL(string: "https://global-field.example/"))
         _ = NSApplication.shared
