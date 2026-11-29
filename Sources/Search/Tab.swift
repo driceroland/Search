@@ -1435,6 +1435,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // (see YouTubeAds.swift). Every frame; each script does nothing in a
         // frame that isn't YouTube's.
         scripts += YouTubeAds.scripts(for: Dusk.host(of: url ?? pageAddress))
+        // The few sites whose ad-blocker test Shield answers (AdWalls.swift).
+        scripts += AdWalls.scripts(for: Dusk.host(of: url ?? pageAddress))
         if !css.isEmpty {
             add(Veiling.style(css), .atDocumentStart, mainFrameOnly: true, in: Web.world)
         }
