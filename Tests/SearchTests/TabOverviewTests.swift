@@ -147,6 +147,53 @@ final class TabOverviewTests: XCTestCase {
         XCTAssertEqual(browser.activeID, second.id)
     }
 
+    func testSelectingTabFromBarOrSidebarWhileOverviewOpenTargetsSelectedTab() async throws {
+        let first = Search.Tab(configuration: Web.configuration())
+        first.show(InternalPage(.settings))
+        let second = Search.Tab(configuration: Web.configuration())
+        second.show(InternalPage(.history))
+        let third = Search.Tab(configuration: Web.configuration())
+        third.show(InternalPage(.bookmarks))
+        browser.prepare(first)
+        browser.prepare(second)
+        browser.prepare(third)
+        browser.insert(first, at: 0)
+        browser.insert(second, at: 1)
+        browser.insert(third, at: 2)
+        browser.select(first)
+
+        // Selecting a visible tab via browser.select(_:) (top tab bar / sidebar) zooms into that clicked tab, never the previous active tab.
+        browser.openTabOverview()
+        try await Task.sleep(for: .milliseconds(370))
+        XCTAssertTrue(browser.tabOverview)
+        browser.overviewMotion.hoveredTabID = third.id
+
+        browser.select(second)
+        XCTAssertFalse(browser.tabOverview)
+        XCTAssertEqual(browser.activeID, second.id)
+        XCTAssertEqual(browser.overviewMotion.anchorTabID, second.id)
+        XCTAssertEqual(browser.overviewMotion.closingSnapshot?.anchorID, second.id)
+        XCTAssertNil(browser.overviewMotion.hoveredTabID)
+
+        try await Task.sleep(for: .milliseconds(370))
+        XCTAssertEqual(browser.overviewProgress, 0.0, accuracy: 0.001)
+        XCTAssertNil(browser.overviewMotion.anchorTabID)
+        XCTAssertNil(browser.overviewMotion.closingSnapshot)
+
+        // Selecting a tab not visible in the current filtered grid dismisses immediately without zooming into the wrong tab.
+        browser.openTabOverview()
+        try await Task.sleep(for: .milliseconds(370))
+        browser.setTabOverviewQuery("Settings")
+        XCTAssertFalse(browser.filteredOverviewTabs.contains(where: { $0.id == third.id }))
+
+        browser.select(third)
+        XCTAssertFalse(browser.tabOverview)
+        XCTAssertEqual(browser.activeID, third.id)
+        XCTAssertEqual(browser.overviewProgress, 0.0, accuracy: 0.001)
+        XCTAssertNil(browser.overviewMotion.anchorTabID)
+        XCTAssertNil(browser.overviewMotion.closingSnapshot)
+    }
+
     func testNewTabFromOverviewOpensNewTabAndDismissesOverviewWithoutWakingSleepingTabs() {
         let first = Search.Tab(configuration: Web.configuration())
         first.show(InternalPage(.settings))

@@ -476,7 +476,13 @@ extension Browser {
         let here = makingSpace ? spaces.count : (spaces.firstIndex { $0.id == spaceID } ?? 0)
         if to != here { spaceStep = to > here ? 1 : -1 }
         // Going to a space from the card puts it away, as Escape does.
-        if tabOverview { closeTabOverview() }
+        if tabOverview {
+            if id != spaceID {
+                dismissTabOverviewImmediately()
+            } else {
+                closeTabOverview()
+            }
+        }
         if makingSpace {
             cancelSpaceCreation()
             makingSpace = false

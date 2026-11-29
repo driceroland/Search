@@ -4857,6 +4857,7 @@ final class Browser: NSObject, ObservableObject {
             // Find stays open with what it was looking for, and looks in
             // this page instead (see activeID).
             cancelTabEdit()
+            if tabOverview { closeOverviewForTabSelection(tab) }
             summoning = false
             suggesting = nil
             looked = nil
@@ -5175,7 +5176,7 @@ final class Browser: NSObject, ObservableObject {
         inlineEdit = false
         reviewing = false
         cancelTabEdit()
-        if tabOverview { closeTabOverview() }
+        if tabOverview { closeOverviewForTabSelection(tab) }
         summoning = false
         siteChip = nil
         editing = true
@@ -5224,7 +5225,7 @@ final class Browser: NSObject, ObservableObject {
     }
 
     func newTab() {
-        if tabOverview { closeTabOverview() }
+        if tabOverview { dismissTabOverviewImmediately() }
         if websitePopup {
             if active?.shy == true { tabDestination.newShyTab() } else { tabDestination.newTab() }
             return
@@ -5374,7 +5375,7 @@ final class Browser: NSObject, ObservableObject {
         // a draft for the blank one it was pressed on.
         if tab.id != activeID, !summoning, let here = active, here.isBlank { here.draft = typed }
         cancelTabEdit()
-        if tabOverview { closeTabOverview() }
+        if tabOverview { closeOverviewForTabSelection(tab) }
         summoning = false
         suggesting = nil
         // Back on a tab with the caret still in a box, the list may come again.
@@ -8275,7 +8276,7 @@ final class Browser: NSObject, ObservableObject {
     }
 
     /// Dismisses Tab Overview immediately with zero animation or lingering overlay.
-    private func dismissTabOverviewImmediately() {
+    func dismissTabOverviewImmediately() {
         overviewMotion.generation &+= 1
         tabOverview = false
         tabOverviewQuery = ""
@@ -8286,6 +8287,22 @@ final class Browser: NSObject, ObservableObject {
         overviewMotion.anchorTabID = nil
         overviewMotion.hoveredTabID = nil
         overviewMotion.progress = 0
+    }
+
+    /// Closes Tab Overview when selecting `tab` (e.g. from the top tab bar,
+    /// sidebar, or keyboard shortcut): zooms directly into its grid card if
+    /// visible, or dismisses immediately if the tab is not in the current grid.
+    func closeOverviewForTabSelection(_ tab: Tab) {
+        guard tabOverview else { return }
+        if let gridCardID = filteredOverviewTabs.first(where: {
+            $0.id == tab.id || split(for: $0)?.contains(tab.id) == true
+        })?.id {
+            overviewMotion.hoveredTabID = nil
+            overviewMotion.anchorTabID = gridCardID
+            closeTabOverview(anchorID: gridCardID)
+        } else {
+            dismissTabOverviewImmediately()
+        }
     }
 
     private func activateOverviewTargetIfNeeded(_ targetID: Tab.ID?) {
@@ -8410,7 +8427,7 @@ final class Browser: NSObject, ObservableObject {
 
     /// Selects a tab from Tab Overview and closes the overlay.
     func pickFromTabOverview(_ tab: Tab) {
-        closeTabOverview(anchorID: tab.id)
+        closeOverviewForTabSelection(tab)
         select(tab)
     }
 
