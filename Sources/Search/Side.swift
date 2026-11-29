@@ -2815,6 +2815,10 @@ struct Door: View {
     /// What holding the button down opens, as Back and Forward list the
     /// pages that way. Nil, or a nil menu, and a hold is just a slow click.
     var held: (() -> NSMenu?)? = nil
+    /// What right-clicking or double-clicking the button does instead of
+    /// its ordinary click — opening the full Bookmarks or Extensions tab
+    /// straight from the button (idea 1007).
+    var alternate: (() -> Void)? = nil
     /// Moves the symbol sideways in its button, for one whose ink isn't
     /// centred in its own box: the puzzle's weighs almost a point left.
     var nudge: CGFloat = 0
@@ -2827,7 +2831,13 @@ struct Door: View {
 
     var body: some View {
         Button {
-            if opened { opened = false } else { act() }
+            if opened {
+                opened = false
+            } else if let alternate, (NSApp.currentEvent?.clickCount ?? 1) >= 2 {
+                alternate()
+            } else {
+                act()
+            }
         } label: {
             Image(systemName: icon)
                 .font(.system(size: 11, weight: .medium))
@@ -2860,8 +2870,10 @@ struct Door: View {
             },
             isEnabled: held != nil
         )
-        // A right-click opens the same menu at once, as in Chrome.
-        .overlay { if let held { RightClick(menu: held) } }
+        // A right-click opens `held`'s menu at once (as in Chrome) or runs
+        // `alternate`; a double-click runs `alternate` without delaying a
+        // plain click.
+        .overlay { if held != nil || alternate != nil { RightClick(menu: held, alternate: alternate) } }
         .onHover { hovering = $0 }
         .shortcutHelp(help, shortcut)
         .animation(Motion.quick, value: hovering)
@@ -2869,28 +2881,55 @@ struct Door: View {
     }
 }
 
-/// A right-click over a door, and only that. SwiftUI has no right-click of
-/// its own short of a context menu built when the view is drawn, which would
-/// list the pages as they were then. This view answers the hit test only for
-/// a right-click, so every other click and the hover fall through to the
-/// button beneath.
-private struct RightClick: NSViewRepresentable {
-    let menu: () -> NSMenu?
+/// Catches a right-click (for a menu or an alternate action) and a double-click
+/// (for an alternate action) over a door, and only those. SwiftUI has no
+/// right-click of its own short of a context menu built when the view is drawn,
+/// which would list the pages as they were then. This view answers the hit
+/// test only for those events, so every plain click and the hover fall through
+/// to the button beneath with no delay.
+struct RightClick: NSViewRepresentable {
+    var menu: (() -> NSMenu?)? = nil
+    var alternate: (() -> Void)? = nil
 
     func makeNSView(context: Context) -> Catcher { Catcher() }
-    func updateNSView(_ view: Catcher, context: Context) { view.pages = menu }
+    func updateNSView(_ view: Catcher, context: Context) {
+        view.pages = menu
+        view.alternate = alternate
+    }
 
     final class Catcher: NSView {
         var pages: (() -> NSMenu?)?
+        var alternate: (() -> Void)?
 
         override func hitTest(_ point: NSPoint) -> NSView? {
-            guard NSApp.currentEvent?.type == .rightMouseDown || DragStrip.probingRightClick else { return nil }
-            return super.hitTest(point)
+            if DragStrip.probingRightClick { return pages != nil ? super.hitTest(point) : nil }
+            guard let event = NSApp.currentEvent else { return nil }
+            switch event.type {
+            case .rightMouseDown:
+                guard pages != nil || alternate != nil else { return nil }
+                return super.hitTest(point)
+            case .leftMouseDown:
+                guard alternate != nil, event.clickCount >= 2 else { return nil }
+                return super.hitTest(point)
+            default:
+                return nil
+            }
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            if let alternate, event.clickCount >= 2 {
+                alternate()
+                return
+            }
+            super.mouseDown(with: event)
         }
 
         override func rightMouseDown(with event: NSEvent) {
-            guard let menu = pages?() else { return }
-            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            if let menu = pages?() {
+                NSMenu.popUpContextMenu(menu, with: event, for: self)
+            } else if let alternate {
+                alternate()
+            }
         }
 
         /// The same menu, for the bench (`columnmenu`).

@@ -1947,6 +1947,14 @@ final class Extensions: NSObject, ObservableObject {
     /// Where a popup hangs when its extension isn't pinned: the puzzle button.
     static let menuAnchor = "__menu"
 
+    /// Opens Settings › Extensions and puts away the puzzle's dropdown, as
+    /// Manage Extensions… and right-clicking or double-clicking the puzzle
+    /// button do (idea 1007).
+    func openManager(in target: Browser? = nil) {
+        menuOwner = nil
+        (target ?? browser)?.show(InternalPage(.settings, SettingsPanel.Page.extensions.rawValue))
+    }
+
     /// One per loaded extension that has something to press, in install order.
     var buttons: [Button] {
         _ = actionsChanged
@@ -2605,7 +2613,7 @@ private struct ExtensionButtons: View {
                 }
                 let key = Extensions.menuKey(browser)
                 Door(icon: "puzzlepiece.extension", on: PuzzleList.open(owner: extensions.menuOwner, key: key, live: live),
-                     help: "Extensions", nudge: 1) {
+                     help: "Extensions", alternate: { extensions.openManager(in: browser) }, nudge: 1) {
                     extensions.menuOwner = PuzzleList.pressed(owner: extensions.menuOwner, key: key, live: live)
                 }
                 .background(Anchor(id: Extensions.menuAnchor, browser: browser))
@@ -2812,9 +2820,7 @@ private struct ExtensionMenu: View {
                     DispatchQueue.main.async { extensions.installFolder() }
                 }
                 Foot("gearshape", "Manage Extensions…") {
-                    extensions.menuOpen = false
-                    Store.settings.set("extensions", forKey: "settings.page")
-                    (browser ?? extensions.browser)?.tuning = true
+                    extensions.openManager(in: browser)
                 }
             }
             .padding(6)
