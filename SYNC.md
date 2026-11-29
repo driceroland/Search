@@ -137,6 +137,14 @@ additively:
   are added to what's in iCloud (matched by `id`, then by address) and the
   union goes up. Settings: iCloud's win. Nothing is written over before
   that first fetch.
+- **An empty list is never written by accident (#1764).** A device writes
+  `pins.<space>`, `bookmarks` or `spaces` as `[]` only for a deliberate
+  removal of the last ones, never because its own list hasn't loaded, didn't
+  read, or a fetch brought nothing new. The Mac doesn't take an empty list
+  over a non-empty one of its own: it keeps its own and writes it again with
+  `at` later than the empty one's, so every device gets it back. (So
+  removing a list's last items on another device doesn't carry to a Mac
+  that still has them; `spaces` is never empty.)
 - **No echo.** Each app keeps the last JSON it wrote or read per record, in
   its own canonical encoding (sorted keys), and sends only when the new
   JSON differs.

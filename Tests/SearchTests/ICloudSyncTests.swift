@@ -665,6 +665,150 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertNil(mac.pins(first).first?.folder)
     }
 
+    // MARK: - an empty list from another device (#1764)
+
+    /// The iPhone sent Personal's pins as an empty list it didn't mean (a
+    /// session that hadn't loaded, a cache read wrong) and the Mac took it:
+    /// every pin gone. Now the Mac keeps its own and puts them back in
+    /// iCloud, stamped after the empty one even when the iPhone's clock is
+    /// ahead, so every other device takes them back too.
+    func testAnEmptyPinsListFromAnotherDeviceIsNotTakenAndOursGoBackUp() async throws {
+        let mac = FakeMac(), engine = FakeEngine()
+        let ours = [pin("m", "https://mail.example/"), pin("d", "https://docs.example/")]
+        mac.pinList[first] = ours
+        let sync = await joined(mac, engine)
+        engine.saved = []
+        mac.adopted = []
+        let key = "pins.\(first.uuidString)"
+        let emptyAt = Date(timeIntervalSinceNow: 120)
+        sync.arrived(key, data: Data("[]".utf8), at: emptyAt, fields: nil)
+
+        XCTAssertEqual(mac.pins(first), ours, "the pins here stay")
+        XCTAssertEqual(mac.adopted, [], "nothing here changed, so the folder sync has nothing to pass on")
+        XCTAssertEqual(engine.saved, [key], "ours go up again over the empty one")
+        XCTAssertGreaterThan(try XCTUnwrap(sync.ledger.at[key]), emptyAt, "stamped after it, whatever the clocks say")
+        let sent = try JSONDecoder().decode([PinDef].self, from: try XCTUnwrap(sync.outgoing(key)?.data))
+        XCTAssertEqual(sent.map(\.id), ours.map(\.id))
+
+        // Saved over a newer server version: ours is newer, so it goes again.
+        engine.saved = []
+        sync.conflict(key, serverData: Data("[]".utf8), serverAt: emptyAt, fields: nil)
+        XCTAssertEqual(engine.saved, [key])
+        XCTAssertEqual(mac.pins(first), ours)
+
+        // Another device that took the empty list gets ours back.
+        let other = FakeMac(), otherEngine = FakeEngine()
+        let otherSuite = "icloud-tests-\(UUID().uuidString)"
+        let otherDefaults = try XCTUnwrap(UserDefaults(suiteName: otherSuite))
+        defer { otherDefaults.removePersistentDomain(forName: otherSuite) }
+        let otherSync = make(other, otherEngine, defaults: otherDefaults)
+        otherSync.turnOn()
+        await otherSync.join()
+        XCTAssertTrue(otherSync.joined)
+        otherSync.arrived(key, data: Data("[]".utf8), at: emptyAt, fields: nil)
+        XCTAssertEqual(other.pins(first), [])
+        let back = try XCTUnwrap(sync.outgoing(key))
+        otherSync.arrived(key, data: back.data, at: back.at, fields: nil)
+        XCTAssertEqual(other.pins(first).map(\.id), ours.map(\.id))
+    }
+
+    /// A server version the Mac lost a conflict to, empty: refused the same.
+    func testAnEmptyPinsListThatWinsAConflictIsStillRefused() async {
+        let mac = FakeMac(), engine = FakeEngine()
+        mac.pinList[first] = [pin("m", "https://mail.example/")]
+        let sync = await joined(mac, engine)
+        let key = "pins.\(first.uuidString)"
+        mac.pinList[first]?.append(pin("n", "https://notes.example/"))
+        sync.publish()
+        engine.saved = []
+        let serverAt = sync.ledger.at[key]!.addingTimeInterval(5)
+        sync.conflict(key, serverData: Data("[]".utf8), serverAt: serverAt, fields: nil)
+        XCTAssertEqual(mac.pins(first).map(\.letter), ["m", "n"])
+        XCTAssertEqual(engine.saved, [key])
+        XCTAssertGreaterThan(sync.ledger.at[key]!, serverAt)
+    }
+
+    /// Unpinning some still carries; only an empty list is refused.
+    func testUnpinningSomeElsewhereStillCarries() async {
+        let mac = FakeMac(), engine = FakeEngine()
+        let keep = pin("m", "https://mail.example/")
+        mac.pinList[first] = [keep, pin("d", "https://docs.example/"), pin("n", "https://notes.example/")]
+        let sync = await joined(mac, engine)
+        engine.saved = []
+        sync.arrived("pins.\(first.uuidString)", data: json([keep]), at: Date(timeIntervalSinceNow: 5), fields: nil)
+        XCTAssertEqual(mac.pins(first), [keep])
+        XCTAssertEqual(engine.saved, [])
+    }
+
+    /// The known price of the guard: unpinning a space's LAST pins on
+    /// another device (one list going to empty) doesn't carry to this Mac,
+    /// and this Mac's go back up, so they come back there. Removing them on
+    /// this Mac does carry (its own empty list goes up as ever).
+    func testUnpinningEveryPinElsewhereDoesntCarryButHereItDoes() async throws {
+        let mac = FakeMac(), engine = FakeEngine()
+        mac.pinList[first] = [pin("m", "https://mail.example/")]
+        let sync = await joined(mac, engine)
+        engine.saved = []
+        let key = "pins.\(first.uuidString)"
+        sync.arrived(key, data: Data("[]".utf8), at: Date(timeIntervalSinceNow: 5), fields: nil)
+        XCTAssertEqual(mac.pins(first).count, 1)
+        XCTAssertEqual(engine.saved, [key])
+
+        engine.saved = []
+        mac.pinList[first] = []
+        sync.publish()
+        XCTAssertEqual(engine.saved, [key], "this Mac's own unpin-all goes up")
+        XCTAssertEqual(text(sync.outgoing(key)?.data), "[]")
+    }
+
+    /// Nothing here to keep: an empty list is just taken (no record sent).
+    func testAnEmptyListOverNoPinsIsTakenQuietly() async {
+        let mac = FakeMac(), engine = FakeEngine()
+        let sync = await joined(mac, engine)
+        engine.saved = []
+        sync.arrived("pins.\(first.uuidString)", data: Data("[]".utf8), at: Date(timeIntervalSinceNow: 5), fields: nil)
+        XCTAssertEqual(engine.saved, [])
+        XCTAssertEqual(mac.pins(first), [])
+    }
+
+    /// Joining over an empty list in iCloud: ours stay and go up.
+    func testJoiningOverAnEmptyListKeepsOurs() async {
+        let mac = FakeMac(), engine = FakeEngine()
+        let ours = [pin("m", "https://mail.example/")]
+        mac.pinList[first] = ours
+        engine.cloud = [("pins.\(first.uuidString)", Data("[]".utf8), Date(timeIntervalSinceNow: -5))]
+        _ = await joined(mac, engine)
+        XCTAssertEqual(mac.pins(first), ours)
+        XCTAssertTrue(engine.saved.contains("pins.\(first.uuidString)"))
+    }
+
+    /// The same for the other lists: no spaces at all (never a choice:
+    /// there is always one) and no bookmarks.
+    func testAnEmptySpacesOrBookmarksListIsNotTakenEither() async throws {
+        let mac = FakeMac(), engine = FakeEngine()
+        let work = Space(id: UUID(), name: "Work", colour: 1)
+        mac.spaceList = [Space.first(), work]
+        mac.marks = [Bookmark.site("Mine", URL(string: "https://mine.example/")!)]
+        let sync = await joined(mac, engine)
+        engine.saved = []
+        mac.adopted = []
+        let later = Date(timeIntervalSinceNow: 60)
+        sync.arrived("spaces", data: Data("[]".utf8), at: later, fields: nil)
+        sync.arrived("bookmarks", data: Data("[]".utf8), at: later, fields: nil)
+        XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, work.id])
+        XCTAssertFalse(mac.removedSpaces)
+        XCTAssertEqual(mac.marks.map(\.title), ["Mine"])
+        XCTAssertEqual(mac.adopted, [])
+        XCTAssertEqual(Set(engine.saved), ["spaces", "bookmarks"])
+        XCTAssertGreaterThan(try XCTUnwrap(sync.ledger.at["spaces"]), later)
+        XCTAssertGreaterThan(try XCTUnwrap(sync.ledger.at["bookmarks"]), later)
+        // Deleting one bookmark of two elsewhere still carries.
+        mac.marks.append(Bookmark.site("Two", URL(string: "https://two.example/")!))
+        sync.publish()
+        sync.arrived("bookmarks", data: json([mac.marks[1]]), at: Date(timeIntervalSinceNow: 120), fields: nil)
+        XCTAssertEqual(mac.marks.map(\.title), ["Two"])
+    }
+
     func testAConflictKeepsTheNewer() async {
         let mac = FakeMac(), engine = FakeEngine()
         let sync = await joined(mac, engine)

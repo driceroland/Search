@@ -1194,6 +1194,12 @@ final class ICloudSync: ObservableObject {
             guard local.spaces().contains(where: { $0.id == space }),
                   var defs = ICloudMerge.decode([PinDef].self, data) else { return }
             let mine = local.pins(space)
+            // An empty list over pins this Mac has (#1764): kept, and put
+            // back in iCloud over it (`refuseEmpty`).
+            if !joining, defs.isEmpty, !mine.isEmpty {
+                refuseEmpty([key: ICloudMerge.outgoing(mine, over: nil, shape: .pins)])
+                return
+            }
             defs = ICloudMerge.carryRows(defs, raw: came, local: mine)
             if joining { defs = ICloudMerge.union(pins: defs, mine) }
             // A pin keeps its folder's id even while that folder isn't
@@ -1209,6 +1215,12 @@ final class ICloudSync: ObservableObject {
         } else if key == "spaces" {
             guard let theirs = ICloudMerge.decode([Space].self, data) else { return }
             let before = local.spaces()
+            // No spaces at all is never a choice (there is always one): a
+            // list that didn't read on the device that wrote it.
+            if !joining, theirs.isEmpty, !before.isEmpty {
+                refuseEmpty(["spaces": ICloudMerge.outgoing(before.map(ICloudMerge.forCloud), over: nil, shape: .spaces)])
+                return
+            }
             let list = ICloudMerge.adopt(spaces: joining ? ICloudMerge.union(spaces: theirs, before) : theirs, local: before)
             if list != before { local.adopt(spaces: list, removing: !joining) }
             // Folders and pins that came before their space did.
@@ -1222,6 +1234,13 @@ final class ICloudSync: ObservableObject {
             guard let whole = ICloudMerge.joinBookmarks(ICloudMerge.bookmarksParts(in: ledger.values).map(\.data)),
                   var roots = ICloudMerge.decode([Bookmark].self, whole) else { return }
             let mine = local.bookmarks()
+            if !joining, roots.isEmpty, !mine.isEmpty {
+                let parts = ICloudMerge.outgoing(mine, over: nil, shape: .bookmarks).map { ICloudMerge.splitBookmarks($0) } ?? []
+                var keys: [String: Data?] = [:]
+                for (n, part) in parts.enumerated() { keys[ICloudMerge.bookmarksKey(n + 1)] = part }
+                refuseEmpty(keys)
+                return
+            }
             if joining { roots = ICloudMerge.union(bookmarks: roots, mine) }
             if roots != mine { local.adopt(bookmarks: roots) }
         } else if key == "settings" {
@@ -1230,6 +1249,30 @@ final class ICloudSync: ObservableObject {
                 local.adopt(settings: settings)
             }
         }
+    }
+
+    /// Another device's EMPTY list of pins, bookmarks or spaces over one
+    /// this Mac has (#1764): far likelier a list that didn't read, or a
+    /// device that hadn't loaded its own yet, than every one taken away at
+    /// once. Not taken: what is here stays, and goes up again stamped after
+    /// the empty one, so it wins on every device and the folder sync (a
+    /// bridge Mac, Sync.swift) never sees anything removed to pass on. As
+    /// SyncMerge does for a whole kind gone at once. The price: emptying a
+    /// list on purpose elsewhere (unpinning a space's last pins, deleting
+    /// every bookmark) doesn't carry here, and this Mac's come back there;
+    /// removing them here, or one by one elsewhere, does.
+    private func refuseEmpty(_ records: [String: Data?]) {
+        var due: [String] = []
+        for (key, data) in records.sorted(by: { $0.key < $1.key }) {
+            guard let data else { continue }
+            let after = (ledger.at[key] ?? .distantPast).addingTimeInterval(0.001)
+            ledger.values[key] = data
+            ledger.at[key] = max(Date(), after)
+            due.append(key)
+        }
+        guard !due.isEmpty else { return }
+        save()
+        engine?.save(due)
     }
 
     /// A record gone from iCloud.
