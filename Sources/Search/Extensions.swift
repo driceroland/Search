@@ -2065,6 +2065,10 @@ final class Extensions: NSObject, ObservableObject {
     /// its popup, or a page of its in a tab. Real events only: a page's
     /// script can dispatch one, but it never reaches here.
     static var touched: [String: Date] = [:]
+    /// When you last clicked or typed in any web page: an extension frame
+    /// embedded in a website has no page of the extension's own to touch
+    /// (see ExtensionShims, "permissions.confirmAllHosts").
+    static var pageTouched: Date?
     /// What every extension page's view shares, by which a tab knows it
     /// shows one (see ExtensionPageDelegate).
     static weak var pages: WKUserContentController?
@@ -2078,6 +2082,7 @@ final class Extensions: NSObject, ObservableObject {
                 ? event.window?.firstResponder as? NSView
                 : event.window?.contentView?.superview?.hitTest(event.locationInWindow)
             while let found = view, !(found is WKWebView) { view = found.superview }
+            if view != nil { Extensions.pageTouched = Date() }
             if let url = (view as? WKWebView)?.url, url.scheme?.lowercased() == Extensions.scheme, let id = url.host() {
                 Extensions.touched[id] = Date()
             }
