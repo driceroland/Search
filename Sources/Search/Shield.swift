@@ -126,6 +126,10 @@ final class Shield: ObservableObject {
         // whole-domain block in EasyList, as the beacon is in EasyPrivacy.
         "intergient.com", "btloader.com", "ad-delivery.net", "mentorsticks.com",
         "dns-finder.com", "confiant-integrations.net", "cloudflareinsights.com",
+        // RaiPlay's display and video ads (ad.sxp.smartclip.net, drawn in
+        // its s7p_ frames) and Nielsen's audience measurement: a
+        // whole-domain block in EasyList and EasyPrivacy respectively.
+        "smartclip.net", "imrworldwide.com",
     ]
 
     /// The few slots that are reliably an advertisement and nothing else. Kept
