@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WebKit
 
 // The window as glass, as Arc and Zen have it: the ground the page's card
 // and the column sit on lets what is behind the window through, blurred,
@@ -114,7 +115,9 @@ struct GlassGround: View {
         if !frosted, prefs.glassStyle == .liquid, #available(macOS 26, *) {
             LiquidGlass()
         } else {
-            BehindWindow()
+            // The window's own ground leaves the page's card out of its blur
+            // (GlassPanes); the column's, out over the page, doesn't.
+            BehindWindow(holed: !frosted)
         }
     }
 
@@ -144,7 +147,51 @@ struct GlassGround: View {
 /// window isn't key, as Arc keeps it: glass that turned grey whenever
 /// another app came forward would be a different window each time.
 private struct BehindWindow: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
+    var holed = false
+
+    func makeNSView(context: Context) -> NSView {
+        holed ? GlassPanes() : GlassPanes.pane()
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        (view as? GlassPanes)?.unsettle()
+    }
+}
+
+/// The window's glass, blurred everywhere but under the page.
+///
+/// The blur is the window server's: each time anything in its area is
+/// drawn again, what is behind the window is read and blurred afresh. Laid
+/// whole under the window, that was the whole page's area for every frame
+/// a page scrolled or played, under a card that hides it all (reported:
+/// glass with the page as a card lagged on an M1 MacBook Air, WindowServer
+/// the top user of the GPU, and was smooth with both off). So the blur
+/// is four panes around a hole under the page, the hole
+/// well inside the page's opaque card (`inset` past its round corners), and
+/// a page scrolling no longer touches the blur at all, short of the band at
+/// the card's edge.
+///
+/// It looks the same: the hole is only ever where an opaque page covers
+/// it. Whenever anything moves — the window resized, the column sliding,
+/// the card closing in, a tab switched — the blur is whole again at once,
+/// and the hole is cut again only once everything has stood still for a
+/// moment, measured as Core Animation will draw it. No page in a single
+/// stage (Split View, Search's own pages, a page that draws no ground of
+/// its own, full screen) leaves the blur whole.
+final class GlassPanes: NSView {
+    /// Past the card's round corners (Metrics.cardRadius), and a little
+    /// more for the hairline at its edge.
+    static let inset: CGFloat = 16
+    /// How long everything must stand still before the hole is cut.
+    static let calm: TimeInterval = 0.3
+
+    private let panes = (0..<4).map { _ in GlassPanes.pane() }
+    private var settleTicket = 0
+    /// The hole, in this view's coordinates; nil while the blur is whole.
+    private(set) var hole: CGRect?
+    private static let all = NSHashTable<GlassPanes>.weakObjects()
+
+    static func pane() -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = .underWindowBackground
         view.blendingMode = .behindWindow
@@ -152,7 +199,109 @@ private struct BehindWindow: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        for pane in panes { addSubview(pane) }
+        Self.all.add(self)
+        whole()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Something in the window moved: whole now, a hole once it is still.
+    /// For the bench: each glass in the window, its hole and its panes.
+    static func report(_ window: NSWindow?) -> [[String: Any]] {
+        all.allObjects.filter { $0.window === window }.map { glass in
+            let box = { (r: CGRect) in [r.minX, r.minY, r.width, r.height].map { Double($0) } }
+            return ["bounds": box(glass.bounds), "hole": glass.hole.map(box) ?? [], "why": why,
+                    "panes": glass.panes.map { box($0.frame) }]
+        }
+    }
+
+    static func unsettle(_ window: NSWindow?) {
+        for glass in all.allObjects where glass.window === window { glass.unsettle() }
+    }
+
+    func unsettle() {
+        settleTicket += 1
+        if hole != nil { whole() }
+        let ticket = settleTicket
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.calm) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, ticket == self.settleTicket else { return }
+                self.cut()
+            }
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        unsettle()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        unsettle()
+    }
+
+    private func whole() {
+        hole = nil
+        panes[0].frame = bounds
+        for pane in panes.dropFirst() { pane.frame = .zero }
+    }
+
+    private func cut() {
+        guard let found = Self.opaquePage(in: window, under: self) else { whole(); return }
+        let rect = found.insetBy(dx: Self.inset, dy: Self.inset).intersection(bounds)
+        guard rect.width > 40, rect.height > 40 else { whole(); return }
+        hole = rect
+        // Top and bottom the whole width; left and right between them.
+        panes[0].frame = CGRect(x: 0, y: 0, width: bounds.width, height: rect.minY)
+        panes[1].frame = CGRect(x: 0, y: rect.maxY, width: bounds.width, height: bounds.height - rect.maxY)
+        panes[2].frame = CGRect(x: 0, y: rect.minY, width: rect.minX, height: rect.height)
+        panes[3].frame = CGRect(x: rect.maxX, y: rect.minY, width: bounds.width - rect.maxX, height: rect.height)
+    }
+
+    /// The page on show in the window's one stage, in `view`'s coordinates
+    /// as Core Animation places it (the slide's offsets included), when it
+    /// is there whole, opaque and drawing its own ground; nil otherwise.
+    /// Why the last cut left the blur whole, for the bench.
+    private(set) static var why = ""
+
+    static func opaquePage(in window: NSWindow?, under view: NSView) -> CGRect? {
+        why = "no window"
+        guard let window, !window.styleMask.contains(.fullScreen), let content = window.contentView,
+              let mine = view.layer else { return nil }
+        // The window's stage holds a slot (a StageView) for each page on
+        // show: one, unless two are side by side in Split View.
+        var stages: [StageView] = []
+        func walk(_ v: NSView) {
+            if let stage = v as? StageView {
+                if !stage.isHidden, stage.frame.width > 0, stage.frame.height > 0 { stages.append(stage) }
+                return
+            }
+            for sub in v.subviews { walk(sub) }
+        }
+        walk(content)
+        why = "\(stages.count) stages"
+        guard stages.count == 1, let stage = stages.first, !stage.isHiddenOrHasHiddenAncestor,
+              stage.layer?.mask == nil, let stageLayer = stage.layer else { return nil }
+        why = "page"
+        let pages = stage.subviews.compactMap { $0 as? WKWebView }.filter { !$0.isHidden && $0.alphaValue >= 1 }
+        guard let page = pages.last, page.frame.contains(stage.bounds.insetBy(dx: 1, dy: 1)),
+              page.value(forKey: "drawsBackground") as? Bool != false else { return nil }
+        // Seen fully: nothing between it and the window faded.
+        var layer: CALayer? = stageLayer
+        while let at = layer {
+            if at.opacity < 1 || at.isHidden { why = "faded \(type(of: at.delegate as Any))"; return nil }
+            layer = at.superlayer
+        }
+        why = ""
+        return mine.convert(stageLayer.bounds, from: stageLayer)
+    }
 }
 
 /// The glass's kind: the Mac's frosted blur, or Liquid Glass.

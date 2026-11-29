@@ -685,6 +685,8 @@ final class PaneStage: NSView {
         for web in unbacked.allObjects { _ = Self.drawsBackground(web, true) }
         unbacked.removeAllObjects()
         for slot in slots { slot.layer?.backgroundColor = nil }
+        // The glass may leave the pages out of its blur again (GlassPanes).
+        GlassPanes.unsettle(window)
     }
 
     /// WebKit's switch for the background a web view draws where its page

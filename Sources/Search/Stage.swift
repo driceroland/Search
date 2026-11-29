@@ -487,6 +487,9 @@ final class StageView: NSView {
         super.layout()
         applyCard()
         settle()
+        // The glass under the window leaves the page out only while it
+        // stands still (GlassPanes).
+        GlassPanes.unsettle(window)
     }
 
     /// A key the page didn't use, stopped here. WebKit gives such a key back
