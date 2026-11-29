@@ -727,6 +727,11 @@ final class Preferences: ObservableObject {
     @Published var showsTabShortcuts: Bool {
         didSet { store.set(showsTabShortcuts, forKey: "tabs.shortcuts") }
     }
+    /// A tab's page process shown in place of its title once the pointer has
+    /// rested on the tab (Settings › Tabs › Memory). Off unless turned on.
+    @Published var showsTabMemory: Bool {
+        didSet { store.set(showsTabMemory, forKey: "tabs.memory") }
+    }
     @Published var showsReading: Bool {
         didSet { store.set(showsReading, forKey: "tabs.reading") }
     }
@@ -1676,6 +1681,7 @@ final class Preferences: ObservableObject {
         engineSuggests = store.bool(forKey: "search.suggest")
         siteNotifications = store.object(forKey: "notifications.ask") as? Bool ?? true
         showsTabShortcuts = store.bool(forKey: "tabs.shortcuts")
+        showsTabMemory = store.bool(forKey: "tabs.memory")
         showsReading = Retired.off("tabs.reading", store)
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         showsPinCounts = Retired.on("tabs.pinCounts", store)

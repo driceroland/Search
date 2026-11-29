@@ -208,6 +208,10 @@ struct SearchApp: App {
                         Text(glyph.title).tag(glyph)
                     }
                 }
+                Toggle("Show Tab Memory on Hover", isOn: Binding(
+                    get: { browser.prefs.showsTabMemory },
+                    set: { browser.prefs.showsTabMemory = $0 }
+                ))
                 // Every group of the space on screen, folded or opened at once.
                 Button("Fold All Groups") { browser.foldAllGroups(true) }
                     .shortcut("view.foldGroups")

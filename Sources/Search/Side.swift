@@ -2476,6 +2476,9 @@ private struct SideRow: View, Equatable {
     @State private var selectedOnPress = false
     @State private var shake: CGFloat = 0
     @State private var pressed = false
+    /// The page process's memory, in the title's place once the pointer has
+    /// rested here (Settings › Tabs › Memory).
+    @State private var memory: String?
 
     /// The ring or the speaker, which stay for as long as the page loads or
     /// plays (or is muted) and so keep a place of their own at the end of the
@@ -2553,7 +2556,7 @@ private struct SideRow: View, Equatable {
                     // The page is translated (Translate.swift).
                     TranslateSign(tab: tab, colour: colour)
                     TitleAtRest(label: tab.label, rest: rest, shown: atRest, hovering: hovering,
-                                size: prefs.sideTitle, colour: ink, roomy: true, dim: putAway || dim)
+                                size: prefs.sideTitle, colour: ink, roomy: true, dim: putAway || dim, memory: memory)
                 }
             }
             // Pushed to the leading edge by its frame, not a Spacer: the
@@ -2667,6 +2670,8 @@ private struct SideRow: View, Equatable {
         .modifier(ModifiedTabClick { if interactive && !editing { browser.extendTabSelection(to: tab, modifiers: $0) } })
         .modifier(OptionClick { if interactive && !editing { browser.optionClick(tab) } })
         .overlay { if interactive { MiddleClick(act: close) } }
+        .tabMemoryTitle(tab, enabled: prefs.showsTabMemory && interactive && !editing,
+                        hovering: hovering, memory: $memory)
         .onHover(perform: hover)
         .onAppear { if interactive { Bench.rowAppeared(tab.id, hover: hover) } }
         .onDisappear { if interactive { Bench.rowDisappeared(tab.id) } }
