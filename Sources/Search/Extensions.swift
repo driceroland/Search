@@ -119,6 +119,7 @@ final class Extensions: NSObject, ObservableObject {
     private(set) var started = false
     /// Waiting for that (see whenStarted).
     private var onStarted: [() -> Void] = []
+    private var onLoaded: [UUID: (ids: Set<String>, then: () -> Void)] = [:]
     /// The window in front's adapter.
     var window: ExtensionWindow? { browser.map(window(of:)) }
 
@@ -270,6 +271,39 @@ final class Extensions: NSObject, ObservableObject {
     /// Whether a page loaded now would miss extensions still to load.
     var starting: Bool { !started && installed.contains(where: \.enabled) }
 
+    static let externalStartupLimit: TimeInterval = 3
+
+    /// Read the installed copies of manifests WebKit hasn't loaded yet.
+    func pendingExternalIDs(for url: URL) -> Set<String> {
+        guard starting, let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else { return [] }
+        var listings: [String: [String]] = [:]
+        for item in installed where item.enabled && contexts[item.id] == nil {
+            let manifest = Self.folder(for: item.id).appendingPathComponent("manifest.json")
+            guard let data = try? Data(contentsOf: manifest),
+                  let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            else { continue }
+            listings[item.id] = ExtensionExternal.patterns(in: object)
+        }
+        return ExtensionExternal.pendingIDs(for: url, in: listings)
+    }
+
+    /// Let a page go as soon as its own extensions are ready.
+    func whenLoaded(ids: Set<String>, within limit: TimeInterval, _ then: @escaping () -> Void) {
+        guard !started, !ids.allSatisfy({ contexts[$0] != nil }) else { return then() }
+        let ticket = UUID()
+        onLoaded[ticket] = (ids, then)
+        DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self] in
+            self?.onLoaded.removeValue(forKey: ticket)?.then()
+        }
+    }
+
+    private func releaseLoaded() {
+        for (ticket, wait) in onLoaded where started || wait.ids.allSatisfy({ contexts[$0] != nil }) {
+            onLoaded.removeValue(forKey: ticket)?.then()
+        }
+    }
+
     /// Runs once every extension switched on has loaded, or after `limit`
     /// seconds, whichever comes first — for a page that should have its
     /// extensions' early scripts, and shouldn't wait forever for them.
@@ -287,6 +321,7 @@ final class Extensions: NSObject, ObservableObject {
 
     private func markStarted() {
         started = true
+        releaseLoaded()
         let waiting = onStarted
         onStarted = []
         waiting.forEach { $0() }
@@ -717,6 +752,7 @@ final class Extensions: NSObject, ObservableObject {
             // Keys you gave its commands in Settings › Shortcuts (#189).
             ShortcutStore.shared.adopt(context, id: item.id)
             actionsChanged += 1
+            releaseLoaded()
             return true
         } catch {
             NSLog("Extensions: couldn't load %@: %@", item.id, error.localizedDescription)

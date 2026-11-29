@@ -3532,17 +3532,15 @@ final class Browser: NSObject, ObservableObject {
         // Its page loads at once: WebKit's network process is started now,
         // as early as it always was, rather than with the page (Store.network).
         if first.isWeb { Store.network() }
-        // Only the one you were looking at actually loads. Started hidden,
-        // it waits for the extensions, which load at once then, so that
-        // their scripts meant to run before the page's do (#199); a
-        // visible launch keeps loading it alongside the first frame.
+        // Only the panes in view load. Started hidden, they wait for the
+        // extensions' early scripts (#199). On either launch, wake() waits
+        // for any extension that lists the page for messages (#1769).
         if #available(macOS 15.4, *), NSApp.isHidden, Extensions.shared.starting {
             Extensions.shared.whenStarted(within: 1.5) { [weak self] in
-                guard let self else { return }
-                for tab in self.tabs where self.visibleTabIDs.contains(tab.id) { _ = tab.wake() }
+                self?.wakeShown()
             }
         } else {
-            for tab in tabs where visibleTabIDs.contains(tab.id) { _ = tab.wake() }
+            wakeShown()
         }
     }
 

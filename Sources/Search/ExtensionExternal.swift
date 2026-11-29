@@ -31,11 +31,69 @@ enum ExtensionExternal {
         guard #available(macOS 15.4, *) else { return [:] }
         var found: [String: [String]] = [:]
         for (id, context) in Extensions.shared.contexts {
-            let listed = context.webExtension.manifest["externally_connectable"] as? [String: Any]
-            let patterns = ((listed?["matches"] as? [String]) ?? []).filter(allowed)
+            let patterns = patterns(in: context.webExtension.manifest)
             if !patterns.isEmpty { found[id] = Array(Set(patterns)).sorted() }
         }
         return found
+    }
+
+    nonisolated static func patterns(in manifest: [String: Any]) -> [String] {
+        let listed = manifest["externally_connectable"] as? [String: Any]
+        return ((listed?["matches"] as? [String]) ?? []).filter(allowed)
+    }
+
+    /// The extensions a page still needs before it can start loading.
+    nonisolated static func pendingIDs(for url: URL, in listings: [String: [String]]) -> Set<String> {
+        Set(listings.compactMap { id, patterns in patterns.contains { lists($0, url) } ? id : nil })
+    }
+
+    /// Keep this in step with `listed` below. WebKit's location omits a
+    /// default port, uses an escaped path and query, and leaves out the fragment.
+    nonisolated static func lists(_ pattern: String, _ url: URL) -> Bool {
+        guard let separator = pattern.range(of: "://"),
+              let pathStart = pattern[separator.upperBound...].firstIndex(of: "/"),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let hostname = url.host?.lowercased(), !hostname.isEmpty,
+              let address = URLComponents(url: url, resolvingAgainstBaseURL: true)
+        else { return false }
+        let wantedScheme = pattern[..<separator.lowerBound]
+        guard wantedScheme == "*" || wantedScheme == scheme else { return false }
+
+        var host = pattern[separator.upperBound..<pathStart]
+        let defaultPort = scheme == "https" ? 443 : 80
+        if let colon = host.lastIndex(of: ":"), colon > host.startIndex,
+           host.lastIndex(of: "]").map({ $0 < colon }) ?? true {
+            let port = host[host.index(after: colon)...]
+            if !port.isEmpty, port != "*" {
+                guard let actual = address.port, actual != defaultPort, port == String(actual) else { return false }
+            }
+            host = host[..<colon]
+        }
+        let here = hostname.contains(":") ? "[" + hostname + "]" : hostname
+        if host.hasPrefix("*.") {
+            let base = host.dropFirst(2)
+            guard base.contains("."), here == base || here.hasSuffix("." + base) else { return false }
+        } else if host != here {
+            return false
+        }
+
+        let path = address.percentEncodedPath.isEmpty ? "/" : address.percentEncodedPath
+        let query = address.percentEncodedQuery.flatMap { $0.isEmpty ? nil : "?" + $0 } ?? ""
+        let target = path + query
+        let glob = pattern[pathStart...].split(separator: "*", omittingEmptySubsequences: false)
+        guard glob.count > 1 else { return target == pattern[pathStart...] }
+
+        // Find the literal pieces in order. Each star can cover any gap.
+        let prefix = glob[0], suffix = glob[glob.count - 1]
+        guard target.hasPrefix(prefix) else { return false }
+        let afterPrefix = target.dropFirst(prefix.count)
+        guard afterPrefix.hasSuffix(suffix) else { return false }
+        var between = afterPrefix.dropLast(suffix.count)
+        for piece in glob.dropFirst().dropLast() where !piece.isEmpty {
+            guard let found = between.range(of: piece, options: .literal) else { return false }
+            between = between[found.upperBound...]
+        }
+        return true
     }
 
     /// Chrome refuses a pattern for every site (`*://*/*`) and a wildcard
