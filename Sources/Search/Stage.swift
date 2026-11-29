@@ -314,6 +314,11 @@ final class StageView: NSView {
     /// draws white: the stage was a white screen, the video gone from it.
     private weak var leftFullScreen: WKWebView?
 
+    /// Every page this stage has been told to show, weakly: the pages a
+    /// placeholder here can belong to. One is kept only while one of them
+    /// is in full screen, or on its way in or out (see `placeholderInUse`).
+    private let shownPages = NSHashTable<WKWebView>.weakObjects()
+
     /// How a page is asked to end its full screen: as its own button does.
     /// Its own property for the tests, which can't go full screen.
     var endFullScreen: (WKWebView) -> Void = { web in
@@ -490,6 +495,7 @@ final class StageView: NSView {
             leftFullScreen = leaving
         }
         if leftFullScreen?.fullscreenState == .notInFullscreen { leftFullScreen = nil }
+        if let web = page as? WKWebView { shownPages.add(web) }
         wanted = page
         if chosen { bringHome() }
         settle()
@@ -582,6 +588,7 @@ final class StageView: NSView {
     /// resize, it left the page shrunk beside nothing (#91).
     private func clearUnwanted() {
         let docked = inspecting
+        var inUse: Bool?
         for view in subviews where view !== wanted && !(docked && Self.isInspector(view)) {
             // Another tab in front while this page fills the screen: WebKit
             // brings the page home to its placeholder, so that stays, under
@@ -591,7 +598,18 @@ final class StageView: NSView {
             // and the tab came back white, the video out of it (idea 936).
             // Once home it is put away as any tab behind is (see the
             // fullscreenState watch in Tab.build).
-            if Self.isPlaceholder(view) { continue }
+            //
+            // Only while full screen lasts, though. WebKit's placeholder is a
+            // still of the page as it went full screen, and one left here
+            // after the page was home sat under every page shown since,
+            // unseen behind them until a new tab's page, held unseen until
+            // it first draws (PageView.holdForFirstFrame), let it through:
+            // a frozen frame of the Netflix video in every new tab until
+            // the page arrived.
+            if Self.isPlaceholder(view) {
+                if inUse == nil { inUse = placeholderInUse }
+                if inUse == true { continue }
+            }
             if let page = view as? WKWebView, page.fullscreenState != .notInFullscreen { continue }
             // Unseen, and still drawn: WebKit asks whether its view is in a
             // window and not hidden, not whether anything shows of it.
@@ -702,6 +720,13 @@ final class StageView: NSView {
         guard inspector.responds(to: visible) else { return false }
         typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
         return unsafeBitCast(inspector.method(for: visible), to: Getter.self)(inspector, visible)
+    }
+
+    /// Whether a page shown here is in full screen, or going in or out, and
+    /// so may still have its placeholder here to come back to. A closed
+    /// tab's page is gone from `shownPages`, and holds nothing.
+    private var placeholderInUse: Bool {
+        shownPages.allObjects.contains { $0.fullscreenState != .notInFullscreen }
     }
 
     /// What WebKit leaves in a page's place while it fills the screen.

@@ -275,6 +275,32 @@ final class StageFullScreenTests: XCTestCase {
         XCTAssertEqual(video.frame, stage.bounds)
     }
 
+    /// The page home from full screen with its placeholder still here, a
+    /// still of the page as it went full screen: it goes, rather than
+    /// staying under every page shown after, to be seen through a new tab's
+    /// page while that is held unseen until it first draws.
+    func testAPlaceholderLeftOnceFullScreenIsOverGoes() {
+        let (stage, host) = stage()
+        defer { host.close() }
+        let (video, placeholder, _) = fullScreen(on: stage)
+
+        // Home, with the placeholder left behind.
+        video.lent = .exitingFullscreen
+        video.removeFromSuperview()
+        stage.addSubview(video, positioned: .below, relativeTo: placeholder)
+        video.lent = .notInFullscreen
+        stage.needsLayout = true
+        stage.layoutSubtreeIfNeeded()
+        XCTAssertNil(placeholder.superview, "the still of the full-screen page stayed on the stage")
+        XCTAssertTrue(video.superview === stage)
+
+        // And a new tab's page, unseen until it draws, has nothing under it.
+        let fresh = page()
+        fresh.alphaValue = 0
+        stage.show(fresh)
+        XCTAssertEqual(stage.subviews.filter { $0 !== fresh }.count, 0)
+    }
+
     /// On its way in, still on the stage: nothing is stranded yet.
     func testAPageStillOnTheStageIsLeftAlone() {
         let (stage, host) = stage()
