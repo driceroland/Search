@@ -51,6 +51,8 @@ final class FollowFileTests: XCTestCase {
             "bookmarksIconsOnly",
             // The address bar above the page or in the sidebar (#15).
             "addressPlace",
+            // A double click beside the tabs acts as the title bar (idea 1447).
+            "tabRowDoubleClickLikeTitleBar",
         ])
     }
 
