@@ -9693,6 +9693,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
                 tabs.insert(tab, at: placeForLink(from: source))
                 if !foreground || frontLinksBeside { noteLink(tab, from: source) }
             }
+            sayOpenedBehind(foreground)
             return
         }
         // To a site Settings sends to another space: there, in front.
@@ -9700,6 +9701,17 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // From a small window's page, to the space chosen for it.
         if sendToChosenSpace(url, from: source) { return }
         open(url, foreground: foreground, from: source, mayWait: true, link: true)
+        sayOpenedBehind(foreground)
+    }
+
+    /// With the column folded away, a link opened behind the page had
+    /// nothing on screen to show for it, and the click looked like it had
+    /// done nothing (#1773): the window's line says so, as Arc's does. With
+    /// the column or the strip out, its new row is the sign; in a small
+    /// window the tab goes to another window, which says nothing here.
+    private func sayOpenedBehind(_ foreground: Bool) {
+        guard !foreground, folded, !isPopup else { return }
+        announce("Opened in a new tab")
     }
 
     /// Anything the window can't show is something to keep instead.
