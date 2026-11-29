@@ -32,8 +32,11 @@ struct SideBar: View {
     private var greys: Greys { onFrame ? .frame : .white }
 
     @Namespace private var pill
-    /// The live tab's glass, when it is glass (LiquidTab.swift).
-    @StateObject private var lens = LensMotion()
+    /// The live tab's glass, when it is glass (LiquidTab.swift). Kept, not
+    /// watched: only its panes read it, and they watch it themselves. As a
+    /// StateObject, each frame the glass moved (every frame of a scroll)
+    /// drew the whole column again, every space's page of the map with it.
+    @State private var lens = LensMotion()
 
     @State private var landing = false
     /// The width the column had when the edge was picked up.
