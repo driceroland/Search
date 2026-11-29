@@ -139,6 +139,67 @@ setTimeout(draw, 600);
 </script>"""
 
 
+# ---- the three tasks of a user's comparison with another browser's CLI
+# (Tests/agent_tasks.py): read a delivery time off a product page, follow
+# a link and read a code on the page it goes to, fill four fields and check
+# the receipt they make. Each page carries what a real one around it does
+# (a header, a footer, related things), so a read that takes everything
+# pays for it.
+
+def product():
+    related = "".join(f'<li><a href="/product/{i}">Related lamp {i}</a> <span>€{19 + i}.00</span></li>' for i in range(12))
+    reviews = "".join(f'<li><b>Buyer {i}</b> ★★★★☆<p>{sentence(i * 5, 24)}</p></li>' for i in range(8))
+    specs = "".join(f"<tr><th>Spec {i}</th><td>{sentence(i, 6)}</td></tr>" for i in range(10))
+    return (f"<!doctype html><title>Desk lamp, brass</title>{nav()}<main><h1>Desk lamp, brass</h1>"
+            f"<p class=price>€89.00</p><p>{paragraph(2, 3)}</p>"
+            f"<section aria-label=Delivery><h2>Delivery</h2><p id=delivery>Order within 3 h 12 min: "
+            f"<strong>delivered Tuesday 3 December, 08:00–12:00</strong></p><p>Free returns for 30 days.</p></section>"
+            f"<button>Add to basket</button><table>{specs}</table>"
+            f"<section aria-label=Reviews><h2>Reviews</h2><ul>{reviews}</ul></section>"
+            f"<aside><h2>You may also like</h2><ul>{related}</ul></aside></main>{footer()}")
+
+
+def start():
+    links = "".join(f'<li><a href="/help/{i}">Help topic {i}</a></li>' for i in range(15))
+    return (f"<!doctype html><title>Your order</title>{nav()}<main><h1>Your order</h1><p>{paragraph(4, 2)}</p>"
+            f"<p><a href=/code id=next>Show my pickup code</a></p><ul>{links}</ul></main>{footer()}")
+
+
+def code():
+    return (f"<!doctype html><title>Pickup code</title>{nav()}<main><h1>Pickup code</h1><p>{paragraph(5, 2)}</p>"
+            f"<p>Your pickup code is <code id=code>K7-4Q2X</code>. Show it at the desk.</p>"
+            f"<p>{paragraph(6, 3)}</p></main>{footer()}")
+
+
+def checkout():
+    return (f"<!doctype html><title>Checkout</title>{nav()}<main><h1>Checkout</h1>"
+            f"<form action=/receipt method=get id=checkout>"
+            f"<label>Full name <input name=name id=name required></label>"
+            f"<label>Email <input type=email name=email id=email required></label>"
+            f"<label>Street address <input name=street id=street required></label>"
+            f"<label>City <input name=city id=city required></label>"
+            f"<button id=place>Place order</button></form><p>{paragraph(7, 3)}</p></main>{footer()}")
+
+
+def receipt(q):
+    def v(k):
+        return html.escape(q.get(k, [""])[0])
+    return (f"<!doctype html><title>Receipt</title>{nav()}<main><h1>Receipt</h1>"
+            f"<p id=receipt>Order R-20481 for {v('name')} ({v('email')}), shipping to {v('street')}, {v('city')}.</p>"
+            f"<p>{paragraph(8, 2)}</p></main>{footer()}")
+
+
+def manual():
+    parts = []
+    for s in range(180):
+        body = f"<p>{paragraph(s, 2)}</p>"
+        if s == 137:
+            body = "<p>To reset the controller, hold the reset button for <b>12 seconds</b> until the light blinks amber.</p>" + body
+        parts.append(f'<section id=s{s}><h2>{s + 1}. Chapter {s + 1}: setting {s + 1}</h2>{body}</section>')
+    return (f"<!doctype html><title>Controller manual</title>{nav()}<main><h1>Controller manual</h1>"
+            f"{''.join(parts)}</main>{footer()}")
+
+
 class Pages(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
@@ -156,6 +217,18 @@ class Pages(BaseHTTPRequestHandler):
             body = doc(int(url.path.rsplit("/", 1)[1] or 0))
         elif url.path == "/app":
             body = APP
+        elif url.path == "/product":
+            body = product()
+        elif url.path == "/start":
+            body = start()
+        elif url.path == "/code":
+            body = code()
+        elif url.path == "/checkout":
+            body = checkout()
+        elif url.path == "/receipt":
+            body = receipt(q)
+        elif url.path == "/manual":
+            body = manual()
         else:
             body = f"<!doctype html><title>{html.escape(url.path)}</title><p>{html.escape(url.path)}</p>"
         data = body.encode()
