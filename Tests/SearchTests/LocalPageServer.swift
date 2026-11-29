@@ -12,6 +12,9 @@ final class LocalPageServer {
         var withoutLength = false
         var slowly = false
         var bytes: Data?
+        var authorization: String? = nil
+        var realm = "Test sign-in"
+        var headers: [String: String] = [:]
     }
 
     private let socket: Int32
@@ -140,9 +143,19 @@ final class LocalPageServer {
 
         let page = pages[path] ?? Page(status: "404 Not Found", type: "text/html",
                                        body: "<!doctype html><title>Not found</title><p>Nothing here</p>")
+        if let required = page.authorization,
+           !header.components(separatedBy: "\r\n").contains(where: {
+               let parts = $0.split(separator: ":", maxSplits: 1)
+               return parts.count == 2 && parts[0].lowercased() == "authorization"
+                   && parts[1].trimmingCharacters(in: .whitespaces) == required
+           }) {
+            _ = send(client, Data("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"\(page.realm)\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8))
+            return
+        }
         let body = page.bytes ?? Data(page.body.utf8)
         let head = "HTTP/1.1 \(page.status)\r\n"
             + "Content-Type: \(page.type)\r\n"
+            + page.headers.map { "\($0.key): \($0.value)\r\n" }.joined()
             + (page.withoutLength ? "" : "Content-Length: \(body.count)\r\n")
             + "Connection: close\r\n\r\n"
         guard send(client, Data(head.utf8)) else { return }
