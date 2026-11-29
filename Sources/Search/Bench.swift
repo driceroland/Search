@@ -4699,6 +4699,71 @@ final class Bench {
                         "visibleOnScreen": windows.contains { $0.panel.isVisible }])
             }
 
+        case "cross":
+            // A tab's cross clicked across the top, as a hand clicks it. The
+            // window hands the press and the release to the cross, and lets
+            // the tab's own gestures under it hear them too: its press, which
+            // brings a tab forward as the button goes down (TabPress), and
+            // its click, on the way up (OneClick). A hidden probe's window
+            // hands a made event to no view, so both are given here, each
+            // asked first, as the tab's gestures ask, whether the click is a
+            // cross's (CloseClick.holds). "unguarded": true leaves the
+            // asking out, as before #1783: the tab came forward, then closed.
+            // The pointer is never over a hidden tab, so the cross is shown
+            // as though it were. Which tabs were on screen meanwhile comes
+            // back, and whether a video floated.
+            guard Store.testing else { answer(["error": "cross only works on a --test run"]); return }
+            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            guard let window = browser.window, let root = window.contentView?.superview else { answer(["error": "no window"]); return }
+            root.layoutSubtreeIfNeeded()
+            func cross(in view: NSView) -> CloseClick.Cross? {
+                if let found = view as? CloseClick.Cross, found.tab == tab.id { return found }
+                for sub in view.subviews { if let found = cross(in: sub) { return found } }
+                return nil
+            }
+            guard let target = cross(in: root) else { answer(["error": "no cross for that tab across the top"]); return }
+            target.armed = true
+            let guarded = request["unguarded"] as? Bool != true
+            let point = target.convert(NSPoint(x: target.bounds.midX, y: target.bounds.midY), to: nil)
+            func event(_ type: NSEvent.EventType) -> NSEvent? {
+                NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                   pressure: type == .leftMouseUp ? 0 : 1)
+            }
+            var seen: [String] = []
+            let watch = browser.$activeID.sink { id in
+                if let id, let short = browser.tabs.first(where: { $0.id == id }).map(Bench.short) { seen.append(short) }
+            }
+            let before = browser.tabs.count
+            var heard: [String] = []
+            CloseClick.pressed()
+            guard let down = event(.leftMouseDown) else { answer(["error": "no event"]); return }
+            target.mouseDown(with: down)
+            // The tab's press.
+            if !guarded || !CloseClick.holds(down) {
+                heard.append("press")
+                browser.clearTabSelection()
+                browser.select(tab)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                guard let up = event(.leftMouseUp) else { return }
+                target.mouseUp(with: up)
+                // The tab's click, which the press made the live one.
+                if !guarded || !CloseClick.holds(up) {
+                    heard.append("click")
+                    if browser.tabs.contains(where: { $0.id == tab.id }), browser.activeID != tab.id { browser.select(tab) }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + (request["wait"] as? Double ?? 1.5)) {
+                    watch.cancel()
+                    answer(["closed": !browser.tabs.contains { $0.id == tab.id },
+                            "tabsBefore": before, "tabsAfter": browser.tabs.count, "heard": heard,
+                            "active": browser.active.map(Bench.short) ?? "", "seen": seen,
+                            "showing": browser.floater.showing,
+                            "floating": browser.tabs.first { $0.id == browser.floating }.map(Bench.short) ?? "",
+                            "later": CloseClick.holds(nil, now: ProcessInfo.processInfo.systemUptime)])
+                }
+            }
+
         case "float":
             // The floating window's gestures, handed to it as a trackpad, a
             // wheel or a click would, on screens made up far off the real
