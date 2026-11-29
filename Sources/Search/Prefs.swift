@@ -411,6 +411,13 @@ final class Preferences: ObservableObject {
     @Published var foldsToIcons: Bool {
         didSet { store.set(foldsToIcons, forKey: "sidebar.foldIcons") }
     }
+    /// A column folded with ⌘S comes back only with ⌘S: the pointer at the
+    /// window's edge, or flung past it, leaves it folded. Off unless asked
+    /// for; Settings › Appearance › Tabs › The column. A column hidden until
+    /// the edge still comes from the edge, which is what that one is for.
+    @Published var foldStaysPut: Bool {
+        didSet { store.set(foldStaysPut, forKey: "sidebar.foldStays") }
+    }
     /// Whether ⌘S does that as things are set: with the tabs down a side,
     /// and not with the column kept folded, where ⌘S is what brings it out
     /// to stay (see Fold.swift).
@@ -1597,6 +1604,7 @@ final class Preferences: ObservableObject {
         foldButton = store.bool(forKey: "sidebar.foldButton")
         sideIcons = store.bool(forKey: "sidebar.icons")
         foldsToIcons = store.bool(forKey: "sidebar.foldIcons")
+        foldStaysPut = store.bool(forKey: "sidebar.foldStays")
         narrowsToIcons = Retired.on("sidebar.narrowIcons", store)
         narrowed = store.bool(forKey: "sidebar.narrowed")
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
@@ -1949,6 +1957,7 @@ final class Preferences: ObservableObject {
         take(\.foldButton, store.bool(forKey: "sidebar.foldButton"))
         take(\.sideIcons, store.bool(forKey: "sidebar.icons"))
         take(\.foldsToIcons, store.bool(forKey: "sidebar.foldIcons"))
+        take(\.foldStaysPut, store.bool(forKey: "sidebar.foldStays"))
         take(\.narrowsToIcons, Retired.on("sidebar.narrowIcons", store))
         take(\.narrowed, store.bool(forKey: "sidebar.narrowed"))
         take(\.sideWidth, "sidebar.width", (store.object(forKey: "sidebar.width") as? Double).map { CGFloat($0) }

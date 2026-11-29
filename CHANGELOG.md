@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Settings › Appearance › Tabs › The column › Only ⌘S brings the folded column back, off unless turned on: a column folded with ⌘S stays folded when the pointer reaches the window's edge or is flung past it, and only ⌘S brings it out. A column already out still goes once the pointer leaves it, a column hidden until the pointer reaches the edge still comes from the edge, and the strip across the top is unchanged. Find a setting finds it with "hover", "edge" or "peek". `swift test --filter 'FoldStaysPutTests|SettingsIndexTests|FollowFileTests'` ([#1811](https://github.com/driceroland/Search/issues/1811)) Thanks [@majestique1337](https://github.com/majestique1337) ([#1812](https://github.com/driceroland/Search/pull/1812))
+
 ### Fixed
 
 - The floating video window can now be resized from all four corners and all four edges with a mouse, keeping its aspect ratio and anchoring the opposite side, with resize cursors and wider corner grab targets clear of the top buttons (before, only a 22-point bottom-right spot worked and was clipped by the rounded corner). `swift test --filter FloatResizeTests` ([#1728](https://github.com/driceroland/Search/issues/1728)) Thanks [@aaravmaloo](https://github.com/aaravmaloo) ([#1818](https://github.com/driceroland/Search/pull/1818))
