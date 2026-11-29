@@ -381,6 +381,10 @@ final class Fetches: ObservableObject {
     private var running: [ObjectIdentifier: Running] = [:]
     private var leaving: DispatchWorkItem?
 
+    /// How many downloads are actively transferring right now, private ones
+    /// included, so Quit can warn before stopping them (#1528, idea 1154).
+    var activeCount: Int { running.count }
+
     /// A download has begun. Private downloads are tracked for cleanup and
     /// aggregate progress, but never become entries in the shared panel.
     @discardableResult

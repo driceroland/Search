@@ -80,7 +80,34 @@ final class QuitConfirmationTests: XCTestCase {
         window.close()
     }
 
-    private func answer(_ title: String? = nil, whileAsking: (() -> Void)? = nil) -> Bool {
+    func testAsksWhileDownloadsAreRunningEvenWhenConfirmQuitIsOff() {
+        Store.settings.set(false, forKey: Preferences.confirmQuitKey)
+        XCTAssertTrue(Links.shouldQuit(activeDownloads: 0))
+
+        var singleText = ""
+        XCTAssertFalse(answer("Cancel", activeDownloads: 1) {
+            singleText = self.labels(NSApp.modalWindow?.contentView).joined(separator: "\n")
+            XCTAssertEqual(NSApp.modalWindow?.defaultButtonCell?.title, "Cancel")
+        })
+        XCTAssertTrue(singleText.contains("A download is still in progress"), singleText)
+
+        var pluralText = ""
+        XCTAssertTrue(answer("Quit", activeDownloads: 3) {
+            pluralText = self.labels(NSApp.modalWindow?.contentView).joined(separator: "\n")
+        })
+        XCTAssertTrue(pluralText.contains("3 downloads are still in progress"), pluralText)
+    }
+
+    func testActiveDownloadMessageWinsWhenConfirmQuitIsAlsoOn() {
+        Store.settings.set(true, forKey: Preferences.confirmQuitKey)
+        var text = ""
+        XCTAssertFalse(answer("Cancel", activeDownloads: 2) {
+            text = self.labels(NSApp.modalWindow?.contentView).joined(separator: "\n")
+        })
+        XCTAssertTrue(text.contains("2 downloads are still in progress"), text)
+    }
+
+    private func answer(_ title: String? = nil, activeDownloads: Int = 0, whileAsking: (() -> Void)? = nil) -> Bool {
         var answered = false
         let fallback = Timer(timeInterval: 2, repeats: false) { _ in
             MainActor.assumeIsolated {
@@ -98,7 +125,7 @@ final class QuitConfirmationTests: XCTestCase {
                 XCTFail("No \(title) button")
             }
         }
-        let result = Links.shouldQuit()
+        let result = Links.shouldQuit(activeDownloads: activeDownloads)
         answered = true
         XCTAssertTrue(fallback.isValid, "The native action must dismiss the confirmation")
         fallback.invalidate()
@@ -108,5 +135,11 @@ final class QuitConfirmationTests: XCTestCase {
     private func buttons(_ view: NSView?) -> [NSButton] {
         guard let view else { return [] }
         return (view as? NSButton).map { [$0] } ?? view.subviews.flatMap { buttons($0) }
+    }
+
+    private func labels(_ view: NSView?) -> [String] {
+        guard let view else { return [] }
+        let mine = (view as? NSTextField).map { [$0.stringValue] } ?? []
+        return mine + view.subviews.flatMap { labels($0) }
     }
 }
