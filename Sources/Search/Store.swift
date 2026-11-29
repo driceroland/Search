@@ -228,6 +228,167 @@ enum Store {
         try? FileManager.default.moveItem(at: file, to: aside)
     }
 
+    /// What a file that holds the shape of somebody's browser — spaces,
+    /// pins, pin folders, tabs and groups, windows, profiles — held, when it
+    /// didn't read (idea 1458): set aside (quarantine), then the newest copy
+    /// Backups kept that does read, put back in its place. Nil when there is
+    /// none: the caller starts from nothing, as it always did.
+    static func recover(_ file: URL, reads: (Data) -> Bool) -> Data? {
+        quarantine(file)
+        for copy in Backups.copies(of: file.lastPathComponent) {
+            guard let data = try? Data(contentsOf: copy), reads(data) else { continue }
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            guard (try? data.write(to: file, options: .atomic)) != nil else { return data }
+            return data
+        }
+        return nil
+    }
+}
+
+/// Copies of the files that hold the shape of somebody's browser, kept in
+/// Backups/ beside them (idea 1458: after a restart, three spaces with their
+/// pins, folders, groups and tabs were gone, and nothing on the disk said
+/// what they had been).
+///
+///   - Backups/<yyyy-MM-dd>/<name>: the file as it was before the first
+///     time it was replaced that day; the last 14 such days are kept. A
+///     loss written over many times since still has yesterday's.
+///   - Backups/shrunk/<stem>.<stamp>.json: the file as it was before being
+///     replaced by one under a quarter of its size, a full row by an empty
+///     one; the last 30 are kept.
+///   - Backups/removed/<name>.<stamp>: a space's session file when the
+///     space is deleted, here or by sync; the last 30 are kept.
+///
+/// A copy, not a hard link: a link shares the file's bytes, and anything
+/// that ever wrote the file in place would spoil its backup with it. A
+/// day's copies are a few files of a few kilobytes. Nothing here is ever
+/// read back except by `Store.recover`, when a file doesn't read.
+enum Backups {
+    /// The files kept: by their name in the store's folder.
+    static func keeps(_ name: String) -> Bool {
+        ["spaces.json", "pins.json", "pin-folders.json", "windows.json", "profiles.json", "session.json"].contains(name)
+            || (name.hasPrefix("session-") && name.hasSuffix(".json"))
+    }
+
+    static let days = 14
+    static let most = 30
+
+    static var folder: URL { Store.folder.appendingPathComponent("Backups", isDirectory: true) }
+
+    private static let lock = NSLock()
+
+    /// `file` is about to be replaced by `data`: the copies it calls for,
+    /// made. Only for a file of the store's folder that Backups keeps.
+    static func before(replacing file: URL, with size: Int) {
+        let name = file.lastPathComponent
+        guard keeps(name), file.deletingLastPathComponent().standardizedFileURL == Store.folder.standardizedFileURL,
+              let old = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? Int
+        else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        let files = FileManager.default
+        let day = folder.appendingPathComponent(today(), isDirectory: true)
+        let copy = day.appendingPathComponent(name)
+        if !files.fileExists(atPath: copy.path) {
+            let fresh = !files.fileExists(atPath: day.path)
+            try? files.createDirectory(at: day, withIntermediateDirectories: true)
+            keep(file, as: copy)
+            if fresh { prune() }
+        }
+        if old > 1024, size * 4 < old {
+            let shrunk = folder.appendingPathComponent("shrunk", isDirectory: true)
+            try? files.createDirectory(at: shrunk, withIntermediateDirectories: true)
+            keep(file, as: shrunk.appendingPathComponent("\(stem(name)).\(stamp()).json"))
+            trim(shrunk)
+        }
+    }
+
+    /// A space's session file, its space deleted: moved here, not removed.
+    static func setAside(_ file: URL) {
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        let removed = folder.appendingPathComponent("removed", isDirectory: true)
+        try? FileManager.default.createDirectory(at: removed, withIntermediateDirectories: true)
+        let to = removed.appendingPathComponent("\(stem(file.lastPathComponent)).\(stamp()).json")
+        if (try? FileManager.default.moveItem(at: file, to: to)) == nil { try? FileManager.default.removeItem(at: file) }
+        trim(removed)
+    }
+
+    /// Every kept copy of a file, newest first: the ones kept before it
+    /// shrank, then by day.
+    static func copies(of name: String) -> [URL] {
+        let files = FileManager.default
+        let shrunk = (try? files.contentsOfDirectory(at: folder.appendingPathComponent("shrunk"), includingPropertiesForKeys: nil)) ?? []
+        let prefix = stem(name) + "."
+        let before = shrunk.filter { $0.lastPathComponent.hasPrefix(prefix) && Int(stampOf($0, after: prefix)) != nil }
+            .sorted { stampOf($0, after: prefix) > stampOf($1, after: prefix) }
+        let byDay = dayFolders().reversed().map { $0.appendingPathComponent(name) }
+            .filter { files.fileExists(atPath: $0.path) }
+        // Newest first across both: a shrunk copy is stamped, a day's copy
+        // is that day's.
+        return (before + byDay).sorted { modified($0) > modified($1) }
+    }
+
+    // MARK: -
+
+    private static func keep(_ file: URL, as copy: URL) {
+        try? FileManager.default.removeItem(at: copy)
+        try? FileManager.default.copyItem(at: file, to: copy)
+    }
+
+    private static func dayFolders() -> [URL] {
+        let all = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return all.filter { $0.lastPathComponent.count == 10 && $0.lastPathComponent.first?.isNumber == true }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    private static func prune() {
+        let all = dayFolders()
+        for old in all.dropLast(days) { try? FileManager.default.removeItem(at: old) }
+    }
+
+    private static func trim(_ folder: URL) {
+        let all = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+            .sorted { modified($0) > modified($1) }
+        for old in all.dropFirst(most) { try? FileManager.default.removeItem(at: old) }
+    }
+
+    private static func modified(_ url: URL) -> Date {
+        // A copy keeps its file's dates: a stamped copy is ordered by its
+        // stamp, and a day's by the start of its day, as it holds what the
+        // file was before that day's first write.
+        let name = url.lastPathComponent
+        if let dot = name.dropLast(5).lastIndex(of: "."), let stamp = Double(name[name.index(after: dot)...].dropLast(5)) {
+            return Date(timeIntervalSince1970: stamp / 1000)
+        }
+        let day = url.deletingLastPathComponent().lastPathComponent
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        if parts.count == 3, let date = Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) {
+            return date
+        }
+        return (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date ?? .distantPast
+    }
+
+    private static func stem(_ name: String) -> String {
+        name.hasSuffix(".json") ? String(name.dropLast(5)) : name
+    }
+
+    private static func stampOf(_ url: URL, after prefix: String) -> String {
+        String(url.lastPathComponent.dropFirst(prefix.count).dropLast(5))
+    }
+
+    /// Milliseconds: two copies of one file in a second each keep a name.
+    private static func stamp() -> String { String(Int(Date().timeIntervalSince1970 * 1000)) }
+
+    private static func today() -> String {
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+}
+
+extension Store {
+
     /// Settings live apart too: a test that changes what the tabs wear or
     /// where the tabs go must not change yours.
     static let settings: UserDefaults = {
@@ -296,6 +457,8 @@ enum Disk {
             let aside = folder.appendingPathComponent(".\(file.lastPathComponent).\(turn).writing")
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             guard (try? data.write(to: aside)) != nil else { return }
+            // What it replaces, kept first (idea 1458).
+            Backups.before(replacing: file, with: data.count)
             lock.lock()
             defer { lock.unlock() }
             if newest[file] == turn, rename(aside.path, file.path) == 0 { return }

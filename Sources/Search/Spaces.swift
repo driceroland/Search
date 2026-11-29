@@ -123,7 +123,7 @@ enum Spaces {
     /// made on the spot if there is no list yet. The first space is the
     /// profile's home, not necessarily the leftmost one: it can be moved.
     static func read() -> [Space] {
-        let saved = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([Space].self, from: $0) } ?? []
+        let saved = saved()
         guard !saved.isEmpty else { return [Space.first()] }
         var foundHome = false
         var spaces = saved.compactMap { space -> Space? in
@@ -152,11 +152,23 @@ enum Spaces {
     /// One profile's spaces in their saved order: what a window of that
     /// profile shows, and all it shows.
     static func read(profile: UUID) -> [Space] {
-        let saved = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([Space].self, from: $0) } ?? []
+        let saved = saved()
         let mine = read().filter { $0.profileID == profile }
         guard !keepsOrder(in: saved) else { return mine }
         let home = home(of: profile, or: mine.first?.id)
         return mine.filter { $0.id == home } + mine.filter { $0.id != home }
+    }
+
+    /// spaces.json as it is. One that is there but doesn't read is not no
+    /// spaces (idea 1458): read as none, every space but the first was gone
+    /// from every window, the next write of the list made that so for
+    /// good, and sync carried it to every device. It is set aside and the
+    /// newest copy kept that reads (Backups) put back in its place.
+    private static func saved() -> [Space] {
+        guard let data = try? Data(contentsOf: file) else { return [] }
+        if let list = try? JSONDecoder().decode([Space].self, from: data) { return list }
+        let kept = Store.recover(file) { (try? JSONDecoder().decode([Space].self, from: $0)) != nil }
+        return kept.flatMap { try? JSONDecoder().decode([Space].self, from: $0) } ?? []
     }
 
     /// Whether a spaces.json carries the user's order. A move made now marks
@@ -185,6 +197,7 @@ enum Spaces {
     static func write(_ spaces: [Space]) {
         guard let data = try? JSONEncoder().encode(spaces) else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        Backups.before(replacing: file, with: data.count)
         try? data.write(to: file, options: .atomic)
         MainActor.assumeIsolated { known = Dictionary(spaces.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
         // Every window's list follows (see Browser.init).

@@ -78,6 +78,17 @@ enum Pins {
             sharedBy = sharedLists(data)
             return
         }
+        // A pins.json that is there but doesn't read, or one gone while
+        // copies of it are kept (idea 1458): rebuilt from the session files,
+        // it lost every folder, pair and shared pin, and was written over
+        // the one that didn't read. Set aside, and the newest copy that
+        // reads brought back instead.
+        if FileManager.default.fileExists(atPath: file.path) || !Backups.copies(of: file.lastPathComponent).isEmpty,
+           let data = Store.recover(file, reads: { decode($0) != nil }), let saved = decode(data) {
+            bySpace = saved.bySpace
+            sharedBy = sharedLists(data)
+            return
+        }
         for space in Spaces.read() {
             let defs = Session.read(space: space.id).tabs.compactMap { entry -> PinDef? in
                 guard let letter = entry.pin else { return nil }

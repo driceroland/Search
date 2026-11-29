@@ -421,7 +421,16 @@ enum PinFolders {
     static func load() {
         guard !loaded else { return }
         loaded = true
-        if let data = try? Data(contentsOf: file) { bySpace = decode(data) }
+        guard let data = try? Data(contentsOf: file) else { return }
+        // Not even an object at the top (idea 1458): set aside, and the
+        // newest copy kept that reads brought back, never an empty list
+        // written over it at the next change.
+        if (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) == nil {
+            let kept = Store.recover(file) { (try? JSONSerialization.jsonObject(with: $0) as? [String: Any]) != nil }
+            bySpace = kept.map(decode) ?? [:]
+            return
+        }
+        bySpace = decode(data)
     }
 
     /// A space's folders as they now are, kept and passed to the other

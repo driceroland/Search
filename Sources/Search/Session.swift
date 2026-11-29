@@ -117,9 +117,11 @@ enum Session {
         return Shape(tabs: tabs, active: -1, groups: keptGroups.isEmpty ? nil : keptGroups, splits: splits)
     }
 
+    /// A space deleted, here or by sync: its file set aside in Backups
+    /// rather than removed, so tabs a sync took away can still be found.
     static func erase(space: UUID) {
         guard space != Space.firstID else { return }
-        try? FileManager.default.removeItem(at: file(space))
+        Backups.setAside(file(space))
     }
 
     static func read(space: UUID = Space.firstID) -> Shape {
@@ -129,8 +131,10 @@ enum Session {
             // A file that's there but won't decode is not the same as no
             // file: something wrote it, and overwriting it on the next save
             // without a trace is how yesterday's tabs actually disappear.
-            Store.quarantine(file)
-            return Shape(tabs: [], active: 0)
+            // Set aside, and the newest copy kept that reads (Backups)
+            // brought back in its place.
+            let kept = Store.recover(file) { (try? JSONDecoder().decode(Shape.self, from: $0)) != nil }
+            return kept.flatMap { try? JSONDecoder().decode(Shape.self, from: $0) } ?? Shape(tabs: [], active: 0)
         }
         return shape
     }

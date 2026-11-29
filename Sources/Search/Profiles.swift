@@ -58,7 +58,18 @@ final class Profiles: ObservableObject {
     private nonisolated static var file: URL { Store.file("profiles.json") }
 
     nonisolated static func read() -> [Profile] {
-        let saved = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([Profile].self, from: $0) } ?? []
+        var saved: [Profile] = []
+        if let data = try? Data(contentsOf: file) {
+            if let list = try? JSONDecoder().decode([Profile].self, from: data) {
+                saved = list
+            } else {
+                // Read as none, every other profile and its spaces were out
+                // of reach (idea 1458): set aside, the newest copy that
+                // reads brought back.
+                let kept = Store.recover(file) { (try? JSONDecoder().decode([Profile].self, from: $0)) != nil }
+                saved = kept.flatMap { try? JSONDecoder().decode([Profile].self, from: $0) } ?? []
+            }
+        }
         let personal = saved.first(where: \.isPersonal).map { Profile(id: Profile.personalID, name: $0.name, home: $0.home) } ?? .personal
         let others = saved.filter { !$0.isPersonal }
         // Where Personal stands in the file is where it was moved to; a file
@@ -78,6 +89,7 @@ final class Profiles: ObservableObject {
         }
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         try? FileManager.default.createDirectory(at: Profiles.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        Backups.before(replacing: Profiles.file, with: data.count)
         try? data.write(to: Profiles.file, options: .atomic)
     }
 
