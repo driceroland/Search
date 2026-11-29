@@ -1884,6 +1884,24 @@ struct ContentView: View {
             || browser.active?.built?.inputContext != nil
     }
 
+    /// Sends a caret-moving arrow key straight to the focused text editor or
+    /// web view so AppKit's menu bar never runs a command rebound to it.
+    /// SwiftUI's menuNeedsUpdate restores a CommandMenu item's keyEquivalent
+    /// right before performKeyEquivalent matches it, so merely clearing the
+    /// menu item and letting the event pass through still triggered Back and
+    /// Forward behind the floating New Tab field (#1734).
+    static func deliverCaretKey(_ event: NSEvent) -> Bool {
+        if let editor = event.window?.firstResponder as? NSTextView {
+            editor.keyDown(with: event)
+            return true
+        }
+        if let page = event.window?.firstResponder as? PageView {
+            page.keyDown(with: event)
+            return true
+        }
+        return false
+    }
+
     /// Menu items wearing a caret key — ⌘ or ⌥ with an arrow — set aside for
     /// one press so the field can have it. Put back on the next turn, after
     /// this event has been delivered: restoring before then would let the
@@ -2202,10 +2220,12 @@ struct ContentView: View {
                 if Command.styles.contains(command.id), !browser.prefs.sitesStyles { return false }
                 // An arrow the text system uses moves the caret, whichever
                 // command wears it — Back on ⌘←, or anything else on ⌘↑ or
-                // ⌥→. The menu wears the same key, so it is taken off for
-                // this press and the event goes on to the field. A letter
-                // shortcut is not one of these and still runs.
+                // ⌥→. Handed straight to the focused editor or page here so
+                // the menu bar never sees it (#1734); only fall back to
+                // silencing menu items for other responders. A letter shortcut
+                // is not one of these and still runs.
                 if combo.movesCaret, caretIn(event) {
+                    if ContentView.deliverCaretKey(event) { return true }
                     let stolen = ContentView.silenceCaretEquivalents()
                     if !stolen.isEmpty {
                         DispatchQueue.main.async { [stolen] in ContentView.restoreCaretEquivalents(stolen) }

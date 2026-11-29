@@ -14,6 +14,7 @@ in [ROADMAP.md](ROADMAP.md).
 ### Fixed
 
 - The floating video window can now be resized from all four corners and all four edges with a mouse, keeping its aspect ratio and anchoring the opposite side, with resize cursors and wider corner grab targets clear of the top buttons (before, only a 22-point bottom-right spot worked and was clipped by the rounded corner). `swift test --filter FloatResizeTests` ([#1728](https://github.com/driceroland/Search/issues/1728)) Thanks [@aaravmaloo](https://github.com/aaravmaloo) ([#1818](https://github.com/driceroland/Search/pull/1818))
+- Back and Forward (or any other shortcut) remapped to ⌘←, ⌘→ or another caret-moving arrow key no longer navigate the background tab while typing in the floating New Tab field or another text box: SwiftUI's menu update restored the menu item's key equivalent before AppKit matched it, so the key is now delivered straight to the focused text editor or web view instead of passing through the menu bar. `swift test --filter ShortcutTests` ([#1734](https://github.com/driceroland/Search/issues/1734)) Thanks [@aaravmaloo](https://github.com/aaravmaloo) ([#1817](https://github.com/driceroland/Search/pull/1817))
 
 ### Held back
 
