@@ -121,7 +121,7 @@ def text_of(x):
 def read_article_full(c):
     x, _ = c.tool("open_tab", url=f"{BASE}/article")
     p = x["page"]
-    r, _ = c.tool("read_page", page=p)
+    r, _ = c.tool("read_page", page=p, **WHOLE)
     assert "Part 5" in r["text"]
     c.tool("close_tab", page=p)
 
@@ -129,14 +129,14 @@ def read_article_full(c):
 def fill_form_full(c):
     x, _ = c.tool("open_tab", url=f"{BASE}/form")
     p = x["page"]
-    r, _ = c.tool("read_page", page=p)
+    r, _ = c.tool("read_page", page=p, **WHOLE)
     for name, value in (("First name", "Ada"), ("Last name", "Lovelace"), ("Email", "ada@example.org"),
                         ("Password", "correct-horse-1")):
         c.tool("type", element=node(r, "textbox", name)["element"], text=value)
     c.tool("click", element=node(r, "radio", "Pro")["element"])
     c.tool("click", element=node(r, "checkbox", "I accept")["element"])
     c.tool("click", element=node(r, "button", "Create account")["element"])
-    r, _ = c.tool("read_page", page=p)
+    r, _ = c.tool("read_page", page=p, **WHOLE)
     assert "Welcome Ada" in r["text"], r
     c.tool("close_tab", page=p)
 
@@ -144,9 +144,9 @@ def fill_form_full(c):
 def find_link_full(c):
     x, _ = c.tool("open_tab", url=f"{BASE}/results?q=webkit")
     p = x["page"]
-    r, _ = c.tool("read_page", page=p)
+    r, _ = c.tool("read_page", page=p, **WHOLE)
     c.tool("click", element=node(r, "link", "WebKit content worlds")["element"])
-    r, _ = c.tool("read_page", page=p)
+    r, _ = c.tool("read_page", page=p, **WHOLE)
     assert "content worlds" in r["title"], r
     c.tool("close_tab", page=p)
 
@@ -155,10 +155,10 @@ def app_full(c):
     x, _ = c.tool("open_tab", url=f"{BASE}/app")
     p = x["page"]
     c.tool("wait_for", page=p, role="button", name="Add task")
-    r, _ = c.tool("read_page", page=p)
+    r, _ = c.tool("read_page", page=p, **WHOLE)
     c.tool("type", element=node(r, "textbox", "New task")["element"], text="Buy milk")
     c.tool("click", element=node(r, "button", "Add task")["element"])
-    r, _ = c.tool("read_page", page=p)
+    r, _ = c.tool("read_page", page=p, **WHOLE)
     assert "Buy milk" in r["text"], r
     c.tool("close_tab", page=p)
 
@@ -221,7 +221,7 @@ def per_page(c):
         if path == "app":
             c.tool("wait_for", page=p, role="button", name="Add task")
         row = {}
-        for name, args in (("read_page", {}), ("read_page text:false", {"text": False}),
+        for name, args in (("read_page", {}), ("read_page full", {"full": True}), ("read_page text:false", {"text": False}),
                            ("outline_page", {}), ("read_section", {}), ("screenshot", {})):
             if name.split()[0] not in tools:
                 continue
@@ -254,6 +254,9 @@ def run(c, which):
 
 REPEAT = 3
 tools = set()
+# The read_page way as it first was: everything, which read_page now gives
+# only when asked (full: true).
+WHOLE = {}
 lean = False
 
 
@@ -272,6 +275,8 @@ def main():
         listed = c.rpc("tools/list")["tools"]
         tools = {t["name"] for t in listed}
         lean = {"outline_page", "fill"} <= tools
+        if "run" in tools:
+            WHOLE["full"] = True
         report["tool list tokens"] = (len(json.dumps(listed)) + len(c.instructions)) // 4
         report["tools"] = sorted(tools)
         # The question in the window, answered as a test run can.

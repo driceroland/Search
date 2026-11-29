@@ -135,7 +135,7 @@ def main():
 
         # ---- the old way still answers as it did
         r, err = a.tool("read_page", page=p)
-        t.ok("read_page as before", not err and any(n["name"] == "Add task" for n in r.get("nodes", [])), r)
+        t.ok("read_page still answers", not err and any(n["name"] == "Add task" for n in r.get("nodes", [])), r)
 
         # ---- the person's tab: outlined, never a handle
         listed_, _ = a.tool("list_tabs")
@@ -145,6 +145,37 @@ def main():
              not err and "Create your account" in x.get("outline", "") and "[p" not in x.get("outline", ""), x)
         x, err = a.tool("fill", page=theirs, fields={f"{theirs}.s1.e0": "x"})
         t.ok("and never filled", err and ac.code(x) in ("not_yours", "stale_element"), x)
+
+        # ---- run: a task in one call, each step the tool it stands for
+        y, err = a.tool("run", steps=[{"open": f"{BASE}/start"}, {"click": "Show my pickup code"}, {"read": "css:#code"}])
+        t.ok("run follows a link by its words and reads a code", not err and y.get("out") == ["K7-4Q2X"], y)
+        q = y.get("page")
+        y, err = a.tool("run", page=q, steps=[{"go": f"{BASE}/checkout"},
+                                               {"fill": {"Full name": "Ada", "css:#email": "ada@example.org",
+                                                         "Street address": "1 Rue", "City": "Paris"}},
+                                               {"click": "Place order"}, {"wait": "Receipt"},
+                                               {"read": "css:#receipt", "match": r"Order (R-\d+)"}])
+        t.ok("fills by label and selector, sends, waits, matches", not err and y.get("out") == ["R-20481"], y)
+        y, err = a.tool("run", page=q, steps=[{"go": f"{BASE}/product"}, {"click": "No such button"}])
+        t.ok("a step that fails says which, and why, with an outline",
+             err and ac.code(y) == "not_found" and y.get("step") == 1 and "Desk lamp" in y.get("outline", ""), y)
+        y, err = a.tool("run", page=q, steps=[{"read": "page", "match": "nothing like this anywhere"}])
+        t.ok("a match that isn't there is an error", err and ac.code(y) == "no_match", y)
+        y, err = a.tool("run", page=q, steps=[{"go": "file:///etc/hosts"}])
+        t.ok("run's steps meet the same address rules", err and ac.code(y) == "refused_address", y)
+        y, err = a.tool("run", steps=[{"click": "Sign in", "page": theirs}]) if theirs else ({}, True)
+        t.ok("and never touch the person's tab", err and ac.code(y) == "not_yours", y)
+        y, err = a.tool("run", page=q, steps=[{"fill": {"css:#nope[": "x"}}])
+        t.ok("a selector that isn't one is refused", err and ac.code(y) == "bad_selector", y)
+        o6, _ = a.tool("outline_page", page=q)
+        keep = handle(o6.get("outline", ""), '"Add to basket"')
+        a.tool("run", page=q, steps=[{"read": "css:#delivery"}, {"scroll": "Delivery"}])
+        x, err = a.tool("scroll", element=keep)
+        t.ok("finding by words keeps the handles before", not err, x)
+        r, _ = a.tool("read_page", page=q)
+        t.ok("read_page is lean by default", '"box"' not in text(r) and len(text(r)) < 6000, len(text(r)))
+        r, _ = a.tool("read_page", page=q, full=True)
+        t.ok("and whole when asked", '"box"' in text(r), len(text(r)))
         del yours
     finally:
         for c in clients:
