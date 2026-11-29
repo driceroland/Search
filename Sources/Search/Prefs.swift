@@ -1188,6 +1188,13 @@ final class Preferences: ObservableObject {
     @Published var bookmarksInSidebar: Bool {
         didSet { store.set(bookmarksInSidebar, forKey: "bookmarks.side") }
     }
+    /// With the bookmarks bar in the column, a folder there folds open in
+    /// place, its bookmarks and folders indented under it, as the pinned
+    /// folders do, rather than opening as the bar's menu. Off unless asked
+    /// for; Settings › Appearance › Tabs, under the bar in the sidebar.
+    @Published var bookmarksSideFolders: Bool {
+        didSet { store.set(bookmarksSideFolders, forKey: "bookmarks.sideFolders") }
+    }
     /// The bookmarks bar above the page only while the tab on screen is a
     /// new one, as Chrome's and Edge's "Only on new tab" (idea 1082). Off
     /// unless asked for.
@@ -1199,6 +1206,8 @@ final class Preferences: ObservableObject {
     /// in the column too (Show Bookmarks Bar still says where it is); with
     /// the tabs across the top it stays above the page, where it always was.
     var sideBookmarks: Bool { sidebar && bookmarksBar && bookmarksInSidebar }
+    /// Whether the column's bookmark folders fold open in place now.
+    var sideBookmarkTree: Bool { sideBookmarks && bookmarksSideFolders }
     /// Every bookmark on the bar above the page as its icon alone, its name
     /// on hover, as Edge's "Show icons only" and Vivaldi's "Icon only" do
     /// (idea 980). Folders keep their names. Off unless asked for.
@@ -1800,6 +1809,7 @@ final class Preferences: ObservableObject {
         linkChoices = (store.array(forKey: "links.ask.last") ?? []).compactMap(LinkChooser.Choice.init(plist:))
         bookmarksBar = store.bool(forKey: "bookmarks.bar")
         bookmarksInSidebar = store.bool(forKey: "bookmarks.side")
+        bookmarksSideFolders = store.bool(forKey: "bookmarks.sideFolders")
         bookmarksIconsOnly = store.bool(forKey: "bookmarks.iconsOnly")
         bookmarksNewTabOnly = store.bool(forKey: "bookmarks.newTabOnly")
         alwaysShowsDownloads = store.bool(forKey: "downloads.button")
@@ -1961,6 +1971,7 @@ final class Preferences: ObservableObject {
         take(\.spacesOnCommand, store.bool(forKey: Preferences.spacesOnCommandKey))
         take(\.bookmarksBar, store.bool(forKey: "bookmarks.bar"))
         take(\.bookmarksInSidebar, store.bool(forKey: "bookmarks.side"))
+        take(\.bookmarksSideFolders, store.bool(forKey: "bookmarks.sideFolders"))
         take(\.bookmarksIconsOnly, store.bool(forKey: "bookmarks.iconsOnly"))
         take(\.bookmarksNewTabOnly, store.bool(forKey: "bookmarks.newTabOnly"))
         take(\.alwaysShowsDownloads, store.bool(forKey: "downloads.button"))

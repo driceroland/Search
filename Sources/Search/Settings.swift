@@ -1001,6 +1001,11 @@ struct SettingsPanel: View {
                 get: { prefs.bookmarksInSidebar },
                 set: { on in withAnimation(Motion.glide) { prefs.bookmarksInSidebar = on } }
             ))
+        case "bookmarks.sideFolders":
+            Switch(on: Binding(
+                get: { prefs.bookmarksSideFolders },
+                set: { on in withAnimation(Motion.glide) { prefs.bookmarksSideFolders = on } }
+            ))
         case "motion.instant": Switch(on: $prefs.instantMotion)
         case "motion.downloads": Switch(on: $prefs.animatesDownloads)
         case "note.split": Always()

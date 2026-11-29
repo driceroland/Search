@@ -12,7 +12,7 @@ final class SideBookmarksTests: XCTestCase {
         super.setUp()
     }
 
-    private let keys = ["sidebar", "bookmarks.bar", "bookmarks.side", "bookmarks.iconsOnly"]
+    private let keys = ["sidebar", "bookmarks.bar", "bookmarks.side", "bookmarks.iconsOnly", "bookmarks.sideFolders"]
     private var saved: [(String, Any?)] = []
 
     override func setUp() async throws {
@@ -77,10 +77,10 @@ final class SideBookmarksTests: XCTestCase {
         let roots = (0..<5).map(mark) + [folder] + [mark(5), mark(6)]
         // 4 tiles of 28 with gaps of 2 across 120 points: (120 + 2) / 30.
         let lines = SideBookmarks.lines(roots, tiles: true, room: 120, row: 28)
-        XCTAssertEqual(lines.map { $0.map(\.title) }, [
+        XCTAssertEqual(lines.map { $0.nodes.map(\.title) }, [
             ["Site 0", "Site 1", "Site 2", "Site 3"], ["Site 4"], ["Work"], ["Site 5", "Site 6"],
         ])
-        XCTAssertEqual(lines.flatMap { $0 }.map(\.id), roots.map(\.id), "every bookmark, in the bar's order")
+        XCTAssertEqual(lines.flatMap(\.nodes).map(\.id), roots.map(\.id), "every bookmark, in the bar's order")
         XCTAssertEqual(SideBookmarks.lines(roots, tiles: false, room: 120, row: 28).count, roots.count, "off: a row each")
         XCTAssertEqual(SideBookmarks.lines([mark(0), mark(1)], tiles: true, room: 0, row: 28).count, 2, "never fewer than one across")
 
@@ -96,5 +96,49 @@ final class SideBookmarksTests: XCTestCase {
         let item = try XCTUnwrap(SettingsIndex.item("bookmarks.iconsOnly"))
         XCTAssertTrue(SettingsIndex.applies(item, prefs), "the switch applies with the bookmarks in the sidebar")
         XCTAssertTrue(WhatsNew.toggles.contains { $0.title == "Icons only on the bookmarks bar" && $0.shown(prefs) })
+    }
+
+    /// Open folders in the sidebar: off unless asked for, only with the bar
+    /// in the column, and a folder open there sets what it holds in under
+    /// it, folders in folders too; one folded away holds nothing drawn.
+    func testFoldersOpenInPlace() throws {
+        func mark(_ n: Int) -> Bookmark { Bookmark(title: "Site \(n)", url: "https://s\(n).example/", children: nil) }
+        let inner = Bookmark(title: "Inner", url: nil, children: [mark(3)])
+        let work = Bookmark(title: "Work", url: nil, children: [mark(1), inner, mark(2)])
+        let roots = [mark(0), work, mark(4)]
+
+        let folded = SideBookmarks.lines(roots, tiles: false, room: 200, row: 28, open: [])
+        XCTAssertEqual(folded.map { $0.nodes.map(\.title) }, [["Site 0"], ["Work"], ["Site 4"]])
+
+        let one = SideBookmarks.lines(roots, tiles: false, room: 200, row: 28, open: [work.id])
+        XCTAssertEqual(one.map { $0.nodes.map(\.title) }, [["Site 0"], ["Work"], ["Site 1"], ["Inner"], ["Site 2"], ["Site 4"]])
+        XCTAssertEqual(one.map(\.depth), [0, 0, 1, 1, 1, 0])
+
+        let both = SideBookmarks.lines(roots, tiles: false, room: 200, row: 28, open: [work.id, inner.id])
+        XCTAssertEqual(both.map(\.depth), [0, 0, 1, 1, 2, 1, 0])
+        XCTAssertEqual(SideBookmarks.lines(roots, tiles: false, room: 200, row: 28, open: [inner.id]).count, 3,
+                       "a folder inside a folded one stays out of sight")
+
+        Store.settings.set(true, forKey: "sidebar")
+        let prefs = Preferences()
+        prefs.bookmarksBar = true
+        XCTAssertFalse(prefs.bookmarksSideFolders, "off unless asked for")
+        let item = try XCTUnwrap(SettingsIndex.item("bookmarks.sideFolders"))
+        XCTAssertEqual(item.parent, "bookmarks.side")
+        XCTAssertFalse(SettingsIndex.applies(item, prefs), "only with the bar in the column")
+        prefs.bookmarksInSidebar = true
+        XCTAssertTrue(SettingsIndex.applies(item, prefs))
+        prefs.bookmarksSideFolders = true
+        XCTAssertTrue(prefs.sideBookmarkTree)
+        XCTAssertTrue(Preferences().bookmarksSideFolders, "kept")
+        let bookmarks = Bookmarks(file: "side-folders-\(getpid()).json")
+        defer { bookmarks.retire() }
+        XCTAssertNotNil(SideBookmarks.open(prefs, bookmarks, compact: false))
+        XCTAssertNil(SideBookmarks.open(prefs, bookmarks, compact: true), "the column icons only keeps the menus")
+        bookmarks.toggleSideOpen(work.id)
+        XCTAssertEqual(bookmarks.sideOpen, [work.id])
+        XCTAssertEqual(Bookmarks(file: "side-folders-\(getpid()).json").sideOpen, [work.id], "kept between launches")
+        bookmarks.toggleSideOpen(work.id)
+        XCTAssertTrue(bookmarks.sideOpen.isEmpty)
     }
 }

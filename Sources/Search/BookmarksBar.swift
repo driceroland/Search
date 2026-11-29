@@ -327,26 +327,57 @@ struct SideBookmarks: View {
         count == 0 ? 0 : CGFloat(count) * row + CGFloat(count - 1) * gap + (lined ? line : 0)
     }
 
+    /// One line of it, a row's height: a bookmark or a folder, or with
+    /// icons only a run of bookmarks as tiles; `depth` folders in, with
+    /// Open folders in the sidebar.
+    struct Line {
+        var nodes: [Bookmark]
+        var depth = 0
+    }
+
+    /// How far a line one folder deeper is set in.
+    static let indent: CGFloat = 14
+    /// With folders open in place, how far a line of tiles is set in: past
+    /// the chevron's room, its icons under the folders' (a row's 10 of
+    /// margin, the chevron's 8 and 4 after it, less half a tile's air).
+    static let treeGutter: CGFloat = 16
+
     /// What it draws, line by line, each a row's height: a row for each
     /// bookmark and folder; with icons only (`tiles`), the bookmarks between
     /// two folders share lines of square tiles, `row` wide, as many as fit
     /// in `room`, in the bar's order. A line of tiles holds no folder.
-    static func lines(_ roots: [Bookmark], tiles: Bool, room: CGFloat, row: CGFloat) -> [[Bookmark]] {
-        guard tiles else { return roots.map { [$0] } }
-        let across = max(1, Int((room + gap) / (row + gap)))
-        var lines: [[Bookmark]] = []
-        var run: [Bookmark] = []
-        for node in roots {
-            if node.isFolder {
-                if !run.isEmpty { lines.append(run); run = [] }
-                lines.append([node])
-            } else {
-                run.append(node)
-                if run.count == across { lines.append(run); run = [] }
+    /// With `open` (Open folders in the sidebar), the folders in it are
+    /// open in place, what they hold on the lines straight after, set in.
+    static func lines(_ roots: [Bookmark], tiles: Bool, room: CGFloat, row: CGFloat,
+                      open: Set<Bookmark.ID>? = nil) -> [Line] {
+        var lines: [Line] = []
+        func walk(_ nodes: [Bookmark], depth: Int) {
+            let set = indent * CGFloat(depth) + (open == nil ? 0 : treeGutter)
+            let across = max(1, Int((room - set + gap) / (row + gap)))
+            var run: [Bookmark] = []
+            for node in nodes {
+                if node.isFolder || !tiles {
+                    if !run.isEmpty { lines.append(Line(nodes: run, depth: depth)); run = [] }
+                    lines.append(Line(nodes: [node], depth: depth))
+                    if node.isFolder, let open, open.contains(node.id) {
+                        walk(node.children ?? [], depth: depth + 1)
+                    }
+                } else {
+                    run.append(node)
+                    if run.count == across { lines.append(Line(nodes: run, depth: depth)); run = [] }
+                }
             }
+            if !run.isEmpty { lines.append(Line(nodes: run, depth: depth)) }
         }
-        if !run.isEmpty { lines.append(run) }
+        walk(roots, depth: 0)
         return lines
+    }
+
+    /// The folders open in place, or nil while they open as menus: with
+    /// Open folders in the sidebar, and not with the column icons only,
+    /// too narrow to set anything in.
+    static func open(_ prefs: Preferences, _ bookmarks: Bookmarks, compact: Bool) -> Set<Bookmark.ID>? {
+        prefs.bookmarksSideFolders && !compact ? bookmarks.sideOpen : nil
     }
 
     /// Show Icons Only, in the column: not with the column icons only,
@@ -357,21 +388,27 @@ struct SideBookmarks: View {
 
     var body: some View {
         let tiles = SideBookmarks.tiles(prefs, compact: compact)
-        let lines = SideBookmarks.lines(bookmarks.roots, tiles: tiles, room: room, row: prefs.sideRow)
+        let open = SideBookmarks.open(prefs, bookmarks, compact: compact)
+        let lines = SideBookmarks.lines(bookmarks.roots, tiles: tiles, room: room, row: prefs.sideRow, open: open)
         VStack(spacing: 0) {
             VStack(alignment: compact ? .center : .leading, spacing: SideBookmarks.gap) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    if tiles, let first = line.first, !first.isFolder {
-                        HStack(spacing: SideBookmarks.gap) {
-                            ForEach(line) { node in
-                                Row(browser: browser, prefs: prefs, bookmarks: bookmarks, node: node, compact: false, tile: true)
+                    Group {
+                        if tiles, let first = line.nodes.first, !first.isFolder {
+                            HStack(spacing: SideBookmarks.gap) {
+                                ForEach(line.nodes) { node in
+                                    Row(browser: browser, prefs: prefs, bookmarks: bookmarks, node: node, compact: false, tile: true)
+                                }
+                            }
+                            .padding(.leading, open == nil ? 0 : SideBookmarks.treeGutter)
+                        } else {
+                            ForEach(line.nodes) { node in
+                                Row(browser: browser, prefs: prefs, bookmarks: bookmarks, node: node, compact: compact,
+                                    tree: open != nil, isOpen: open?.contains(node.id) == true)
                             }
                         }
-                    } else {
-                        ForEach(line) { node in
-                            Row(browser: browser, prefs: prefs, bookmarks: bookmarks, node: node, compact: compact)
-                        }
                     }
+                    .padding(.leading, SideBookmarks.indent * CGFloat(line.depth))
                 }
             }
             if lined {
@@ -396,6 +433,9 @@ struct SideBookmarks: View {
         /// One of a line of tiles (Show Icons Only): its icon alone, its
         /// name on hover.
         var tile = false
+        /// Open folders in the sidebar: a folder folds open in place.
+        var tree = false
+        var isOpen = false
         @State private var hovering = false
 
         private var url: URL? { node.url.flatMap(URL.init(string:)) }
@@ -409,15 +449,28 @@ struct SideBookmarks: View {
                     mark.frame(width: prefs.sideRow, height: prefs.sideRow)
                 } else {
                     HStack(spacing: 8) {
+                        if tree {
+                            // Folds open in place, as the pinned folders do.
+                            // A bookmark keeps the chevron's room empty, so
+                            // every icon and name at one depth lines up, as
+                            // in a Finder list.
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 8, weight: .semibold))
+                                .foregroundStyle(Palette.muted)
+                                .rotationEffect(.degrees(isOpen ? 90 : 0))
+                                .opacity(node.isFolder ? 1 : 0)
+                                .frame(width: 8)
+                                .padding(.trailing, -4)
+                        }
                         mark.frame(width: 15)
                         Text(title)
                             .font(.system(size: prefs.sideTitle))
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Spacer(minLength: 0)
-                        if node.isFolder {
-                            // Opens as a menu, as on the bar: not a folder
-                            // that folds open in place, as the pinned ones do.
+                        if node.isFolder && !tree {
+                            // Opens as a menu, as on the bar, unless asked
+                            // to fold open in place (see `tree`).
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 8, weight: .semibold))
                                 .foregroundStyle(Palette.muted)
@@ -432,7 +485,9 @@ struct SideBookmarks: View {
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(hovering ? greys.hover : .clear))
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .onTapGesture {
-                if node.isFolder {
+                if node.isFolder && tree {
+                    withAnimation(Motion.glide) { bookmarks.toggleSideOpen(node.id) }
+                } else if node.isFolder {
                     BookmarkMenu.shared.popUp(node)
                 } else if let url {
                     browser.openBookmark(url)
@@ -451,6 +506,7 @@ struct SideBookmarks: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
             .accessibilityAddTraits(node.isFolder ? .isButton : .isLink)
+            .accessibilityValue(tree && node.isFolder ? (isOpen ? "Open" : "Folded") : "")
         }
 
         @ViewBuilder

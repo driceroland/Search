@@ -339,9 +339,14 @@ enum SettingsIndex {
               keys: ["bookmarks.bar"], words: ["favorites bar"]),
         .init(id: "bookmarks.side", group: "tablook", icon: "list.bullet.rectangle",
               title: "Show the bookmarks bar in the sidebar", detail: "At the top of the sidebar in every space, instead of above the page",
-              more: "A row for each bookmark and folder on the bar, before your pinned rows. A folder opens as a menu, as on the bar.",
+              more: "A row for each bookmark and folder on the bar, before your pinned rows. A folder opens as a menu, as on the bar, or folds open in place with Open folders in the sidebar.",
               keys: ["bookmarks.side"], words: ["favorites bar", "bookmarks toolbar", "sidebar", "column", "folders"],
               parent: "bookmarks.bar"),
+        .init(id: "bookmarks.sideFolders", group: "tablook", icon: "folder",
+              title: "Open folders in the sidebar", detail: "A bookmark folder folds open in place, instead of as a menu",
+              more: "A click on a folder shows its bookmarks and folders indented under it, and another click folds it away again. Folders stay open as you left them.",
+              keys: ["bookmarks.sideFolders"], words: ["favorites bar", "bookmarks toolbar", "sidebar", "folders", "tree", "expand", "inline", "nested", "fold", "outline"],
+              parent: "bookmarks.side"),
         .init(id: "bookmarks.extras", group: "tablook", icon: "bookmark",
               title: "Bookmarks bar", detail: "Icons only, or only on new tabs",
               kind: .wide, advanced: true),
@@ -978,6 +983,7 @@ enum SettingsIndex {
         case "pins.folderPeek": return prefs.sidebar && prefs.listsPins && prefs.pinFolders
         case "sidebar.foldIcons": return prefs.sidebar && !prefs.sideHides
         case "bookmarks.side": return prefs.sidebar && prefs.bookmarksBar
+        case "bookmarks.sideFolders": return prefs.sideBookmarks
         // Icons only: on the bar above the page or in the column alike.
         case "bookmarks.iconsOnly": return prefs.bookmarksBar
         case "bookmarks.newTabOnly": return prefs.bookmarksBar && !prefs.sideBookmarks
@@ -1021,6 +1027,7 @@ enum SettingsIndex {
         case "links.peek.stays": return "Only when links or pins open peeks"
         case "launcher.key": return "Only with the address field from any app on"
         case "bookmarks.side": return "Only with the bookmarks bar shown and the tabs down a side"
+        case "bookmarks.sideFolders": return "Only with the bookmarks bar in the sidebar"
         case "pins.folderPeek": return "Only with Pinned rows on"
         default: return "Only with the tabs down a side"
         }
