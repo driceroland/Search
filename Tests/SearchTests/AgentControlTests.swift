@@ -300,6 +300,74 @@ final class AgentControlTests: XCTestCase {
         XCTAssertEqual((boxes["boxes"] as? [[Double]])?.count, 5)
     }
 
+    // The outline an agent reads (outline_page, actions that look): a link's
+    // address written short keeps its secrets out as a full one does.
+    func testOutlineLinksKeepSecretsOut() {
+        XCTAssertEqual(AgentControl.scrubbedLinks("[p1.s1.e3] link \"Back\" → /done?name=Ada&pw=hunter2"),
+                       "[p1.s1.e3] link \"Back\" → /done?name=Ada&pw=redacted")
+        XCTAssertEqual(AgentControl.scrubbedLinks("link \"x\" → /cb#access_token=abc&state=1 ↓"),
+                       "link \"x\" → /cb#access_token=redacted&state=1 ↓")
+        // Cut short by the outline: still read, the ellipsis put back.
+        XCTAssertEqual(AgentControl.scrubbedLinks("link \"y\" → /a?token=abcdef…"), "link \"y\" → /a?token=redacted…")
+        XCTAssertEqual(AgentControl.scrubbedLinks("link \"z\" → /plain/path"), "link \"z\" → /plain/path")
+        // A broken address, with a query: its secret never comes back.
+        for odd in ["/a%zz?pw=s3cret", "/a?pw=s3cret[", "//?pw=s3cret"] {
+            XCTAssertFalse(AgentControl.scrubbedLinks("link \"w\" → \(odd)").contains("s3cret"), odd)
+        }
+    }
+
+    func testOutlineKeepsSecretValuesInThePage() async throws {
+        let web = try await page("""
+            <!doctype html><title>secrets</title><h1>Sign in</h1>
+            <label>Name <input id=name value="Ada"></label>
+            <label>Password <input type=password id=pw value="hunter2"></label>
+            <label>Card <input id=cc autocomplete="cc-number" value="4242424242424242"></label>
+            <button>Go</button>
+            """)
+        defer { web.removeFromSuperview() }
+        for mode in ["see", "read", "seek"] {
+            let out = try await run(web, PageScripts.outline(key: "__test", snap: 1, options: ["mode": mode, "want": "a", "mark": "m:"]))
+            let text = out["text"] as? String ?? ""
+            XCTAssertFalse(text.contains("hunter2"), "\(mode): the password left the page")
+            XCTAssertFalse(text.contains("4242424242424242"), "\(mode): the card left the page")
+        }
+        let seen = try await run(web, PageScripts.outline(key: "__test", snap: 1, options: ["mode": "see", "mark": "m:"]))
+        XCTAssertTrue((seen["text"] as? String ?? "").contains("(secret, filled)"), seen["text"] as? String ?? "")
+    }
+
+    // fill: a list's option chosen by its label, and a checkbox's state read
+    // before it is clicked.
+    func testChoosingAnOptionAndReadingAState() async throws {
+        let web = try await page("""
+            <!doctype html><title>choose</title>
+            <label>Country <select id=c><option value=fr>France</option><option value=jp>Japan</option>
+              <option disabled>Mars</option></select></label>
+            <label><input type=checkbox id=t checked> Terms</label>
+            <label><input type=checkbox id=n> News</label>
+            <div role=switch aria-checked=true tabindex=0>Dark</div>
+            <script>document.getElementById('c').onchange = function () { document.title = 'changed ' + this.value; };</script>
+            """)
+        defer { web.removeFromSuperview() }
+        let read = try await run(web, PageScripts.read(key: "__test", snap: 1, most: 50, longest: 100, text: false))
+        let nodes = read["nodes"] as? [[String: Any]] ?? []
+        func at(_ name: String) -> Int { nodes.firstIndex { ($0["name"] as? String ?? "").hasPrefix(name) } ?? -1 }
+        let chose = try await run(web, PageScripts.touch(key: "__test", snap: 1, index: at("Country"), how: "set", text: "japan", replace: true))
+        XCTAssertEqual(chose["verified"] as? Bool, true)
+        XCTAssertEqual(chose["chose"] as? String, "Japan")
+        let title = try await web.evaluateJavaScript("document.title") as? String
+        XCTAssertEqual(title, "changed jp", "the page hears the change")
+        let byValue = try await run(web, PageScripts.touch(key: "__test", snap: 1, index: at("Country"), how: "set", text: "fr", replace: true))
+        XCTAssertEqual(byValue["chose"] as? String, "France")
+        let none = try await run(web, PageScripts.touch(key: "__test", snap: 1, index: at("Country"), how: "set", text: "Atlantis", replace: true))
+        XCTAssertEqual(none["error"] as? String, "no_option")
+        let off = try await run(web, PageScripts.touch(key: "__test", snap: 1, index: at("Country"), how: "set", text: "Mars", replace: true))
+        XCTAssertEqual(off["error"] as? String, "not_editable")
+        for (name, on) in [("Terms", true), ("News", false), ("Dark", true)] {
+            let state = try await run(web, PageScripts.touch(key: "__test", snap: 1, index: at(name), how: "state", text: nil, replace: true))
+            XCTAssertEqual(state["on"] as? Bool, on, name)
+        }
+    }
+
     func testFileFieldsAreLeftToYou() async throws {
         let web = try await page("<!doctype html><input type=file id=f><button>Go</button>")
         defer { web.removeFromSuperview() }

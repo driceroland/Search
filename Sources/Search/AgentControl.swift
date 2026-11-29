@@ -1140,6 +1140,10 @@ final class AgentControl: ObservableObject {
                 answer(["closed": handle])
             case "read":
                 try read(request, session, browser, answer)
+            case "outline":
+                try outline(request, session, browser, answer)
+            case "check":
+                try check(request, session, browser, answer)
             case "click":
                 try click(request, session, browser, answer)
             case "type":
@@ -1328,6 +1332,111 @@ final class AgentControl: ObservableObject {
                 out["page"] = handle
                 out["url"] = AgentRules.url(out["url"] as? String ?? "")
                 answer(out)
+            }
+        }
+    }
+
+    /// The page in a few lines (PageOutline): "see" an outline, "seek" where
+    /// words are, both a read whose controls get handles as read_page's do
+    /// (and end the handles before); "read" a section's words, which gives
+    /// and ends none. Read on a person's tab, no handles at all. What a
+    /// link says it goes to, and the page's address, have their secrets
+    /// taken out, as read_page's do.
+    private func outline(_ request: [String: Any], _ session: AgentSession, _ browser: Browser, _ answer: @escaping ([String: Any]) -> Void) throws {
+        let tab = try self.tab(request, session, browser, .read)
+        let handle = session.handle(for: tab)
+        let mode = ["see", "read", "seek"].contains(request["mode"] as? String ?? "") ? request["mode"] as! String : "see"
+        let numbered = mode != "read"
+        let snap = (session.snaps[handle] ?? 0) + (numbered ? 1 : 0)
+        func int(_ key: String, _ otherwise: Int, _ range: ClosedRange<Int>) -> Int {
+            min(max((request[key] as? NSNumber)?.intValue ?? otherwise, range.lowerBound), range.upperBound)
+        }
+        let open: [String] = (request["open"] as? [Any] ?? []).compactMap { $0 as? String }.map { String($0.prefix(80)) }
+        // What brackets an element's number in the text: made here, never
+        // the page's to know, so no words of the page can pass for a handle.
+        let mark = UUID().uuidString.prefix(8).lowercased() + ":"
+        let options: [String: Any] = [
+            "mode": mode, "open": Array(open.prefix(20)), "want": String((request["want"] as? String ?? "").prefix(200)),
+            "most": int("most", 60, 1...400), "depth": int("depth", 1, 1...6), "chars": int("chars", 4000, 200...100_000),
+            "mark": mark,
+        ]
+        let own = session.own.contains(tab.id)
+        page(tab, session, PageScripts.outline(key: Self.key, snap: snap, options: options)) { result in
+            switch result {
+            case .failure(let refusal): answer(refusal.said)
+            case .success(let out):
+                if numbered { session.snaps[handle] = snap }
+                var text = out["text"] as? String ?? ""
+                // Your tabs are read, never touched: no handles to touch them by.
+                let pattern = "\\[\u{1}" + NSRegularExpression.escapedPattern(for: mark) + "(\\d+)\u{2}\\] ?"
+                if let marks = try? NSRegularExpression(pattern: pattern) {
+                    var made = ""
+                    var at = text.startIndex
+                    for match in marks.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                        guard let whole = Range(match.range, in: text), let number = Range(match.range(at: 1), in: text) else { continue }
+                        made += text[at..<whole.lowerBound]
+                        if own { made += "[\(handle).s\(snap).e\(text[number])] " }
+                        at = whole.upperBound
+                    }
+                    text = made + text[at...]
+                }
+                text = Self.scrubbedLinks(AgentRules.scrubbed(text))
+                var said: [String: Any] = ["page": handle, (mode == "see" ? "outline" : mode == "read" ? "text" : "found"): text]
+                if numbered, own { said["elements"] = out["elements"] ?? 0 }
+                answer(said)
+            }
+        }
+    }
+
+    /// Where the outline's links go, written short ("→ /done?pw=…"), with the
+    /// secrets of each taken out as an address's are.
+    nonisolated static func scrubbedLinks(_ text: String) -> String {
+        guard let arrows = try? NSRegularExpression(pattern: "→ (\\S+)") else { return text }
+        var out = text
+        for match in arrows.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+            guard let range = Range(match.range(at: 1), in: out) else { continue }
+            var link = String(out[range])
+            // Cut short with an ellipsis, which no address parses with.
+            let cut = link.hasSuffix("…")
+            if cut { link.removeLast() }
+            var kept = AgentRules.url(link)
+            // Something URLComponents won't read is kept back whole if it
+            // has a query at all: better no address than one with a secret.
+            if kept == link, URLComponents(string: link) == nil, link.contains("?") || link.contains("#") {
+                kept = String(link.prefix { $0 != "?" && $0 != "#" }) + "?…"
+            }
+            out.replaceSubrange(range, with: kept + (cut ? "…" : ""))
+        }
+        return out
+    }
+
+    /// A checkbox, radio or switch from the last read made on (or off): read
+    /// first, and clicked, a real click, only if it isn't already so.
+    private func check(_ request: [String: Any], _ session: AgentSession, _ browser: Browser, _ answer: @escaping ([String: Any]) -> Void) throws {
+        let (tab, _, snap, index) = try element(request, session, browser)
+        let want = request["on"] as? Bool ?? true
+        let state = PageScripts.touch(key: Self.key, snap: snap, index: index, how: "state", text: nil, replace: true, strict: true)
+        page(tab, session, state) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .failure(let refusal): answer(refusal.said)
+            case .success(let seen):
+                if seen["on"] as? Bool == want { return answer(["on": want, "changed": false]) }
+                do {
+                    try self.click(request, session, browser) { clicked in
+                        if clicked["error"] != nil { return answer(clicked) }
+                        // Read again unless the click took the page elsewhere.
+                        if clicked["navigated"] as? Bool == true { return answer(clicked.merging(["changed": true]) { a, _ in a }) }
+                        self.page(tab, session, state) { after in
+                            let on = (try? after.get())?["on"] as? Bool
+                            answer(["on": on ?? !want, "changed": true, "verified": on == want])
+                        }
+                    }
+                } catch let refusal as AgentRefusal {
+                    answer(refusal.said)
+                } catch {
+                    answer(AgentRefusal(code: "internal", message: error.localizedDescription).said)
+                }
             }
         }
     }

@@ -207,7 +207,34 @@ enum PageScripts {
         el.scrollIntoView({ block: 'center', inline: 'nearest' });
         return JSON.stringify({ ok: true, scrollY: Math.round(scrollY) });
       }
-      if (!editable(el)) return no('not_editable', 'That element is not a text field');
+      // Whether a checkbox, radio or switch is on: for fill, which clicks
+      // one only when it isn't already as asked.
+      if (how === 'state') {
+        var on = el.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(el.type || '') ? el.checked
+          : el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-pressed') === 'true' ||
+            el.getAttribute('aria-selected') === 'true';
+        return JSON.stringify({ ok: true, on: !!on });
+      }
+      // A list to choose from: the option whose label (or value) is the text,
+      // chosen as a person's pick is, with the events that follow one.
+      if (el.tagName === 'SELECT' && (how === 'set' || how === 'verify')) {
+        if (el.disabled) return no('not_editable', 'That list is disabled');
+        var wantOpt = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().toLowerCase();
+        var opts = Array.prototype.slice.call(el.options);
+        var opt = opts.filter(function (o) { return o.label.replace(/\s+/g, ' ').trim().toLowerCase() === wantOpt; })[0] ||
+          opts.filter(function (o) { return o.value.toLowerCase() === wantOpt; })[0];
+        if (!opt) return no('no_option', 'No option says that: ' + opts.slice(0, 12).map(function (o) { return o.label.trim(); }).join(', ') +
+          (opts.length > 12 ? ', … (' + opts.length + ' in all)' : ''));
+        if (opt.disabled) return no('not_editable', 'That option is disabled');
+        if (how === 'set' && !opt.selected) {
+          el.focus();
+          opt.selected = true;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        return JSON.stringify({ ok: true, verified: opt.selected, chose: opt.label.trim().slice(0, 80) });
+      }
+      if (!editable(el) && !(how === 'submit' && el.tagName === 'SELECT')) return no('not_editable', 'That element is not a text field');
       if (el.disabled || el.readOnly) return no('not_editable', 'That field is disabled or read-only');
       var before = el.isContentEditable ? el.textContent : el.value;
       var want = replace ? text : before + text;
@@ -370,7 +397,8 @@ enum PageScripts {
     }
 
     /// One element of the last read under `key`: "click", "press", "scroll",
-    /// "focus", "set", "submit", "verify" or "check". `strict` refuses file
+    /// "focus", "set" (a list's option too), "submit", "verify" or "state"
+    /// (whether a checkbox, radio or switch is on). `strict` refuses file
     /// fields. A nil text for "verify" checks against what "focus" kept.
     static func touch(key: String, snap: Int, index: Int, how: String, text: String?,
                       replace: Bool, strict: Bool = false) -> String {
