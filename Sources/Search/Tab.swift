@@ -1436,6 +1436,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Only while a developer tools package has a tool open on this tab
         // (DevToolsPackages.swift).
         scripts += DevToolsPackages.scripts(for: self)
+        // Only while an extension's debugger listens to this tab's console
+        // or network (ExtensionDebugger.swift).
+        if #available(macOS 15.4, *) { scripts += ExtensionDebugger.scripts(for: self) }
         // The same scripts as the document before's, the usual case, are
         // left where they are: taken out and put back, every one was sent to
         // the page's process again on every link followed.
@@ -2720,6 +2723,12 @@ final class PageView: WKWebView {
 
     var onMenuClosed: (() -> Void)?
 
+    /// When an extension's debugger last right-clicked here: the menu that
+    /// click opens is closed as it opens, since its loop would hold the
+    /// whole app until someone dismissed it (ExtensionDebugger). Only just
+    /// after, so a page that cancels its menu leaves yours as it was.
+    var quietMenu: Date?
+
     /// Two fingers spread on a peek open it as a tab, as zooming into it
     /// would make it bigger: the panel grows a little with the fingers, the
     /// trackpad taps once when letting go would open it, and lighter when
@@ -2774,6 +2783,12 @@ final class PageView: WKWebView {
     /// The page's own right-click menu. WebKit puts extensions' items for the
     /// page in it itself; Search adding them again showed each one twice.
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        if let quiet = quietMenu, Date().timeIntervalSince(quiet) < 2 {
+            quietMenu = nil
+            menu.removeAllItems()
+            DispatchQueue.main.async { menu.cancelTrackingWithoutAnimation() }
+            return
+        }
         super.willOpenMenu(menu, with: event)
         // Over a picture (ImageRelay, told just before this menu, for this
         // menu only): one that is no link gets this app's picture menu; one

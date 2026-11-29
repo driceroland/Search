@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 
-// Tab group and idle events, told as they happen.
+// Tab group, idle and debugger events, told as they happen.
 //
 // WebKit has neither chrome.tabGroups' events nor chrome.idle.onStateChanged,
 // so the shim made them up by asking: the groups every 3 s and the idle state
@@ -196,6 +196,7 @@ final class IdleWatch {
 enum ExtensionWatch {
     static let groupsPort = ExtensionShims.application + ".groups"
     static let idlePort = ExtensionShims.application + ".idle"
+    static let debuggerPort = ExtensionShims.application + ".debugger"
 
     // Every window's groups, as tabGroups.query lists them. Private tabs are
     // never in a group today; if that ever changes, leave private windows out
@@ -242,10 +243,18 @@ enum ExtensionWatch {
     /// Held from a port's opening until either end lets go.
     private static var open: [ObjectIdentifier: ExtensionEar] = [:]
 
+    /// The contexts that hear their debugger's events (ExtensionDebugger).
+    private static var debuggers: [ExtensionEar] = []
+
+    /// An event from a tab the extension's debugger listens to.
+    static func tellDebugger(_ extensionID: String, _ message: [String: Any]) {
+        for ear in debuggers where ear.extensionID == extensionID && ear.hears() { ear.say(message) }
+    }
+
     /// What is being watched for extensions, for the bench: nothing, with
     /// none listening.
     static var status: [String: Any] {
-        ["groups": groups.isListened, "idle": idle.isRunning, "ports": open.count]
+        ["groups": groups.isListened, "idle": idle.isRunning, "debugger": debuggers.count, "ports": open.count]
     }
 
     /// A port the shim opened to hear of groups or of idleness. Only to an
@@ -254,7 +263,8 @@ enum ExtensionWatch {
     static func connect(_ port: WKWebExtension.MessagePort, from context: WKWebExtensionContext) throws {
         let id = context.uniqueIdentifier
         let forIdle = port.applicationIdentifier == idlePort
-        let permission = forIdle ? "idle" : "tabGroups"
+        let forDebugger = port.applicationIdentifier == debuggerPort
+        let permission = forIdle ? "idle" : forDebugger ? "debugger" : "tabGroups"
         guard ExtensionShims.allowed(id, context: context).contains(permission) else {
             throw ExtensionShims.Unsupported(what: "The extension never asked for \u{201C}\(permission)\u{201D}")
         }
@@ -274,7 +284,9 @@ enum ExtensionWatch {
                 guard let hello = message as? [String: Any], hello["listen"] as? Bool == true else { return }
                 ear.worker = hello["worker"] as? Bool == true
                 ear.say(["listening": true])
-                if forIdle {
+                if forDebugger {
+                    if !debuggers.contains(where: { $0 === ear }) { debuggers.append(ear) }
+                } else if forIdle {
                     // What it has missed is said again: it starts from active.
                     ear.told = "active"
                     let every = (hello["every"] as? NSNumber)?.doubleValue ?? 60
@@ -295,6 +307,7 @@ enum ExtensionWatch {
     private static func release(_ ear: ExtensionEar) {
         groups.remove(ear)
         idle.remove(ear)
+        debuggers.removeAll { $0 === ear }
         open[ObjectIdentifier(ear)] = nil
         ear.close()
     }

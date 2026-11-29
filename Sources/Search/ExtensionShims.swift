@@ -3100,6 +3100,34 @@ enum ExtensionShims {
           p.then((g) => callback(g), (e) => withLastError(e, callback));
         });
       }
+      // The browser numbers no window as WebKit does, so a group came with
+      // window 1, and tabs.create in it failed with "Window not found"
+      // (Claude in Chrome opens its tabs in its group's window). The window
+      // is the one the group's tabs are in, as WebKit numbers it.
+      if (chrome.tabGroups && chrome.tabs) {
+        const windowed = async (found, asked) => {
+          const list = Array.isArray(found) ? found : found ? [found] : [];
+          if (list.length) {
+            const tabs = await chrome.tabs.query({});
+            for (const g of list) {
+              const t = tabs.find((t) => t.groupId === g.id);
+              if (t) g.windowId = t.windowId;
+            }
+          }
+          const only = asked && Number.isInteger(asked.windowId) && asked.windowId >= 0 ? asked.windowId : null;
+          return only === null || !Array.isArray(found) ? found : found.filter((g) => g.windowId === only);
+        };
+        for (const name of ["get", "query", "update"]) {
+          const original = chrome.tabGroups[name];
+          if (typeof original !== "function") continue;
+          put(chrome.tabGroups, name, (...args) => {
+            const callback = args.length && typeof args[args.length - 1] === "function" ? args.pop() : null;
+            const p = Promise.resolve(original(...args)).then((found) => windowed(found, name === "query" ? args[0] : null));
+            if (!callback) return p;
+            p.then((value) => callback(value), (error) => withLastError(error, callback));
+          });
+        }
+      }
       define("fontSettings",
         ["getFontList", "getFont", "setFont", "clearFont", "getDefaultFontSize", "setDefaultFontSize",
          "clearDefaultFontSize", "getDefaultFixedFontSize", "setDefaultFixedFontSize", "clearDefaultFixedFontSize",
@@ -3370,9 +3398,60 @@ enum ExtensionShims {
           getCapturedTabs: (cb) => { if (cb) cb([]); else return Promise.resolve([]); }, onStatusChanged: event() });
       }
       put2("pageCapture", { saveAsMHTML: refuse("pageCapture.saveAsMHTML") });
-      put2("debugger", { attach: refuse("debugger.attach"), detach: refuse("debugger.detach"),
-        sendCommand: refuse("debugger.sendCommand"), getTargets: (cb) => { if (cb) cb([]); else return Promise.resolve([]); },
-        onEvent: event(), onDetach: event() });
+      // Chrome's DevTools protocol on a tab, for the extensions that drive
+      // pages with it — Claude in Chrome — and only the commands those send
+      // (ExtensionDebugger.swift). Attached is remembered here, per page of
+      // the extension, as nothing else in Search holds the tab.
+      if (declares("debugger") && chrome.tabs) {
+        // Each tab held, by the browser's name for it, which its events
+        // come with (ExtensionDebugger's Events).
+        const attached = new Map();
+        const onEvent = event();
+        const line = watching("search.debugger", () => ({ listen: true, worker }), (m) => {
+          if (typeof m.method !== "string") return;
+          for (const [tabId, name] of attached) if (name === m.tab)
+            for (const f of onEvent.listeners) try { f({ tabId }, m.method, m.params || {}); } catch (e) { setTimeout(() => { throw e; }); }
+        });
+        const promised = (f) => (...args) => {
+          const callback = args.length && typeof args[args.length - 1] === "function" ? args.pop() : null;
+          const p = Promise.resolve().then(() => f(...args));
+          if (!callback) return p;
+          p.then((value) => callback(value), (error) => withLastError(error, callback));
+        };
+        const tabOf = (target) => {
+          if (!target || typeof target.tabId !== "number") throw new Error("Either tab id or extension id must be specified.");
+          return target.tabId;
+        };
+        const place = async (id) => placeOf(await chrome.tabs.get(id), await frames());
+        const onDetach = event();
+        put2("debugger", {
+          attach: promised(async (target) => {
+            const id = tabOf(target);
+            attached.set(id, await native("debugger.attach", [await place(id)]));
+            line.start();
+          }),
+          detach: promised(async (target) => {
+            const id = tabOf(target);
+            if (!attached.delete(id)) throw new Error("Debugger is not attached to the tab with id: " + id + ".");
+            if (!attached.size) line.stop();
+            try { await native("debugger.detach", [await place(id)]); } catch (e) {}
+          }),
+          sendCommand: promised(async (target, method, params) =>
+            native("debugger.sendCommand", [await place(tabOf(target)), String(method), params || {}])),
+          getTargets: promised(async () => (await chrome.tabs.query({})).map((t) => ({
+            type: "page", id: String(t.id), tabId: t.id, title: t.title || "", url: t.url || "", attached: attached.has(t.id) }))),
+          onEvent, onDetach,
+        });
+        chrome.tabs.onRemoved?.addListener((id) => {
+          if (!attached.delete(id)) return;
+          if (!attached.size) line.stop();
+          for (const f of onDetach.listeners) try { f({ tabId: id }, "target_closed"); } catch (e) {}
+        });
+      } else {
+        put2("debugger", { attach: refuse("debugger.attach"), detach: refuse("debugger.detach"),
+          sendCommand: refuse("debugger.sendCommand"), getTargets: (cb) => { if (cb) cb([]); else return Promise.resolve([]); },
+          onEvent: event(), onDetach: event() });
+      }
       put2("gcm", { register: refuse("gcm.register"), unregister: refuse("gcm.unregister"), send: refuse("gcm.send"),
         onMessage: event(), onMessagesDeleted: event(), onSendError: event() });
       put2("instanceID", { getID: refuse("instanceID.getID"), getToken: refuse("instanceID.getToken"),
@@ -5942,6 +6021,7 @@ enum ExtensionShims {
         "notifications": "notifications",
         "idle": "idle",
         "power": "power",
+        "debugger": "debugger",
         "tts": "tts",
         "tabGroups": "tabGroups",
         "fontSettings": "fontSettings",
@@ -6744,6 +6824,16 @@ enum ExtensionShims {
                 browser.activateForExtension(tab)
             }
             return nil
+
+        // MARK: debugger (ExtensionDebugger.swift)
+        case "debugger.attach", "debugger.detach", "debugger.sendCommand":
+            guard let tab = located(first, context: context, owner: owner) else { throw Unsupported(what: "No tab with given id") }
+            // The tab's name for the events told on the shim's port.
+            if api == "debugger.attach" { try ExtensionDebugger.check(tab); return tab.id.uuidString }
+            if api == "debugger.detach" { ExtensionDebugger.detach(tab, for: context.uniqueIdentifier); return nil }
+            let method = args.count > 1 ? args[1] as? String ?? "" : ""
+            let params = args.count > 2 ? args[2] as? [String: Any] ?? [:] : [:]
+            return try await ExtensionDebugger.send(method, params, to: tab, in: owner.browser(of: tab), from: context.uniqueIdentifier)
 
         // MARK: search
         case "search.query":

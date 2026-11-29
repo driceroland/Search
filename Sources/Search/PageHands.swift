@@ -534,9 +534,10 @@ final class PageRoom {
         window.setFrameOrigin(Self.far)
     }
 
-    /// Only a script's or an agent's tab, and only while it has no window.
-    func house(_ tab: Tab) {
-        guard tab.bench, tab.web.window == nil else { return }
+    /// Only a script's or an agent's tab, or one an extension's debugger
+    /// drives (ExtensionDebugger), and only while it has no window.
+    func house(_ tab: Tab, driven: Bool = false) {
+        guard tab.bench || driven, tab.web.window == nil else { return }
         let window = made()
         tab.web.frame = window.contentView?.bounds ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
         tab.web.autoresizingMask = [.width, .height]
