@@ -82,6 +82,11 @@ final class Browser: NSObject, ObservableObject {
             }
             guard oldValue != activeID else { return }
             cameFrom = (oldValue, ProcessInfo.processInfo.systemUptime)
+            // Previous and Next Visited Tab's trail. A pair is one place,
+            // under its first page, so focus moving within it adds nothing.
+            if let id = activeID {
+                tabJumps.visit(prefs.splitView ? splits.first { $0.contains(id) }?.left ?? id : id)
+            }
             // A Meet call left gets Meet's own little window, as in Chrome;
             // the one come back to loses it (see MeetPiP.swift).
             MeetPiP.switched(from: oldValue.flatMap { id in tabs.first { $0.id == id } },
@@ -194,6 +199,7 @@ final class Browser: NSObject, ObservableObject {
     }
 
     let tabSwitcher = TabSwitcher()
+    private(set) var tabJumps = TabJumps()
 
     /// The tab whose page is currently out in the little window. Nothing
     /// floating means no window: the two are checked against each other rather
@@ -6880,6 +6886,15 @@ final class Browser: NSObject, ObservableObject {
         tabSwitcher.partners = switcherPartners
         tabSwitcher.step(row: switcherRow, current: activeSplit?.left ?? activeID,
                          backwards: backwards, moons: LittleWindow.stacked, behindFirst: prefs.switcherBehindFirst)
+    }
+
+    /// Previous or Next Visited Tab: one step along the trail of tabs you
+    /// were on (TabJumps), at once, with no switcher. Only this space's
+    /// tabs; a pin put down wakes, as a click on it would.
+    func jumpTab(back: Bool) {
+        let row = Dictionary(tabs.filter(standsInRow).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        guard let id = tabJumps.step(back: back, usable: { row[$0] != nil }), let tab = row[id] else { return }
+        select(entry(tab))
     }
 
     /// The row's tabs the switcher offers: not a pin put down, nor a grouped
