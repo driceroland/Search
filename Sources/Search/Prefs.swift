@@ -1203,6 +1203,11 @@ final class Preferences: ObservableObject {
     @Published var bookmarksNewTabOnly: Bool {
         didSet { store.set(bookmarksNewTabOnly, forKey: "bookmarks.newTabOnly") }
     }
+    /// Bookmark This Tab in a tab's right-click menu, and Bookmark This Page
+    /// in the page's, beside ⇧⌘B. Off unless asked for.
+    @Published var bookmarksFromMenu: Bool {
+        didSet { store.set(bookmarksFromMenu, forKey: "bookmarks.fromMenu") }
+    }
     /// Whether the bookmarks bar is in the column now: the bar shown, asked
     /// for there, and the tabs down a side. With the bar hidden it is hidden
     /// in the column too (Show Bookmarks Bar still says where it is); with
@@ -1819,6 +1824,7 @@ final class Preferences: ObservableObject {
         bookmarksInSidebar = store.bool(forKey: "bookmarks.side")
         bookmarksIconsOnly = store.bool(forKey: "bookmarks.iconsOnly")
         bookmarksNewTabOnly = store.bool(forKey: "bookmarks.newTabOnly")
+        bookmarksFromMenu = store.bool(forKey: "bookmarks.fromMenu")
         alwaysShowsDownloads = store.bool(forKey: "downloads.button")
         downloadsOpening = store.string(forKey: "downloads.open").flatMap(DownloadsOpening.init(rawValue:)) ?? .tab
         let links = store.object(forKey: "links.show") as? Bool ?? true

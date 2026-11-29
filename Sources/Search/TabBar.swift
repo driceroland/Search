@@ -2154,6 +2154,14 @@ struct TabMenu: View {
             browser.duplicate()
         }
         .disabled(!tab.isWeb)
+        // Settings › Bookmarks from the right-click menu: this tab's page,
+        // as ⇧⌘B does for the tab in front, or its card once it is kept.
+        if browser.prefs.bookmarksFromMenu {
+            Button(tab.address.map(browser.bookmarks.contains) == true ? "Edit Bookmark\u{2026}" : "Bookmark This Tab") {
+                browser.bookmark(tab)
+            }
+            .disabled(!tab.isWeb || tab.address == nil)
+        }
         // Settings › Site tiles on a new tab: this page as one (HomeTiles.swift).
         if browser.offersTile(tab) {
             Button("Add to New Tabs") { browser.addTile(from: tab) }
