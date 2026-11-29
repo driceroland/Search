@@ -6781,6 +6781,25 @@ final class Browser: NSObject, ObservableObject {
     }
 
     @Published var commandHeld = false
+    /// The spaces' key held (⌃, or ⌘ with ⌘1–⌘9 on the spaces), for their
+    /// numbers on the space buttons (idea 1451).
+    @Published var spaceKeysHeld = false
+
+    /// Which space each of ⌃1–⌃9 goes to, by the space's id, while its key
+    /// is held, with Show tab numbers on and spaces on: the switch that
+    /// numbers the tabs numbers the spaces' buttons too (idea 1451). In the
+    /// order the keys count (switchSpace), every profile's in one window.
+    /// A number moved to another key in Settings › Shortcuts isn't shown.
+    var spaceShortcutNumbers: [UUID: Int] {
+        guard prefs.showsTabShortcuts, prefs.usesSpaces, spaceKeysHeld else { return [:] }
+        var numbers: [UUID: Int] = [:]
+        for (index, space) in everySpace.prefix(9).enumerated() {
+            let id = "spaces.\(index + 1)"
+            guard let key = ShortcutStore.shared.key(for: id), key == Command.named(id)?.defaultKey else { continue }
+            numbers[space.id] = index + 1
+        }
+        return numbers
+    }
 
     /// Only nine hints, worked out once for the window rather than by each tab.
     var tabShortcutNumbers: [UUID: Int] {

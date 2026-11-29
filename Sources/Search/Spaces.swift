@@ -1021,10 +1021,11 @@ struct SpaceButtons: View {
     var body: some View {
         if SpaceButtons.count(browser.prefs, browser.spaces) > 0 {
             let layout = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
+            let numbers = browser.spaceShortcutNumbers
             layout {
                 ForEach(Array(browser.spaces.enumerated()), id: \.element.id) { index, space in
                     SpaceButton(browser: browser, space: space, index: index, current: space.id == (browser.spaceHeading ?? browser.spaceID),
-                                squeezes: squeezes)
+                                squeezes: squeezes, number: numbers[space.id])
                 }
             }
         }
@@ -1038,29 +1039,37 @@ private struct SpaceButton: View {
     let index: Int
     let current: Bool
     var squeezes = false
+    /// Its ⌃ number, while the spaces' key is held (idea 1451).
+    var number: Int? = nil
     @State private var hovering = false
 
     var body: some View {
         Button {
             if current { SpaceMenu.show(for: browser) } else { browser.goToSpace(space.id) }
         } label: {
-            Image(systemName: space.symbol)
-                .font(.system(size: 11, weight: .medium))
-                // Its colour only while it's the one on screen: the others
-                // all grey alike, coloured or not, so a coloured space's
-                // button didn't read as the one you're in.
-                // Hovered and at rest as the doors beside it are (Door, idea 1034).
-                .foregroundStyle(current ? (space.tint ?? Palette.ink) : hovering ? Palette.ink.opacity(0.7) : greys.muted)
-                .opacity(current || hovering ? 1 : 0.75)
-                .frame(minWidth: squeezes ? 20 : 26, idealWidth: 26, maxWidth: 26, minHeight: 26, maxHeight: 26)
-                .background(
-                    // The one on screen on a wash, of its colour if it has one.
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(current
-                              ? (space.tint.map { $0.opacity(0.18) } ?? greys.wash)
-                              : (hovering ? greys.hover : .clear))
-                )
-                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            ZStack {
+                if let number {
+                    TabShortcutNumber(number: number, space: true)
+                } else {
+                    Image(systemName: space.symbol)
+                        .font(.system(size: 11, weight: .medium))
+                }
+            }
+            // Its colour only while it's the one on screen: the others
+            // all grey alike, coloured or not, so a coloured space's
+            // button didn't read as the one you're in.
+            // Hovered and at rest as the doors beside it are (Door, idea 1034).
+            .foregroundStyle(current ? (space.tint ?? Palette.ink) : hovering ? Palette.ink.opacity(0.7) : greys.muted)
+            .opacity(current || hovering ? 1 : 0.75)
+            .frame(minWidth: squeezes ? 20 : 26, idealWidth: 26, maxWidth: 26, minHeight: 26, maxHeight: 26)
+            .background(
+                // The one on screen on a wash, of its colour if it has one.
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(current
+                          ? (space.tint.map { $0.opacity(0.18) } ?? greys.wash)
+                          : (hovering ? greys.hover : .clear))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

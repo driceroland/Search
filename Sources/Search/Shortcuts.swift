@@ -148,6 +148,15 @@ struct KeyCombo: Codable, Hashable {
         flags.contains(tabNumberModifier)
     }
 
+    /// What is held with the top row to go to a space: ⌃, or ⌘ with spaces on ⌘.
+    static var spaceNumberModifier: NSEvent.ModifierFlags { spacesOnCommand ? .command : .control }
+
+    /// Whether the spaces' numbers should show (idea 1451): their modifier
+    /// held, alone or with others, as the tabs' is.
+    static func holdsSpaceNumbers(_ flags: NSEvent.ModifierFlags) -> Bool {
+        flags.contains(spaceNumberModifier)
+    }
+
     /// The tab numbers as menus write them: "⌘1–⌘9", or "⌃1–⌃9".
     static var tabNumbers: String { spacesOnCommand ? "⌃1–⌃9" : "⌘1–⌘9" }
 

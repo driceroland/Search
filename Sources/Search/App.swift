@@ -1307,6 +1307,7 @@ struct ContentView: View {
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
                 browser.tabSwitcher.cancel()
                 if browser.commandHeld { browser.commandHeld = false }
+                if browser.spaceKeysHeld { browser.spaceKeysHeld = false }
                 measureLights()
                 // Not in full screen, a split's half included: there macOS
                 // brings its own buttons down with the title bar, and ours,
@@ -1326,6 +1327,7 @@ struct ContentView: View {
                 if let window, (note.object as? NSWindow) === window {
                     browser.tabSwitcher.cancel()
                     if browser.commandHeld { browser.commandHeld = false }
+                    if browser.spaceKeysHeld { browser.spaceKeysHeld = false }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { note in
@@ -1687,6 +1689,11 @@ struct ContentView: View {
                 let held = browser.prefs.showsTabShortcuts && KeyCombo.holdsTabNumbers(event.modifierFlags)
                     && !(KeyCombo.spacesOnCommand && browser.tabSwitcher.active)
                 if browser.commandHeld != held { browser.commandHeld = held }
+                // The spaces' key, for their buttons' numbers (idea 1451):
+                // not while ⌃Tab's cards are up.
+                let spacesHeld = browser.prefs.showsTabShortcuts && browser.prefs.usesSpaces
+                    && KeyCombo.holdsSpaceNumbers(event.modifierFlags) && !browser.tabSwitcher.active
+                if browser.spaceKeysHeld != spacesHeld { browser.spaceKeysHeld = spacesHeld }
                 // ⌃ let go of switches to the tab the switcher is on — or
                 // whichever its key is held with (Settings › Shortcuts).
                 if browser.tabSwitcher.active, !ShortcutStore.shared.recentHeld(event.modifierFlags) {
