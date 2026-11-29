@@ -168,7 +168,9 @@ final class YouTubeAdsTests: XCTestCase {
     }
 
     func testRulesBlockAdPathsAndNeverTheVideo() throws {
-        let filters = YouTubeAds.rules.compactMap { ($0["trigger"] as? [String: Any])?["url-filter"] as? String }
+        let filters = YouTubeAds.rules
+            .filter { ($0["action"] as? [String: Any])?["type"] as? String == "block" }
+            .compactMap { ($0["trigger"] as? [String: Any])?["url-filter"] as? String }
         let patterns = try filters.map { try NSRegularExpression(pattern: $0) }
         func blocked(_ url: String) -> Bool {
             patterns.contains { $0.firstMatch(in: url, range: NSRange(url.startIndex..., in: url)) != nil }
@@ -187,6 +189,20 @@ final class YouTubeAdsTests: XCTestCase {
                     "https://www.youtube.com/watch?v=pagead", "https://i.ytimg.com/vi/x/hqdefault.jpg",
                     "https://example.com/api/stats/ads", "https://notyoutube.com/pagead/x"] {
             XCTAssertFalse(blocked(url), url)
+        }
+    }
+
+    func testSponsoredTilesAreHiddenOnlyOnYouTube() throws {
+        let hiding = YouTubeAds.rules.filter { ($0["action"] as? [String: Any])?["type"] as? String == "css-display-none" }
+        XCTAssertEqual(hiding.count, 1)
+        let rule = try XCTUnwrap(hiding.first)
+        let sites = try XCTUnwrap((rule["trigger"] as? [String: Any])?["if-domain"] as? [String])
+        XCTAssertTrue(sites.contains("*youtube.com"))
+        let selector = try XCTUnwrap((rule["action"] as? [String: Any])?["selector"] as? String)
+        XCTAssertTrue(selector.contains("ytd-rich-item-renderer:has(> #content > ytd-ad-slot-renderer)"))
+        // A regular tile is never hidden by its name alone.
+        for part in selector.components(separatedBy: ", ") where part.hasPrefix("ytd-rich-item-renderer") {
+            XCTAssertTrue(part.contains(":has("), part)
         }
     }
 

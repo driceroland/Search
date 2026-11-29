@@ -383,6 +383,38 @@ enum YouTubeAds {
     /// blocks anyway; the video's own reports go out as before.
     static let standInPattern = #"/^https?:\/\/(?:googleads\.g\.doubleclick\.net\/pagead\/id|(?:[^\/]+\.)?youtube\.com(?:\/api\/stats\/ads|\/pagead\/|\/ptracking|\/api\/stats\/qoe\?.*adformat=))/"#
 
+    /// The ads YouTube puts in its own pages rather than in the player:
+    /// the home grid's sponsored tiles, the masthead banner, the promoted
+    /// cards in search results and beside a video (#1460). Each is a
+    /// custom element YouTube only uses for an ad, matched by name, so a
+    /// regular video tile never is. A sponsored tile is a normal grid cell
+    /// (ytd-rich-item-renderer) holding an ad slot: the cell is hidden with
+    /// it, so the grid closes up instead of keeping an empty hole. A
+    /// section is hidden only for the banner it holds as its own content.
+    /// The same names EasyList and uBlock Origin hide on youtube.com.
+    static let tiles = [
+        "ytd-rich-item-renderer:has(> #content > ytd-ad-slot-renderer)",
+        "ytd-rich-item-renderer:has(ytd-ad-slot-renderer)",
+        "ytd-rich-section-renderer:has(> #content > ytd-statement-banner-renderer)",
+        "ytd-ad-slot-renderer", "ytd-in-feed-ad-layout-renderer", "ytd-display-ad-renderer",
+        "ytd-promoted-sparkles-web-renderer", "ytd-promoted-video-renderer",
+        "ytd-compact-promoted-video-renderer", "ytd-search-pyv-renderer",
+        "ytd-banner-promo-renderer", "ytd-statement-banner-renderer",
+        "ytd-video-masthead-ad-v3-renderer", "#masthead-ad",
+        "ytd-companion-slot-renderer", "ytd-action-companion-ad-renderer",
+        "ytd-player-legacy-desktop-watch-ads-renderer",
+        // m.youtube.com's names for the same.
+        "ytm-rich-item-renderer:has(> ad-slot-renderer)", "ad-slot-renderer",
+        "ytm-promoted-sparkles-web-renderer", "ytm-companion-ad-renderer",
+    ]
+
+    /// Where the tiles are hidden: YouTube's sites, and in test runs the
+    /// local stand-ins (`test.youtubeHosts`).
+    static var sites: [String] {
+        let extra = Store.testing ? (Store.settings.stringArray(forKey: "test.youtubeHosts") ?? []) : []
+        return ["*youtube.com"] + extra.map { "*" + $0 }
+    }
+
     static func filter(path: String) -> String {
         "^https?://([^/]+\\.)?youtube\\.com" + path.replacingOccurrences(of: ".", with: "\\.")
     }
@@ -410,6 +442,11 @@ enum YouTubeAds {
         rules.append([
             "trigger": ["url-filter": "^https?://static\\.doubleclick\\.net/instream/ad_status\\.js", "if-domain": youtube],
             "action": ["type": "ignore-previous-rules"],
+        ])
+        // The sponsored tiles and banners in YouTube's own pages.
+        rules.append([
+            "trigger": ["url-filter": ".*", "if-domain": sites],
+            "action": ["type": "css-display-none", "selector": tiles.joined(separator: ", ")],
         ])
         return rules
     }
