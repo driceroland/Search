@@ -90,7 +90,7 @@ final class Profiles: ObservableObject {
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         try? FileManager.default.createDirectory(at: Profiles.file.deletingLastPathComponent(), withIntermediateDirectories: true)
         Backups.before(replacing: Profiles.file, with: data.count)
-        try? data.write(to: Profiles.file, options: .atomic)
+        if (try? data.write(to: Profiles.file, options: .atomic)) != nil { Backups.wrote(Profiles.file, data) }
     }
 
     // MARK: - what each holds

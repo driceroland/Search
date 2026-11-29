@@ -198,7 +198,7 @@ enum Spaces {
         guard let data = try? JSONEncoder().encode(spaces) else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         Backups.before(replacing: file, with: data.count)
-        try? data.write(to: file, options: .atomic)
+        if (try? data.write(to: file, options: .atomic)) != nil { Backups.wrote(file, data) }
         MainActor.assumeIsolated { known = Dictionary(spaces.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
         // Every window's list follows (see Browser.init).
         NotificationCenter.default.post(name: changed, object: spaces)

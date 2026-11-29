@@ -68,8 +68,8 @@ final class DataLossTests: XCTestCase {
         let file = Store.file("session-\(space.uuidString).json")
         let whole = try Data(contentsOf: file)
         try whole.prefix(whole.count / 2).write(to: file)
-        XCTAssertEqual(Session.read(space: space).tabs.count, 12, "the copy kept before the last write")
-        XCTAssertEqual(try JSONDecoder().decode(Session.Shape.self, from: Data(contentsOf: file)).tabs.count, 12,
+        XCTAssertEqual(Session.read(space: space).tabs.count, 13, "what was last written, from Backups/latest")
+        XCTAssertEqual(try JSONDecoder().decode(Session.Shape.self, from: Data(contentsOf: file)).tabs.count, 13,
                        "and put back in its place")
         let aside = try files.contentsOfDirectory(atPath: Store.folder.path)
             .filter { $0.hasPrefix("session-\(space.uuidString).unreadable-") }
@@ -103,10 +103,15 @@ final class DataLossTests: XCTestCase {
         }
         let work = Space(id: UUID(), name: "Work", colour: 1), play = Space(id: UUID(), name: "Play", colour: 2)
         Spaces.write([Space.first(), work, play])
-        Spaces.write([Space.first(), work, play, Space(id: UUID(), name: "More", colour: 3)])
+        let more = Space(id: UUID(), name: "More", colour: 3)
+        Spaces.write([Space.first(), work, play, more])
         try Data("[{\"id\":".utf8).write(to: file)
         let back = Spaces.read()
-        XCTAssertEqual(back.map(\.id), [Space.firstID, work.id, play.id])
+        XCTAssertEqual(back.map(\.id), [Space.firstID, work.id, play.id, more.id])
+        // Without the latest copy, the day's.
+        try? files.removeItem(at: Backups.folder.appendingPathComponent("latest"))
+        try Data("[{\"id\":".utf8).write(to: file)
+        XCTAssertEqual(Spaces.read().map(\.id), [Space.firstID, work.id, play.id])
     }
 
     /// A deleted space's tabs are set aside, not removed.
@@ -141,6 +146,22 @@ final class DataLossTests: XCTestCase {
         let data = try XCTUnwrap(Store.recover(file) { Pins.decode($0) != nil })
         XCTAssertEqual(Pins.decode(data)?.bySpace[space], [pin])
         XCTAssertEqual(Pins.decode(try Data(contentsOf: file))?.bySpace[space], [pin])
+    }
+
+    /// The day's copy can be older and still read (an empty list from the
+    /// morning): what was last written comes first.
+    func testTheLatestWinsOverAnOlderDayCopy() throws {
+        let space = UUID()
+        Session.write(now: true, space: space, Session.Shape(tabs: [], active: 0))
+        Session.write(now: true, space: space, row(4))
+        Session.write(now: true, space: space, row(6))
+        let file = Store.file("session-\(space.uuidString).json")
+        try Data("{".utf8).write(to: file)
+        XCTAssertEqual(Session.read(space: space).tabs.count, 6)
+        try? files.contentsOfDirectory(atPath: Store.folder.path)
+            .filter { $0.hasPrefix("session-\(space.uuidString).unreadable-") }
+            .forEach { try? files.removeItem(at: Store.file($0)) }
+        try? files.removeItem(at: file)
     }
 
     /// Only the files that hold the browser's shape, and only in its folder.

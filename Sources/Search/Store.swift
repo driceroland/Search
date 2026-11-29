@@ -250,6 +250,7 @@ enum Store {
 /// pins, folders, groups and tabs were gone, and nothing on the disk said
 /// what they had been).
 ///
+///   - Backups/latest/<name>: what was last written to it, the same bytes.
 ///   - Backups/<yyyy-MM-dd>/<name>: the file as it was before the first
 ///     time it was replaced that day; the last 14 such days are kept. A
 ///     loss written over many times since still has yesterday's.
@@ -260,9 +261,10 @@ enum Store {
 ///     space is deleted, here or by sync; the last 30 are kept.
 ///
 /// A copy, not a hard link: a link shares the file's bytes, and anything
-/// that ever wrote the file in place would spoil its backup with it. A
-/// day's copies are a few files of a few kilobytes. Nothing here is ever
-/// read back except by `Store.recover`, when a file doesn't read.
+/// that ever wrote the file in place would spoil its backup with it. A copy
+/// per write doubles what a save writes, a few kilobytes as a rule. Nothing
+/// here is ever read back except by `Store.recover`, when a file doesn't
+/// read.
 enum Backups {
     /// The files kept: by their name in the store's folder.
     static func keeps(_ name: String) -> Bool {
@@ -303,6 +305,20 @@ enum Backups {
         }
     }
 
+    /// `file` was just written with `data`: the same bytes kept in
+    /// Backups/latest, what a file that stops reading goes back to first.
+    /// A file written once (pins.json, as a rule, the day the pins came)
+    /// otherwise has no copy of what it holds anywhere but itself.
+    static func wrote(_ file: URL, _ data: Data) {
+        let name = file.lastPathComponent
+        guard keeps(name), file.deletingLastPathComponent().standardizedFileURL == Store.folder.standardizedFileURL else { return }
+        let latest = folder.appendingPathComponent("latest", isDirectory: true)
+        lock.lock()
+        defer { lock.unlock() }
+        try? FileManager.default.createDirectory(at: latest, withIntermediateDirectories: true)
+        try? data.write(to: latest.appendingPathComponent(name), options: .atomic)
+    }
+
     /// A space's session file, its space deleted: moved here, not removed.
     static func setAside(_ file: URL) {
         guard FileManager.default.fileExists(atPath: file.path) else { return }
@@ -325,9 +341,11 @@ enum Backups {
             .sorted { stampOf($0, after: prefix) > stampOf($1, after: prefix) }
         let byDay = dayFolders().reversed().map { $0.appendingPathComponent(name) }
             .filter { files.fileExists(atPath: $0.path) }
-        // Newest first across both: a shrunk copy is stamped, a day's copy
-        // is that day's.
-        return (before + byDay).sorted { modified($0) > modified($1) }
+        // The latest first, then newest first across the rest: a shrunk
+        // copy is stamped, a day's copy is that day's.
+        let latest = [folder.appendingPathComponent("latest").appendingPathComponent(name)]
+            .filter { files.fileExists(atPath: $0.path) }
+        return latest + (before + byDay).sorted { modified($0) > modified($1) }
     }
 
     // MARK: -
@@ -461,7 +479,12 @@ enum Disk {
             Backups.before(replacing: file, with: data.count)
             lock.lock()
             defer { lock.unlock() }
-            if newest[file] == turn, rename(aside.path, file.path) == 0 { return }
+            if newest[file] == turn, rename(aside.path, file.path) == 0 {
+                // Under the lock, so the latest copy is the newest write's;
+                // only the few small files Backups keeps.
+                Backups.wrote(file, data)
+                return
+            }
             try? FileManager.default.removeItem(at: aside)
         }
         if now { put() } else { queue.async(execute: put) }
