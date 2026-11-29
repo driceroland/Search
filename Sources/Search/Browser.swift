@@ -554,6 +554,11 @@ final class Browser: NSObject, ObservableObject {
     var fieldOnWindow: Bool {
         prefs.fieldOnWindow && editing && !editingInline && active.map { !$0.isBlank } ?? false
     }
+    /// The field is up over a peek: the window draws it, above the peek panel,
+    /// rather than the page's pane, which the panel covers (see Peek.swift).
+    var fieldOverPeek: Bool {
+        editing && !editingInline && peekInFront && active.map { !$0.isBlank } ?? false
+    }
     /// The editing was started in the address line (AddressLine.swift), not
     /// by ⌘L: the field is that line's, and its suggestions hang under it.
     @Published var inlineEdit = false

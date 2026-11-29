@@ -1098,10 +1098,12 @@ struct ContentView: View {
         // SplitStage owns the field whenever Split View is enabled, including
         // an ordinary tab that is not currently paired. Drawing it here too
         // leaves two offset address fields on a blank tab.
-        if browser.fieldOnWindow {
+        if browser.fieldOnWindow || browser.fieldOverPeek {
             // Settings › The field in the middle of the window: over the
             // whole window, as Arc's, in place of the page's (idea 753).
-            Omnibox(browser: browser, over: true, high: true)
+            // And over a peek, whose panel covers the pane's field. It
+            // keeps the place the setting gives it (see fieldOverPeek).
+            Omnibox(browser: browser, over: true, high: browser.prefs.fieldOnWindow)
         } else if !browser.prefs.splitView {
             ZStack {
                 HomeGrid(browser: browser)
