@@ -3531,6 +3531,8 @@ final class PageView: WKWebView {
     /// taking it back is a shorter move than making it (#1389).
     private var peak: CGFloat = 0
     private var armedNow = false
+    /// The page was told to listen to the wheel for this gesture (armSwipe).
+    private var listening = false
     private var showing = false
     private var going = false
     /// This gesture went back or forward. The glide that follows the fingers
@@ -3701,6 +3703,7 @@ final class PageView: WKWebView {
             afterScroll = scrolledDown.map { Date().timeIntervalSince($0) < PageView.scrollingOn } ?? false
             peak = 0
             armedNow = false
+            listening = false
             showing = false
             holding?.cancel()
             holding = nil
@@ -3717,6 +3720,16 @@ final class PageView: WKWebView {
         case .changed:
             guard !spent else { return }
             if axis == nil {
+                // The page listens from the first move that leans sideways,
+                // before the gesture has said which way it means to go, so a
+                // box or a grid that takes the start of a sideways gesture is
+                // heard taking it (#1219); never for one that starts up or
+                // down, the scrolling it would cost (armSwipe).
+                if !listening, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY),
+                   canGoBack || canGoForward || leave != nil {
+                    listening = true
+                    armSwipe(keep: 2)
+                }
                 // A few points in, the gesture has shown which way it means
                 // to go. Only a clearly sideways one is read further.
                 gatheredX += abs(event.scrollingDeltaX)
@@ -3738,7 +3751,7 @@ final class PageView: WKWebView {
                     return
                 }
                 asked = Date()
-                armSwipe()
+                if !listening { listening = true; armSwipe(keep: 2) }
                 tell()
                 return
             }
@@ -3746,8 +3759,10 @@ final class PageView: WKWebView {
             if stops != nil { climb(event) }
             tell()
         case .ended:
+            listening = false
             release()
         case .cancelled:
+            listening = false
             spent = true
             settle(nil)
         default:
@@ -3922,16 +3937,17 @@ final class PageView: WKWebView {
         }
     }
 
-    /// The page's every frame told to listen to the wheel for a while
-    /// (Swipe.watch): only a sideways gesture needs the page's word, and a
-    /// page listening to the wheel all the time costs every scroll.
-    private func armSwipe() {
-        let arm = "window.__officeSwipeArm && window.__officeSwipeArm(); true"
+    /// The page's every frame told to listen to the wheel for `keep`
+    /// seconds, or to stop now (Swipe.watch): only a gesture that may be a
+    /// swipe needs the page's word, and a page listening to the wheel all
+    /// the time costs every scroll.
+    private func armSwipe(keep: Double) {
+        let arm = "window.__officeSwipeArm && window.__officeSwipeArm(\(Int(keep * 1000))); true"
+        // The main frame at once; the others once WebKit has said which
+        // they are.
+        evaluateJavaScript(arm, in: nil, in: Web.world) { _ in }
         let pick = NSSelectorFromString("_frames:")
-        guard responds(to: pick) else {
-            evaluateJavaScript(arm, in: nil, in: Web.world) { _ in }
-            return
-        }
+        guard responds(to: pick) else { return }
         typealias Frames = @convention(c) (AnyObject, Selector, @escaping @convention(block) (AnyObject?) -> Void) -> Void
         let frames = unsafeBitCast(method(for: pick), to: Frames.self)
         frames(self, pick) { [weak self] root in
@@ -3941,12 +3957,11 @@ final class PageView: WKWebView {
                 var seen = 0
                 while let node = nodes.popLast(), seen < 200 {
                     seen += 1
-                    if let info = node.value(forKey: "info") as? WKFrameInfo {
+                    if let info = node.value(forKey: "info") as? WKFrameInfo, !info.isMainFrame {
                         self.evaluateJavaScript(arm, in: info, in: Web.world) { _ in }
                     }
                     nodes += (node.value(forKey: "childFrames") as? [AnyObject]) ?? []
                 }
-                if seen == 0 { self.evaluateJavaScript(arm, in: nil, in: Web.world) { _ in } }
             }
         }
     }

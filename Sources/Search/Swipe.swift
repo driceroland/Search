@@ -173,21 +173,24 @@ enum Swipe {
         return held(s.overscrollBehaviorX) && !held(s.overscrollBehaviorY);
       }
 
-      // Listened for only while a sideways swipe is going on: armed by the
-      // app as a gesture turns out to be sideways (PageView.armSwipe), let
-      // go two seconds after the last. A wheel listener, even a passive
-      // one, has WebKit send every wheel event to the page's main thread,
-      // hit-test it and hand it out, and keep the page's event regions up
-      // to date as it scrolls: two thirds of what a page in Search spent
-      // scrolling over the same page in a bare WKWebView.
+      // Listened for only while a swipe may be going on: armed by the app
+      // as a gesture first leans sideways (PageView.armSwipe), and let go
+      // by itself `keep` ms after the last. A wheel
+      // listener, even a passive one, has WebKit send every wheel event to
+      // the page's main thread, hit-test it and hand it out, and keep the
+      // page's event regions up to date as it scrolls: two thirds of what a
+      // page in Search spent scrolling over the same page in a bare
+      // WKWebView.
       var armed = false, rest = 0;
-      window.__officeSwipeArm = function () {
-        if (!armed) { armed = true; window.addEventListener('wheel', onWheel, { passive: true, capture: true }); }
+      function disarm() {
+        armed = false;
+        window.removeEventListener('wheel', onWheel, { passive: true, capture: true });
+      }
+      window.__officeSwipeArm = function (keep) {
         clearTimeout(rest);
-        rest = setTimeout(function () {
-          armed = false;
-          window.removeEventListener('wheel', onWheel, { passive: true, capture: true });
-        }, 2000);
+        if (!keep) { if (armed) disarm(); return; }
+        if (!armed) { armed = true; window.addEventListener('wheel', onWheel, { passive: true, capture: true }); }
+        rest = setTimeout(disarm, keep);
       };
       function onWheel(e) {
         if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
