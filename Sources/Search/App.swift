@@ -335,6 +335,10 @@ struct SearchApp: App {
                     .shortcut("tabs.next")
                 Button("Previous Tab") { browser.step(-1) }
                     .shortcut("tabs.previous")
+                Button("Previous Visited Tab") { browser.jumpTab(back: true) }
+                    .shortcut("tabs.visitedBack")
+                Button("Next Visited Tab") { browser.jumpTab(back: false) }
+                    .shortcut("tabs.visitedForward")
                 Button("Search Tabs…") { browser.summon() }
                     .shortcut("tabs.search")
                 Divider()
