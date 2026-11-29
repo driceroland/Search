@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+
+- The floating video window can now be resized from all four corners and all four edges with a mouse, keeping its aspect ratio and anchoring the opposite side, with resize cursors and wider corner grab targets clear of the top buttons (before, only a 22-point bottom-right spot worked and was clipped by the rounded corner). `swift test --filter FloatResizeTests` ([#1728](https://github.com/driceroland/Search/issues/1728)) Thanks [@aaravmaloo](https://github.com/aaravmaloo) ([#1818](https://github.com/driceroland/Search/pull/1818))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
