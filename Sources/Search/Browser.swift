@@ -1839,20 +1839,20 @@ final class Browser: NSObject, ObservableObject {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         // Search's own spaces file (File › Export Spaces…): its spaces.
         if !replacing, let said = takeSpacesFile(url) { announce(said); return }
-        Task { announce((await takeFile(url, replacing: replacing ? { [weak self] in self?.confirmReplacing($0, $1) ?? false } : nil)).said) }
+        Task { announce((await takeFile(url, replacing: replacing ? { [weak self] in self?.confirmReplacing($0, $1, dropped: $2) ?? false } : nil)).said) }
     }
 
     /// Asked before a file's bookmarks take the place of these: what goes
     /// is everything here, so the counts are given, to catch the wrong
     /// file being chosen.
-    private func confirmReplacing(_ incoming: Int, _ current: Int) -> Bool {
+    private func confirmReplacing(_ incoming: Int, _ current: Int, dropped: Int) -> Bool {
         func count(_ n: Int) -> String { n == 1 ? "1 bookmark" : "\(n.formatted()) bookmarks" }
         let profiles = Profiles.shared
         let alert = NSAlert()
         alert.messageText = profiles.several
             ? "Replace the \(count(current)) in \(profiles.profile(profileID).name) with the \(count(incoming)) in the file?"
             : "Replace your \(count(current)) with the \(count(incoming)) in the file?"
-        alert.informativeText = "Every bookmark and folder here now goes, and the file's take their place. To keep a copy first, cancel and choose File › Export Bookmarks…"
+        alert.informativeText = Browser.replacingDetail(dropped: dropped)
         alert.addButton(withTitle: "Replace").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn
@@ -1872,11 +1872,23 @@ final class Browser: NSObject, ObservableObject {
         let cancelled: Bool
     }
 
+    /// What Replace Bookmarks… says under its question: what goes, that
+    /// sync takes it everywhere, and what in the file won't come.
+    static func replacingDetail(dropped: Int) -> String {
+        var text = "Every bookmark and folder here now goes, and the file's take their place. With sync on, your other devices get the change too. A copy of the ones here is kept in Backups; to keep one of your own, cancel and choose File › Export Bookmarks…"
+        if dropped > 0 {
+            text += "\n\n" + (dropped == 1
+                ? "1 link in the file isn't a web address (a bookmarklet or a file, say) and won't come in."
+                : "\(dropped.formatted()) links in the file aren't web addresses (bookmarklets or files, say) and won't come in.")
+        }
+        return text
+    }
+
     /// `replacing`: the file's bookmarks take the place of these, once it
     /// says yes, given how many come and how many go (asked only when
     /// there are some here to lose); a no brings nothing in.
     @discardableResult
-    func takeFile(_ url: URL, replacing confirm: ((_ incoming: Int, _ current: Int) -> Bool)? = nil) async -> FileTake {
+    func takeFile(_ url: URL, replacing confirm: ((_ incoming: Int, _ current: Int, _ dropped: Int) -> Bool)? = nil) async -> FileTake {
         guard !Browser.fileImportTerminating, fileImport == nil else { return FileTake(said: "An import is already running", bookmarks: 0, already: 0, places: 0, kept: 0, skipped: 0, cancelled: false) }
         let id = UUID()
         fileImport = FileImportJob(id: id, filename: url.lastPathComponent, message: "Reading…")
@@ -1909,7 +1921,7 @@ final class Browser: NSObject, ObservableObject {
             try control.checkCancellation()
             let name = found.fromSafari ? "Safari" : url.deletingPathExtension().lastPathComponent
             if !found.bookmarks.isEmpty, let confirm {
-                guard bookmarks.isEmpty || confirm(Bookmarks.count(found.bookmarks), bookmarks.count) else {
+                guard bookmarks.isEmpty || confirm(Bookmarks.count(found.bookmarks), bookmarks.count, found.droppedBookmarks) else {
                     control.cancel()
                     throw CancellationError()
                 }

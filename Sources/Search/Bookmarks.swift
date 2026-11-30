@@ -95,6 +95,7 @@ final class Bookmarks {
     func retire() {
         retired = true
         Disk.remove(file)
+        Backups.forgetBookmarks(of: fileName)
         Store.settings.removeObject(forKey: sideOpenKey)
     }
 
@@ -493,6 +494,10 @@ final class Bookmarks {
     /// what the tidying took out stays out. Returns how many pages came in.
     @discardableResult
     func replace(with nodes: [Bookmark], from name: String) -> Int {
+        // What goes, kept first in Backups (the last five), as it was.
+        if !roots.isEmpty, let data = try? JSONEncoder().encode(roots) {
+            Backups.keepBookmarks(data, list: fileName)
+        }
         roots = nodes
         Store.settings.set(name, forKey: Bookmarks.topKey)
         save()

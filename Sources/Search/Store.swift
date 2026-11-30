@@ -398,6 +398,45 @@ enum Backups {
         }
     }
 
+    /// How many copies of a bookmarks list Replace Bookmarks… keeps.
+    static let bookmarkCopies = 5
+
+    /// A profile's bookmarks just before Replace Bookmarks… takes their
+    /// place: kept as Backups/<list>.<stamp>.json, the last five of each
+    /// list, so a wrong file chosen doesn't lose them for good.
+    @discardableResult
+    static func keepBookmarks(_ data: Data, list fileName: String) -> URL? {
+        lock.lock()
+        defer { lock.unlock() }
+        let files = FileManager.default
+        try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let prefix = stem(fileName) + "."
+        let copy = folder.appendingPathComponent(prefix + stamp() + ".json")
+        guard (try? data.write(to: copy, options: .atomic)) != nil else { return nil }
+        for old in bookmarkCopies(prefix).dropFirst(bookmarkCopies) { try? files.removeItem(at: old) }
+        return copy
+    }
+
+    /// A bookmarks list's copies, newest first.
+    static func bookmarkCopies(of fileName: String) -> [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return bookmarkCopies(stem(fileName) + ".")
+    }
+
+    /// A profile deleted: the copies of its bookmarks go with it.
+    static func forgetBookmarks(of fileName: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        for copy in bookmarkCopies(stem(fileName) + ".") { try? FileManager.default.removeItem(at: copy) }
+    }
+
+    private static func bookmarkCopies(_ prefix: String) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix(prefix) && Int(stampOf($0, after: prefix)) != nil }
+            .sorted { Int(stampOf($0, after: prefix)) ?? 0 > Int(stampOf($1, after: prefix)) ?? 0 }
+    }
+
     /// The kept file's name a file set aside for not reading was, or nil.
     private static func unreadable(_ name: String) -> String? {
         guard let range = name.range(of: ".unreadable-") else { return nil }

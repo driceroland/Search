@@ -15,12 +15,17 @@ import Foundation
 // addresses are kept, as the other imports do.
 
 enum BookmarksFile {
+    /// Links a read left out for not being web addresses (javascript:
+    /// bookmarklets, file: and the like), for Replace Bookmarks… to say.
+    final class Dropped { var count = 0 }
+
     /// A cancellable form used by the file importer. The progress closure gets
     /// stage names and work deltas, never bookmark contents.
     static func read(
         _ url: URL,
         control: ImportFile.Control,
-        progress: (String, Int, Int?) -> Void = { _, _, _ in }
+        progress: (String, Int, Int?) -> Void = { _, _, _ in },
+        dropped: Dropped? = nil
     ) throws -> [Bookmark]? {
         let data = try ImportFile.readData(url, control: control) { completed, total in
             progress("Reading bookmark file", completed, total)
@@ -29,7 +34,7 @@ enum BookmarksFile {
         guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1),
               text.range(of: "<DL", options: .caseInsensitive) != nil
         else { return nil }
-        return try parse(text, control: control, progress: progress)
+        return try parse(text, control: control, progress: progress, dropped: dropped)
     }
 
     static func parse(_ text: String) -> [Bookmark] {
@@ -41,7 +46,8 @@ enum BookmarksFile {
     static func parse(
         _ text: String,
         control: ImportFile.Control,
-        progress: (String, Int, Int?) -> Void = { _, _, _ in }
+        progress: (String, Int, Int?) -> Void = { _, _, _ in },
+        dropped: Dropped? = nil
     ) throws -> [Bookmark] {
         try control.checkCancellation()
         // One pass over the tags that matter. A folder's heading is kept
@@ -82,8 +88,12 @@ enum BookmarksFile {
                 if tag == "H3" {
                     heading = title
                     bar = attribute(toolbarExpression, in: attributes)?.lowercased() == "true"
-                } else if let href = attribute(hrefExpression, in: attributes), let url = webAddress(href) {
-                    append(.site(title.isEmpty ? (url.host() ?? href) : title, url))
+                } else if let href = attribute(hrefExpression, in: attributes) {
+                    if let url = webAddress(href) {
+                        append(.site(title.isEmpty ? (url.host() ?? href) : title, url))
+                    } else {
+                        dropped?.count += 1
+                    }
                 }
             } else if ns.substring(with: match.range(at: 4)).isEmpty {
                 // <DL>: the list of the folder just named — or, the first
