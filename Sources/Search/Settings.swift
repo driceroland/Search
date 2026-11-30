@@ -902,6 +902,8 @@ struct SettingsPanel: View {
             Pill("Bring Things Over…") { browser.lead(to: InternalPage(.importing)) }
         case "general.exportSpaces":
             Pill("Export Spaces…") { browser.exportSpaces() }
+        case "general.exportBookmarks":
+            Pill("Export Bookmarks…") { browser.exportBookmarks() }
         case "sync":
             // On asks for the folder first; cancelled, it stays off. With
             // Sync with iCloud too, this Mac bridges the two (ICloudSync).
