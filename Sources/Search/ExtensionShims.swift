@@ -6237,7 +6237,7 @@ enum ExtensionShims {
                              address: spec?["u"] as? String, for: context)
         }
         guard Browsers.all.count <= 1 else { return nil }
-        let visible = owner.visibleTabs(for: context)
+        let visible = owner.windowTabs(for: context)
         return visible.indices.contains(index) ? visible[index] : nil
     }
 
@@ -6819,7 +6819,7 @@ enum ExtensionShims {
         case "action.popup":
             let path = first as? String ?? ""
             let index = args.dropFirst().first as? Int ?? -1
-            let visible = owner.visibleTabs(for: context)
+            let visible = owner.windowTabs(for: context)
             if index >= 0, visible.indices.contains(index) {
                 popups[id, default: [:]][visible[index].id.uuidString] = path
             } else {

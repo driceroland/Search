@@ -390,6 +390,58 @@ final class Extensions: NSObject, ObservableObject {
         browser.tabs.filter { seen($0, for: context) }
     }
 
+    /// The peek over a window's page while it is in front (Peek.swift):
+    /// to an extension, that window's tab in front, last in its row, as
+    /// the page you are looking at is in Chrome. Bitwarden's popup asks
+    /// tabs.query({active: true, currentWindow: true}) for the address
+    /// to suggest logins for, and was given the page underneath — or,
+    /// over a new tab, nothing to match (idea 1521). Hidden behind
+    /// another tab (Peek stays with its tab), it is in no window again.
+    func shownPeek(of browser: Browser, for context: WKWebExtensionContext? = nil) -> Tab? {
+        guard let page = browser.peekTab, browser.peekInFront, aside.contains(page.id), seen(page) else { return nil }
+        if let context, !seen(page, for: context) { return nil }
+        return page
+    }
+
+    /// The window whose peek this page is, if it is one.
+    func peekOwner(of tab: Tab) -> Browser? {
+        Browsers.all.first { $0.peekTab?.id == tab.id }
+    }
+
+    /// A window's tabs as WebKit is given them: the row, then the peek
+    /// while it is in front (see shownPeek).
+    func windowTabs(of browser: Browser, for context: WKWebExtensionContext) -> [Tab] {
+        visibleTabs(of: browser, for: context) + (shownPeek(of: browser, for: context).map { [$0] } ?? [])
+    }
+
+    /// The first window's, as WebKit is given them: what a bare index
+    /// from the shim means (its places count the peek too).
+    func windowTabs(for context: WKWebExtensionContext) -> [Tab] {
+        Browsers.primary.map { windowTabs(of: $0, for: context) } ?? []
+    }
+
+    /// Which peek each window last showed extensions, by window.
+    private var peeksShown: [ObjectIdentifier: Tab.ID] = [:]
+
+    /// A peek opened, put away, kept, or hidden behind another tab or shown
+    /// again: extensions hear the window's tab in front changed
+    /// (tabs.onActivated), to the peek or back to the row's.
+    func peekChanged(in browser: Browser) {
+        guard following[ObjectIdentifier(browser)] != nil else { return }
+        let key = ObjectIdentifier(browser)
+        let now = shownPeek(of: browser)?.id
+        let was = peeksShown[key]
+        guard now != was else { return }
+        peeksShown[key] = now
+        for context in contexts.values {
+            guard let front = activeAdapter(of: browser, for: context) else { continue }
+            // Leaving the peek, it may be closed already: no previous then.
+            let previous: ExtensionTab? = now == nil ? nil : browser.active.flatMap { seen($0, for: context) ? adapter(for: $0) : nil }
+            context.didActivateTab(front, previousActiveTab: previous)
+        }
+        actionsChanged += 1
+    }
+
     /// The first window's: what a bare tab index means.
     func visibleTabs(for context: WKWebExtensionContext) -> [Tab] {
         Browsers.primary.map { visibleTabs(of: $0, for: context) } ?? []
@@ -423,7 +475,7 @@ final class Extensions: NSObject, ObservableObject {
                 && abs(window.width - frame.width) <= 2 && abs(window.height - frame.height) <= 2
         }
         let found = match.compactMap { browser -> Tab? in
-            let tabs = visibleTabs(of: browser, for: context)
+            let tabs = windowTabs(of: browser, for: context)
             return tabs.indices.contains(index) ? tabs[index] : nil
         }
         if found.count == 1 { return found[0] }
@@ -447,6 +499,7 @@ final class Extensions: NSObject, ObservableObject {
     /// rather than none — with none, WebKit dropped the whole window, and
     /// tabs.query({}) came back empty (found by Security).
     func activeAdapter(of browser: Browser, for context: WKWebExtensionContext) -> ExtensionTab? {
+        if let peek = shownPeek(of: browser, for: context) { return adapter(for: peek) }
         if let tab = browser.active, seen(tab, for: context) { return adapter(for: tab) }
         let last = visibleTabs(of: browser, for: context).max { $0.touched < $1.touched }
         return last.map(adapter(for:))
@@ -2477,15 +2530,25 @@ final class ExtensionTab: NSObject, WKWebExtensionTab {
 
     func window(for context: WKWebExtensionContext) -> (any WKWebExtensionWindow)? {
         // A peek's or a small window's: in no window, even once kept into
-        // one, when this adapter is closed and another one opened.
-        if aside { return nil }
+        // one, when this adapter is closed and another one opened — except
+        // a peek in front, which is its window's tab in front (shownPeek).
+        if aside { return shownIn.map(owner.window(of:)) }
         // WebKit asks a closed tab for its window after it has left the row,
         // and with none, onRemoved said window -1 and the shim dropped it.
         if let browser { lastWindow = owner.window(of: browser) }
         return lastWindow
     }
 
+    /// The window this peek is in front of, if it is one in front.
+    private var shownIn: Browser? {
+        guard aside, let tab, let browser = owner.peekOwner(of: tab), owner.shownPeek(of: browser)?.id == tab.id else { return nil }
+        return browser
+    }
+
     func indexInWindow(for context: WKWebExtensionContext) -> Int {
+        if aside, let tab, let browser = shownIn {
+            return owner.windowTabs(of: browser, for: context).firstIndex { $0.id == tab.id } ?? NSNotFound
+        }
         guard !aside, let tab, let browser else { return NSNotFound }
         return owner.visibleTabs(of: browser, for: context).firstIndex { $0.id == tab.id } ?? NSNotFound
     }
@@ -2514,7 +2577,7 @@ final class ExtensionTab: NSObject, WKWebExtensionTab {
     func title(for context: WKWebExtensionContext) -> String? { hidden(context) ? nil : tab?.title }
     func url(for context: WKWebExtensionContext) -> URL? { sealed(context) ? nil : tab?.address }
     func isLoadingComplete(for context: WKWebExtensionContext) -> Bool { !(tab?.loading ?? false) }
-    func isSelected(for context: WKWebExtensionContext) -> Bool { tab?.id == browser?.activeID }
+    func isSelected(for context: WKWebExtensionContext) -> Bool { aside ? shownIn != nil : tab?.id == browser?.activeID }
     func isPinned(for context: WKWebExtensionContext) -> Bool { tab.map { $0.pin != nil || $0.extensionPinned } ?? false }
     func isPlayingAudio(for context: WKWebExtensionContext) -> Bool { tab?.noisy ?? false }
     func zoomFactor(for context: WKWebExtensionContext) -> Double { Double(tab?.built?.pageZoom ?? 1) }
@@ -2594,7 +2657,7 @@ final class ExtensionWindow: NSObject, WKWebExtensionWindow {
 
     func tabs(for context: WKWebExtensionContext) -> [any WKWebExtensionTab] {
         guard let browser else { return [] }
-        return owner.visibleTabs(of: browser, for: context).map(owner.adapter(for:))
+        return owner.windowTabs(of: browser, for: context).map(owner.adapter(for:))
     }
 
     func activeTab(for context: WKWebExtensionContext) -> (any WKWebExtensionTab)? {
