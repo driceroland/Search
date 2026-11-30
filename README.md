@@ -168,7 +168,7 @@ Feature changes apply to open pages at once, frames included, without a reload.
 | Feature | What websites see |
 | --- | --- |
 | Focus & document visibility | The page is always visible and focused; blur/focus, visibility and the pointer leaving the page are hidden. |
-| Fullscreen lock | The page always reports fullscreen; fullscreen events are hidden. Screen and window sizes follow the page area. Real fullscreen requests still work. |
+| Fullscreen lock | The page always reports fullscreen. It is laid out at your display's full-screen size and drawn scaled to fit the window (letterboxed), so screen, window, viewport and root-element sizes match a full-screen browser and never change; resize events (window and visualViewport) are hidden. Real fullscreen requests still work. |
 | Selective keyboard listener filtering | Characters typed into text boxes reach the page; shortcuts and other keys don't. |
 | Clipboard event protection | Copy, cut and paste events are hidden from page scripts. |
 | Force enable right-click menu | Pages cannot block the context menu. |
@@ -185,9 +185,11 @@ script is part of each navigation's script list (`Tab.arm`), so Search's
 re-arming on every navigation never drops it. `python3 Tests/spoof_mode.py`
 checks it end to end in a hidden probe, cross-origin frame included.
 
-Search runs on WebKit, not Chromium: Client Hints headers are not sent, and the
-page cannot be rendered at a fixed full-screen resolution, so screen sizes
-follow the page area instead. Spoof Mode is best effort.
+Search runs on WebKit, not Chromium: Client Hints headers are not sent, and
+the fullscreen lock scales the page with WebKit's page zoom, so its real CSS
+layout can be a pixel off the display's size (what scripts read is exact).
+`python3 Tests/spoof_lock_share.py` checks the lock and a real tab share on an
+HTTPS page. Spoof Mode is best effort.
 
 ### Type Clipboard
 

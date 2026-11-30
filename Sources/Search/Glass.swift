@@ -88,9 +88,22 @@ struct GlassGround: View {
     @Environment(\.washRoom) private var room
     @Environment(\.colorScheme) private var scheme
 
-    /// The colour at Transparency nought: as much as there can be and the
-    /// window still reads as glass rather than as a painted one.
+    /// The colour at the middle of Transparency, the default: half of what
+    /// the clear half of the slider runs down from.
     static let mostTint = 0.31
+    /// The colour at Transparency nought: all but solid, for a window you
+    /// want to see through hardly at all (oasis).
+    static let solidTint = 0.92
+
+    /// How much of the colour lies on the glass. The clear half of the
+    /// slider is as it always was, the default at its middle unchanged; the
+    /// other half goes on from there to all but solid.
+    static func tintOpacity(clear: Double) -> Double {
+        let clear = min(1, max(0, clear))
+        if clear >= 0.5 { return (1 - clear) * mostTint }
+        let half = 0.5 * mostTint
+        return half + (solidTint - half) * (0.5 - clear) / 0.5
+    }
     /// Grain at one: past the gradient's faint grain, and no further than
     /// still reads as glass rather than as noise.
     static let mostGrain = 0.113
@@ -100,7 +113,7 @@ struct GlassGround: View {
             // The blur is always whole; Transparency takes the colour off it,
             // down to the glass alone.
             material
-            tint.opacity((1 - prefs.glassClear) * Self.mostTint)
+            tint.opacity(Self.tintOpacity(clear: prefs.glassClear))
             if prefs.glassGrain > 0 {
                 Image(nsImage: Grain.tile)
                     .resizable(resizingMode: .tile)

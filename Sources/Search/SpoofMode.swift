@@ -14,7 +14,9 @@ enum SpoofMode {
   static let marker = "/* Oasis activity privacy"
 
   /// Builds the page-world script for one set of preferences.
-  static func source(_ settings: SpoofSettings, resolution: CGSize = .zero) -> String {
+  /// `resolution` and `pixelRatio`: the display the fullscreen lock lays the
+  /// page out at (PageView.spoofLocked), reported as the screen.
+  static func source(_ settings: SpoofSettings, resolution: CGSize = .zero, pixelRatio: CGFloat = 2) -> String {
     var options: [String: Any] = [
       "focusVisibility": settings.focusVisibility, "fullscreen": settings.fullscreen,
       "keyboard": settings.keyboard, "clipboardEvents": settings.clipboardEvents,
@@ -26,6 +28,9 @@ enum SpoofMode {
       // page goes on seeing a full-screen document either way.
       "realFullscreen": true,
       "resolution": ["width": Int(resolution.width), "height": Int(resolution.height)],
+      // The page is laid out at `resolution` and scaled to fit (SpoofLock).
+      "locked": settings.fullscreen && resolution.width > 0,
+      "pixelRatio": Double(pixelRatio),
     ]
     options["identity"] = settings.identity?.scriptValue ?? NSNull()
     let data = (try? JSONSerialization.data(withJSONObject: options, options: [.sortedKeys])) ?? Data("{}".utf8)
@@ -37,8 +42,9 @@ enum SpoofMode {
   /// For one frame at a time, evaluated into frames already on screen. Ends
   /// in a plain value: WebKit reports a script whose result it cannot carry
   /// back (undefined) as a failure, which read as the frame being gone.
-  static func frameSource(_ settings: SpoofSettings) -> String {
-    source(settings).replacingOccurrences(of: "install(window);", with: "install(window, false);") + "\ntrue;"
+  @MainActor static func frameSource(_ settings: SpoofSettings, window: NSWindow?) -> String {
+    let display = SpoofLock.display(for: window)
+    return source(settings, resolution: display.size, pixelRatio: display.scale).replacingOccurrences(of: "install(window);", with: "install(window, false);") + "\ntrue;"
   }
 
   private static let template = #"""
@@ -189,8 +195,53 @@ enum SpoofMode {
               // Chromium renders the page at the locked resolution (DevTools device
               // metrics), so the viewport matches it natively. WebKit cannot emulate
               // a viewport; there the display follows the live viewport instead.
-              const width = () => opt.native ? opt.resolution.width : w.innerWidth;
-              const height = () => opt.native ? opt.resolution.height : w.innerHeight;
+              const width = () => opt.native || opt.locked ? opt.resolution.width : w.innerWidth;
+              const height = () => opt.native || opt.locked ? opt.resolution.height : w.innerHeight;
+              // Laid out at the display's size and scaled to fit: the pixel
+              // ratio is the display's, not the scaled drawing's.
+              if (opt.locked && opt.pixelRatio > 0)
+                patch(w, 'devicePixelRatio', { get: () => opt.pixelRatio });
+              // Laid out at the display's size, the page's own measures are
+              // that size exactly: the scaled layout can come out a pixel or
+              // two either side, and moves by that much while the window is
+              // being resized.
+              if (opt.locked) {
+                for (const [name, value] of Object.entries({ innerWidth: width, innerHeight: height }))
+                  patch(w, name, { get: value });
+                const viewportProto = w.VisualViewport?.prototype;
+                if (viewportProto) {
+                  for (const [name, value] of Object.entries({ width, height, scale: () => 1 })) {
+                    if (Object.getOwnPropertyDescriptor(viewportProto, name)?.get) patch(viewportProto, name, { get: value });
+                  }
+                }
+                const root = element => element === d.documentElement || (element === d.body && d.compatMode === 'BackCompat');
+                for (const [name, value] of [['clientWidth', width], ['clientHeight', height]]) {
+                  const original = Object.getOwnPropertyDescriptor(w.Element.prototype, name);
+                  if (original?.get) patch(w.Element.prototype, name, { get: function() {
+                    return root(this) ? value() : original.get.call(this);
+                  }});
+                }
+                // The root's and the body's own size changes are not reported.
+                const NativeResizeObserver = w.ResizeObserver;
+                if (NativeResizeObserver) {
+                  const LockedResizeObserver = function ResizeObserver(callback) {
+                    if (!new.target) throw new w.TypeError("Constructor ResizeObserver requires 'new'");
+                    const seen = new WeakMap();
+                    return Reflect.construct(NativeResizeObserver, [function(entries, observer) {
+                      const kept = entries.filter(entry => {
+                        if (entry.target !== d.documentElement && entry.target !== d.body) return true;
+                        const first = !seen.has(entry.target);
+                        seen.set(entry.target, true);
+                        return first;
+                      });
+                      if (kept.length) return callback.call(this, kept, observer);
+                    }], new.target);
+                  };
+                  LockedResizeObserver.prototype = NativeResizeObserver.prototype;
+                  Object.defineProperty(LockedResizeObserver, 'toString', { value: () => NativeResizeObserver.toString() });
+                  patch(w, 'ResizeObserver', { writable: true, value: LockedResizeObserver });
+                }
+              }
               for (const object of [w.Screen.prototype, w.screen]) {
                 for (const [name, value] of Object.entries({
                   width, height, availWidth: width, availHeight: height,
@@ -545,7 +596,7 @@ enum SpoofMode {
               if (opt.fullscreen && fullscreenTypes.has(type)) return true;
               if (!trusted) return false;
               if (opt.selection && (boundaryTypes.has(type) || selectionTypes.has(type))) return true;
-              if (opt.fullscreen && opt.native && type === 'resize') return true;
+              if (opt.fullscreen && (opt.native || opt.locked) && type === 'resize') return true;
               if (opt.keyboard && keyTypes.has(type)) {
                 const target = event.composedPath?.()[0] || event.target;
                 return !(writing(target) && characterKey(event, target));
@@ -651,8 +702,10 @@ enum SpoofMode {
             const handlerRecords = new WeakMap();
             const originals = new WeakMap();
             // onfocus/onkeydown/oncopy handlers do not go through addEventListener.
+            // VisualViewport's onresize/onscroll too: a page that watches the
+            // viewport there would see the window change size.
             for (const object of [w, w.Document.prototype, w.HTMLElement.prototype,
-                                  w.SVGElement?.prototype]) {
+                                  w.SVGElement?.prototype, w.VisualViewport?.prototype]) {
               if (!object) continue;
               for (const type of filtered) {
                 const name = 'on' + type;

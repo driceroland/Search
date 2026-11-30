@@ -485,15 +485,11 @@ struct ShareChoice: Sendable, Equatable {
 @MainActor enum ShareConsent {
     static let reportAsKey = "spoof.shareReportAs"
 
-    #if DEBUG
-    /// Automated checks answer the sheet without showing it.
+    /// Test runs answer the sheet without showing it (the bench's `spoof`).
     static var automaticAnswer: ShareChoice?
-    #endif
 
     static func ask(host: String, window: NSWindow, reportAs: Bool, offersScreens: Bool) async -> ShareChoice? {
-        #if DEBUG
-        if let automaticAnswer { return automaticAnswer }
-        #endif
+        if Store.testing, let automaticAnswer { return automaticAnswer }
         let displays = offersScreens ? DisplayCapture.displays : []
         let alert = NSAlert()
         alert.messageText = "Share with \(host)?"

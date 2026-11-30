@@ -40,14 +40,20 @@ final class SpoofStore: ObservableObject {
 
     /// The script for a page about to load at `url`, or nil when Spoof Mode
     /// does not apply there.
-    func script(for url: URL?) -> String? {
+    /// `window`: where the page is shown, for the display size the
+    /// fullscreen lock reports.
+    func script(for url: URL?, window: NSWindow?) -> String? {
         guard applies(to: url) else { return nil }
-        if let cached, cached.settings == settings { return cached.source }
-        let source = SpoofMode.source(settings)
-        cached = (settings, source)
+        let display = SpoofLock.display(for: window)
+        if let cached, cached.settings == settings, cached.display == display { return cached.source }
+        let source = SpoofMode.source(settings, resolution: display.size, pixelRatio: display.scale)
+        cached = (settings, display, source)
         return source
     }
-    private var cached: (settings: SpoofSettings, source: String)?
+    private var cached: (settings: SpoofSettings, display: SpoofLock.Display, source: String)?
+
+    /// Whether the page at `url` is laid out at the display's size.
+    func locks(_ url: URL?) -> Bool { settings.fullscreen && applies(to: url) }
 
     /// The toolbar's switch: on or off for exactly this website.
     func toggle(_ url: URL?) {
@@ -98,8 +104,9 @@ final class SpoofStore: ObservableObject {
             let was = before.contains { $0.matches(host: host) }
             guard was != applies(to: url) else { continue }
             tab.rearm()
-            if tab.built != nil {
+            if let web = tab.built {
                 if !applies(to: url) { tab.spoof.restore() }
+                web.spoofLocked = locks(url)
                 tab.reload()
             }
         }
@@ -110,6 +117,7 @@ final class SpoofStore: ObservableObject {
     private func refreshOpenPages() {
         for tab in Self.openTabs() where applies(to: tab.pageAddress) {
             tab.rearm()
+            tab.built?.spoofLocked = locks(tab.pageAddress)
             tab.spoof.apply(settings)
         }
         if identityChanged { identityChanged = false }
@@ -128,6 +136,8 @@ final class SpoofStore: ObservableObject {
 /// is used instead.
 enum SpoofAgent {
     @MainActor static func apply(to preferences: WKWebpagePreferences, in webView: WKWebView, for url: URL) {
+        // The fullscreen lock follows the page about to load.
+        (webView as? PageView)?.spoofLocked = SpoofStore.shared.locks(url)
         let identity = SpoofStore.shared.applies(to: url) ? SpoofStore.shared.settings.identity : nil
         let setAgent = NSSelectorFromString("_setCustomUserAgent:")
         let setPlatform = NSSelectorFromString("_setCustomNavigatorPlatform:")
@@ -203,7 +213,7 @@ final class SpoofTab: NSObject {
 
     /// New settings, into every frame of the page already up.
     func apply(_ settings: SpoofSettings) {
-        let source = SpoofMode.frameSource(settings)
+        let source = SpoofMode.frameSource(settings, window: tab?.built?.window)
         for (token, frame) in frames { run(source, in: frame, token: token) }
         if !settings.screenshare { sharing.stop() }
     }
@@ -254,7 +264,7 @@ extension SpoofTab: WKScriptMessageHandler {
         // A document back from the cache missed document-start injection and
         // carries whatever was set when it left: brought up to date.
         if body["cached"] as? Bool == true {
-            run(store.applies(to: pageURL) ? SpoofMode.frameSource(store.settings) : SpoofMode.frameRestoreSource,
+            run(store.applies(to: pageURL) ? SpoofMode.frameSource(store.settings, window: tab.built?.window) : SpoofMode.frameRestoreSource,
                 in: message.frameInfo, token: token)
         } else if isNew, store.applies(to: pageURL) {
             // Every frame normally has it from the start; one that doesn't
@@ -264,7 +274,7 @@ extension SpoofTab: WKScriptMessageHandler {
                 MainActor.assumeIsolated {
                     guard let self, self.frames[token] === message.frameInfo, store.applies(to: pageURL) else { return }
                     if case .success(let value) = result, value as? Bool == true { return }
-                    self.run(SpoofMode.frameSource(store.settings), in: message.frameInfo, token: token)
+                    self.run(SpoofMode.frameSource(store.settings, window: tab.built?.window), in: message.frameInfo, token: token)
                 }
             }
         }
@@ -297,5 +307,45 @@ extension Browser {
     /// Edit › Type Clipboard: only on a page Spoof Mode is on for.
     func typeClipboard() {
         ClipboardTyping.shared.toggle(spoofModeEnabled: spoofed)
+    }
+}
+
+/// The fullscreen lock's geometry: the display a page is on, and the page
+/// laid out at that display's size and scaled to fit the room it has (the
+/// rest left as bars), as a full-screen browser on that display would be.
+@MainActor
+enum SpoofLock {
+    struct Display: Equatable {
+        var size: CGSize
+        var scale: CGFloat
+    }
+
+    /// The screen under `window`, in points (CSS pixels), and its pixel ratio.
+    static func display(for window: NSWindow?) -> Display {
+        let screen = window?.screen ?? NSScreen.main ?? NSScreen.screens.first
+        guard let screen, screen.frame.width >= 2, screen.frame.height >= 2 else {
+            return Display(size: CGSize(width: 1920, height: 1080), scale: 2)
+        }
+        return Display(size: CGSize(width: screen.frame.width.rounded(), height: screen.frame.height.rounded()),
+                       scale: screen.backingScaleFactor)
+    }
+
+    static func resolution(for window: NSWindow?) -> CGSize { display(for: window).size }
+
+    /// The largest rectangle of `resolution`'s shape inside `bounds`,
+    /// centred, and the zoom that lays the page out at `resolution` in it.
+    static func fit(_ resolution: CGSize, in bounds: CGRect) -> (frame: CGRect, scale: CGFloat) {
+        guard resolution.width > 0, resolution.height > 0, bounds.width > 0, bounds.height > 0 else { return (bounds, 1) }
+        let fit = min(bounds.width / resolution.width, bounds.height / resolution.height)
+        // The width on whole points; the zoom from it; and the height that
+        // zoom gives exactly, unrounded — rounded, the page's height came
+        // out a pixel off at some sizes, and changed as the window did.
+        let width = max(1, (resolution.width * fit).rounded(.down))
+        let scale = width / resolution.width
+        let height = resolution.height * scale
+        let frame = CGRect(x: bounds.minX + ((bounds.width - width) / 2).rounded(),
+                           y: bounds.minY + ((bounds.height - height) / 2).rounded(),
+                           width: width, height: height)
+        return (frame, scale)
     }
 }

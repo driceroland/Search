@@ -1019,6 +1019,12 @@ final class Bench {
             if Store.testing, request["occlusion"] as? Bool == false, let tab = find(request, in: browser) {
                 NativePiP.setOcclusionDetection(tab.web, enabled: false)
             }
+            // "share": "browser" or "monitor" — test runs only: the share
+            // sheet answers itself with this tab, reported as that surface;
+            // "none" puts the sheet back.
+            if Store.testing, let surface = request["share"] as? String {
+                ShareConsent.automaticAnswer = surface == "none" ? nil : ShareChoice(display: nil, surface: surface)
+            }
             if let host = request["site"] as? String {
                 let on = request["on"] as? Bool ?? true
                 if on {
@@ -1036,7 +1042,16 @@ final class Bench {
                 }
             }
             let settings = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(store.settings))) ?? [:]
-            answer(["sites": store.sites.map { ["host": $0.host, "subdomains": $0.includeSubdomains] },
+            let sharing = SpoofStore.openTabs().filter { $0.spoof.sharing.isSharing }.map { String($0.id.uuidString.prefix(8)).lowercased() }
+            let locked = SpoofStore.openTabs().compactMap { tab -> [String: Any]? in
+                guard let web = tab.built, web.spoofLocked else { return nil }
+                return ["id": String(tab.id.uuidString.prefix(8)).lowercased(), "zoom": Double(web.pageZoom),
+                        "frame": [web.frame.minX, web.frame.minY, web.frame.width, web.frame.height].map(Double.init),
+                        "space": web.superview.map { [Double($0.bounds.width), Double($0.bounds.height)] } ?? [],
+                        "size": [Double(web.lockedSize.width), Double(web.lockedSize.height)]]
+            }
+            answer(["sharing": sharing, "locked": locked,
+                    "sites": store.sites.map { ["host": $0.host, "subdomains": $0.includeSubdomains] },
                     "settings": settings, "userAgent": store.settings.identity?.userAgent ?? ""])
 
         case "eval":

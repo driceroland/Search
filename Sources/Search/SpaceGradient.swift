@@ -841,7 +841,7 @@ private struct PickerGlassTint: View {
                 Color.clear
             }
         }
-        .opacity((1 - clear) * GlassGround.mostTint)
+        .opacity(GlassGround.tintOpacity(clear: clear))
     }
 }
 

@@ -1429,7 +1429,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // in the page's own world and every frame, so nothing the page runs
         // sees the browser before it does. Part of this list rather than
         // added beside it, or the next navigation's re-arming took it away.
-        if let spoofed = SpoofStore.shared.script(for: url ?? pageAddress) {
+        if let spoofed = SpoofStore.shared.script(for: url ?? pageAddress, window: built?.window) {
             add(spoofed, .atDocumentStart, mainFrameOnly: false, in: .page)
             add(SpoofTab.tracker, .atDocumentStart, mainFrameOnly: false, in: SpoofTab.world)
         }
@@ -2980,6 +2980,58 @@ final class PageView: WKWebView {
     /// keeps it in its window unseen, still drawing, as for a call.
     var sharingPage = false
 
+    /// Spoof Mode's fullscreen lock (SpoofLock in Spoof.swift): the page is
+    /// laid out at the display's full-screen size and drawn scaled down to
+    /// fit what it is given, centred, with bars on the sides left over — as
+    /// oasis did on Chromium. Whoever sizes the page keeps asking for the
+    /// space it has; the page fits itself in it.
+    var spoofLocked = false {
+        didSet { if spoofLocked != oldValue { relock() } }
+    }
+    /// The frame lockSpace for, before the lock fitted the page into it.
+    private var lockSpace: NSRect?
+    /// Search's own zoom for the page, held while the lock sets the scale.
+    private var ownZoom: CGFloat = 1
+    /// The display size the lock lays the page out at.
+    private(set) var lockedSize: CGSize = .zero
+
+    override var frame: NSRect {
+        get { super.frame }
+        set {
+            lockSpace = newValue
+            guard spoofLocked else { super.frame = newValue; return }
+            fitLocked(in: newValue)
+        }
+    }
+
+    override var pageZoom: CGFloat {
+        get { super.pageZoom }
+        set {
+            ownZoom = newValue
+            if !spoofLocked { super.pageZoom = newValue }
+        }
+    }
+
+    /// The lock turned on or off, or the display under the page changed.
+    func relock() {
+        let space = lockSpace ?? super.frame
+        if spoofLocked {
+            fitLocked(in: space)
+        } else {
+            lockedSize = .zero
+            if super.frame != space { super.frame = space }
+            if abs(super.pageZoom - ownZoom) > 0.001 { super.pageZoom = ownZoom }
+        }
+    }
+
+    private func fitLocked(in space: NSRect) {
+        let size = SpoofLock.resolution(for: window)
+        lockedSize = size
+        let fitted = SpoofLock.fit(size, in: space)
+        if super.frame != fitted.frame { super.frame = fitted.frame }
+        if abs(super.pageZoom - fitted.scale) > 0.001 { super.pageZoom = fitted.scale }
+    }
+
     var onMenuClosed: (() -> Void)?
 
     /// Two fingers spread on a peek open it as a tab, as zooming into it
@@ -3177,7 +3229,7 @@ final class PageView: WKWebView {
             item.action = #selector(searchSelection(_:))
         }
         // Inspect Element is WebKit's own, from this menu rather than the
-        // View menu. Handed on, and then the coat, if one was asked for.
+        // View menu. Handed on, and then the coat, if one was lockSpace for.
         if let item = menu.items.first(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierInspectElement" }) {
             inspectItem = (item.target, item.action)
             inspectPoint = convert(event.locationInWindow, from: nil)
@@ -3216,7 +3268,7 @@ final class PageView: WKWebView {
 
     /// The words selected where the right-click was, read when the menu
     /// opens. The selection of a text field is its own, not the page's, so a
-    /// field with the caret in it is asked first; a frame with the caret in it
+    /// field with the caret in it is lockSpace first; a frame with the caret in it
     /// is looked into when it is of the same site. One of another site can't
     /// be, and gives nothing, so WebKit's own action takes the click, as it
     /// always did. A password field gives nothing either.
@@ -3256,7 +3308,7 @@ final class PageView: WKWebView {
     /// WebKit's Open Link in New Window, handed on once the tab it makes is
     /// marked to stay behind. WebKit asks for that tab a moment later, from
     /// the page's process (Browser's createWebViewWith), so the mark lasts a
-    /// second and is used up by the first tab asked for.
+    /// second and is used up by the first tab lockSpace for.
     private var openLink: (target: AnyObject?, action: Selector?) = (nil, nil)
     private var behindSince: Date?
 
@@ -3563,6 +3615,8 @@ final class PageView: WKWebView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        // Another window can be on another display, of another size.
+        if spoofLocked { relock() }
         gateTrackingAreas()
         // In sight now: a load waiting its turn starts (LoadTurns), and so
         // does a try at a site that couldn't be found (DNSRetry).
