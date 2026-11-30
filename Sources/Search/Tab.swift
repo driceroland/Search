@@ -3390,7 +3390,7 @@ final class PageView: WKWebView {
         // still on its way, what was typed next went into the page's search
         // box instead (idea 495). The page says no and the field has them
         // back, where they were; a click on the page still takes them.
-        if !Self.clicked, let browser, browser.editing, let window, AddressField.keepsKeys(for: browser, in: window) { return false }
+        if !Self.clicked, let browser, browser.fieldShowing, let window, AddressField.keepsKeys(for: browser, in: window) { return false }
         let took = super.becomeFirstResponder()
         if took { onKeys?() }
         return took
