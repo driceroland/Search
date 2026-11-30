@@ -42,13 +42,13 @@ final class SettingsIndexTests: XCTestCase {
     func testFormerTopLayoutUsesTheSidebar() {
         fresh {
             Store.settings.set(false, forKey: "sidebar")
-            Store.settings.set("right", forKey: "sidebar.position")
             Store.settings.set(true, forKey: "sidebar.icons")
             let prefs = Preferences()
             XCTAssertEqual(prefs.tabsLayout, .left)
             XCTAssertNil(TabsLayout(rawValue: "top"))
-            prefs.tabsLayout = .right
-            XCTAssertEqual(Preferences().tabsLayout, .right)
+            XCTAssertNil(TabsLayout(rawValue: "right"))
+            prefs.tabsLayout = .icons
+            XCTAssertEqual(Preferences().tabsLayout, .icons)
         }
     }
 
@@ -111,10 +111,10 @@ final class SettingsIndexTests: XCTestCase {
     func testMergedControlsWriteTheOldKeys() {
         fresh {
             let prefs = Preferences()
-            prefs.tabsLayout = .right
-            XCTAssertEqual(Store.settings.string(forKey: "sidebar.position"), "right")
+            prefs.tabsLayout = .icons
+            XCTAssertEqual(Store.settings.object(forKey: "sidebar.icons") as? Bool, true)
             prefs.tabsLayout = .left
-            XCTAssertEqual(Store.settings.string(forKey: "sidebar.position"), "left")
+            XCTAssertEqual(Store.settings.object(forKey: "sidebar.icons") as? Bool, false)
             prefs.sleepChoice = .never
             XCTAssertEqual(Store.settings.object(forKey: "tabs.sleep") as? Bool, false)
             prefs.sleepChoice = .sooner
@@ -140,7 +140,7 @@ final class SettingsIndexTests: XCTestCase {
     func testSetUpLikeArcAndUndo() {
         fresh {
             let prefs = Preferences()
-            prefs.tabsLayout = .right
+            prefs.tabsLayout = .icons
             prefs.pinsKeepSite = false
             prefs.floatingNewTab = false
             let before = prefs.arcSnapshot

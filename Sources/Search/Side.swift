@@ -27,8 +27,6 @@ struct SideBar: View {
     private var greys: Greys { onFrame ? .frame : .white }
 
     @Namespace private var pill
-    /// The live tab's glass, when it is glass (LiquidTab.swift).
-    @StateObject private var lens = LensMotion()
 
     @State private var landing = false
     /// The width the column had when the edge was picked up.
@@ -80,7 +78,6 @@ struct SideBar: View {
     private static let square: CGFloat = 34
     private static let pinGap: CGFloat = 4
 
-    private var onRight: Bool { prefs.sidePosition == .right }
     /// Icons only (SideIcons.swift): tiles for rows, a fixed width, the
     /// lights and the three doors stacked at the top.
     private var icons: Bool { prefs.iconColumn }
@@ -88,9 +85,6 @@ struct SideBar: View {
     /// only without back, forward and reload, and its edge still there to
     /// pull it back out.
     private var strip: Bool { prefs.narrowStrip }
-    /// The strip's buttons under the lights, before the pins, with Buttons
-    /// at the top; otherwise at its foot, after the tabs.
-    private var stripUp: Bool { strip && prefs.doorsUp }
     /// The foot's doors one above the other, and the margin under them.
     private var stackedDoors: CGFloat {
         CGFloat(SideFoot.doors(prefs, browser.fetches, hanging: browser.downloadsHanging)) * 28 + 8
@@ -101,9 +95,8 @@ struct SideBar: View {
     /// What sits above the pins: the lights' band, and with icons only the
     /// three doors under it.
     private var top: CGFloat {
-        !icons ? Metrics.strip : !strip ? lightsBand + Metrics.helmDoors + 8 : lightsBand + (stripUp ? stackedDoors : 0)
+        !icons ? Metrics.strip : !strip ? lightsBand + Metrics.helmDoors + 8 : lightsBand + stackedDoors
     }
-    private var innerEdge: Alignment { onRight ? .leading : .trailing }
 
     /// The window's buttons' corner: gone in full screen, where macOS takes
     /// them away, and back, forward and reload move up to the edge (idea 184).
@@ -112,11 +105,11 @@ struct SideBar: View {
     }
 
     /// What is left of the lights' row right of back, forward and reload.
-    private var beyondHelm: CGFloat { SideBar.beyondHelm(width, fullScreen: browser.fullScreen, fold: prefs.foldButton) }
+    private var beyondHelm: CGFloat { SideBar.beyondHelm(width, fullScreen: browser.fullScreen) }
     /// The room right of the helm at the width let go at, for the doors up
     /// there: how many pinned extensions show, not changing under the pointer.
     private var upRoom: CGFloat {
-        max(SideBar.beyondHelm(prefs.columnWidth, fullScreen: browser.fullScreen, fold: prefs.foldButton), SideFoot.keptWidth(prefs))
+        max(SideBar.beyondHelm(prefs.columnWidth, fullScreen: browser.fullScreen), SideFoot.keptWidth(prefs))
     }
     private var doorsUp: Bool { SideBar.doorsUp(prefs, width: width, fullScreen: browser.fullScreen) }
     /// Where the doors are: up in the lights' row or down at the foot. Not
@@ -160,20 +153,16 @@ struct SideBar: View {
         return (false, min(Metrics.sideMax, wanted))
     }
 
-    static func beyondHelm(_ width: CGFloat, fullScreen: Bool, fold: Bool = false) -> CGFloat {
+    static func beyondHelm(_ width: CGFloat, fullScreen: Bool) -> CGFloat {
         let lights = fullScreen ? 0 : max(0, min(Metrics.sideLights, width - 20 - Metrics.helmDoors))
-        return width - 20 - lights - foldDoor(fold) - Metrics.helm
+        return width - 20 - lights - Metrics.helm
     }
-    /// The door that folds the column away, between the lights and back
-    /// (FoldDoor), when it is asked for: one door and the air after it.
-    static func foldDoor(_ shown: Bool) -> CGFloat { shown ? 26 + 4 : 0 }
-    /// The foot's doors up in the lights' row (Preferences.doorsUp): only
-    /// with titles, and only where the doors that always show fit there —
-    /// downloads counted whether running or not, so a download starting
-    /// doesn't send them all back down.
+    /// The foot's doors up in the lights' row: only with titles, and only
+    /// where the doors that always show fit there — downloads counted whether
+    /// running or not, so a download starting doesn't send them all back down.
     @MainActor static func doorsUp(_ prefs: Preferences, width: CGFloat, fullScreen: Bool) -> Bool {
-        prefs.doorsUp && !prefs.iconColumn
-            && beyondHelm(width, fullScreen: fullScreen, fold: prefs.foldButton) >= SideFoot.keptWidth(prefs)
+        !prefs.iconColumn
+            && beyondHelm(width, fullScreen: fullScreen) >= SideFoot.keptWidth(prefs)
     }
 
     var body: some View {
@@ -197,8 +186,8 @@ struct SideBar: View {
                         .frame(width: 10 + lights)
                     // Back, forward and reload's, as tall as they are: above
                     // and below them the band is still title bar.
-                    DragStrip(reserved: SideBar.foldDoor(prefs.foldButton) + Metrics.helm, band: 30, menu: columnMenu)
-                        .frame(width: SideBar.foldDoor(prefs.foldButton) + Metrics.helm)
+                    DragStrip(reserved: Metrics.helm, band: 30, menu: columnMenu)
+                        .frame(width: Metrics.helm)
                     // The doors, when they are up here, at its far end.
                     DragStrip(trailing: doorsTop ? upRoom + 10 : 0, menu: columnMenu)
                 }
@@ -214,9 +203,9 @@ struct SideBar: View {
                     // The lights stacked in their band (Lights, vertical),
                     // the three doors one above the other under them.
                     Color.clear.frame(height: lightsBand)
-                    if stripUp {
+                    if strip {
                         foot
-                    } else if !strip {
+                    } else {
                         Helm(browser: browser, vertical: true)
                             .frame(maxWidth: .infinity)
                             .padding(.bottom, 8)
@@ -224,10 +213,6 @@ struct SideBar: View {
                 } else {
                     HStack(spacing: 0) {
                         Color.clear.frame(width: lights)
-                        if prefs.foldButton {
-                            FoldDoor(browser: browser, right: prefs.sidePosition == .right)
-                                .padding(.trailing, SideBar.foldDoor(true) - 26)
-                        }
                         Helm(browser: browser)
                         Spacer(minLength: 0)
                     }
@@ -237,14 +222,12 @@ struct SideBar: View {
                     // let go at, not the one held: sized to the edge as it
                     // moved, they were laid out again at every frame of it.
                     .overlay(alignment: .trailing) {
-                        if prefs.doorsUp {
-                            SideFoot(browser: browser, prefs: prefs, fetches: browser.fetches, up: true, live: doorsTop, width: upRoom)
-                                .fixedSize()
-                                .opacity(doorsTop ? 1 : 0)
-                                .animation(doorsTop ? SideBar.doorsIn : SideBar.doorsOut, value: doorsTop)
-                                .allowsHitTesting(doorsTop)
-                                .accessibilityHidden(!doorsTop)
-                        }
+                        SideFoot(browser: browser, prefs: prefs, fetches: browser.fetches, up: true, live: doorsTop, width: upRoom)
+                            .fixedSize()
+                            .opacity(doorsTop ? 1 : 0)
+                            .animation(doorsTop ? SideBar.doorsIn : SideBar.doorsOut, value: doorsTop)
+                            .allowsHitTesting(doorsTop)
+                            .accessibilityHidden(!doorsTop)
                     }
                     // The page's address, when it is to be in sight.
                     if prefs.addressLine {
@@ -295,7 +278,7 @@ struct SideBar: View {
                 // every frame; by Rise, as a plain offset only jumped there.
                 // Going, its room shuts at once and it is gone with it.
                 // The strip's buttons are up under the lights instead.
-                if !stripUp {
+                if !strip {
                     foot
                         // As far as the rows' end moves (10 to footBox), so the
                         // two go up together, the doors just under the edge.
@@ -322,7 +305,7 @@ struct SideBar: View {
             // Where they were drawn, kept from here on: left to doorsUp,
             // they were already at the other end by the time settleDoors
             // looked, and went there without moving.
-            if drawnUp == nil, !icons, prefs.doorsUp {
+            if drawnUp == nil, !icons {
                 drawnUp = was
             }
             settleDoors()
@@ -366,12 +349,12 @@ struct SideBar: View {
                 }
             }
         }
-        .overlay(alignment: innerEdge) {
+        .overlay(alignment: .trailing) {
             if !onFrame { Rectangle().fill(Palette.hairline).frame(width: 1) }
         }
         // A fixed width with icons only: nothing to pull. The strip keeps
         // its edge, to be pulled back out to titles.
-        .overlay(alignment: innerEdge) { if !icons || strip { edge } }
+        .overlay(alignment: .trailing) { if !icons || strip { edge } }
         .onDrop(of: [.url, .text], isTargeted: $landing) { providers in
             browser.take(providers)
         }
@@ -399,7 +382,7 @@ struct SideBar: View {
     /// hairline; as cards, in the gap before the page.
     private var edge: some View {
         EdgeGrip(lit: onEdge || grabbed != nil)
-            .offset(x: onFrame ? 0 : onRight ? -4 : 4)
+            .offset(x: onFrame ? 0 : 4)
             .frame(width: 9)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
@@ -414,8 +397,7 @@ struct SideBar: View {
                         // line: a short pull brings the titles back, where
                         // the strip's own width would need a long one.
                         if grabbed == nil { grabbed = strip ? Metrics.narrowLine - SideBar.stripPull : prefs.columnWidth }
-                        let delta = onRight ? -value.translation.width : value.translation.width
-                        let wanted = (grabbed ?? prefs.columnWidth) + delta
+                        let wanted = (grabbed ?? prefs.columnWidth) + value.translation.width
                         let held = SideBar.held(wanted, narrows: prefs.narrowsToIcons)
                         if held.narrow != prefs.narrowed, prefs.narrowsToIcons {
                             withAnimation(Motion.glide) { prefs.narrowed = held.narrow }
@@ -546,9 +528,6 @@ struct SideBar: View {
                     // rows add up to decides at once, what they measure a
                     // frame later, the larger of the two winning.
                     .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-                    // The live tab as a pane of Liquid Glass, held to the
-                    // room (LiquidTab.swift). Nothing unless it is on.
-                    .liveLens(browser, motion: lens)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
                         room.height = $0
                         refit()
@@ -1251,7 +1230,7 @@ struct SideBar: View {
     /// The foot's door and its margin beneath; with icons only, its doors
     /// one above the other.
     private var footHeight: CGFloat {
-        if !doorsFoot || stripUp { return 10 }
+        if !doorsFoot || strip { return 10 }
         return icons ? stackedDoors : SideBar.footBox
     }
     /// Between what plays in another tab and the foot's doors.
@@ -1266,7 +1245,6 @@ struct SideBar: View {
     /// they do again — with the edge held, a little past that.
     private func settleDoors() {
         guard !icons else { return }
-        guard prefs.doorsUp else { drawnUp = nil; return }
         let up: Bool
         let kept = SideFoot.keptWidth(prefs)
         if doorsTop || live == nil {
@@ -1314,9 +1292,9 @@ private struct SideFoot: View {
             VStack(spacing: 2) {
                 // An agent connected in this window: a click on it is Stop.
                 AgentStatus(browser: browser, style: .icon)
-                FetchDoor(browser: browser, fetches: fetches, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
-                ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: 0)
-                BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing)
+                FetchDoor(browser: browser, fetches: fetches, arrowEdge: .trailing, live: live)
+                ExtensionSlot(browser: browser, edge: .trailing, room: 0)
+                BookmarkDoor(browser: browser, arrowEdge: .trailing)
             }
             .frame(maxWidth: .infinity)
             .padding(.bottom, 8)
@@ -1331,10 +1309,10 @@ private struct SideFoot: View {
         } else {
             HStack(spacing: 2) {
                 // The pinned ones are over the pinned tabs (ExtensionShelf).
-                ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: 0)
-                BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing)
+                ExtensionSlot(browser: browser, edge: .trailing, room: 0)
+                BookmarkDoor(browser: browser, arrowEdge: .trailing)
                 // Only while a download is running, and a moment after.
-                FetchDoor(browser: browser, fetches: fetches, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
+                FetchDoor(browser: browser, fetches: fetches, arrowEdge: .trailing, live: live)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity)
@@ -1390,28 +1368,16 @@ enum LivePill {
 
 /// The ground's glide from row to row (LivePill).
 struct LiveMatch: ViewModifier {
-    @Environment(\.liquidTabs) private var liquid
     let id: String
     let space: Namespace.ID
-    /// The live tab, for the pane of Liquid Glass laid under it instead
-    /// (LiquidTab.swift): its ground says where it is. Nil where the grey
-    /// stays, as on a pinned square.
-    let tab: AnyHashable?
 
     init(id: String, in space: Namespace.ID, tab: AnyHashable? = nil) {
         self.id = id
         self.space = space
-        self.tab = tab
     }
 
     func body(content: Content) -> some View {
-        if liquid, let tab {
-            content
-                .matchedGeometryEffect(id: id, in: space)
-                .anchorPreference(key: LiveLensKey.self, value: .bounds) { [LiveLensMark(tab: tab, anchor: $0)] }
-        } else {
-            content.matchedGeometryEffect(id: id, in: space)
-        }
+        content.matchedGeometryEffect(id: id, in: space)
     }
 }
 
@@ -1482,7 +1448,7 @@ private struct PinSquare: View, Equatable {
             } else if tab.loading {
                 // Its page on the way, as a row's ring says.
                 Ring(size: scale * 11 / 34)
-            } else if prefs.glyph == .icons, let icon = tab.icon {
+            } else if let icon = tab.icon {
                 Mark(icon: icon, letter: tab.pin ?? "", size: scale * 16 / 34, dim: dim,
                      contrast: prefs.highContrastText)
             } else {
@@ -1562,7 +1528,6 @@ private struct LooseRow: Identifiable {
 /// again for anything that changed in the window. The Browser is kept for
 /// what a click on the row does.
 private struct SideRow: View, Equatable {
-    @Environment(\.liquidTabs) private var liquid
     @Environment(\.greys) private var greys
     @Environment(\.tabShortcutNumbers) private var shortcutNumbers
     let browser: Browser
@@ -1653,10 +1618,8 @@ private struct SideRow: View, Equatable {
                     TabAddressField(browser: browser)
                         .frame(height: 16)
                 } else {
-                    // The site's icon, or with Letters its letter: beside the
-                    // title either way, as Settings says (#919).
                     if !tab.isBlank {
-                        Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: 15,
+                        Mark(icon: tab.icon, letter: tab.monogram, size: 15,
                              dim: putAway || dim, contrast: prefs.highContrastText)
                             // A coding agent at work here: a dot on the
                             // icon's corner, the row as it was.
@@ -1828,7 +1791,7 @@ private struct SideRow: View, Equatable {
         if live {
             let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
             ZStack(alignment: .leading) {
-                shape.activeTabBackground(greys.wash, highlighted: prefs.highlightsActiveTab, glass: liquid)
+                shape.activeTabBackground(greys.wash, highlighted: prefs.highlightsActiveTab)
                 if prefs.showsReading {
                     GeometryReader { geo in
                         ReadingFill(meter: tab.meter, width: geo.size.width)
@@ -2180,24 +2143,5 @@ private struct Rise: GeometryEffect {
     }
     func effectValue(size: CGSize) -> ProjectionTransform {
         ProjectionTransform(CGAffineTransform(translationX: 0, y: y))
-    }
-}
-
-/// The column away, as ⌘S puts it, from the lights' row: where Safari and
-/// Arc keep theirs, beside the window's own buttons, so the column can be
-/// folded without a key (Preferences.foldButton). Out over the page (the
-/// pointer at the edge brought it), the same click keeps it out beside the
-/// page, as ⌘S does there.
-private struct FoldDoor: View {
-    @ObservedObject var browser: Browser
-    /// The column down the window's right side: the icon mirrored to it.
-    let right: Bool
-
-    var body: some View {
-        Door(icon: right ? "sidebar.right" : "sidebar.left",
-             help: browser.folded ? "Keep the Sidebar Out   ⌘S" : "Hide Sidebar   ⌘S") {
-            browser.toggleFold()
-        }
-        .accessibilityLabel(browser.folded ? "Show Sidebar" : "Hide Sidebar")
     }
 }

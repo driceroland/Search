@@ -158,14 +158,11 @@ enum SettingsIndex {
               more: "Off, it follows Appearance. Chrome's colors, when they're on, follow this too.",
               keys: ["inspector.dark"], words: ["devtools", "inspect", "console", "dark"], parent: "look"),
         .init(id: "tabs.layout", group: "window",
-              title: "Sidebar layout", detail: "Down the left or right side, or as icons only",
+              title: "Sidebar layout", detail: "With titles, or as icons only",
               more: "Icons only is a narrow column of each tab's icon, the title in a tooltip. Nothing grows under the pointer.",
-              keys: ["sidebar.position", "sidebar.icons"],
-              words: ["sidebar", "vertical tabs", "column", "left", "right", "top", "tab bar", "position",
+              keys: ["sidebar.icons"],
+              words: ["sidebar", "vertical tabs", "column", "left", "tab bar", "position",
                       "icons only", "compact", "collapsed", "narrow", "favicons"], kind: .wide),
-        .init(id: "sidebar.hides", group: "window",
-              title: "Auto-hide sidebar", detail: "The page takes the whole window; ⌘S keeps the tabs out",
-              keys: ["sidebar.hides"], words: ["hide the column", "auto hide", "sidebar"], parent: "tabs.layout"),
         .init(id: "sidebar.slides", group: "window",
               title: "Animate sidebar", detail: "A gentler slide when ⌘S or the window's edge brings the column out or puts it away",
               more: "With Reduce Motion on in System Settings › Accessibility › Display, the column fades in and out instead. With Reduce animations on, it comes and goes at once.",
@@ -186,29 +183,14 @@ enum SettingsIndex {
         .init(id: "address.shown", group: "window",
               title: "Always show address bar", detail: "The page's full address, to type in",
               keys: ["address.shown"], words: ["address bar", "url", "location", "url bar", "omnibox", "full address"]),
-        .init(id: "tabs.liquid", group: "tablook",
-              title: "Liquid Glass tab", detail: "The tab you're on under a pane of Liquid Glass that glides, stretches and settles",
-              more: "It bends the tabs it passes over. Pinned tabs and split pages keep their grey. Under Reduce Motion it goes straight to the tab you pick.",
-              keys: ["tabs.liquid"], words: ["liquid glass", "liquid", "glass", "active tab", "selected tab", "animation", "wobble"]),
-        .init(id: "sidebar.doorsUp", group: "tablook",
-              title: "Buttons at the top", detail: "Bookmarks, extensions and downloads beside back, forward and reload, when they fit",
-              keys: ["sidebar.doorsUp"], words: ["minimal", "toolbar", "footer", "bottom", "icons", "clean"], parent: "tabs.layout"),
-        .init(id: "sidebar.foldButton", group: "tablook",
-              title: "Sidebar button", detail: "Beside the window's buttons, to hide the sidebar as ⌘S does",
-              more: "With the sidebar hidden, ⌘S or the pointer at the window's edge brings it back; the button then keeps it out.",
-              keys: ["sidebar.foldButton"], words: ["hide sidebar", "collapse", "toggle", "fold", "traffic lights", "safari", "arc"], parent: "tabs.layout"),
         .init(id: "sidebar.narrowIcons", group: "tablook",
               title: "Narrow to icons", detail: "Pulled narrower than 200 points, the sidebar becomes a strip of site icons and its buttons",
-              more: "The strip keeps the window's colour and shows letters or icons as the tabs do. Back, forward and reload stay on their keys. Pull its edge back out, or press ⌘S, for titles again.",
+              more: "The strip keeps the window's colour and shows site icons. Back, forward and reload stay on their keys. Pull its edge back out, or press ⌘S, for titles again.",
               keys: ["sidebar.narrowIcons"], words: ["collapse", "collapsed", "compact", "narrow", "thin", "strip", "icons only", "auto"], parent: "tabs.layout"),
         .init(id: "sidebar.player", group: "tablook",
               title: "Sidebar media controls", detail: "At the foot of the sidebar, to pause it, play it again or go to it",
               more: "A tab playing sound while you're on another one shows above the sidebar's foot.",
               keys: ["sidebar.player"], words: ["media", "music", "now playing", "pause", "player", "sound", "audio"], parent: "tabs.layout"),
-        .init(id: "glyph", group: "tablook",
-              title: "Tabs show", detail: "A letter or the site's icon",
-              more: "Beside the title, and on a pinned square.",
-              keys: ["glyph"], words: ["favicon", "icons", "letters"]),
         .init(id: "tabs.highContrast", group: "tablook",
               title: "High-contrast tab titles", detail: "Tab titles in black or white, instead of soft grey",
               keys: ["tabs.highContrast"], words: ["contrast", "accessibility", "bold", "readable", "black", "white"]),
@@ -572,17 +554,15 @@ enum SettingsIndex {
 
     private static func groupOrder(_ id: String) -> Int { groups.firstIndex { $0.id == id } ?? 0 }
 
-    /// Whether a dependent row means anything as things are set now. Its
-    /// section hides it otherwise; the find field shows it dimmed.
+    /// Whether a dependent row means anything as things are set now. Shown
+    /// dimmed when it doesn't apply.
     @MainActor static func applies(_ item: SettingsItem, _ prefs: Preferences) -> Bool {
         switch item.id {
         case "pages.dusk": return prefs.look != .light
         case "inspector.dark": return prefs.look != .dark
-        case "sidebar.player", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons": return !prefs.sideIcons
+        case "sidebar.player", "sidebar.narrowIcons": return !prefs.sideIcons
         case "layout.cardsFullScreen": return prefs.cards
-        case "tabs.liquid": return LiquidTab.available && !prefs.sideIcons
         case "pins.folders": return prefs.listsPins
-        case "sidebar.foldIcons": return !prefs.sideHides
         case "tabs.frontBeside": return prefs.newTabPlace == .next
         case "newtab.recent", "newtab.arc": return prefs.floatingNewTab
         case "links.little.tabs": return prefs.littleLinks
@@ -598,11 +578,9 @@ enum SettingsIndex {
         switch item.id {
         case "pages.dusk": return "Only while Search isn't set to Light"
         case "inspector.dark": return "Only while Search isn't set to Dark"
-        case "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons": return "Only with titles in the column"
+        case "sidebar.narrowIcons": return "Only with titles in the column"
         case "layout.cardsFullScreen": return "Only when Page layout uses cards"
-        case "tabs.liquid": return LiquidTab.available ? "Only with titles in the sidebar" : "Liquid Glass needs macOS 26"
         case "pins.folders": return "Only when Pinned rows is on"
-        case "sidebar.foldIcons": return "Only when Auto-hide sidebar is off"
         case "sidebar.player": return "Only with titles in the sidebar"
         case "tabs.frontBeside": return "Only with New tab position on After current"
         case "newtab.recent", "newtab.arc": return "Only with the new tab in a floating field"
@@ -617,14 +595,13 @@ enum SettingsIndex {
 
 // MARK: - merged controls
 
-/// The sidebar on either side, with titles or icons only.
+/// The sidebar on the left, with titles or icons only.
 enum TabsLayout: String, CaseIterable, Identifiable {
-    case left, right, icons
+    case left, icons
     var id: String { rawValue }
     var title: String {
         switch self {
         case .left: return "Left"
-        case .right: return "Right"
         case .icons: return "Icons only"
         }
     }
@@ -666,16 +643,8 @@ enum PeekChoice: String, CaseIterable, Identifiable {
 
 extension Preferences {
     var tabsLayout: TabsLayout {
-        get { sideIcons ? .icons : (sidePosition == .right ? .right : .left) }
-        set {
-            switch newValue {
-            case .icons:
-                sideIcons = true
-            case .left, .right:
-                sidePosition = newValue == .right ? .right : .left
-                sideIcons = false
-            }
-        }
+        get { sideIcons ? .icons : .left }
+        set { sideIcons = newValue == .icons }
     }
 
     var sleepChoice: SleepChoice {

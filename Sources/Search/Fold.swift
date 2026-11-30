@@ -362,8 +362,8 @@ extension Browser {
            hit !== page, !hit.isDescendant(of: page) {
             return true
         }
-        guard folded, peeking, !frontFillsHere, let size = window.contentView?.bounds.size else { return false }
-        return prefs.sidePosition == .right ? point.x >= size.width - prefs.columnWidth : point.x <= prefs.columnWidth
+        guard folded, peeking, !frontFillsHere else { return false }
+        return point.x <= prefs.columnWidth
     }
 }
 
@@ -409,7 +409,7 @@ struct Fold: View {
     private static let dwell: TimeInterval = 0.15
 
     var body: some View {
-        ZStack(alignment: onRight ? .topTrailing : .topLeading) {
+        ZStack(alignment: .topLeading) {
             // In the column's mode the page reaches the window's top edge —
             // beside the column, and everywhere once it is folded away — and
             // there was nowhere there to drag the window from, or to
@@ -422,7 +422,7 @@ struct Fold: View {
                     .frame(height: Fold.top)
                     .frame(maxWidth: .infinity)
             }
-            ZStack(alignment: onRight ? .trailing : .leading) {
+            ZStack(alignment: .leading) {
                 Color.clear.frame(width: 0)
                 // The one column, beside the page or folded away: ⌘S
                 // slides it rather than trading it for another. Two
@@ -455,24 +455,20 @@ struct Fold: View {
                 // Away exactly when the lights are, which ride with it.
                 SideBar(browser: browser, prefs: prefs, onFrame: browser.asCards, onDrag: onDrag)
                     .frame(maxHeight: .infinity, alignment: .top)
-                    .modifier(FoldShadow(x: onRight ? -4 : 4,
+                    .modifier(FoldShadow(x: 4,
                                          strength: browser.folded && browser.peeking ? 1 : 0))
                     // Faded rather than slid under Reduce Motion with
                     // Slide the column in and out on (Browser.moveColumn).
                     .animation(Motion.fadesColumn ? .easeInOut(duration: Motion.fade) : nil) { column in
                         column.opacity(lightsOff && Motion.fadesColumn ? 0 : 1)
                     }
-                    .offset(x: lightsOff && !browser.fadeHeld ? (onRight ? prefs.columnWidth : -prefs.columnWidth) : 0)
+                    .offset(x: lightsOff && !browser.fadeHeld ? -prefs.columnWidth : 0)
                     .allowsHitTesting(!lightsOff)
-                    .transition(.move(edge: onRight ? .trailing : .leading))
+                    .transition(.move(edge: .leading))
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity,
-                   alignment: onRight ? .trailing : .leading)
-            // As the page beside it moves (see ContentView).
-            .animation(Motion.glide, value: prefs.sidePosition)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity,
-               alignment: onRight ? .topTrailing : .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()
         .onAppear {
             hideLights()
@@ -502,25 +498,8 @@ struct Fold: View {
             resetPending()
             watch()
         }
-        .onChange(of: prefs.sidePosition) { _, _ in
-            resetPending()
-            browser.peeking = false
-            // This window's own bar: every window hears the change, and each
-            // had set the front window's by its own fold, the last one
-            // deciding. In full screen the buttons are macOS's to show (see
-            // hideLights); hidden here, they were missing from the bar that
-            // comes down with the menu bar until the column next came out.
-            if let window = browser.window, let bar = window.standardWindowButton(.closeButton)?.superview {
-                Fold.reset(bar, hidden: lightsOff && !window.styleMask.contains(.fullScreen))
-            }
-        }
         .onChange(of: prefs.columnWidth) { _, _ in
             if browser.folded { hideLights() }
-        }
-        .onChange(of: prefs.sideHides) { _, hides in
-            resetPending()
-            browser.peeking = false
-            browser.moveColumn(out: !hides) { browser.folded = hides }
         }
         // The address typed into a row is done with, and the pointer went
         // elsewhere while it was: the column goes the way it would have.
@@ -552,10 +531,6 @@ struct Fold: View {
         browser.folded && !browser.peeking
     }
 
-    private var onRight: Bool {
-        prefs.sidePosition == .right
-    }
-
     private func resetPending() {
         arriving?.cancel()
         arriving = nil
@@ -585,13 +560,11 @@ struct Fold: View {
         let point = window.convertPoint(fromScreen: screen)
         let size = window.frame.size
         let inWindow = point.x >= 0 && point.x < size.width && point.y >= 0 && point.y < size.height
-        // Distance from the column's edge for the column, from the top for
-        // the strip.
-        let distance = onRight ? size.width - point.x : point.x
+        let distance = point.x
         // Just past the column's edge, beside the window rather than above
         // or below it, come off the window to get there, and not on the Dock
         // or the menu bar.
-        let past = onRight ? point.x - size.width : -point.x
+        let past = -point.x
         let beside = past > 0 && past < Fold.overshoot
             && point.y >= 0 && point.y < size.height
         let overshot = beside && pointer.crossing
@@ -633,9 +606,9 @@ struct Fold: View {
             // otherwise always waited here, and a hand still settling after
             // the fling started the wait again with every move. Not with the
             // Dock hidden on that side, which the same push brings out.
-            let further = NSPoint(x: screen.x + (onRight ? 1 : -1), y: screen.y)
+            let further = NSPoint(x: screen.x - 1, y: screen.y)
             if NSScreen.screens.contains(where: { NSMouseInRect(further, $0.frame, false) })
-                || Fold.dockHides(right: onRight) {
+                || Fold.dockHidesOnLeft() {
                 arrive(resting: true)
             } else {
                 pass()
@@ -646,18 +619,17 @@ struct Fold: View {
         }
     }
 
-    /// Whether the Dock hides on the screen's `right` (or left) edge, and
+    /// Whether the Dock hides on the screen's left edge, and
     /// comes out there when the pointer pushes against it.
-    static func dockHides(right: Bool) -> Bool {
+    static func dockHidesOnLeft() -> Bool {
         guard let dock = UserDefaults(suiteName: "com.apple.dock"), dock.bool(forKey: "autohide") else { return false }
-        return dock.string(forKey: "orientation") == (right ? "right" : "left")
+        return dock.string(forKey: "orientation") == "left"
     }
 
-    /// The pointer on the edge: out at once, or after the dwell when the
-    /// column is folded for good, and always for the strip, whose edge is
-    /// the way to the menu bar, and for the pointer just past the edge.
+    /// The pointer on the edge: out at once, or after the dwell for the
+    /// pointer just past the edge.
     private func arrive(resting: Bool = false) {
-        guard resting || prefs.sideHides else { return peek(true) }
+        guard resting else { return peek(true) }
         pass()
         let coming = DispatchWorkItem {
             arriving = nil
@@ -709,7 +681,7 @@ struct Fold: View {
             bar.isHidden = false
             return
         }
-        Fold.slide(bar, off: lightsOff, by: prefs.columnWidth, right: onRight)
+        Fold.slide(bar, off: lightsOff, by: prefs.columnWidth)
     }
 
     /// The window in front's title bar, for the bench.
@@ -721,20 +693,13 @@ struct Fold: View {
     /// lights on its way out.
     private static var slides = 0
 
-    /// Drop an overtaken slide when the column changes sides.
-    static func reset(_ bar: NSView, hidden: Bool) {
-        slides += 1
-        bar.layer?.removeAnimation(forKey: "fold")
-        bar.isHidden = hidden
-    }
-
     /// The lights ride with the column, as everything else in its corner
     /// does. Shown or hidden at once, they stood in their place while the
     /// column was still sliding in under them, and vanished before it had
-    /// gone. So they come in from the chosen edge and go back off it, on the
+    /// gone. So they come in from the left edge and go back off it, on the
     /// column's own spring (Motion.fold, in Core Animation's terms) — from
     /// wherever they are, when the pointer turns back halfway.
-    static func slide(_ bar: NSView, off: Bool, by width: CGFloat, right: Bool) {
+    static func slide(_ bar: NSView, off: Bool, by width: CGFloat) {
         slides += 1
         let turn = slides
         guard let layer = bar.layer else {
@@ -772,7 +737,7 @@ struct Fold: View {
             return
         }
         let path = "transform.translation.x"
-        let gone = right ? width : -width
+        let gone = -width
         let still = layer.animation(forKey: "fold") != nil
         let from = still
             ? (layer.presentation()?.value(forKeyPath: path) as? CGFloat ?? 0)

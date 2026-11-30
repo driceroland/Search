@@ -64,7 +64,7 @@ struct PinFolderHeading: View {
         .frame(height: GroupHeading.compactHeight)
         .help(folder.collapsed ? "\(folder.name) — folded" : folder.name)
         .popover(isPresented: Binding(get: { editing }, set: { if !$0 { browser.editingPinFolder = nil } }),
-                 hangingFrom: browser.prefs.sidePosition == .right ? .leading : .trailing) {
+                 hangingFrom: .trailing) {
             field
                 .frame(width: 160)
                 .padding(10)

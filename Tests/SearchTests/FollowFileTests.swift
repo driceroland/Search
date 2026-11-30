@@ -23,20 +23,18 @@ final class FollowFileTests: XCTestCase {
         let read = Set(source[start.upperBound..<end.lowerBound].components(separatedBy: "take(\\.").dropFirst()
             .map { String($0.prefix { $0.isLetter || $0.isNumber }) })
         XCTAssertEqual(read, [
-            "look", "sidePosition", "sideHides", "sideIcons", "sideWidth",
-            "sidePanelWidth", "cards", "glyph", "tabsGive", "showsTabShortcuts", "bookmarksBar", "alwaysShowsDownloads",
+            "look", "sideIcons", "sideWidth",
+            "sidePanelWidth", "cards", "tabsGive", "showsTabShortcuts", "bookmarksBar", "alwaysShowsDownloads",
             "foldsToIcons", "instantMotion",
             // Look and layout settings added since, each read again as it was
-            // added: the column's slide, buttons at the top, the card in full
-            // screen, the address bar, the
-            // Liquid Glass tab, and the bounce.
-            "slidesColumn", "doorsUp", "cardsInFullScreen", "addressLine", "liquidTabs", "bounces",
+            // added: the column's slide, the card in full screen, the address
+            // bar, active tab highlight, and the bounce.
+            "slidesColumn", "cardsInFullScreen", "addressLine", "highlightsActiveTab", "bounces",
             // Themes: the empty tab's background and the browser's colour are
             // part of the look.
             "browserTheme", "homeTheme", "homeThemeImage", "homeTuning",
-            // The column narrowed to icons, and the sidebar button beside the
-            // window's buttons (#1360, #1351).
-            "narrowed", "narrowsToIcons", "foldButton",
+            // The column narrowed to icons (#1360).
+            "narrowed", "narrowsToIcons",
         ])
     }
 
@@ -53,28 +51,24 @@ final class FollowFileTests: XCTestCase {
         let prefs = Preferences()
         var sets = 0
         let watching = prefs.objectWillChange.sink { sets += 1 }
-        defer { watching.cancel(); Store.settings.removeObject(forKey: "sidebar.position") }
+        defer { watching.cancel(); Store.settings.removeObject(forKey: "look") }
         prefs.reread()
         XCTAssertEqual(sets, 0)
-        Store.settings.set("right", forKey: "sidebar.position")
+        Store.settings.set("dark", forKey: "look")
         prefs.reread()
-        XCTAssertEqual(prefs.sidePosition, .right)
+        XCTAssertEqual(prefs.look, .dark)
         XCTAssertEqual(sets, 1)
     }
 
     func testALineThisBuildCantReadIsLeftAlone() {
         let prefs = Preferences()
-        defer { ["sidebar.position", "look"].forEach(Store.settings.removeObject) }
-        Store.settings.set("right", forKey: "sidebar.position")
+        defer { ["look"].forEach(Store.settings.removeObject) }
         Store.settings.set("dark", forKey: "look")
         prefs.reread()
-        // A place a newer build offers, and a typo.
-        Store.settings.set("middle", forKey: "sidebar.position")
+        // A typo.
         Store.settings.set("Dark", forKey: "look")
         prefs.reread()
-        XCTAssertEqual(prefs.sidePosition, .right)
         XCTAssertEqual(prefs.look, .dark)
-        XCTAssertEqual(Store.settings.string(forKey: "sidebar.position"), "middle")
         XCTAssertEqual(Store.settings.string(forKey: "look"), "Dark")
     }
 

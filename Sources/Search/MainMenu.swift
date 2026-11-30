@@ -20,7 +20,6 @@ final class MainMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
     private let substitutionsMenu = NSMenu(title: "Substitutions")
     private let spellingMenu = NSMenu(title: "Spelling and Grammar")
     private let viewMenu = NSMenu(title: "View")
-    private let glyphMenu = NSMenu(title: "Tabs Wear")
     private let sidePanelMenu = NSMenu(title: "Side Panel")
     private let tabsMenu = NSMenu(title: "Tabs")
     private let bookmarksMenu = NSMenu(title: "Bookmarks")
@@ -61,7 +60,7 @@ final class MainMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
             holder.submenu = submenu
             bar.addItem(holder)
         }
-        for sub in [substitutionsMenu, spellingMenu, glyphMenu, sidePanelMenu] {
+        for sub in [substitutionsMenu, spellingMenu, sidePanelMenu] {
             sub.autoenablesItems = false
             sub.delegate = self
         }
@@ -101,7 +100,6 @@ final class MainMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
         case substitutionsMenu: buildSubstitutionsMenu()
         case spellingMenu: buildSpellingMenu()
         case viewMenu: buildViewMenu()
-        case glyphMenu: buildGlyphMenu()
         case sidePanelMenu: buildSidePanelMenu()
         case tabsMenu: buildTabsMenu()
         case bookmarksMenu: buildBookmarksMenu()
@@ -313,7 +311,6 @@ final class MainMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
             ? (b.prefs.sideIcons ? "Show Sidebar Titles" : "Show Sidebar as Icons Only")
             : (b.folded ? "Show Sidebar" : "Hide Sidebar")
         add(to: viewMenu, foldTitle, shortcut: "view.fold") { b.toggleFold() }
-        addSubmenu(to: viewMenu, "Tabs Wear", glyphMenu)
         add(to: viewMenu, "Fold All Groups", shortcut: "view.foldGroups", enabled: b.canFoldAllGroups) {
             b.foldAllGroups(true)
         }
@@ -363,16 +360,6 @@ final class MainMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
         add(to: viewMenu, b.fullScreen ? "Exit Full Screen" : "Enter Full Screen",
             key: "f", modifiers: [.control, .command]) {
             (NSApp.keyWindow ?? b.window)?.toggleFullScreen(nil)
-        }
-    }
-
-    private func buildGlyphMenu() {
-        let b = browser
-        reset(glyphMenu)
-        for glyph in Glyph.allCases {
-            add(to: glyphMenu, glyph.title, state: b.prefs.glyph == glyph ? .on : .off) {
-                b.prefs.glyph = glyph
-            }
         }
     }
 

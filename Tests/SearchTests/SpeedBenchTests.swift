@@ -150,7 +150,6 @@ final class SpeedBenchTests: XCTestCase {
     func testColumnEdge() async throws {
         let prefs = Shared.prefs
         prefs.sideIcons = false
-        prefs.sideHides = false
         prefs.sideWidth = Metrics.side
         var edgeWindows: [NSWindow] = []
         for n in 0..<2 {

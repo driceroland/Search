@@ -994,7 +994,6 @@ final class Bench {
                 "suggesting": browser.suggesting != nil,
                 "modal": NSApp.modalWindow.map { "\(type(of: $0)) “\($0.title)”" } ?? "",
                 "look": browser.prefs.look.rawValue,
-                "sidePosition": browser.prefs.sidePosition.rawValue,
                 "sideWidth": Double(browser.prefs.sideWidth),
                 // The column as drawn, and whether it is icons only.
                 "columnWidth": Double(browser.prefs.columnWidth),
@@ -1067,7 +1066,6 @@ final class Bench {
             }
             out["folded"] = browser.folded
             out["peeking"] = browser.peeking
-            out["sideHides"] = browser.prefs.sideHides
             // The page as a card (see Browser.asCards), and what it is made of.
             out["cards"] = ["switch": browser.prefs.cards, "fullScreen": browser.fullScreen, "on": browser.asCards,
                             "windowFullScreen": (browser.window ?? Links.window)?.styleMask.contains(.fullScreen) ?? false]
@@ -2799,16 +2797,14 @@ final class Bench {
             guard Store.testing else { answer(["error": "columnscroll only works on a --test run"]); return }
             guard let window = browser.window ?? Links.window, let frame = window.contentView?.superview
             else { answer(["error": "columnscroll needs an open window"]); return }
-            let width = Double(browser.prefs.columnWidth), whole = Double(window.frame.width)
-            let onRight = browser.prefs.sidePosition == .right
+            let width = Double(browser.prefs.columnWidth)
             func scrolls(in view: NSView) -> [NSScrollView] {
                 (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrolls)
             }
             func column() -> NSScrollView? {
                 scrolls(in: frame).first { view in
                     let rect = view.convert(view.bounds, to: nil)
-                    return rect.height > 60 && Double(rect.width) <= width + 1
-                        && (onRight ? Double(rect.minX) >= whole - width - 1 : Double(rect.maxX) <= width + 1)
+                    return rect.height > 60 && Double(rect.width) <= width + 1 && Double(rect.maxX) <= width + 1
                 }
             }
             func report() {
@@ -2836,7 +2832,7 @@ final class Bench {
                 return
             }
             guard let dy = request["wheel"] as? Double else { report(); return }
-            let x = onRight ? whole - width / 2 : width / 2
+            let x = width / 2
             let y = request["y"] as? Double ?? Double(window.frame.height) / 2
             let point = NSPoint(x: x, y: Double(window.frame.height) - y)
             guard let under = frame.hitTest(frame.convert(point, from: nil)) else { answer(["error": "nothing under the column there"]); return }
@@ -4116,13 +4112,6 @@ final class Bench {
             // Hide Elements, on or off, as ⇧⌘H turns it (Browser.toggleHiding).
             if let on = request["hiding"] as? Bool, on != browser.veiling { browser.toggleHiding() }
             if let look = (request["look"] as? String).flatMap(Look.init) { browser.prefs.look = look }
-            if let side = request["side"] as? String {
-                guard let position = SidebarPosition(rawValue: side) else {
-                    answer(["error": "side needs left or right"])
-                    return
-                }
-                browser.prefs.sidePosition = position
-            }
             if let mode = (request["pages120"] as? String).flatMap(FastPages.init) { browser.prefs.fastPages = mode }
             if let on = request["dusk"] as? Bool { browser.prefs.darkensPages = on }
             if let on = request["captures"] as? Bool { browser.prefs.capturesPages = on }
@@ -4135,7 +4124,6 @@ final class Bench {
             // "ask": the real question again, as a person gets it.
             if request["confirm"] as? String == "ask" { Ask.testing = nil }
             if let on = request["groups"] as? Bool, Store.testing { browser.prefs.usesTabGroups = on }
-            if let on = request["hides"] as? Bool { browser.prefs.sideHides = on }
             if let on = request["cards"] as? Bool { browser.prefs.cards = on }
             if let on = request["address"] as? Bool { browser.prefs.showsAddress = on }
             // Settings › Videos wait for a click, moved as its switch moves it.
@@ -5305,15 +5293,13 @@ extension Bench {
     /// How far the column's rows are scrolled, if they scroll.
     @MainActor static func columnOffset(_ browser: Browser) -> Double? {
         guard let window = browser.window, let frame = window.contentView?.superview else { return nil }
-        let width = Double(browser.prefs.columnWidth), whole = Double(window.frame.width)
-        let onRight = browser.prefs.sidePosition == .right
+        let width = Double(browser.prefs.columnWidth)
         func scrolls(in view: NSView) -> [NSScrollView] {
             (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrolls)
         }
         let column = scrolls(in: frame).first { view in
             let rect = view.convert(view.bounds, to: nil)
-            return rect.height > 60 && Double(rect.width) <= width + 1
-                && (onRight ? Double(rect.minX) >= whole - width - 1 : Double(rect.maxX) <= width + 1)
+            return rect.height > 60 && Double(rect.width) <= width + 1 && Double(rect.maxX) <= width + 1
         }
         return column.map { Double($0.contentView.bounds.minY) }
     }

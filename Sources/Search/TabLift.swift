@@ -27,7 +27,6 @@ final class TabLift {
     func carry(_ tab: Tab, browser: Browser, at point: NSPoint) {
         if model.tab?.id != tab.id {
             model.tab = tab
-            model.icons = browser.prefs.glyph == .icons
         }
         let panel = panel ?? Panel(model: model)
         self.panel = panel
@@ -44,7 +43,6 @@ final class TabLift {
 
     fileprivate final class Model: ObservableObject {
         @Published var tab: Tab?
-        @Published var icons = true
     }
 
     /// With room for the tab's shadow.
@@ -84,17 +82,16 @@ private struct Lifted: View {
 
     var body: some View {
         if let tab = model.tab {
-            Face(tab: tab, icons: model.icons)
+            Face(tab: tab)
         }
     }
 
     private struct Face: View {
         @ObservedObject var tab: Tab
-        let icons: Bool
 
         var body: some View {
             HStack(spacing: 7) {
-                Mark(icon: icons ? tab.icon : nil, letter: tab.monogram, size: 15, dim: tab.asleep)
+                Mark(icon: tab.icon, letter: tab.monogram, size: 15, dim: tab.asleep)
                 Text(tab.title)
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.ink)

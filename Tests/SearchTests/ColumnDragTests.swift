@@ -110,14 +110,13 @@ final class ColumnDragTests: XCTestCase {
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         let prefs = Shared.prefs
-        let previous = (prefs.splitView, prefs.sideWidth, prefs.sideHides, prefs.sidePanelWidth)
+        let previous = (prefs.splitView, prefs.sideWidth, prefs.sidePanelWidth)
         restorePreferences = {
-            (prefs.splitView, prefs.sideWidth, prefs.sideHides, prefs.sidePanelWidth) = previous
+            (prefs.splitView, prefs.sideWidth, prefs.sidePanelWidth) = previous
         }
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.splitView = false
-        browser.prefs.sideHides = false
         browser.folded = false
         // The welcome would lie over the whole window.
         browser.welcoming = false

@@ -129,8 +129,7 @@ struct ThemesPage: View {
     /// the middle, and the chosen theme behind it. It is the blank tab's own
     /// renderer, so it changes when a theme is picked or a slider let go.
     private var mock: some View {
-        let right = prefs.sidePosition == .right
-        return ZStack(alignment: right ? .trailing : .leading) {
+        ZStack(alignment: .leading) {
             Palette.frame
             ThemeWash(look: prefs.browserTheme.look)
                 .environment(\.washStrength, prefs.browserTheme.strength)
@@ -149,7 +148,7 @@ struct ThemesPage: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .padding(8)
-            .padding(right ? .trailing : .leading, 64)
+            .padding(.leading, 64)
 
             tabs
         }

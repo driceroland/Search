@@ -9,21 +9,6 @@ import WebKit
 // redraw when one changes. Defaults are chosen so that a browser nobody has
 // configured behaves the way it always did.
 
-/// What a tab wears beside its title, and what a pinned one is reduced to: a
-/// letter, or the site's own icon.
-enum Glyph: String, CaseIterable, Identifiable {
-    case letters, icons
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .letters: return "Letters"
-        case .icons: return "Site icons"
-        }
-    }
-}
-
 /// Peek uses modified left clicks, leaving plain clicks and Control-click alone.
 enum PeekClick: String, CaseIterable {
     case shift, optionShift, optionCommand
@@ -85,13 +70,6 @@ enum DownloadsOpening: String, CaseIterable, Identifiable {
         case .panel: return "In the side panel"
         }
     }
-}
-
-/// Which edge the tab column sits on when tabs are arranged in a sidebar.
-enum SidebarPosition: String, CaseIterable, Identifiable {
-    case left, right
-
-    var id: String { rawValue }
 }
 
 @MainActor
@@ -159,32 +137,10 @@ final class Preferences: ObservableObject {
             store.set(Double(sidePanelWidth), forKey: "sidepanel.width")
         }
     }
-    /// Which side the column is on when it is shown vertically.
-    @Published var sidePosition: SidebarPosition {
-        didSet { store.set(sidePosition.rawValue, forKey: "sidebar.position") }
-    }
-    /// The column folded away whenever the pointer isn't at its edge,
-    /// rather than only after ⌘S (see Fold.swift). Off unless asked for.
-    @Published var sideHides: Bool {
-        didSet { store.set(sideHides, forKey: "sidebar.hides") }
-    }
     /// The column slides out and back in a longer, eased slide (Motion.slidesColumn),
     /// where it otherwise snaps out on a short spring. Off unless asked for.
     @Published var slidesColumn: Bool {
         didSet { store.set(slidesColumn, forKey: Motion.slidesKey) }
-    }
-    /// The foot's doors — extensions, bookmarks, downloads — up in
-    /// the lights' row, right of back, forward and reload, and no foot.
-    /// Only where they fit; a column too narrow keeps them at the bottom.
-    /// Off unless asked for.
-    @Published var doorsUp: Bool {
-        didSet { store.set(doorsUp, forKey: "sidebar.doorsUp") }
-    }
-    /// A door right of the window's buttons that folds the column away, as
-    /// ⌘S does (see FoldDoor). Only with titles in the column; off unless
-    /// asked for.
-    @Published var foldButton: Bool {
-        didSet { store.set(foldButton, forKey: "sidebar.foldButton") }
     }
     /// The column as icons only: each tab its site's mark, no titles, a
     /// fixed narrow width, and nothing that grows under the pointer (idea
@@ -198,10 +154,8 @@ final class Preferences: ObservableObject {
     @Published var foldsToIcons: Bool {
         didSet { store.set(foldsToIcons, forKey: "sidebar.foldIcons") }
     }
-    /// Whether ⌘S does that as things are set: with the tabs down a side,
-    /// and not with the column kept folded, where ⌘S is what brings it out
-    /// to stay (see Fold.swift).
-    var shrinks: Bool { foldsToIcons && !sideHides }
+    /// Whether ⌘S collapses the column to icons rather than hiding it.
+    var shrinks: Bool { foldsToIcons }
     /// Pulled narrower than Metrics.narrowLine, the column becomes a strip
     /// of the sites' marks with its buttons, and pulled back out it has its
     /// titles again: under that width the rows' titles, the lights' row and
@@ -254,14 +208,6 @@ final class Preferences: ObservableObject {
     /// The page's address always in sight (see AddressLine.swift).
     @Published var addressLine: Bool {
         didSet { store.set(addressLine, forKey: "address.shown") }
-    }
-    /// The tab you are on under a pane of Liquid Glass that glides from tab
-    /// to tab (see LiquidTab.swift). Off unless turned on; macOS 26 on.
-    @Published var liquidTabs: Bool {
-        didSet { store.set(liquidTabs, forKey: "tabs.liquid") }
-    }
-    @Published var glyph: Glyph {
-        didSet { store.set(glyph.rawValue, forKey: "glyph") }
     }
     @Published var engine: Engine {
         didSet { store.set(engine.rawValue, forKey: "search.engine") }
@@ -957,11 +903,7 @@ final class Preferences: ObservableObject {
         sidePanelWidth = min(max(CGFloat(store.object(forKey: "sidepanel.width") as? Double ?? 380),
                                  Preferences.sidePanelWidths.lowerBound), Preferences.sidePanelWidths.upperBound)
         Preferences.migrateSidebarLayout(in: store)
-        sidePosition = store.string(forKey: "sidebar.position").flatMap(SidebarPosition.init) ?? .left
-        sideHides = store.bool(forKey: "sidebar.hides")
         slidesColumn = store.object(forKey: Motion.slidesKey) as? Bool ?? true
-        doorsUp = store.bool(forKey: "sidebar.doorsUp")
-        foldButton = store.bool(forKey: "sidebar.foldButton")
         sideIcons = store.bool(forKey: "sidebar.icons")
         foldsToIcons = store.bool(forKey: "sidebar.foldIcons")
         narrowsToIcons = store.bool(forKey: "sidebar.narrowIcons")
@@ -972,8 +914,6 @@ final class Preferences: ObservableObject {
         cards = store.object(forKey: "layout.cards") as? Bool ?? true
         cardsInFullScreen = store.bool(forKey: "layout.cardsFullScreen")
         addressLine = store.object(forKey: "address.shown") as? Bool ?? true
-        liquidTabs = store.bool(forKey: "tabs.liquid")
-        glyph = store.string(forKey: "glyph").flatMap(Glyph.init) ?? .icons
         engine = store.string(forKey: "search.engine").flatMap(Engine.init) ?? .standard
         customEngine = store.string(forKey: "search.custom") ?? ""
         shiftEngine = store.string(forKey: "search.shift").flatMap(Engine.init)
@@ -1170,7 +1110,6 @@ final class Preferences: ObservableObject {
         let sidebar = store.object(forKey: "sidebar") as? Bool
         let manner = store.string(forKey: "manner")
         guard sidebar == false || (sidebar == nil && manner != nil && manner != "side") else { return }
-        store.set(SidebarPosition.left.rawValue, forKey: "sidebar.position")
         store.set(false, forKey: "sidebar.icons")
         store.removeObject(forKey: "manner")
         store.removeObject(forKey: "sidebar")
@@ -1218,12 +1157,7 @@ final class Preferences: ObservableObject {
         take(\.homeTheme, "home.theme", store.string(forKey: "home.theme").flatMap(HomeTheme.init(rawValue:)), or: .solid)
         take(\.homeThemeImage, store.string(forKey: "home.theme.image"))
         take(\.homeTuning, "home.tuning", HomeTuning.read(store.string(forKey: "home.tuning")), or: .standard)
-        take(\.sidePosition, "sidebar.position", store.string(forKey: "sidebar.position").flatMap(SidebarPosition.init),
-             or: .left)
-        take(\.sideHides, store.bool(forKey: "sidebar.hides"))
         take(\.slidesColumn, Motion.slidesKey, store.object(forKey: Motion.slidesKey) as? Bool, or: true)
-        take(\.doorsUp, store.bool(forKey: "sidebar.doorsUp"))
-        take(\.foldButton, store.bool(forKey: "sidebar.foldButton"))
         take(\.sideIcons, store.bool(forKey: "sidebar.icons"))
         take(\.foldsToIcons, store.bool(forKey: "sidebar.foldIcons"))
         take(\.narrowsToIcons, store.bool(forKey: "sidebar.narrowIcons"))
@@ -1235,11 +1169,9 @@ final class Preferences: ObservableObject {
         take(\.cards, "layout.cards", store.object(forKey: "layout.cards") as? Bool, or: true)
         take(\.cardsInFullScreen, store.bool(forKey: "layout.cardsFullScreen"))
         take(\.addressLine, "address.shown", store.object(forKey: "address.shown") as? Bool, or: true)
-        take(\.liquidTabs, store.bool(forKey: "tabs.liquid"))
         take(\.highlightsActiveTab, "tabs.highlightActive", store.object(forKey: "tabs.highlightActive") as? Bool, or: true)
         take(\.bounces, store.bool(forKey: "pages.bounce"))
         Swipe.bounces = bounces
-        take(\.glyph, "glyph", store.string(forKey: "glyph").flatMap(Glyph.init), or: .icons)
         take(\.tabsGive, store.bool(forKey: "tabs.give"))
         take(\.instantMotion, store.bool(forKey: Motion.instantKey))
         take(\.showsTabShortcuts, store.bool(forKey: "tabs.shortcuts"))

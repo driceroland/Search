@@ -75,8 +75,8 @@ enum Palette {
 }
 
 extension InsettableShape {
-    func activeTabBackground(_ fallback: Color, highlighted: Bool, glass: Bool = false) -> some View {
-        fill(glass ? Color.clear : highlighted ? Palette.activeTabHighlight : fallback)
+    func activeTabBackground(_ fallback: Color, highlighted: Bool) -> some View {
+        fill(highlighted ? Palette.activeTabHighlight : fallback)
             .overlay {
                 if highlighted {
                     strokeBorder(Palette.ink.opacity(0.17), lineWidth: 1)

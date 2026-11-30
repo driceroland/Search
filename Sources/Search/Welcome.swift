@@ -30,7 +30,7 @@ struct WelcomePanel: View {
     var startPage = 0
     @State private var began = false
 
-    private let pages = 4
+    private let pages = 3
 
     var body: some View {
         ZStack {
@@ -42,7 +42,6 @@ struct WelcomePanel: View {
                     switch page {
                     case 0: welcome
                     case 1: bring
-                    case 2: hold
                     default: links
                     }
                 }
@@ -143,18 +142,6 @@ struct WelcomePanel: View {
             // Safari, a browser on another Mac, one Search can't read: what
             // it exported, bookmarks, passwords or Safari's own ZIP.
             Pill("From a file another browser exported…") { browser.importFile() }
-        }
-    }
-
-    private var hold: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            heading("Tabs in the sidebar.", "Choose what appears next to each tab title.")
-            HStack(spacing: 12) {
-                Text("Tabs wear")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Palette.muted)
-                Segmented(options: Glyph.allCases.map { ($0, $0.title) }, selection: $prefs.glyph)
-            }
         }
     }
 

@@ -396,13 +396,10 @@ struct SettingsPanel: View {
     private func groups(of page: Page) -> some View {
         ForEach(SettingsIndex.groups(of: page)) { group in
             GroupBlock(title: group.title) {
-                Card { rows(SettingsIndex.items(in: group.id).filter(shown), searched: false) }
+                Card { rows(SettingsIndex.items(in: group.id), searched: false) }
             }
         }
     }
-
-    /// In its section, a dependent row is there only while it counts.
-    private func shown(_ item: SettingsItem) -> Bool { SettingsIndex.applies(item, prefs) }
 
     private func rows(_ items: [SettingsItem], searched: Bool) -> some View {
         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -589,7 +586,6 @@ struct SettingsPanel: View {
                         get: { prefs.tabsLayout },
                         set: { layout in withAnimation(Motion.glide) { prefs.tabsLayout = layout } }
                      ))
-        case "sidebar.hides": Switch(on: $prefs.sideHides)
         case "sidebar.slides": Switch(on: $prefs.slidesColumn)
         case "sidebar.foldIcons": Switch(on: $prefs.foldsToIcons)
         case "layout.cards":
@@ -601,9 +597,7 @@ struct SettingsPanel: View {
                      ))
         case "layout.cardsFullScreen": Switch(on: $prefs.cardsInFullScreen)
         case "address.shown": Switch(on: $prefs.addressLine)
-        case "tabs.liquid": Switch(on: $prefs.liquidTabs)
         case "sidebar.player": Switch(on: $prefs.showsPlayer)
-        case "sidebar.foldButton": Switch(on: $prefs.foldButton)
         case "sidebar.narrowIcons":
             Switch(on: Binding(
                 get: { prefs.narrowsToIcons },
@@ -611,12 +605,6 @@ struct SettingsPanel: View {
                 // with them rather than as a strip from long ago.
                 set: { on in withAnimation(Motion.glide) { prefs.narrowsToIcons = on; if !on { prefs.narrowed = false } } }
             ))
-        case "sidebar.doorsUp":
-            Switch(on: Binding(
-                get: { prefs.doorsUp },
-                set: { on in withAnimation(Motion.glide) { prefs.doorsUp = on } }
-            ))
-        case "glyph": Segmented(options: Glyph.allCases.map { ($0, $0.title) }, selection: $prefs.glyph)
         case "tabs.highContrast": Switch(on: $prefs.highContrastText)
         case "tabs.highlightActive": Switch(on: $prefs.highlightsActiveTab)
         case "tabs.reading": Switch(on: $prefs.showsReading)
@@ -1213,18 +1201,17 @@ private struct LayoutPicture: View {
         ZStack {
             Palette.wash
             switch layout {
-            case .left, .right:
+            case .left:
                 HStack(spacing: 4) {
-                    if layout == .right { page }
                     VStack(alignment: .leading, spacing: 3) {
-                        if layout == .left { lights } else { Color.clear.frame(height: 3) }
+                        lights
                         Capsule().fill(lit).frame(width: 16, height: 3.5)
                         Capsule().fill(tab).frame(width: 16, height: 3.5)
                         Capsule().fill(tab).frame(width: 12, height: 3.5)
                         Spacer(minLength: 0)
                     }
                     .frame(width: 18)
-                    if layout == .left { page }
+                    page
                 }
                 .padding(5)
             case .icons:

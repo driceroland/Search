@@ -87,7 +87,7 @@ struct ContentView: View {
     /// The window: room at the top, one stage for the page, and the row when
     /// there is one.
     private var window_: some View {
-        ZStack(alignment: sideOnRight ? .topTrailing : .topLeading) {
+        ZStack(alignment: .topLeading) {
             // Black while a page has the screen, so the frame of our own window
             // that survives the transition is not a white band across the top.
             // With the tabs down the side, the ground the page's card and the
@@ -112,13 +112,11 @@ struct ContentView: View {
             // side by side are a card each (see PaneStage).
             stage
                 .modifier(CardEdge(on: cards && !browser.prefs.splitView))
-                .padding(.leading, sideOnRight ? farGap + panelRoom : 0)
-                .padding(.trailing, sideOnRight ? 0 : farGap + panelRoom)
+                .padding(.trailing, farGap + panelRoom)
                 .padding(.bottom, farGap)
-                .padding(.leading, sideOnRight ? 0 : roomed.width)
-                .padding(.trailing, sideOnRight ? roomed.width : 0)
+                .padding(.leading, roomed.width)
                 .padding(.top, roomed.height)
-                .offset(x: sideOnRight ? 0 : chrome.width - roomed.width,
+                .offset(x: chrome.width - roomed.width,
                         y: chrome.height - roomed.height)
 
             // An extension's side panel, on the side away from the column
@@ -131,8 +129,8 @@ struct ContentView: View {
             // The bookmarks bar sits above the page, beside the sidebar.
             if barShown {
                 BookmarksBar(browser: browser, bookmarks: browser.bookmarks, onFrame: cards)
-                    .padding(.leading, sideOnRight ? farGap : chrome.width)
-                    .padding(.trailing, sideOnRight ? chrome.width : farGap)
+                    .padding(.leading, chrome.width)
+                    .padding(.trailing, farGap)
                     .transition(.opacity)
             }
         }
@@ -141,7 +139,6 @@ struct ContentView: View {
         .background { GeometryReader { geo in Color.clear.onAppear { across = geo.size.width; tall = geo.size.height }
             .onChange(of: geo.size.width) { _, width in across = width }
             .onChange(of: geo.size.height) { _, height in tall = height } } }
-        .animation(Motion.glide, value: browser.prefs.sidePosition)
         .onAppear { if room == nil { room = chrome } }
         .onChange(of: chrome) { old, new in make(room: new, after: old) }
         // The column's edge let go where it was: the page its room at last.
@@ -258,13 +255,12 @@ struct ContentView: View {
     }
 
     private var sidePanel: some View {
-        SidePanelBeside(browser: browser, prefs: browser.prefs, onLeft: sideOnRight,
+        SidePanelBeside(browser: browser, prefs: browser.prefs, onLeft: false,
                         card: cards, width: panelWidth, onDrag: { [edges] in edges.panel = $0 })
             .padding(.top, chrome.height)
             .padding(.bottom, farGap)
-            .padding(sideOnRight ? .leading : .trailing, farGap)
-            .frame(maxWidth: .infinity, maxHeight: .infinity,
-                   alignment: sideOnRight ? .topLeading : .topTrailing)
+            .padding(.trailing, farGap)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             .transition(.opacity)
     }
 
@@ -283,10 +279,6 @@ struct ContentView: View {
             return CGSize(width: chrome.width, height: (room ?? chrome).height)
         }
         return room ?? chrome
-    }
-
-    private var sideOnRight: Bool {
-        browser.prefs.sidePosition == .right
     }
 
     /// Chrome going away gives the page its room at once, the page sliding
@@ -383,8 +375,7 @@ struct ContentView: View {
             // Centred on the page, not on the window. The column of tabs
             // is not what the field is standing over, and dimming it along
             // with the page says otherwise.
-            .padding(.leading, sidebar && !sideOnRight ? sideWidth : 0)
-            .padding(.trailing, sidebar && sideOnRight ? sideWidth : 0)
+            .padding(.leading, sidebar ? sideWidth : 0)
         }
     }
 
@@ -455,7 +446,7 @@ struct ContentView: View {
     var body: some View {
         window_
             // The column folded away, and out again at the edge (see Fold.swift).
-            .overlay(alignment: sideOnRight ? .trailing : .leading) {
+            .overlay(alignment: .leading) {
                 if fullscreenTab == nil {
                     Fold(browser: browser, prefs: browser.prefs, onDrag: { [edges] in edges.side = $0 })
                 }
@@ -465,8 +456,7 @@ struct ContentView: View {
                 // Over the page only: the column, the strip and the bookmarks
                 // bar stay as they are, uncovered and in reach.
                 PeekLayer(browser: browser)
-                    .padding(.leading, sideOnRight ? 0 : chrome.width)
-                    .padding(.trailing, sideOnRight ? chrome.width : 0)
+                    .padding(.leading, chrome.width)
                     .padding(.top, chrome.height)
                     // From the window's own top edge, as the page is:
                     // the title bar's band is page too.
@@ -484,8 +474,6 @@ struct ContentView: View {
             // And as strongly, Subtle, Rich or Vivid, as the theme asks.
             .environment(\.washStrength, browser.washStrength)
             .environment(\.washDarken, browser.washDarken)
-            // The live tab as a pane of Liquid Glass, where the Mac has it.
-            .environment(\.liquidTabs, browser.prefs.liquidTabs && LiquidTab.available)
             // The field comes on its spring, and goes quickly: once Return
             // is pressed the page is on its way, and the field is not what
             // there is to watch.
@@ -499,16 +487,7 @@ struct ContentView: View {
                 // The ground the page's card sits on, or the page's own.
                 paintGround(window)
             }
-            .onChange(of: browser.prefs.sidePosition) { _, _ in
-                DispatchQueue.main.async { Lights.refresh(window); measureLights() }
-            }
             .onChange(of: browser.prefs.columnWidth) { _, _ in
-                DispatchQueue.main.async { Lights.refresh(window); measureLights() }
-            }
-            // On the right, the lights sit in the column's corner, which
-            // moves with its edge.
-            .onChange(of: edges.side) { _, _ in
-                guard sideOnRight else { return }
                 DispatchQueue.main.async { Lights.refresh(window); measureLights() }
             }
             // Stepping away to another app: macOS draws its own resting
@@ -773,12 +752,8 @@ struct ContentView: View {
         // height, in both modes, without a toolbar's rounder corners — see
         // Lights.swift. The column's first row is the strip's height too, so
         // its three doors sit on the lights' line.
-        let edges = self.edges
-        Lights.keep(window, centreX: { window in
-            browser.prefs.sidePosition == .right
-                ? window.frame.width - (edges.side ?? browser.prefs.columnWidth) + Lights.centre.x
-                : Lights.centre.x
-        }, vertical: { _ in browser.prefs.iconColumn }) { measureLights() }
+        Lights.keep(window, centreX: { _ in Lights.centre.x },
+                    vertical: { _ in browser.prefs.iconColumn }) { measureLights() }
         DispatchQueue.main.async { measureLights() }
 
         // The traffic lights are drawn — measured, they paint themselves — but

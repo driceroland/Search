@@ -116,13 +116,10 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
         } else if let content = (targetBrowser?.window ?? NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && $0.frame.minX > -10_000 }))?.contentView {
             // With the sidebar folded, hang inward from its usual foot.
             let bounds = content.bounds
-            let prefs = (targetBrowser ?? Extensions.shared.browser)?.prefs
-            let right = prefs?.sidePosition == .right
-            let spot = NSRect(x: right ? bounds.maxX - 24 : bounds.minX + 24,
+            let spot = NSRect(x: bounds.minX + 24,
                               y: content.isFlipped ? bounds.maxY - 24 : bounds.minY + 24,
                               width: 1, height: 1)
-            let edge: NSRectEdge = right ? .minX : .maxX
-            PopoverSide.show(popover, relativeTo: spot, of: content, preferredEdge: edge)
+            PopoverSide.show(popover, relativeTo: spot, of: content, preferredEdge: .maxX)
         }
         // Sized once loaded — or after a moment regardless, for a page that
         // never finishes loading.

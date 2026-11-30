@@ -161,7 +161,6 @@ final class PinStuckTests: XCTestCase {
 
     /// What is carried changes under the hand: an icon arriving, shown.
     private func iconArrives(_ tab: Search.Tab, in browser: Browser) {
-        browser.prefs.glyph = .icons
         tab.icon = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
             NSColor.systemBlue.setFill()
             rect.fill()
@@ -174,18 +173,15 @@ final class PinStuckTests: XCTestCase {
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         let prefs = Shared.prefs
-        let previous = (prefs.usesTabGroups, prefs.splitView, prefs.listsPins,
-                        prefs.glyph)
+        let previous = (prefs.usesTabGroups, prefs.splitView, prefs.listsPins)
         restorePreferences = {
-            (prefs.usesTabGroups, prefs.splitView, prefs.listsPins,
-             prefs.glyph) = previous
+            (prefs.usesTabGroups, prefs.splitView, prefs.listsPins) = previous
         }
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.usesTabGroups = false
         browser.prefs.splitView = false
         browser.prefs.listsPins = false
-        browser.prefs.glyph = .letters
         for word in (0..<count).map({ "t\($0)" }) {
             if browser.tabs.last?.isBlank == false { browser.newTab() }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(word)")!, title: word)

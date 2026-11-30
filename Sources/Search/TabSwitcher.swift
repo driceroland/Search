@@ -582,7 +582,7 @@ struct TabSwitcherOverlay: View {
                     .frame(width: width, height: height)
                     .clipped()
             } else {
-                Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: mark)
+                Mark(icon: tab.icon, letter: tab.monogram, size: mark)
             }
         }
         .frame(width: width, height: height)
@@ -613,7 +613,7 @@ struct TabSwitcherOverlay: View {
                 .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
 
                 HStack(spacing: 6) {
-                    if prefs.glyph == .icons, !tab.isBlank {
+                    if !tab.isBlank {
                         Mark(icon: tab.icon, letter: tab.monogram, size: 13)
                     }
                     Text(caption)

@@ -2255,12 +2255,10 @@ final class Browser: NSObject, ObservableObject {
                 }
             }
         }
-        // Asked to stay out of the way: it starts that way (see Fold.swift).
-        folded = prefs.sideHides
-        // Otherwise as it was left: folded with ⌘S when the window was last
+        // As it was left: folded with ⌘S when the window was last
         // open, it is folded again (idea 738). The first window's line is
         // the first in windows.json; another's, or a new one's, is its record.
-        if !folded, !websitePopup {
+        if !websitePopup {
             folded = (record ?? Browsers.read().first)?.folded == true
         }
 
