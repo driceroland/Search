@@ -890,6 +890,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private let passkeyRelay = PasskeyRelay()
     private let hovered = HoveredLink()
     private let ears = AudioWatch()
+    /// Its hidden page's timers kept at full pace while it plays (fullPace).
+    private(set) var pacing = false
 
     // Private exceptions belong only to this tab, never its session record.
     @Published var awakeSites: Set<String> = []
@@ -2536,7 +2538,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         quiet?.invalidate()
         quiet = nil
-        if on { MediaKeysKeeper.shared.played(self) }
+        if on { MediaKeysKeeper.shared.played(self); fullPace(true) }
         guard was, !on else { return }
         // The tab that kept the keys while Search was in front gives them
         // up: this one is paused last now (see MediaKeys.swift).
@@ -2686,10 +2688,30 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// the video is out in the floating window or macOS picture in picture.
     private func hush() {
         quiet = nil
+        if !noisy { fullPace(false) }
         guard !noisy, !floating, !inPictureInPicture, built != nil else { return }
         // Paused last, with Search in front: it keeps the keys (idea 1350).
         guard MediaKeysKeeper.shared.handsBack(self) else { return }
         handBack()
+    }
+
+    /// A page that plays sound keeps its timers at full pace while it is out
+    /// of sight, as Chrome keeps an audible tab's, and for the ten seconds
+    /// after its sound stops (hush), long enough for a player to move on to
+    /// the next track. WebKit otherwise slows a hidden page's timers to one a
+    /// second even while it plays, and a player that takes a few dozen timer
+    /// hops between tracks — Spotify's, pinned behind another tab — sat
+    /// silent between songs (idea 997). Nothing else changes: a hidden page
+    /// still draws no frames.
+    private func fullPace(_ on: Bool) {
+        guard let built, pacing != on else { return }
+        pacing = on
+        let preferences = built.configuration.preferences
+        let selector = NSSelectorFromString("_setHiddenPageDOMTimerThrottlingEnabled:")
+        guard preferences.responds(to: selector),
+              let method = class_getMethodImplementation(type(of: preferences), selector) else { return }
+        typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
+        unsafeBitCast(method, to: Set.self)(preferences, selector, !on)
     }
 
     /// The media keys given back now: what played here, paused, is muted
@@ -2719,6 +2741,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // first: its stopLoading below is heard by no one. Left set, a pin
         // put down mid-load spun on its row for good.
         if loading { loading = false }
+        pacing = false
         ears.stop()
         noisy = false
         quiet?.invalidate()
