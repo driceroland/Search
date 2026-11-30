@@ -16,7 +16,8 @@ enum SpoofMode {
   /// Builds the page-world script for one set of preferences.
   /// `resolution` and `pixelRatio`: the display the fullscreen lock lays the
   /// page out at (PageView.spoofLocked), reported as the screen.
-  static func source(_ settings: SpoofSettings, resolution: CGSize = .zero, pixelRatio: CGFloat = 2) -> String {
+  static func source(_ settings: SpoofSettings, resolution: CGSize = .zero, pixelRatio: CGFloat = 2,
+                     locked: Bool = false) -> String {
     var options: [String: Any] = [
       "focusVisibility": settings.focusVisibility, "fullscreen": settings.fullscreen,
       "keyboard": settings.keyboard, "clipboardEvents": settings.clipboardEvents,
@@ -29,7 +30,7 @@ enum SpoofMode {
       "realFullscreen": true,
       "resolution": ["width": Int(resolution.width), "height": Int(resolution.height)],
       // The page is laid out at `resolution` and scaled to fit (SpoofLock).
-      "locked": settings.fullscreen && resolution.width > 0,
+      "locked": locked && settings.fullscreen && resolution.width > 0,
       "pixelRatio": Double(pixelRatio),
     ]
     options["identity"] = settings.identity?.scriptValue ?? NSNull()
@@ -42,9 +43,9 @@ enum SpoofMode {
   /// For one frame at a time, evaluated into frames already on screen. Ends
   /// in a plain value: WebKit reports a script whose result it cannot carry
   /// back (undefined) as a failure, which read as the frame being gone.
-  @MainActor static func frameSource(_ settings: SpoofSettings, window: NSWindow?) -> String {
+  @MainActor static func frameSource(_ settings: SpoofSettings, window: NSWindow?, locked: Bool) -> String {
     let display = SpoofLock.display(for: window)
-    return source(settings, resolution: display.size, pixelRatio: display.scale).replacingOccurrences(of: "install(window);", with: "install(window, false);") + "\ntrue;"
+    return source(settings, resolution: display.size, pixelRatio: display.scale, locked: locked).replacingOccurrences(of: "install(window);", with: "install(window, false);") + "\ntrue;"
   }
 
   private static let template = #"""

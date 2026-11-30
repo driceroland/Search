@@ -197,6 +197,9 @@ final class SpoofSharing: NSObject {
     private var generation = UUID()
     private var token: String?
     var isSharing: Bool { token != nil }
+    /// Set from the moment the user agrees to share until the share ends:
+    /// the page is locked at the display's size before the first frame.
+    private(set) var locksPage = false
     private var source: WebViewCaptureSource?
     private var display: DisplayCapture?
     private var deliveredSequence = -1
@@ -226,6 +229,10 @@ final class SpoofSharing: NSObject {
         }
         token = nil
         (webView as? PageView)?.sharingPage = false
+        if locksPage {
+            locksPage = false
+            owner?.shareChanged()
+        }
         source?.close()
         source = nil
         display?.stop()
@@ -260,10 +267,19 @@ final class SpoofSharing: NSObject {
                 throw ShareError.message("Sharing was cancelled.")
             }
             surface = choice.surface
+            // The fullscreen lock, while the share lasts: the page laid out
+            // at the display's size, and a moment for it to be drawn so.
+            locksPage = true
+            owner?.shareChanged()
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard enabled, generation == requestGeneration else {
+                stop()
+                throw ShareError.message("Sharing was cancelled.")
+            }
             if let id = choice.display {
                 let capture: DisplayCapture
                 do { capture = try await DisplayCapture.start(displayID: id) }
-                catch { throw ShareError.message(error.localizedDescription) }
+                catch { stop(); throw ShareError.message(error.localizedDescription) }
                 guard generation == requestGeneration, token == nil else {
                     capture.stop()
                     throw ShareError.message("Sharing was cancelled.")
@@ -280,9 +296,12 @@ final class SpoofSharing: NSObject {
                 return begin(host: host, title: "Sharing screen with \(host)",
                              width: Int(capture.size.width), height: Int(capture.size.height))
             }
-            let source = try WebViewCaptureSource(webView: webView) { [weak self] web, rect in
-                self?.cursor(web, rect)
-            }
+            let source: WebViewCaptureSource
+            do {
+                source = try WebViewCaptureSource(webView: webView) { [weak self] web, rect in
+                    self?.cursor(web, rect)
+                }
+            } catch { stop(); throw error }
             self.source = source
             return begin(host: host, title: "Sharing tab with \(host)",
                          width: source.framing.width, height: source.framing.height)

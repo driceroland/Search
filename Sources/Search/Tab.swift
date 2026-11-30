@@ -1429,7 +1429,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // in the page's own world and every frame, so nothing the page runs
         // sees the browser before it does. Part of this list rather than
         // added beside it, or the next navigation's re-arming took it away.
-        if let spoofed = SpoofStore.shared.script(for: url ?? pageAddress, window: built?.window) {
+        if let spoofed = SpoofStore.shared.script(for: url ?? pageAddress, window: built?.window,
+                                                 sharing: spoof.sharing.locksPage) {
             add(spoofed, .atDocumentStart, mainFrameOnly: false, in: .page)
             add(SpoofTab.tracker, .atDocumentStart, mainFrameOnly: false, in: SpoofTab.world)
         }

@@ -168,7 +168,7 @@ Feature changes apply to open pages at once, frames included, without a reload.
 | Feature | What websites see |
 | --- | --- |
 | Focus & document visibility | The page is always visible and focused; blur/focus, visibility and the pointer leaving the page are hidden. |
-| Fullscreen lock | The page always reports fullscreen. It is laid out at your display's full-screen size and drawn scaled to fit the window (letterboxed), so screen, window, viewport and root-element sizes match a full-screen browser and never change; resize events (window and visualViewport) are hidden. Real fullscreen requests still work. |
+| Fullscreen lock | The page always reports fullscreen. While the tab is screen sharing, it is laid out at your display's full-screen size and drawn scaled to fit the window (letterboxed), so screen, window, viewport and root-element sizes match a full-screen browser and never change, and resize events are hidden; when the share ends it goes back to the window's size. Real fullscreen requests still work. |
 | Selective keyboard listener filtering | Characters typed into text boxes reach the page; shortcuts and other keys don't. |
 | Clipboard event protection | Copy, cut and paste events are hidden from page scripts. |
 | Force enable right-click menu | Pages cannot block the context menu. |

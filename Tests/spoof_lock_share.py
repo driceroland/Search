@@ -4,7 +4,7 @@
 Build first (`./build.sh`), then `python3 Tests/spoof_lock_share.py`. Needs
 the network (a real HTTPS page: sharing is refused anywhere else).
 
-Fullscreen lock: the page is laid out at the display's full-screen size and
+Fullscreen lock, only while sharing: the page is laid out at the display's full-screen size and
 drawn scaled to fit the room it has, letterboxed — so innerWidth, the screen,
 outerWidth and media queries all say the display's size, devicePixelRatio is
 the display's, and resizing the window changes none of it (no resize event).
@@ -64,47 +64,11 @@ try:
     sv.cmd({"do": "wait", "id": tab, "seconds": 25})
     time.sleep(1.5)
 
-    # The lock.
-    state = spoof()
-    lock = next((l for l in state["locked"] if l["id"] == tab), None)
-    check("lock: the page is locked", lock is not None, str(state["locked"]))
-    size = lock["size"] if lock else [0, 0]
-    page = json.loads(ev(tab, """JSON.stringify({iw: innerWidth, ih: innerHeight, sw: screen.width, sh: screen.height,
-        ow: outerWidth, oh: outerHeight, cw: document.documentElement.clientWidth, dpr: devicePixelRatio,
-        mq: matchMedia('(min-width: ' + (screen.width - 1) + 'px)').matches, fs: !!document.fullscreenElement})"""))
-    check("lock: innerWidth/innerHeight are the display's", [page["iw"], page["ih"]] == [int(size[0]), int(size[1])], f"{page} vs {size}")
-    check("lock: screen is the display", [page["sw"], page["sh"]] == [int(size[0]), int(size[1])], str(page))
-    check("lock: outer size is the display", [page["ow"], page["oh"]] == [int(size[0]), int(size[1])], str(page))
-    check("lock: layout is the display's width", page["cw"] == int(size[0]), str(page))
-    check("lock: media queries agree", page["mq"] is True, str(page))
-    check("lock: devicePixelRatio is the display's", page["dpr"] in (1, 2, 3), str(page))
-    check("lock: fullscreen reported", page["fs"] is True)
-    if lock:
-        frame, space = lock["frame"], lock["space"]
-        aspect = size[0] / size[1]
-        check("lock: page drawn in the display's shape", abs(frame[2] / frame[3] - aspect) < 0.02, f"{frame} {size}")
-        check("lock: page fits the room it has", frame[2] <= space[0] + 0.5 and frame[3] <= space[1] + 0.5
-              and (abs(frame[2] - space[0]) < 1.5 or abs(frame[3] - space[1]) < 1.5), f"{frame} in {space}")
-        check("lock: zoom lays it out at the display's size", abs(lock["zoom"] - frame[2] / size[0]) < 0.01, str(lock))
+    # Not sharing: the page is laid out at its own size, nothing locked.
+    check("no share: nothing locked", not any(l["id"] == tab for l in spoof()["locked"]), str(spoof()["locked"]))
+    own = json.loads(ev(tab, "JSON.stringify({iw: innerWidth, sw: screen.width})"))
+    check("no share: laid out at the window's size", own["iw"] == own["sw"], str(own))
 
-    ev(tab, """window.__resized = 0; addEventListener('resize', () => __resized++);
-        onresize = () => __resized++;
-        visualViewport.addEventListener('resize', () => __resized++); visualViewport.onresize = () => __resized++;
-        window.__observed = []; new ResizeObserver(e => __observed.push(Math.round(e[0].contentRect.width) + 'x' + Math.round(e[0].contentRect.height))).observe(document.documentElement);
-        window.__vv = visualViewport.width + 'x' + visualViewport.height; true""")
-    before_size = lock["space"] if lock else None
-    sv.cmd({"do": "resize", "width": 1240, "height": 820})
-    time.sleep(1)
-    after = json.loads(ev(tab, "JSON.stringify({iw: innerWidth, ih: innerHeight, sw: screen.width, r: __resized, vv: visualViewport.width + 'x' + visualViewport.height, vv0: __vv, ro: __observed})"))
-    check("lock: a window resize changes nothing the page sees", [after["iw"], after["ih"]] == [page["iw"], page["ih"]]
-          and after["r"] == 0 and after["vv"] == after["vv0"], str(after))
-    check("lock: the document's size never changed (ResizeObserver)", len(set(after["ro"])) <= 1, str(after["ro"]))
-    lock2 = next((l for l in spoof()["locked"] if l["id"] == tab), None)
-    check("lock: the window really changed size", lock2 is not None and lock2["space"] != before_size, f"{before_size} -> {lock2}")
-    check("lock: the page is fitted again to the new room", lock2 is not None and lock2["frame"] != lock["frame"]
-          and abs(lock2["zoom"] - lock2["frame"][2] / size[0]) < 0.01, str(lock2))
-
-    # Tab sharing, reported as a full screen.
     spoof(share="monitor")
     ev(tab, """(() => {
       window.__share = 'waiting';
@@ -139,9 +103,56 @@ try:
           return c.width + 'x' + c.height + ' lit ' + Math.round(100 * lit / n) + '%'; })()""")
         check("share: frames arrive and show the page", isinstance(pixels, str) and "lit" in pixels
               and int(pixels.split("lit ")[1].rstrip("%")) > 20, str(pixels))
+        # The lock, while sharing.
+        time.sleep(1)
+        state = spoof()
+        lock = next((l for l in state["locked"] if l["id"] == tab), None)
+        check("lock: the page is locked", lock is not None, str(state["locked"]))
+        size = lock["size"] if lock else [0, 0]
+        page = json.loads(ev(tab, """JSON.stringify({iw: innerWidth, ih: innerHeight, sw: screen.width, sh: screen.height,
+            ow: outerWidth, oh: outerHeight, cw: document.documentElement.clientWidth, dpr: devicePixelRatio,
+            mq: matchMedia('(min-width: ' + (screen.width - 1) + 'px)').matches, fs: !!document.fullscreenElement})"""))
+        check("lock: innerWidth/innerHeight are the display's", [page["iw"], page["ih"]] == [int(size[0]), int(size[1])], f"{page} vs {size}")
+        check("lock: screen is the display", [page["sw"], page["sh"]] == [int(size[0]), int(size[1])], str(page))
+        check("lock: outer size is the display", [page["ow"], page["oh"]] == [int(size[0]), int(size[1])], str(page))
+        check("lock: layout is the display's width", page["cw"] == int(size[0]), str(page))
+        check("lock: media queries agree", page["mq"] is True, str(page))
+        check("lock: devicePixelRatio is the display's", page["dpr"] in (1, 2, 3), str(page))
+        check("lock: fullscreen reported", page["fs"] is True)
+        if lock:
+            frame, space = lock["frame"], lock["space"]
+            aspect = size[0] / size[1]
+            check("lock: page drawn in the display's shape", abs(frame[2] / frame[3] - aspect) < 0.02, f"{frame} {size}")
+            check("lock: page fits the room it has", frame[2] <= space[0] + 0.5 and frame[3] <= space[1] + 0.5
+                  and (abs(frame[2] - space[0]) < 1.5 or abs(frame[3] - space[1]) < 1.5), f"{frame} in {space}")
+            check("lock: zoom lays it out at the display's size", abs(lock["zoom"] - frame[2] / size[0]) < 0.01, str(lock))
+
+        ev(tab, """window.__resized = 0; addEventListener('resize', () => __resized++);
+            onresize = () => __resized++;
+            visualViewport.addEventListener('resize', () => __resized++); visualViewport.onresize = () => __resized++;
+            window.__observed = []; new ResizeObserver(e => __observed.push(Math.round(e[0].contentRect.width) + 'x' + Math.round(e[0].contentRect.height))).observe(document.documentElement);
+            window.__vv = visualViewport.width + 'x' + visualViewport.height; true""")
+        before_size = lock["space"] if lock else None
+        sv.cmd({"do": "resize", "width": 1100, "height": 760})
+        time.sleep(1)
+        after = json.loads(ev(tab, "JSON.stringify({iw: innerWidth, ih: innerHeight, sw: screen.width, r: __resized, vv: visualViewport.width + 'x' + visualViewport.height, vv0: __vv, ro: __observed})"))
+        check("lock: a window resize changes nothing the page sees", [after["iw"], after["ih"]] == [page["iw"], page["ih"]]
+              and after["r"] == 0 and after["vv"] == after["vv0"], str(after))
+        check("lock: the document's size never changed (ResizeObserver)", len(set(after["ro"])) <= 1, str(after["ro"]))
+        lock2 = next((l for l in spoof()["locked"] if l["id"] == tab), None)
+        check("lock: the window really changed size", lock2 is not None and lock2["space"] != before_size, f"{before_size} -> {lock2}")
+        check("lock: the page is fitted again to the new room", lock2 is not None and lock2["frame"] != lock["frame"]
+              and abs(lock2["zoom"] - lock2["frame"][2] / size[0]) < 0.01, str(lock2))
+
         ev(tab, "window.__stream.getTracks().forEach(t => t.stop()); true")
         time.sleep(1)
         check("share: stopping the track ends the share in the app", tab not in spoof()["sharing"])
+
+        # The share over: the lock lets go.
+        time.sleep(1.5)
+        check("share over: the lock lets go", not any(l["id"] == tab for l in spoof()["locked"]), str(spoof()["locked"]))
+        back = json.loads(ev(tab, "JSON.stringify({iw: innerWidth, sw: screen.width})"))
+        check("share over: laid out at the window's size again", back["iw"] == back["sw"] and back["iw"] < int(size[0]), str(back))
 
     # Again, reported as a single tab.
     spoof(share="browser")
@@ -164,7 +175,7 @@ try:
     time.sleep(3)
     check("off: the lock lets go", not any(l["id"] == tab for l in spoof()["locked"]))
     plain = json.loads(ev(tab, "JSON.stringify({iw: innerWidth, sw: screen.width})"))
-    check("off: the page is laid out at its own size again", plain["iw"] != plain["sw"] or plain["iw"] < int(size[0]), str(plain))
+    check("off: the page sees the real screen and its own size", plain["iw"] < plain["sw"], str(plain))
 finally:
     sv.finish()
 

@@ -41,19 +41,24 @@ final class SpoofStore: ObservableObject {
     /// The script for a page about to load at `url`, or nil when Spoof Mode
     /// does not apply there.
     /// `window`: where the page is shown, for the display size the
-    /// fullscreen lock reports.
-    func script(for url: URL?, window: NSWindow?) -> String? {
+    /// fullscreen lock reports. `sharing`: whether the tab is screen sharing,
+    /// the only time the page is locked at the display's size.
+    func script(for url: URL?, window: NSWindow?, sharing: Bool) -> String? {
         guard applies(to: url) else { return nil }
         let display = SpoofLock.display(for: window)
-        if let cached, cached.settings == settings, cached.display == display { return cached.source }
-        let source = SpoofMode.source(settings, resolution: display.size, pixelRatio: display.scale)
-        cached = (settings, display, source)
+        let locked = sharing && settings.fullscreen
+        if let cached, cached.settings == settings, cached.display == display, cached.locked == locked { return cached.source }
+        let source = SpoofMode.source(settings, resolution: display.size, pixelRatio: display.scale, locked: locked)
+        cached = (settings, display, locked, source)
         return source
     }
-    private var cached: (settings: SpoofSettings, display: SpoofLock.Display, source: String)?
+    private var cached: (settings: SpoofSettings, display: SpoofLock.Display, locked: Bool, source: String)?
 
-    /// Whether the page at `url` is laid out at the display's size.
-    func locks(_ url: URL?) -> Bool { settings.fullscreen && applies(to: url) }
+    /// Whether `tab`'s page is laid out at the display's size: only while
+    /// it is screen sharing, with the fullscreen lock on, on a spoofed site.
+    func locks(_ tab: Tab) -> Bool {
+        settings.fullscreen && tab.spoof.sharing.locksPage && applies(to: tab.built?.url ?? tab.pageAddress)
+    }
 
     /// The toolbar's switch: on or off for exactly this website.
     func toggle(_ url: URL?) {
@@ -106,7 +111,7 @@ final class SpoofStore: ObservableObject {
             tab.rearm()
             if let web = tab.built {
                 if !applies(to: url) { tab.spoof.restore() }
-                web.spoofLocked = locks(url)
+                web.spoofLocked = false
                 tab.reload()
             }
         }
@@ -117,7 +122,7 @@ final class SpoofStore: ObservableObject {
     private func refreshOpenPages() {
         for tab in Self.openTabs() where applies(to: tab.pageAddress) {
             tab.rearm()
-            tab.built?.spoofLocked = locks(tab.pageAddress)
+            tab.built?.spoofLocked = locks(tab)
             tab.spoof.apply(settings)
         }
         if identityChanged { identityChanged = false }
@@ -136,8 +141,9 @@ final class SpoofStore: ObservableObject {
 /// is used instead.
 enum SpoofAgent {
     @MainActor static func apply(to preferences: WKWebpagePreferences, in webView: WKWebView, for url: URL) {
-        // The fullscreen lock follows the page about to load.
-        (webView as? PageView)?.spoofLocked = SpoofStore.shared.locks(url)
+        // A page about to load is never locked: a share ends as its page
+        // goes (SpoofSharing), and the lock only lasts while one is on.
+        (webView as? PageView)?.spoofLocked = false
         let identity = SpoofStore.shared.applies(to: url) ? SpoofStore.shared.settings.identity : nil
         let setAgent = NSSelectorFromString("_setCustomUserAgent:")
         let setPlatform = NSSelectorFromString("_setCustomNavigatorPlatform:")
@@ -211,9 +217,24 @@ final class SpoofTab: NSObject {
         controller.removeScriptMessageHandler(forName: SpoofSharing.name, contentWorld: .page)
     }
 
+    /// Whether the page is locked at the display's size now (SpoofStore.locks).
+    private var locked: Bool { tab.map { SpoofStore.shared.locks($0) } ?? false }
+
+    /// The lock on or off as a share starts or ends: the page's script
+    /// first, in every frame, then the page laid out anew, and the next
+    /// documents' script as it now is.
+    func shareChanged() {
+        guard let tab else { return }
+        let store = SpoofStore.shared
+        guard store.applies(to: tab.built?.url ?? tab.pageAddress) else { return }
+        apply(store.settings)
+        tab.rearm()
+        tab.built?.spoofLocked = locked
+    }
+
     /// New settings, into every frame of the page already up.
     func apply(_ settings: SpoofSettings) {
-        let source = SpoofMode.frameSource(settings, window: tab?.built?.window)
+        let source = SpoofMode.frameSource(settings, window: tab?.built?.window, locked: locked)
         for (token, frame) in frames { run(source, in: frame, token: token) }
         if !settings.screenshare { sharing.stop() }
     }
@@ -264,7 +285,7 @@ extension SpoofTab: WKScriptMessageHandler {
         // A document back from the cache missed document-start injection and
         // carries whatever was set when it left: brought up to date.
         if body["cached"] as? Bool == true {
-            run(store.applies(to: pageURL) ? SpoofMode.frameSource(store.settings, window: tab.built?.window) : SpoofMode.frameRestoreSource,
+            run(store.applies(to: pageURL) ? SpoofMode.frameSource(store.settings, window: tab.built?.window, locked: locked) : SpoofMode.frameRestoreSource,
                 in: message.frameInfo, token: token)
         } else if isNew, store.applies(to: pageURL) {
             // Every frame normally has it from the start; one that doesn't
@@ -274,7 +295,7 @@ extension SpoofTab: WKScriptMessageHandler {
                 MainActor.assumeIsolated {
                     guard let self, self.frames[token] === message.frameInfo, store.applies(to: pageURL) else { return }
                     if case .success(let value) = result, value as? Bool == true { return }
-                    self.run(SpoofMode.frameSource(store.settings, window: tab.built?.window), in: message.frameInfo, token: token)
+                    self.run(SpoofMode.frameSource(store.settings, window: tab.built?.window, locked: self.locked), in: message.frameInfo, token: token)
                 }
             }
         }
