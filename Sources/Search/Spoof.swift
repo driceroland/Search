@@ -1,0 +1,301 @@
+import AppKit
+import WebKit
+
+/// Spoof Mode, per website (ported from oasis). The websites it applies to
+/// and the features it turns on, kept in Settings › Spoof Mode and in the
+/// site card. A selected website includes its embedded frames; turning it on
+/// or off for a site reloads that site's tabs once the change is in place,
+/// so each page starts over in the new mode. A change to the features
+/// applies at once to every page already spoofed.
+@MainActor
+final class SpoofStore: ObservableObject {
+    static let shared = SpoofStore()
+
+    @Published private(set) var sites: [SpoofSite]
+    @Published var settings: SpoofSettings {
+        didSet {
+            guard settings != oldValue else { return }
+            settings.save()
+            identityChanged = settings.identity != oldValue.identity
+            refreshOpenPages()
+        }
+    }
+    /// Whether the last settings change moved the reported identity, which a
+    /// page's network requests only carry from its next load.
+    private var identityChanged = false
+
+    private init() {
+        sites = SpoofSite.load()
+        settings = SpoofSettings.load()
+    }
+
+    // MARK: - which websites
+
+    func site(for url: URL?) -> SpoofSite? {
+        guard let host = SpoofSite.host(of: url) else { return nil }
+        return sites.first { $0.matches(host: host) }
+    }
+
+    func applies(to url: URL?) -> Bool { site(for: url) != nil }
+
+    /// The script for a page about to load at `url`, or nil when Spoof Mode
+    /// does not apply there.
+    func script(for url: URL?) -> String? {
+        guard applies(to: url) else { return nil }
+        if let cached, cached.settings == settings { return cached.source }
+        let source = SpoofMode.source(settings)
+        cached = (settings, source)
+        return source
+    }
+    private var cached: (settings: SpoofSettings, source: String)?
+
+    /// The toolbar's switch: on or off for exactly this website.
+    func toggle(_ url: URL?) {
+        guard let host = SpoofSite.host(of: url) else { return }
+        if let existing = site(for: url) {
+            // A rule that covers subdomains is the user's to remove from
+            // Settings; the switch turns off the rule that named this host,
+            // or the covering one when it is all there is.
+            let exact = sites.first { $0.host == host }
+            remove(exact ?? existing)
+        } else {
+            add(SpoofSite(host: host))
+        }
+    }
+
+    func set(_ on: Bool, for url: URL?) {
+        if on != applies(to: url) { toggle(url) }
+    }
+
+    func add(_ site: SpoofSite) {
+        guard !sites.contains(where: { $0.host == site.host }) else { return }
+        let before = sites
+        sites.append(site)
+        sites.sort { $0.host < $1.host }
+        sitesChanged(from: before)
+    }
+
+    func remove(_ site: SpoofSite) {
+        let before = sites
+        sites.removeAll { $0.host == site.host }
+        sitesChanged(from: before)
+    }
+
+    func setIncludesSubdomains(_ on: Bool, for site: SpoofSite) {
+        guard let index = sites.firstIndex(where: { $0.host == site.host }), sites[index].includeSubdomains != on else { return }
+        let before = sites
+        sites[index].includeSubdomains = on
+        sitesChanged(from: before)
+    }
+
+    private func sitesChanged(from before: [SpoofSite]) {
+        SpoofSite.save(sites)
+        // Every tab whose answer changed reloads, after its next document's
+        // scripts and identity are in place.
+        for tab in Self.openTabs() {
+            guard let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { continue }
+            let host = SpoofSite.host(of: url) ?? ""
+            let was = before.contains { $0.matches(host: host) }
+            guard was != applies(to: url) else { continue }
+            tab.rearm()
+            if tab.built != nil {
+                if !applies(to: url) { tab.spoof.restore() }
+                tab.reload()
+            }
+        }
+    }
+
+    /// Feature switches apply at once: the next documents' scripts, and the
+    /// documents already up in every frame.
+    private func refreshOpenPages() {
+        for tab in Self.openTabs() where applies(to: tab.pageAddress) {
+            tab.rearm()
+            tab.spoof.apply(settings)
+        }
+        if identityChanged { identityChanged = false }
+    }
+
+    /// Every tab with a page, in every window.
+    static func openTabs() -> [Tab] {
+        Browsers.all.flatMap(\.tabs)
+    }
+}
+
+/// The User-Agent a spoofed page's requests carry, set on the page's own
+/// preferences as each navigation is decided (Safari's per-site User-Agent
+/// takes the same road). The names are outside the public framework, so
+/// they are asked for first; without them the view's own customUserAgent
+/// is used instead.
+enum SpoofAgent {
+    @MainActor static func apply(to preferences: WKWebpagePreferences, in webView: WKWebView, for url: URL) {
+        let identity = SpoofStore.shared.applies(to: url) ? SpoofStore.shared.settings.identity : nil
+        let setAgent = NSSelectorFromString("_setCustomUserAgent:")
+        let setPlatform = NSSelectorFromString("_setCustomNavigatorPlatform:")
+        if preferences.responds(to: setAgent) {
+            if let identity {
+                preferences.perform(setAgent, with: identity.userAgent as NSString)
+                if preferences.responds(to: setPlatform) {
+                    preferences.perform(setPlatform, with: identity.platform.navigatorPlatform as NSString)
+                }
+            }
+            // A page leaving a spoofed site gets fresh preferences, without one.
+            if webView.customUserAgent != nil, webView.customUserAgent == spoofedAgent(webView) {
+                webView.customUserAgent = nil
+            }
+            return
+        }
+        let wanted = identity?.userAgent
+        if webView.customUserAgent != wanted { webView.customUserAgent = wanted }
+    }
+
+    private static func spoofedAgent(_ webView: WKWebView) -> String? {
+        let agents = SpoofBrowser.allCases.flatMap { browser in
+            SpoofPlatform.allCases.map { SpoofIdentity(browser: browser, platform: $0).userAgent }
+        }
+        return agents.contains(webView.customUserAgent ?? "") ? webView.customUserAgent : nil
+    }
+}
+
+/// One tab's Spoof Mode: the frames its page has (for settings applied to a
+/// page already up, and for pages coming back from the back/forward cache)
+/// and its screen sharing.
+@MainActor
+final class SpoofTab: NSObject {
+    weak var tab: Tab?
+    /// The frames of the page up now, by the token each one's tracker made.
+    private var frames: [String: WKFrameInfo] = [:]
+    let sharing = SpoofSharing()
+
+    static let framesName = "oasisFrames"
+    static let world = WKContentWorld.world(name: "Oasis frame coverage")
+
+    /// Reports each frame of a spoofed page as it starts, as it comes back
+    /// from the back/forward cache, and as it goes.
+    static let tracker = """
+        (() => {
+          const token = Date.now().toString(36) + Math.random().toString(36);
+          const send = body => { try { window.webkit?.messageHandlers?.oasisFrames?.postMessage({token, ...body}); } catch (_) {} };
+          addEventListener('pagehide', () => send({alive: false}), true);
+          send({alive: true, cached: false});
+          addEventListener('pageshow', event => {
+            if (event.persisted) send({alive: true, cached: true});
+          }, true);
+        })();
+        """
+
+    init(tab: Tab) {
+        self.tab = tab
+        super.init()
+        sharing.owner = self
+    }
+
+    /// The handlers a page needs; its controller has just been cleared of
+    /// them (Web.release).
+    func install(on controller: WKUserContentController) {
+        controller.add(self, contentWorld: Self.world, name: Self.framesName)
+        controller.addScriptMessageHandler(sharing, contentWorld: .page, name: SpoofSharing.name)
+    }
+
+    static func release(_ controller: WKUserContentController) {
+        controller.removeScriptMessageHandler(forName: framesName, contentWorld: world)
+        controller.removeScriptMessageHandler(forName: SpoofSharing.name, contentWorld: .page)
+    }
+
+    /// New settings, into every frame of the page already up.
+    func apply(_ settings: SpoofSettings) {
+        let source = SpoofMode.frameSource(settings)
+        for (token, frame) in frames { run(source, in: frame, token: token) }
+        if !settings.screenshare { sharing.stop() }
+    }
+
+    /// Spoof Mode turned off for the site: every frame's patches come off
+    /// before the reload, and any share ends.
+    func restore() {
+        sharing.stop()
+        for (token, frame) in frames { run(SpoofMode.frameRestoreSource, in: frame, token: token) }
+        frames.removeAll()
+    }
+
+    /// The page is going: its frames go with it.
+    func leaving() { frames.removeAll() }
+
+    func close() {
+        sharing.close()
+        frames.removeAll()
+    }
+
+    private func run(_ source: String, in frame: WKFrameInfo, token: String) {
+        guard let web = tab?.built else { return }
+        web.evaluateJavaScript(source, in: frame, in: .page) { [weak self] result in
+            MainActor.assumeIsolated {
+                // Only a frame that is really gone is forgotten.
+                if case .failure(let error) = result, Self.frameGone(error), let self, self.frames[token] === frame {
+                    self.frames.removeValue(forKey: token)
+                }
+            }
+        }
+    }
+
+    private static func frameGone(_ error: Error) -> Bool {
+        let error = error as NSError
+        return error.domain == WKError.errorDomain && error.code == WKError.Code.javaScriptInvalidFrameTarget.rawValue
+    }
+}
+
+extension SpoofTab: WKScriptMessageHandler {
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any], let token = body["token"] as? String,
+              let tab, message.webView === tab.built else { return }
+        if body["alive"] as? Bool == false { frames.removeValue(forKey: token); return }
+        let isNew = frames[token] == nil
+        frames[token] = message.frameInfo
+        let store = SpoofStore.shared
+        let pageURL = tab.built?.url ?? tab.pageAddress
+        // A document back from the cache missed document-start injection and
+        // carries whatever was set when it left: brought up to date.
+        if body["cached"] as? Bool == true {
+            run(store.applies(to: pageURL) ? SpoofMode.frameSource(store.settings) : SpoofMode.frameRestoreSource,
+                in: message.frameInfo, token: token)
+        } else if isNew, store.applies(to: pageURL) {
+            // Every frame normally has it from the start; one that doesn't
+            // (a frame WebKit created before the script list changed) is given it.
+            tab.built?.evaluateJavaScript("window['\(SpoofMode.stateKey)']?.version === \(SpoofMode.version)",
+                                          in: message.frameInfo, in: .page) { [weak self] result in
+                MainActor.assumeIsolated {
+                    guard let self, self.frames[token] === message.frameInfo, store.applies(to: pageURL) else { return }
+                    if case .success(let value) = result, value as? Bool == true { return }
+                    self.run(SpoofMode.frameSource(store.settings), in: message.frameInfo, token: token)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - the browser's side
+
+extension Browser {
+    /// Whether Spoof Mode is on for the page in front.
+    var spoofed: Bool { SpoofStore.shared.applies(to: active?.pageAddress) }
+
+    /// Whether the page in front is a website Spoof Mode can be turned on for.
+    var canSpoof: Bool { active.map { !$0.isBlank && SpoofSite.host(of: $0.pageAddress) != nil } ?? false }
+
+    /// View › Spoof Mode for This Site, the site card's switch and the mask
+    /// beside the address: on or off for exactly this website. The page
+    /// reloads once the change is in place.
+    func toggleSpoof() {
+        guard canSpoof, let tab = active else { return }
+        if ClipboardTyping.shared.isTyping { ClipboardTyping.shared.stop() }
+        SpoofStore.shared.toggle(tab.pageAddress)
+    }
+
+    /// Settings › Spoof Mode.
+    func showSpoofSettings() {
+        show(InternalPage(.settings, SettingsPanel.Page.spoof.rawValue))
+    }
+
+    /// Edit › Type Clipboard: only on a page Spoof Mode is on for.
+    func typeClipboard() {
+        ClipboardTyping.shared.toggle(spoofModeEnabled: spoofed)
+    }
+}

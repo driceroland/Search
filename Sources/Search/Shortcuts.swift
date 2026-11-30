@@ -241,6 +241,7 @@ struct Command: Identifiable {
         Command("edit.pasteMatchStyle", "Paste and Match Style", .edit, KeyCombo("v", shift: true, option: true)) { _ in
             Browser.pasteMatchingStyle()
         },
+        Command("edit.typeClipboard", "Type Clipboard", .edit, KeyCombo("v", control: true)) { $0.typeClipboard() },
         Command("edit.find", "Find on Page…", .edit, KeyCombo("f")) { $0.openFind() },
         Command("edit.findNext", "Find Next", .edit, KeyCombo("g")) { $0.look(forward: true) },
         Command("edit.findPrevious", "Find Previous", .edit, KeyCombo("g", shift: true)) { $0.look(forward: false) },
@@ -258,6 +259,8 @@ struct Command: Identifiable {
         Command("view.float", "Float Video", .view, KeyCombo("p", shift: true)) { $0.toggleFloat() },
         Command("view.sitePanel", "Show Side Panel", .view, nil) { $0.toggleSitePanel() },
         Command("view.dusk", "Darken This Site", .view, KeyCombo("d", shift: true)) { $0.toggleDusk() },
+        Command("view.spoof", "Spoof Mode for This Site", .view, KeyCombo("s", option: true)) { $0.toggleSpoof() },
+        Command("view.spoofSettings", "Spoof Mode Settings…", .view, nil) { $0.showSpoofSettings() },
         Command("view.duskPause", "Pause Darkening", .view, KeyCombo("d", shift: true, option: true)) { $0.pauseDusk() },
         Command("view.summarize", "Summarize Page", .view, nil) { $0.summarizePage() },
         Command("view.ask", "Ask About This Page…", .view, nil) { $0.askAboutPage() },

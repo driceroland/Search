@@ -361,6 +361,7 @@ final class StageView: NSView {
     static func onCall(_ view: NSView) -> Bool {
         guard let web = view as? WKWebView else { return false }
         if web.cameraCaptureState != .none || web.microphoneCaptureState != .none { return true }
+        if (web as? PageView)?.sharingPage == true { return true }
         if #available(macOS 15.4, *) { return ExtensionCapture.screen(web) }
         return false
     }

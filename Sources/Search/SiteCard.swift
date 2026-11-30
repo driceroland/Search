@@ -418,6 +418,7 @@ struct SiteCard: View {
             sound
             grounded
             darken
+            spoof
             if DevMode.host(of: tab.pageAddress) != nil {
                 Developer(tab: tab)
             }
@@ -504,6 +505,52 @@ struct SiteCard: View {
     @ViewBuilder private var darken: some View {
         if browser.canDusk(tab) {
             Darken(on: Binding(get: { tab.dusked }, set: { browser.dusk($0, tab) }))
+        }
+    }
+
+    /// Spoof Mode for this website (Spoof.swift), a switch like the
+    /// blocker's: the page reloads in the new mode. Its settings a row below.
+    @ViewBuilder private var spoof: some View {
+        if browser.canSpoof, browser.active === tab {
+            SpoofLine(browser: browser, tab: tab)
+            Row("Spoof Mode Settings…") { after { browser.showSpoofSettings() } }
+        }
+    }
+
+    private struct SpoofLine: View {
+        let browser: Browser
+        @ObservedObject var tab: Tab
+        @ObservedObject private var store = SpoofStore.shared
+
+        var body: some View {
+            HStack(spacing: 0) {
+                Image(systemName: store.applies(to: tab.pageAddress) ? "theatermasks.fill" : "theatermasks")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                    .padding(.trailing, 6)
+                Text("Spoof Mode")
+                    .font(MenuMetrics.font)
+                    .foregroundStyle(Color(nsColor: .labelColor))
+                    .fixedSize()
+                Spacer(minLength: 24)
+                if let keys = ShortcutStore.shared.key(for: "view.spoof")?.display {
+                    Text(keys)
+                        .font(MenuMetrics.font)
+                        .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                        .fixedSize()
+                        .padding(.trailing, 8)
+                }
+                Switch(on: Binding(get: { store.applies(to: tab.pageAddress) },
+                                   set: { store.set($0, for: tab.pageAddress) }))
+                    .accessibilityRepresentation {
+                        Toggle("Spoof Mode", isOn: Binding(get: { store.applies(to: tab.pageAddress) },
+                                                           set: { store.set($0, for: tab.pageAddress) }))
+                    }
+            }
+            .padding(.leading, MenuMetrics.text)
+            .padding(.trailing, MenuMetrics.trailing)
+            .frame(height: MenuMetrics.row)
+            .help("Spoof Mode for this website; the page reloads")
         }
     }
 

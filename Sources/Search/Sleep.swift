@@ -253,6 +253,7 @@ extension Browser {
         if let web = tab.built {
             if web.cameraCaptureState != .none || web.microphoneCaptureState != .none { return "on a call" }
             if #available(macOS 15.4, *), ExtensionCapture.screen(web) { return "recording the screen" }
+            if tab.spoof.sharing.isSharing { return "sharing its page" }
             if downloading.contains(where: { $0.webView === web }) { return "downloading" }
         }
         if heldDialogs[tab.id]?.isEmpty == false || paneQuestions.contains(where: { $0.tab == tab.id }) {

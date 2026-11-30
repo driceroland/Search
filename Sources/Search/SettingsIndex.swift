@@ -102,6 +102,9 @@ enum SettingsIndex {
         .init(id: "permissions", page: .privacy, title: "Site permissions", icon: "checkmark.shield"),
         .init(id: "clear", page: .privacy, title: "Clear", icon: "trash"),
 
+        // Drawn by SpoofSettingsPage itself; here so the find field reaches it.
+        .init(id: "spoof", page: .spoof, title: "Spoof Mode", icon: "theatermasks"),
+
         .init(id: "mouse", page: .keyboard, title: "Mouse and trackpad", icon: "computermouse"),
         .init(id: "anywhere", page: .keyboard, title: "From any app", icon: "macwindow.on.rectangle"),
 
@@ -133,6 +136,32 @@ enum SettingsIndex {
     // MARK: - rows
 
     static let items: [SettingsItem] = ([
+        // Spoof Mode (SpoofSettingsPage draws these; listed for the find field)
+        .init(id: "spoof.sites", group: "spoof", icon: "theatermasks", title: "Spoof Mode websites",
+              detail: "The websites Spoof Mode is on for, each with or without its subdomains",
+              words: ["spoof", "prism", "stealth", "user agent", "disguise", "site rules"], kind: .note, findOnly: true),
+        .init(id: "spoof.focus", group: "spoof", icon: "eye", title: "Focus & document visibility",
+              detail: "The page is always visible and focused", words: ["spoof", "blur", "tab switch", "visibility"], kind: .note, findOnly: true),
+        .init(id: "spoof.fullscreen", group: "spoof", icon: "arrow.up.left.and.arrow.down.right", title: "Fullscreen lock",
+              detail: "The page always reports fullscreen", words: ["spoof", "full screen", "resize"], kind: .note, findOnly: true),
+        .init(id: "spoof.keyboard", group: "spoof", icon: "keyboard", title: "Selective keyboard listener filtering",
+              detail: "Shortcuts are hidden from key listeners", words: ["spoof", "keys", "shortcuts"], kind: .note, findOnly: true),
+        .init(id: "spoof.clipboard", group: "spoof", icon: "doc.on.clipboard", title: "Clipboard event protection",
+              detail: "Copy, cut and paste events are hidden from page scripts", words: ["spoof", "copy", "paste"], kind: .note, findOnly: true),
+        .init(id: "spoof.rightClick", group: "spoof", icon: "contextualmenu.and.cursorarrow", title: "Force enable right-click menu",
+              detail: "Pages cannot block the context menu", words: ["spoof", "context menu", "right click"], kind: .note, findOnly: true),
+        .init(id: "spoof.selection", group: "spoof", icon: "character.cursor.ibeam", title: "Text selection protection",
+              detail: "Select text anywhere; pages can't read the selection", words: ["spoof", "select", "highlight"], kind: .note, findOnly: true),
+        .init(id: "spoof.screenshare", group: "spoof", icon: "rectangle.on.rectangle", title: "Screenshare surface spoofing",
+              detail: "Share this tab or a screen, reported as a full screen or a tab", words: ["spoof", "screen share", "getDisplayMedia", "tab share"], kind: .note, findOnly: true),
+        .init(id: "spoof.cursor", group: "spoof", icon: "cursorarrow.rays", title: "Screenshare cursor containment",
+              detail: "The shared pointer parks inside the edge it left through", words: ["spoof", "pointer", "mouse"], kind: .note, findOnly: true),
+        .init(id: "spoof.drm", group: "spoof", icon: "lock.shield", title: "DRM capability spoofing",
+              detail: "Report the key systems the chosen browser would have", words: ["spoof", "widevine", "playready", "eme"], kind: .note, findOnly: true),
+        .init(id: "spoof.os", group: "spoof", icon: "desktopcomputer", title: "OS & platform spoofing",
+              detail: "Windows 11, Linux or macOS", words: ["spoof", "windows", "linux", "platform"], kind: .note, findOnly: true),
+        .init(id: "spoof.browser", group: "spoof", icon: "safari", title: "Browser identity spoofing",
+              detail: "Chrome, Edge, Firefox or Safari", words: ["spoof", "user agent", "chrome", "edge", "firefox"], kind: .note, findOnly: true),
         // General
         .init(id: "general.default", group: "browser", icon: "link.badge.plus",
               title: "Open links from other apps", detail: "Make Search the browser Mail, Slack and the rest send links to",

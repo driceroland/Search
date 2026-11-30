@@ -9399,6 +9399,8 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
                PopupGesture.leavesDocument(to: action.request.url, from: webView.url,
                                            reload: action.navigationType == .reload, method: action.request.httpMethod) {
                 self?.popupTab(for: webView)?.popupGesture.clear()
+                // A Spoof Mode share ends with the page it shares.
+                self?.popupTab(for: webView)?.spoof.sharing.stop()
             }
             // Where the tab's own frame is going, and how: a site that
             // can't be found is tried again only for a plain GET (DNSRetry).
@@ -9418,6 +9420,11 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
                                made: webView.configuration.mediaTypesRequiringUserActionForPlayback)
                 PrivacySignal.apply(to: preferences, shy: shy)
                 HTTPSFirst.apply(to: preferences, for: url)
+            }
+            // The identity Spoof Mode reports, on the requests of a main-frame
+            // page going to a website it is on for (Spoof.swift).
+            if policy == .allow, action.targetFrame?.isMainFrame ?? true, let url = action.request.url {
+                SpoofAgent.apply(to: preferences, in: webView, for: url)
             }
             decisionHandler(policy, preferences)
         }

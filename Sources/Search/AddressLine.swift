@@ -92,6 +92,11 @@ struct AddressLine: View {
                         .truncationMode(.middle)
                     Spacer(minLength: 0)
                     if let trailing { trailing }
+                    // Spoof Mode for this website, as oasis's toolbar had it:
+                    // a click turns it on or off, a right-click opens its settings.
+                    if tab.isWeb, browser.canSpoof {
+                        SpoofButton(browser: browser, tab: tab)
+                    }
                     // The site card (#1240), for a page on the web.
                     if tab.isWeb {
                         button("slider.horizontal.3", help: "Site Settings") {
@@ -157,6 +162,33 @@ struct AddressLine: View {
             }
             .buttonStyle(.plain)
             .help(help)
+        }
+    }
+}
+
+/// The theater masks beside the address: filled while Spoof Mode is on here.
+struct SpoofButton: View {
+    let browser: Browser
+    @ObservedObject var tab: Tab
+    @ObservedObject private var store = SpoofStore.shared
+
+    var body: some View {
+        let on = store.applies(to: tab.pageAddress)
+        Button { browser.toggleSpoof() } label: {
+            Image(systemName: on ? "theatermasks.fill" : "theatermasks")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(on ? Palette.ink : Palette.muted)
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(on ? "Spoof Mode is on for this website. Click to turn it off; right-click for settings."
+                 : "Turn on Spoof Mode for this website. Right-click for settings.")
+        .accessibilityLabel("Spoof Mode")
+        .accessibilityValue(on ? "On" : "Off")
+        .contextMenu {
+            Button(on ? "Turn Off Spoof Mode Here" : "Turn On Spoof Mode Here") { browser.toggleSpoof() }
+            Button("Spoof Mode Settings…") { browser.showSpoofSettings() }
         }
     }
 }

@@ -35,6 +35,7 @@ enum Web {
             controller.removeScriptMessageHandler(forName: name, contentWorld: .page)
         }
         controller.removeScriptMessageHandler(forName: HoveredLink.name, contentWorld: .defaultClient)
+        SpoofTab.release(controller)
     }
 
     /// What every view says it is after "AppleWebKit … (KHTML, like Gecko)"
@@ -381,6 +382,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
     }
     let extensionReturn = ExtensionReturnNavigation()
+    /// Spoof Mode for this tab's page: its frames and its screen share.
+    private(set) lazy var spoof = SpoofTab(tab: self)
 
     /// Whether its page was made with the extension controller in it — every
     /// ordinary tab, and a private one only when extensions were allowed
@@ -1266,6 +1269,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         meetPiP.tab = self
         controller.add(meetPiP, contentWorld: Web.world, name: MeetPiPRelay.name)
         PopupGestureRelay.install(on: controller)
+        // Spoof Mode's frame tracker and screen sharing bridge (Spoof.swift).
+        spoof.install(on: controller)
         Shield.shared.protect(controller)
         built = web
         // Set before loadAndVerify gives this view a page: a tab restored or
@@ -1419,6 +1424,14 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         func add(_ source: String, _ time: WKUserScriptInjectionTime, mainFrameOnly: Bool, in world: WKContentWorld,
                  line: UInt = #line) {
             scripts.append(Armed.script(source, time, mainFrameOnly: mainFrameOnly, in: world, line: line))
+        }
+        // Spoof Mode, on a website it is on for (Spoof.swift): first of all,
+        // in the page's own world and every frame, so nothing the page runs
+        // sees the browser before it does. Part of this list rather than
+        // added beside it, or the next navigation's re-arming took it away.
+        if let spoofed = SpoofStore.shared.script(for: url ?? pageAddress) {
+            add(spoofed, .atDocumentStart, mainFrameOnly: false, in: .page)
+            add(SpoofTab.tracker, .atDocumentStart, mainFrameOnly: false, in: SpoofTab.world)
         }
         add(PopupGestureRelay.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
         add(ScrollRelay.script, .atDocumentEnd, mainFrameOnly: true, in: Web.world)
@@ -2707,6 +2720,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // did nothing. A tab that slept says it again as its history returns.
         steps()
         Passkeys.shared.forget(web)
+        spoof.close()
         let controller = web.configuration.userContentController
         Web.release(controller)
         controller.removeAllUserScripts()
@@ -2959,6 +2973,10 @@ final class PageView: WKWebView {
     /// True while a video in this view is out in macOS's picture in picture
     /// (or entering it), so StageView keeps the view in its window unseen.
     var inPictureInPicture = false
+
+    /// True while Spoof Mode shares this page (SpoofSharing), so StageView
+    /// keeps it in its window unseen, still drawing, as for a call.
+    var sharingPage = false
 
     var onMenuClosed: (() -> Void)?
 
