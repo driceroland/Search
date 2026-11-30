@@ -1,5 +1,10 @@
 # Search
 
+> **This is the oasis fork of Search.** Search is the core browser, with
+> oasis's features built in: **Spoof Mode** (per website, with tab and screen
+> sharing), **Type Clipboard**, and oasis's **⌘T new tab** overlay. Spaces
+> are Search's own. See [oasis features](#oasis-features) below.
+
 A small, fast, quiet web browser for the Mac, by [Office Commun](https://officecommun.com).
 
 ![Search, with its tabs down the left and a page taking the rest of the window](.github/screenshot.png)
@@ -144,3 +149,54 @@ Issues and pull requests are genuinely welcome — see [CONTRIBUTING.md](CONTRIB
 ### License
 
 MIT — see [LICENSE](LICENSE). Do what you want with the code. "Search" and the app icon are Office Commun's; please rename a fork before distributing it under another name.
+
+
+---
+
+## oasis features
+
+### Spoof Mode
+
+Spoof Mode applies **per website**, as in oasis and Prism. Turn it on for the
+site you're on with **View › Spoof Mode for This Site** (`⌥⌘S`), the switch
+in the site card (click the tab you're on), or the theater masks beside the
+address when the address bar is shown (right-click them for settings). The page
+reloads in the new mode. **Settings › Spoof Mode** lists the websites (each
+optionally with its subdomains), every feature switch, and the identity.
+Feature changes apply to open pages at once, frames included, without a reload.
+
+| Feature | What websites see |
+| --- | --- |
+| Focus & document visibility | The page is always visible and focused; blur/focus, visibility and the pointer leaving the page are hidden. |
+| Fullscreen lock | The page always reports fullscreen; fullscreen events are hidden. Screen and window sizes follow the page area. Real fullscreen requests still work. |
+| Selective keyboard listener filtering | Characters typed into text boxes reach the page; shortcuts and other keys don't. |
+| Clipboard event protection | Copy, cut and paste events are hidden from page scripts. |
+| Force enable right-click menu | Pages cannot block the context menu. |
+| Text selection protection | Selection works everywhere; selection APIs report an empty selection. |
+| Screenshare surface spoofing | `getDisplayMedia` on an HTTPS page shares **this tab** or an **entire screen**, reported as a Full screen or a Single tab. |
+| Screenshare cursor containment | When the pointer leaves a shared tab, the stream shows it parked ~1 cm inside that edge. |
+| DRM capability spoofing | EME reports the chosen browser's key systems; ones WebKit really plays (FairPlay) still work. |
+| OS & platform / Browser identity | Windows 11, Linux or macOS; Chrome, Edge, Firefox or Safari: User-Agent header, navigator fields, `userAgentData` and `window.chrome` agree. |
+
+How it is built, in `Sources/Search/`: `Spoof.swift` (the websites, the
+per-navigation User-Agent, each tab's frames), `SpoofMode.swift` (the page
+script), `SpoofSharing.swift` (sharing), `SpoofSettingsPage.swift`. The page
+script is part of each navigation's script list (`Tab.arm`), so Search's
+re-arming on every navigation never drops it. `python3 Tests/spoof_mode.py`
+checks it end to end in a hidden probe, cross-origin frame included.
+
+Search runs on WebKit, not Chromium: Client Hints headers are not sent, and the
+page cannot be rendered at a fixed full-screen resolution, so screen sizes
+follow the page area instead. Spoof Mode is best effort.
+
+### Type Clipboard
+
+**Edit › Type Clipboard** (`⌃⌘V`) types the clipboard into the focused field one
+character at a time, on a website Spoof Mode is on for. Any key or click stops
+it; the speed is in Settings › Spoof Mode.
+
+### New tab
+
+`⌘T` raises oasis's glass search overlay over the page; the tab is made only
+when you press Return or pick a suggestion. Settings › Spaces & Pins › Opening and starting can turn
+the floating field off.

@@ -9,6 +9,7 @@ struct SpoofSettingsPage: View {
     @ObservedObject private var store = SpoofStore.shared
     @State private var adding = ""
     @FocusState private var addingFocused: Bool
+    @AppStorage(ClipboardTypingSpeed.preferenceKey, store: Store.settings) private var typingSpeed = ClipboardTypingSpeed.defaultMultiplier
     var lit: String? = nil
 
     var body: some View {
@@ -100,6 +101,18 @@ struct SpoofSettingsPage: View {
                             "Report the key systems the chosen browser and OS would have",
                             "Key systems WebKit really plays, like FairPlay for Safari, keep working.",
                             \.drm)
+                }
+            }
+
+            GroupBlock(title: "Type Clipboard", icon: "keyboard.badge.ellipsis") {
+                Card {
+                    SettingRow(icon: "text.cursor", title: "Typing speed",
+                               detail: "Edit › Type Clipboard (\(ShortcutStore.shared.key(for: "edit.typeClipboard")?.display ?? "")) types the clipboard into the focused field on a spoofed site",
+                               more: "Characters go in one at a time through the Mac's own text input, at a human pace with small pauses. Any key or click stops it.",
+                               wide: true) {
+                        Segmented(options: [(0.5, "Slow"), (1.0, "Normal"), (2.0, "Fast"), (4.0, "Faster")],
+                                  selection: $typingSpeed, wide: true)
+                    }
                 }
             }
 

@@ -1007,6 +1007,38 @@ final class Bench {
                     "stilled": tab?.stilled ?? false,
                     "noisy": tab?.noisy ?? false, "sounding": browser.sounding.count])
 
+        case "spoof":
+            // Spoof Mode (Spoof.swift): {"site": HOST, "on": BOOL, "subdomains": BOOL}
+            // turns it on or off for a website (its tabs reload, as the switch
+            // does); {"settings": {...}} merges feature switches and identity.
+            // Answers with the websites and the settings as they now stand.
+            let store = SpoofStore.shared
+            // "id" with "occlusion": false — test runs only: the tab's page
+            // counts as on screen in a hidden probe (after `pages on`), so
+            // it draws frames as a page in a visible window does.
+            if Store.testing, request["occlusion"] as? Bool == false, let tab = find(request, in: browser) {
+                NativePiP.setOcclusionDetection(tab.web, enabled: false)
+            }
+            if let host = request["site"] as? String {
+                let on = request["on"] as? Bool ?? true
+                if on {
+                    store.add(SpoofSite(host: host, includeSubdomains: request["subdomains"] as? Bool ?? false))
+                } else if let site = store.sites.first(where: { $0.host == host }) {
+                    store.remove(site)
+                }
+            }
+            if let changes = request["settings"] as? [String: Any],
+               var current = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(store.settings))) as? [String: Any] {
+                current.merge(changes) { $1 }
+                if let data = try? JSONSerialization.data(withJSONObject: current),
+                   let settings = try? JSONDecoder().decode(SpoofSettings.self, from: data) {
+                    store.settings = settings
+                }
+            }
+            let settings = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(store.settings))) ?? [:]
+            answer(["sites": store.sites.map { ["host": $0.host, "subdomains": $0.includeSubdomains] },
+                    "settings": settings, "userAgent": store.settings.identity?.userAgent ?? ""])
+
         case "eval":
             // "little": true, in the newest small window's page.
             guard let tab = page(request, in: browser) else { answer(missing(request)); return }

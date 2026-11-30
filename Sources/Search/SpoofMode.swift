@@ -470,8 +470,12 @@ enum SpoofMode {
               }
             }
 
-            const visibilityTypes = new Set(['visibilitychange', 'webkitvisibilitychange',
-                                             'pagehide', 'pageshow', 'freeze', 'resume']);
+            // pageshow and pagehide go through: they mark a document arriving
+            // and leaving, not the user's attention, and apps such as YouTube
+            // wait for pageshow before they render anything. They still
+            // repair the patches (lifecycleTypes, below).
+            const visibilityTypes = new Set(['visibilitychange', 'webkitvisibilitychange', 'freeze', 'resume']);
+            const lifecycleTypes = new Set(['pagehide', 'pageshow']);
             const focusTypes = new Set(['focus', 'blur', 'focusin', 'focusout']);
             const boundaryTypes = new Set(['mouseenter', 'mouseleave', 'mouseover', 'mouseout',
                                            'pointerenter', 'pointerleave', 'pointerover', 'pointerout']);
@@ -484,7 +488,7 @@ enum SpoofMode {
             const clipboardTypes = new Set(['copy', 'cut', 'paste', 'beforecopy', 'beforecut', 'beforepaste']);
             // Listener wrappers cover every type that any setting can filter, so
             // changing settings later still applies to listeners added earlier.
-            const filtered = new Set([...visibilityTypes, ...focusTypes, ...boundaryTypes, ...leaveTypes,
+            const filtered = new Set([...visibilityTypes, ...lifecycleTypes, ...focusTypes, ...boundaryTypes, ...leaveTypes,
               ...fullscreenTypes, ...selectionTypes, ...keyTypes, ...clipboardTypes, 'contextmenu', 'resize']);
 
             const editable = element => {
@@ -570,7 +574,7 @@ enum SpoofMode {
             };
             function suppress(event) {
               // Repair after lifecycle transitions, including back/forward-cache restoration.
-              if (visibilityTypes.has(event.type)) repair();
+              if (visibilityTypes.has(event.type) || lifecycleTypes.has(event.type)) repair();
               // The page cannot prevent the native context menu.
               if (opt.rightClick && event.type === 'contextmenu' && event.isTrusted) neutralize(event);
               if (blocks(event)) {

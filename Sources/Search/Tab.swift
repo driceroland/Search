@@ -1492,7 +1492,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         add(LiveRate.script, .atDocumentStart, mainFrameOnly: false, in: .page)
         // Only on Meet, with Settings › Videos › Google Meet's own mini
         // window on: Chrome's little window for a call (see MeetPiP.swift).
-        if MeetPiP.applies(url ?? pageAddress) {
+        // Not on a website Spoof Mode is on for: its own User-Agent would
+        // contradict the identity Spoof Mode reports.
+        if MeetPiP.applies(url ?? pageAddress), !SpoofStore.shared.applies(to: url ?? pageAddress) {
             add(MeetPiP.page, .atDocumentStart, mainFrameOnly: true, in: .page)
             add(MeetPiP.bridge, .atDocumentStart, mainFrameOnly: true, in: Web.world)
         }

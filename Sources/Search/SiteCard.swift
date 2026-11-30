@@ -524,10 +524,6 @@ struct SiteCard: View {
 
         var body: some View {
             HStack(spacing: 0) {
-                Image(systemName: store.applies(to: tab.pageAddress) ? "theatermasks.fill" : "theatermasks")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color(nsColor: .secondaryLabelColor))
-                    .padding(.trailing, 6)
                 Text("Spoof Mode")
                     .font(MenuMetrics.font)
                     .foregroundStyle(Color(nsColor: .labelColor))
