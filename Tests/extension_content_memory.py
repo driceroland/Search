@@ -25,8 +25,19 @@ B = A.replace("127.0.0.1", "localhost")
 
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.startswith('/redirect'):
+            target = self.path.split('to=', 1)[1]
+            from urllib.parse import unquote
+            self.send_response(302)
+            self.send_header('Location', unquote(target))
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
         body = b"""<!doctype html><html><head><script>
 window.memoryAtStart = document.documentElement.dataset.memoryStart || '';
+document.documentElement.dataset.pageStart = window.memoryAtStart;
+window.wasRestored = false;
+addEventListener('pageshow', event => { window.wasRestored = event.persisted; });
 </script></head><body>local memory fixture</body></html>"""
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
@@ -98,7 +109,7 @@ document.documentElement.dataset.memoryStart = 'yes';
 const mark = () => {
     document.documentElement.dataset.memoryRuns = String(memoryRuns);
     document.documentElement.dataset.memoryExtension = chrome.runtime.id;
-    if (window !== window.top) window.top.postMessage({memoryFrame: memoryRuns}, '*');
+    if (window !== window.top) window.top.postMessage({memoryFrame: memoryRuns, memoryStart: document.documentElement.dataset.pageStart}, '*');
 };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mark);
 else mark();
@@ -161,10 +172,50 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
              ran(page) == "1" and sv.ev(page, "window.memoryAtStart") == "yes", ran(page))
         t.ok("script stays isolated and stylesheet applies", sv.ev(page,
              "typeof memoryRuns === 'undefined' && getComputedStyle(document.body).getPropertyValue('--memory-fixture').trim() === 'yes'"))
-        sv.ev(page, "window.frameResult = 0; addEventListener('message', e => { if(e.data.memoryFrame) window.frameResult=e.data.memoryFrame; });"
+        other = open_page(B + "/long")
+        time.sleep(0.5)
+        t.ok("another tab's new site does not reinject the first document", ran(page) == "1", ran(page))
+        sv.sp("close", id=other)
+        sv.ev(page, "window.frameResult = 0; addEventListener('message', e => { if(e.data.memoryFrame) { window.frameResult=e.data.memoryFrame; window.frameStart=e.data.memoryStart; } });"
                     f"const f=document.createElement('iframe');f.src={json.dumps(B + '/long')};document.body.appendChild(f);void 0")
         wait_for(lambda: sv.ev(page, "window.frameResult") == 1)
         t.ok("a matching cross-origin subframe gets its script", sv.ev(page, "window.frameResult") == 1)
+        # A live iframe replaces its origin rather than accumulating history.
+        for index in range(6):
+            target = (A if index % 2 == 0 else B) + "/long?cycle=" + str(index)
+            sv.ev(page, f"document.querySelector('iframe').src={json.dumps(target)}; void 0")
+            time.sleep(0.25)
+        sv.ev(page, "document.querySelector('iframe').remove(); void 0")
+        wait_for(lambda: not any("localhost" in x for x in sites()))
+        t.ok("removing a cycled iframe releases its last host", not any("localhost" in x for x in sites()), sites())
+        # Multiple same-turn requests for the same new host share one grant.
+        sv.cmd({"do": "content-sites", "reset": True})
+        sv.ev(page, "window.burstResults=[]; addEventListener('message', e => { if(e.data.memoryFrame) burstResults.push(e.data); });"
+                    f"for(let n=0;n<8;n++){{const f=document.createElement('iframe');f.src={json.dumps(B + '/long?burst=')}+n;document.body.appendChild(f);}} void 0")
+        wait_for(lambda: sv.ev(page, "window.burstResults.length") == 8)
+        counts = sv.cmd({"do": "content-sites"})
+        t.ok("eight new-site frames share one native permission write", counts["writes"] == 1, counts)
+        t.ok("burst frames each inject once at document start", sv.ev(page,
+             "burstResults.every(x => x.memoryFrame === 1 && x.memoryStart === 'yes')"), sv.ev(page, "burstResults"))
+        sv.ev(page, "document.querySelectorAll('iframe').forEach(f=>f.remove()); void 0")
+        wait_for(lambda: not any("localhost" in x for x in sites()))
+        sv.cmd({"do": "content-sites", "reset": True})
+        unchanged = open_page(A + "/long?unchanged")
+        counts = sv.cmd({"do": "content-sites"})
+        t.ok("same host in another tab performs no permission write", counts["writes"] == 0, counts)
+        sv.sp("close", id=unchanged)
+        from urllib.parse import quote
+        for start, target in [(A, A + '/long?redirect=same'), (A, B + '/long?redirect=cross')]:
+            redirected = sv.sp(
+                "open", url=start + '/redirect?to=' + quote(target, safe=''))["resultID"]
+            wait_for(lambda: sv.ev(redirected, "location.href") == target and ran(redirected) == "1")
+            t.ok("redirected document starts with one injection: " + target,
+                 sv.ev(redirected, "window.memoryAtStart") == "yes" and ran(redirected) == "1")
+            sv.sp("close", id=redirected)
+        sv.ev(page, "window.frameResult=0; window.frameStart=''; (() => {const f=document.createElement('iframe');"
+                    f"f.src={json.dumps(A + '/redirect?to=' + quote(B + '/long?frame-redirect', safe=''))};document.body.appendChild(f);}})(); void 0")
+        wait_for(lambda: sv.ev(page, "window.frameResult") == 1)
+        t.ok("cross-origin iframe redirect preserves document-start timing", sv.ev(page, "window.frameStart") == "yes")
         same = open_page(A + "/long")
         sv.sp("close", id=page)
         t.ok("closing one tab keeps the other tab's site", any("127.0.0.1" in x for x in sites()), sites())
@@ -175,6 +226,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         sv.ev(same, "history.back(); void 0")
         wait_for(lambda: sv.ev(same, "location.href") == A + "/long" and ran(same) != "")
         t.ok("Back restores content without running it twice", ran(same) == "1", ran(same))
+        t.ok("Back test actually restored from BFCache", sv.ev(same, "window.wasRestored") is True)
         sv.sp("close", id=same)
         wait_for(lambda: sites() == ["https://backend.invalid/*"])
         t.ok("closing the last document releases content-only grants", sites() == ["https://backend.invalid/*"])
@@ -196,8 +248,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         wait_for(lambda: sv.ev(private, "document.readyState") == "complete")
         t.ok("an unconsented private page grants no content site", ran(private) == ""
              and sites() == ["https://backend.invalid/*"], sites())
-        sv.sp("close", id=private)
         sv.cmd({"do": "ext-private", "id": eid, "on": True})
+        t.ok("a private view created without extensions stays outside the host ledger",
+             ran(private) == "" and sites() == ["https://backend.invalid/*"], sites())
+        sv.sp("close", id=private)
         private = sv.cmd({"do": "open", "url": A + "/long", "private": True})["id"]
         wait_for(lambda: ran(private) == "1")
         t.ok("a consented private document injects once", ran(private) == "1")

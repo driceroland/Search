@@ -30,7 +30,7 @@ enum Web {
     @MainActor static func release(_ controller: WKUserContentController) {
         for name in [ScrollRelay.name, VeilRelay.name, FormRelay.name, ImageRelay.name, MediaKeys.name,
                      StoreRelay.name, PasskeyRelay.name, MiddleRelay.name, IconRelay.name, PopupGestureRelay.name, DuskRelay.name,
-                     TranslateRelay.name, PageDrafts.name, MeetPiPRelay.name] {
+                     TranslateRelay.name, "officeContentSites", PageDrafts.name, MeetPiPRelay.name] {
             controller.removeScriptMessageHandler(forName: name, contentWorld: world)
             controller.removeScriptMessageHandler(forName: name, contentWorld: .page)
         }
@@ -1257,6 +1257,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         controller.add(iconChanges, contentWorld: Web.world, name: IconRelay.name)
         controller.add(forms, contentWorld: Web.world, name: FormRelay.name)
         controller.add(PageDrafts.shared, contentWorld: Web.world, name: PageDrafts.name)
+        if #available(macOS 15.4, *) {
+            controller.add(ExtensionContentSites.Handler.shared, contentWorld: Web.world, name: ExtensionContentSites.name)
+        }
         controller.addScriptMessageHandler(passkeyRelay, contentWorld: Web.world, name: PasskeyRelay.name)
         hovered.tab = self
         controller.add(hovered, contentWorld: .defaultClient, name: HoveredLink.name)
@@ -1427,6 +1430,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         add(KeptScroll.script, .atDocumentStart, mainFrameOnly: true, in: Web.world)
         add(Veiling.picker, .atDocumentStart, mainFrameOnly: true, in: Web.world)
         add(PageDrafts.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
+        if #available(macOS 15.4, *), Extensions.shared.contentSiteTracking {
+            add(ExtensionContentSites.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
+        }
         // Every frame: one that loaded while hidden takes the page's zoom
         // once shown (see FrameZoom.swift).
         add(FrameZoom.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
@@ -2718,6 +2724,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             PopupGestureRelay.install(on: controller)
             controller.addUserScript(PopupGestureRelay.userScript)
             controller.add(PageDrafts.shared, contentWorld: Web.world, name: PageDrafts.name)
+            if #available(macOS 15.4, *) {
+                controller.add(ExtensionContentSites.Handler.shared, contentWorld: Web.world, name: ExtensionContentSites.name)
+            }
             controller.addUserScript(Armed.script(PageDrafts.script, .atDocumentStart, mainFrameOnly: false, in: Web.world))
         }
         web.onMenuClosed = nil

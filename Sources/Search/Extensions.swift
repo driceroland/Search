@@ -76,6 +76,12 @@ final class Extensions: NSObject, ObservableObject {
     @Published private(set) var contexts: [String: WKWebExtensionContext] = [:]
     var contentSites: [Tab.ID: ExtensionContentSites.Page] = [:]
     var contentSiteGrants: [String: Set<String>] = [:]
+    var contentSiteStates: [String: ExtensionContentSites.State] = [:]
+    var contentSiteTracking = false
+    var contentSiteLastHosts: ExtensionContentSites.Hosts?
+    var contentSiteRefreshQueued = false
+    var contentSiteReady: [() -> Void] = []
+    var contentSiteCounts = ExtensionContentSites.Counts()
     /// Bumped when any extension's button changes — icon, badge, enabled.
     @Published private(set) var actionsChanged = 0
     /// Store ids being fetched and installed right now.
@@ -738,11 +744,17 @@ final class Extensions: NSObject, ObservableObject {
             Extensions.fence(context)
             Extensions.watchTouches()
             context.hasAccessToPrivateData = Extensions.mayGoPrivate(context)
+            await prepareContentSites(in: context)
+            guard loadTickets[item.id] == ticket,
+                  installed.contains(where: { $0.id == item.id && $0.enabled }) else {
+                forgetContentState(context)
+                return false
+            }
             contentSiteGrants[item.id] = nil
             refreshContentSites(in: context)
             let undoRecovery = ExtensionWorkerRecovery.shared.register(context)
             do { try controller.load(context) }
-            catch { undoRecovery(); throw error }
+            catch { undoRecovery(); forgetContentState(context); throw error }
             watch(context)
             if contexts[item.id] == nil, loadsThisRun.contains(item.id) { loadedBefore.insert(item.id); installing.remove(item.id) }
             loadsThisRun.insert(item.id)
@@ -855,6 +867,7 @@ final class Extensions: NSObject, ObservableObject {
         // Its ports read as gone only once WebKit has had a turn.
         DispatchQueue.main.async { ExtensionNative.stopOrphans() }
         contexts[id] = nil
+        if replacingContext || !unloaded { forgetContentState(context) }
         if replacingContext { contentSiteGrants[id] = nil }
         actionsChanged += 1
         // Disable/remove must release resources even when WebKit refuses the
@@ -1145,6 +1158,7 @@ final class Extensions: NSObject, ObservableObject {
             }
         } catch {
             if contexts[id] == nil, !context.isLoaded {
+                forgetContentState(context)
                 ExtensionWorkerRecovery.shared.unregister(id)
             }
             noteError("couldn't reload the extension: \(error.localizedDescription)", for: id)
@@ -1703,7 +1717,9 @@ final class Extensions: NSObject, ObservableObject {
     /// named only by content scripts are materialized for open documents
     /// (ExtensionContentSites), rather than allocating every site's buffers.
     static func grantSites(_ context: WKWebExtensionContext) {
-        let patterns = context.webExtension.requestedPermissionMatchPatterns.filter { !withheld($0) }
+        let requested = ExtensionContentSites.available ? context.webExtension.requestedPermissionMatchPatterns
+            : context.webExtension.allRequestedMatchPatterns
+        let patterns = requested.filter { !withheld($0) }
         for pattern in patterns {
             // WebKit copies injected scripts per granted pattern. A wildcard
             // already covers its named hosts, and a site's /* its narrower

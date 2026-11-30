@@ -1246,6 +1246,18 @@ final class Bench {
             answer(["quitting": true])
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NSApp.terminate(nil) }
 
+        case "content-sites":
+            guard Store.testing else { answer(["error": "content-sites only works on a --test run"]); return }
+            if #available(macOS 15.4, *) {
+                let manager = Extensions.shared
+                let counts = manager.contentSiteCounts
+                answer(["turns": counts.turns, "refreshes": counts.refreshes,
+                        "writes": counts.writes, "scans": counts.scans,
+                        "frames": manager.contentSites.values.reduce(0) { $0 + $1.frames.count },
+                        "pending": manager.contentSites.values.reduce(0) { $0 + $1.pending.count }])
+                if request["reset"] as? Bool == true { manager.contentSiteCounts = .init() }
+            } else { answer(["error": "extensions unavailable"]) }
+
         case "alive":
             // What is still in memory: tabs, their page views, and the web
             // processes those views run in, against what the rows hold. A

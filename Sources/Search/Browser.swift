@@ -9391,10 +9391,6 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
     ) {
         decide(webView, action) { [weak self] policy in
-            if #available(macOS 15.4, *), policy == .allow, let frame = action.targetFrame,
-               let tab = self?.popupTab(for: webView) {
-                Extensions.shared.contentWillNavigate(tab, to: action.request.url, mainFrame: frame.isMainFrame)
-            }
             // Revoke before WebKit can run the old document's unload handlers.
             // A nil target is a new window, not this tab leaving its document,
             // and a jump to a #fragment of the same page keeps it: the click
@@ -9423,7 +9419,12 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
                 PrivacySignal.apply(to: preferences, shy: shy)
                 HTTPSFirst.apply(to: preferences, for: url)
             }
-            decisionHandler(policy, preferences)
+            if #available(macOS 15.4, *), policy == .allow, let frame = action.targetFrame,
+               let tab = self?.popupTab(for: webView) {
+                Extensions.shared.contentWillNavigate(tab, to: action.request.url, frame: frame) {
+                    decisionHandler(tab.built === webView ? .allow : .cancel, preferences)
+                }
+            } else { decisionHandler(policy, preferences) }
         }
     }
 
@@ -10082,7 +10083,13 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             }
             return
         }
-        decisionHandler(response.canShowMIMEType ? .allow : .download)
+        if #available(macOS 15.4, *), response.canShowMIMEType,
+           let tab = popupTab(for: webView), let frame = ExtensionContentSites.responseFrame(response) {
+            // The final response may have crossed origins through redirects.
+            Extensions.shared.contentWillNavigate(tab, to: response.response.url, frame: frame) {
+                decisionHandler(tab.built === webView ? .allow : .cancel)
+            }
+        } else { decisionHandler(response.canShowMIMEType ? .allow : .download) }
     }
 
     func webView(
