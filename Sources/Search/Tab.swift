@@ -682,9 +682,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Grace timer while `webkitSetPresentationMode('picture-in-picture')`
     /// settles asynchronously into WebKit's delegate callback.
     private var pictureInPictureGrace: DispatchWorkItem?
-    /// True while window occlusion detection was turned off by us for macOS
-    /// picture in picture, so exiting restores it only when we changed it.
-    private var pausedOcclusionForPiP = false
+    /// True while window occlusion detection was turned off by us (see
+    /// settleAwake), so it is restored only when we changed it.
+    private var pausedOcclusion = false
+    /// Whether the page is using the camera, the microphone or the screen
+    /// (StageView.onCall), kept current by `callWatch`.
+    @Published private(set) var onCall = false
+    private var callWatch: CallWatch?
 
     /// A sideways swipe in progress, for the disc that shows it. Kept apart
     /// from the rest of the tab, as the meter is: it changes with every event
@@ -1241,6 +1245,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.navigationDelegate = delegate
         web.uiDelegate = uiDelegate(delegate)
         if #available(macOS 15.4, *) { ExtensionCapture.shared.watchScreen(web) }
+        callWatch?.stop()
+        callWatch = CallWatch(web) { [weak self, weak web] in
+            guard let self, let web, web === self.built else { return }
+            let now = StageView.onCall(web)
+            if self.onCall != now { self.onCall = now }
+            self.settleAwake()
+        }
         if !shy { PageNotifications.provide(web) }
 
         // Each name is cleared before being claimed — registering one twice is
@@ -2572,6 +2583,27 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         built.setAllMediaPlaybackSuspended(false) {}
     }
 
+    /// A page in picture in picture or on a call stays awake with its window
+    /// covered: out of App Nap, and with WebKit's occlusion detection off.
+    /// Covered by another app, the window made the page one nobody sees, and
+    /// a call site's own camera loop stalled as it did with the page out of
+    /// the window (see StageView.calls); Google Meet's mini window, drawn
+    /// from that page, froze with it.
+    func settleAwake() {
+        let needed = inPictureInPicture || onCall
+        NativePiP.keepAwake(for: self, active: needed)
+        guard let web = built else { return }
+        if needed {
+            if !pausedOcclusion, NativePiP.occlusionDetectionEnabled(web) {
+                NativePiP.setOcclusionDetection(web, enabled: false)
+                pausedOcclusion = true
+            }
+        } else if pausedOcclusion {
+            pausedOcclusion = false
+            NativePiP.setOcclusionDetection(web, enabled: true)
+        }
+    }
+
     /// WebKit's report that this tab's page entered or left macOS's picture
     /// in picture. Keeps the page alive in its stage and out of App Nap while
     /// PiP is up, and releases both the moment PiP closes.
@@ -2580,7 +2612,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         pictureInPictureGrace = nil
         if inPictureInPicture != on { inPictureInPicture = on }
         built?.inPictureInPicture = on
-        NativePiP.keepAwake(for: self, active: on)
+        settleAwake()
         if on {
             quiet?.invalidate()
             quiet = nil
@@ -2589,17 +2621,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 suspended = false
                 built?.setAllMediaPlaybackSuspended(false) {}
             }
-            if let web = built, !pausedOcclusionForPiP, NativePiP.occlusionDetectionEnabled(web) {
-                NativePiP.setOcclusionDetection(web, enabled: false)
-                pausedOcclusionForPiP = true
-            }
         } else {
-            if pausedOcclusionForPiP, let web = built {
-                pausedOcclusionForPiP = false
-                NativePiP.setOcclusionDetection(web, enabled: true)
-            } else {
-                pausedOcclusionForPiP = false
-            }
             (built?.superview as? StageView)?.updateHeld()
             // Paused in picture in picture, its timer was dropped on the way
             // in: without another, the media keys stayed Search's for good.
@@ -2686,14 +2708,17 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         pictureInPictureGrace?.cancel()
         pictureInPictureGrace = nil
         if inPictureInPicture { inPictureInPicture = false }
+        callWatch?.stop()
+        callWatch = nil
+        if onCall { onCall = false }
         NativePiP.keepAwake(for: self, active: false)
         guard let web = built else {
-            pausedOcclusionForPiP = false
+            pausedOcclusion = false
             return
         }
         web.inPictureInPicture = false
-        if pausedOcclusionForPiP {
-            pausedOcclusionForPiP = false
+        if pausedOcclusion {
+            pausedOcclusion = false
             NativePiP.setOcclusionDetection(web, enabled: true)
         }
         DevToolsPackages.unload(web)
