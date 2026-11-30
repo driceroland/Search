@@ -320,7 +320,7 @@ enum SettingsIndex {
               title: "Glass style", detail: "Frosted, or the Mac's Liquid Glass",
               keys: ["window.glass.style"], words: ["liquid glass", "liquid", "frosted", "glass", "tahoe"], parent: "window.glass"),
         .init(id: "window.glass.clear", group: "window", icon: "circle.lefthalf.filled",
-              title: "Transparency", detail: "From the space's colour on the glass to clear glass",
+              title: "Transparency", detail: "From almost solid colour to clear glass; also in a space's Colour…",
               keys: ["window.glass.clear"], words: ["transparency", "tint", "opacity", "glass"], parent: "window.glass"),
         .init(id: "window.glass.grain", group: "window", icon: "circle.dotted",
               title: "Grain", detail: "A fine speckle over the glass",
@@ -1053,7 +1053,9 @@ enum SettingsIndex {
         case "tabs.liquid": return LiquidTab.available && !(prefs.sidebar && prefs.sideIcons)
         case "window.glass.style": return prefs.glass && GlassStyle.liquidAvailable
         // With spaces on they are in the space's Colour…, beside its colour.
-        case "window.glass.clear", "window.glass.grain": return prefs.glass && !prefs.usesSpaces
+        // In Settings with spaces on too, not only in a space's Colour…: it is
+        // one setting for every space, and was hard to find there alone.
+        case "window.glass.clear", "window.glass.grain": return prefs.glass
         case "pins.folders": return prefs.sidebar && prefs.listsPins
         case "pins.folderPeek": return prefs.sidebar && prefs.listsPins && prefs.pinFolders
         case "sidebar.foldIcons", "sidebar.foldStays": return prefs.sidebar && !prefs.sideHides
