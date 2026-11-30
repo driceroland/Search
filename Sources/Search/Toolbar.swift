@@ -50,7 +50,9 @@ struct Toolbar: View {
         // row is: a press there moves the window and a double-click does
         // what the title bar's does. The band the controls sit in is theirs.
         .background(DragStrip(reserved: .greatestFiniteMagnitude, band: 30))
-        .background {
+        // At the row's foot: on glass there is no ground to fill the row,
+        // and the hairline alone, centred, crossed the buttons halfway up.
+        .background(alignment: .bottom) {
             ZStack(alignment: .bottom) {
                 // In the card, the card's own ground (CardEdge); on glass
                 // the window's shows through (Glass.swift).
