@@ -597,9 +597,9 @@ struct SideBar: View {
     private var rowsHeight: CGFloat {
         let displayed = browser.displayedTabs
         let listed = browser.listedPins.count
-        let ungrouped = browser.looseRow.count
+        let showsClear = browser.canClearTabs
         let listBlock = listedHeight(listed)
-            + (showsLine(kept: keptCount, listed: listed, loose: ungrouped) ? KeepLine.height + SideBar.gap : 0)
+            + (showsClear || showsKeepLine ? KeepLine.height + SideBar.gap : 0)
         let grouped = prefs.usesTabGroups ? browser.tabGroups.map { browser.visibleTabs(in: $0) } : []
         let rows = prefs.usesTabGroups
             ? displayed.filter { $0.pin == nil && browser.group(of: $0) == nil } + grouped.flatMap { $0 }
@@ -680,17 +680,9 @@ struct SideBar: View {
     private var pinnedTabs: [Tab] { browser.squarePins }
     private var looseTabs: [Tab] { browser.looseRow }
 
-    /// The line between what is kept and what comes and goes, with the
-    /// pinned rows on: over the tabs Clear would close, or under rows with
-    /// nothing below them yet. Not with the rows off, nor with nothing on
-    /// either side of it: nothing kept above it either — no pin, square or
-    /// row, and no group — until the first is pinned
-    /// (idea 444), separates the pinned and regular tabs.
-    /// `loose`: the tabs under it that hold a page. Over nothing but the
-    /// empty tab a window starts with, it was a line with nothing to keep
-    /// apart (Drice, 18 Nov 2026).
-    private func showsLine(kept: Int, listed: Int, loose: Int) -> Bool {
-        prefs.showsPinRows && kept > 0 && listed + loose > 0
+    /// The divider for pinned rows and groups. Clear can also stand on its own.
+    private var showsKeepLine: Bool {
+        prefs.showsPinRows && keptCount > 0 && (!browser.listedPins.isEmpty || looseTabs.contains { !$0.isBlank })
     }
 
     /// What stands above the line: the pins and the groups.
@@ -994,8 +986,10 @@ struct SideBar: View {
             let loose = looseTabs
             // Under the groups: Clear keeps them, as it keeps the pins, so
             // everything above the line is what stays.
-            if showsLine(kept: keptCount, listed: browser.listedPins.count, loose: loose.filter { !$0.isBlank }.count) {
-                KeepLine(clears: !loose.isEmpty) { browser.clearTabs() }
+            let clears = browser.canClearTabs
+            let drawsLine = showsKeepLine
+            if drawsLine || clears {
+                KeepLine(drawsLine: drawsLine, clears: clears, compact: icons) { browser.clearTabs() }
             }
             let ghost: Int? = if case .loose(let at)? = crossing?.target { at } else { nil }
             // In a stack of their own, measured, for where a pin carried
@@ -1504,11 +1498,8 @@ private struct PinSquare: View, Equatable {
         .background {
             Group {
                 if live {
-                    // Darker than the resting squares' grey by as much as a live
-                    // row is darker than the white it sits on (Drice: the live
-                    // pin barely showed among the others).
                     RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous)
-                        .fill(greys.pinLive)
+                        .activeTabBackground(greys.pinLive, highlighted: prefs.highlightsActiveTab)
                         .modifier(LiveMatch(id: LivePill.id(browser), in: pill))
                 } else {
                     RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous)
@@ -1835,16 +1826,16 @@ private struct SideRow: View, Equatable {
     @ViewBuilder
     private var ground: some View {
         if live {
+            let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
             ZStack(alignment: .leading) {
-                // Under a pane of Liquid Glass, the glass is its ground.
-                Rectangle().fill(liquid ? Color.clear : greys.wash)
+                shape.activeTabBackground(greys.wash, highlighted: prefs.highlightsActiveTab, glass: liquid)
                 if prefs.showsReading {
                     GeometryReader { geo in
                         ReadingFill(meter: tab.meter, width: geo.size.width)
                     }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .clipShape(shape)
             .modifier(LiveMatch(id: LivePill.id(browser), in: pill, tab: tab.id))
         } else if selected {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -1905,46 +1896,52 @@ struct Quiet: View {
 }
 
 /// The line between what is kept and the tabs that come and go, as Arc
-/// draws it over its Today tabs, with Clear at its end under the pointer:
+/// draws it over its Today tabs, with Clear at its end:
 /// the tabs below it closed, everything above it left as it was.
 struct KeepLine: View {
     static let height: CGFloat = 18
     /// How many are drawn in the column, for the bench (`columnscroll`).
     /// Test runs only.
     @MainActor static var drawn = 0
-    /// Whether there is anything under it to clear.
+    let drawsLine: Bool
     let clears: Bool
+    let compact: Bool
     let act: () -> Void
 
     @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 6) {
-            Rectangle()
-                .fill(Palette.hairline)
-                .frame(height: 1)
-            if clears && hovering {
+            if drawsLine {
+                Rectangle()
+                    .fill(Palette.hairline)
+                    .frame(height: 1)
+            } else {
+                Spacer(minLength: 0)
+            }
+            if clears {
                 Button(action: act) {
                     HStack(spacing: 3) {
                         Image(systemName: "arrow.down")
                             .font(.system(size: 8, weight: .semibold))
-                        Text("Clear")
-                            .font(.system(size: 11))
+                        if !compact { Text("Clear").font(.system(size: 11, weight: .semibold)) }
                     }
-                    .foregroundStyle(Palette.muted)
+                    .foregroundStyle(hovering ? Palette.ink : Palette.muted)
+                    .frame(minWidth: compact ? 18 : nil, minHeight: KeepLine.height)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .shortcutHelp { "Close the tabs under the line. Pins and groups stay; \($0.display("file.reopen") ?? "Reopen Closed Tab") brings them all back." }
-                .transition(.opacity)
+                .accessibilityLabel("Clear")
+                .shortcutHelp { "Close background tabs outside pins and groups. Bring them all back with \($0.display("file.reopen") ?? "Reopen Closed Tab")." }
             }
         }
-        .padding(.horizontal, 10)
-        .frame(height: KeepLine.height)
+        .padding(.horizontal, compact ? 0 : 10)
+        .frame(width: compact ? Metrics.iconTile : nil, height: KeepLine.height)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onAppear { if Store.testing { KeepLine.drawn += 1 } }
-        .onDisappear { if Store.testing { KeepLine.drawn -= 1 } }
+        .onAppear { if Store.testing, drawsLine { KeepLine.drawn += 1 } }
+        .onDisappear { if Store.testing, drawsLine { KeepLine.drawn -= 1 } }
+        .onChange(of: drawsLine) { _, on in if Store.testing { KeepLine.drawn += on ? 1 : -1 } }
         .animation(Motion.quick, value: hovering)
     }
 }

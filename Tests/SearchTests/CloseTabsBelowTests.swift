@@ -161,7 +161,9 @@ final class CloseTabsBelowTests: XCTestCase {
             let group = browser.addTabGroup(containing: tabs[0])
             browser.move(tabs[1], toGroup: group)
             browser.select(tabs[0])
+            XCTAssertTrue(browser.canClearTabs)
             browser.clearTabs()
+            XCTAssertFalse(browser.canClearTabs)
             XCTAssertEqual(browser.reopenTitle, "Reopen 2 Cleared Tabs")
             browser.closeTabGroup(group)
             XCTAssertEqual(browser.reopenTitle, "Reopen Closed Group")
@@ -174,6 +176,31 @@ final class CloseTabsBelowTests: XCTestCase {
             XCTAssertEqual(browser.tabs.filter { !$0.isBlank }.compactMap(\.address), tabs.compactMap(\.address))
             XCTAssertEqual(browser.tabs(in: group).count, 2)
             XCTAssertTrue(browser.ghosts.isEmpty)
+        }
+    }
+
+    func testClearKeepsTheCurrentTabAndItsVisibleSplit() {
+        withBrowser { browser, tabs in
+            browser.prefs.splitView = true
+            browser.pair(tabs[2], with: tabs[1], onLeft: false)
+            browser.select(tabs[2])
+            let split = browser.activeSplit
+            let web = tabs[2].built
+            XCTAssertTrue(browser.canClearTabs)
+
+            browser.clearTabs()
+
+            XCTAssertEqual(browser.tabs.map(\.id), [tabs[1].id, tabs[2].id])
+            XCTAssertEqual(browser.activeID, tabs[2].id)
+            XCTAssertEqual(browser.activeSplit, split)
+            XCTAssertTrue(browser.active?.built === web)
+            XCTAssertFalse(browser.canClearTabs)
+            XCTAssertEqual(browser.reopenTitle, "Reopen 2 Cleared Tabs")
+
+            browser.reopen()
+            XCTAssertEqual(browser.tabs.compactMap(\.address), tabs.compactMap(\.address))
+            XCTAssertEqual(browser.activeID, tabs[2].id)
+            XCTAssertEqual(browser.activeSplit, split)
         }
     }
 

@@ -55,7 +55,9 @@ try:
     t.ok("one History tab, not two", len(own(s, "history")) == 1, [x["internal"] for x in s["tabs"]])
 
     # A Clear took Settings, Settings opened again, Clear undone: one Settings.
+    sv.sp("newTab")
     sv.sp("clear"); time.sleep(0.6)
+    t.ok("clear closed background Settings", not own(st(), "settings"), own(st(), "settings"))
     sv.sp("open", url="search://settings"); time.sleep(0.8)
     sv.sp("reopen"); time.sleep(1); s = st()
     t.ok("clear undone: one Settings tab", len(own(s, "settings")) == 1, [x["internal"] for x in s["tabs"]])

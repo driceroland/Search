@@ -29,6 +29,8 @@ struct PinDef: Codable, Equatable {
     /// (see Browser.pin). Written only for those, so the file is
     /// unchanged for anyone who never pins one.
     var pair: UUID? = nil
+    /// Load this pin at startup and keep its page awake in the background.
+    var keepLoaded: Bool? = nil
 }
 
 @MainActor
