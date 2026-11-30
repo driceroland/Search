@@ -231,7 +231,9 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         }
         window.delegate = self
         let id = tab.id
-        window.contentView = NSHostingView(rootView: LittleView(tab: tab, note: note, keep: { [weak self] in self?.keep() })
+        window.contentView = NSHostingView(rootView: LittleView(tab: tab, note: note, keep: { [weak self] in self?.keep() },
+                                                             keepIn: { [weak self] in self?.keep(in: $0) },
+                                                             home: { [weak self] in self?.home })
             .overlay {
                 TabSwitcherOverlay(
                     switcher: LittleWindow.switcher,
@@ -442,6 +444,35 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// With no window for that space, it isn't kept (see askAgain).
     func keep() {
         guard let browser = destination() else { return askAgain() }
+        keep(into: browser)
+    }
+
+    /// The space Open in names: the one chosen for it, or else the one
+    /// keep() puts it in, the space on screen in the window in front.
+    var home: UUID? { chosenSpace ?? Browsers.frontBrowser.spaceID }
+
+    /// Open in another space, from the menu beside Open in: into a window
+    /// showing that space, reopened there with its sign-ins when they
+    /// differ (see Browser.receive), as Move to Space does — asked first
+    /// when the page has form entries that would be lost.
+    func keep(in space: UUID) {
+        guard space != home else { return keep() }
+        guard Spaces.known[space] != nil else { return }
+        let go = { [weak self] in
+            guard let self, !self.kept, let browser = Browsers.window(showing: space) else { return }
+            self.keep(into: browser)
+        }
+        guard !tab.shy, tab.store !== Spaces.store(for: space) else { return go() }
+        let name = Spaces.known[space]?.name ?? "that Space"
+        tab.unsaved { unsaved in
+            guard unsaved else { return go() }
+            Ask.sure("Open in “\(name)”?",
+                     detail: "This page has unsaved form entries. It will reopen in “\(name)” with that Space’s sign-ins, so the entries may be lost.",
+                     confirm: "Open", then: go)
+        }
+    }
+
+    private func keep(into browser: Browser) {
         kept = true
         // In the row, back from the first page goes nowhere, as any tab's.
         tab.leave = nil
@@ -563,6 +594,10 @@ struct LittleView: View {
     /// Its window's line at the foot; an extension's popup has none.
     var note: LittleNote? = nil
     let keep: (() -> Void)?
+    /// Open in another space, from the menu beside Open in.
+    var keepIn: ((UUID) -> Void)? = nil
+    /// The space Open in names (see LittleWindow.home).
+    var home: () -> UUID? = { nil }
     /// The browser whose window this is, for the accounts under a sign-in
     /// box and the code card, laid over the page (CardsOverPage); none for
     /// a window that has no such list.
@@ -583,8 +618,7 @@ struct LittleView: View {
                     .truncationMode(.head)
                 Spacer(minLength: 0)
                 if let keep {
-                    Pill("Open in Search", action: keep)
-                        .help("Open in Search   ⌘O")
+                    OpenInPill(keep: keep, keepIn: keepIn, home: home())
                 } else {
                     Spacer().frame(width: 64)
                 }
@@ -631,6 +665,87 @@ struct LittleView: View {
     private var opened: URL? {
         guard let id = tab.opener else { return nil }
         return Browsers.all.lazy.flatMap { $0.tabs }.first { $0.id == id }?.committed
+    }
+}
+
+/// Open in Search, named for the space it opens in when there is more
+/// than one, with a chevron beside it for the others: a page from a link
+/// can go to another space than the one picked for it, without closing it
+/// and opening the link again. One space, or spaces off: Open in Search.
+struct OpenInPill: View {
+    let keep: () -> Void
+    let keepIn: ((UUID) -> Void)?
+    let home: UUID?
+    @ObservedObject private var prefs = Shared.prefs
+    @State private var hovering: Part?
+
+    private enum Part { case open, more }
+
+    /// What the pill says, and the spaces its menu lists: every space but
+    /// the one it names, each profile's in the Spaces menu's order. No
+    /// menu with one space, or spaces off: Open in Search.
+    @MainActor static func choices(home: UUID?) -> (label: String, others: [LinkChooser.Row]) {
+        let all = Shared.prefs.usesSpaces ? LinkChooserPanel.allRows : []
+        guard all.count > 1 else { return ("Open in Search", []) }
+        let here = all.first { $0.space == home }
+        return ("Open in \(here?.name ?? "Search")", all.filter { $0.space != here?.space })
+    }
+
+    var body: some View {
+        let _ = prefs.usesSpaces
+        let (label, others) = keepIn == nil ? ("Open in Search", []) : Self.choices(home: home)
+        if !others.isEmpty, let keepIn {
+            let profiles = Set(others.map(\.profile)).count > 1
+            HStack(spacing: 0) {
+                Button(action: keep) {
+                    Text(label)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: 180)
+                        .padding(.leading, 10)
+                        .padding(.trailing, 8)
+                        .padding(.vertical, 5)
+                        .background(hovering == .open ? Palette.hover : .clear)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering = $0 ? .open : (hovering == .open ? nil : hovering) }
+                .help("\(label)   ⌘O")
+                Rectangle().fill(Palette.hairline).frame(width: 1)
+                Menu {
+                    ForEach(others, id: \.space) { row in
+                        Button {
+                            keepIn(row.space)
+                        } label: {
+                            Label(profiles ? "\(row.name) — \(row.profile)" : row.name, systemImage: row.symbol)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 7)
+                        .frame(maxHeight: .infinity)
+                        .background(hovering == .more ? Palette.hover : .clear)
+                        .contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize(horizontal: true, vertical: false)
+                .onHover { hovering = $0 ? .more : (hovering == .more ? nil : hovering) }
+                .help("Open in Another Space")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .background(Palette.ground)
+            .clipShape(Capsule())
+            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+            .animation(Motion.quick, value: hovering)
+        } else {
+            Pill("Open in Search", action: keep)
+                .help("Open in Search   ⌘O")
+        }
     }
 }
 
