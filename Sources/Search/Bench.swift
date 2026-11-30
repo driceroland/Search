@@ -5770,6 +5770,34 @@ final class Bench {
                     answer(["error": "little keepIn needs a space"]); return
                 }
                 LittleWindow.all.last?.keep(in: id)
+            case "spaces":
+                // The list under Open in's chevron, out or put away.
+                if request["open"] as? Bool == false { LittleWindow.all.last?.spaces.close() } else { LittleWindow.all.last?.spaces.open = true }
+            case "escape":
+                // Escape on the newest one, as its key monitor has it.
+                guard let little = LittleWindow.all.last,
+                      let event = NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: little.windowNumber,
+                        context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                        isARepeat: false, keyCode: 53)
+                else { answer(["error": "little escape needs a small window"]); return }
+                _ = LittleWindow.handle(event)
+            case "picture":
+                // The newest one's window drawn to a PNG at `path`: its line
+                // and the list, if out; the page itself may draw blank.
+                guard let little = LittleWindow.all.last, let path = request["path"] as? String,
+                      let view = little.contentView else { answer(["error": "little picture needs a small window and a path"]); return }
+                view.layoutSubtreeIfNeeded()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    guard let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { answer(["error": "nothing drawn"]); return }
+                    view.cacheDisplay(in: view.bounds, to: picture)
+                    do {
+                        try picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                        answer(["saved": path])
+                    } catch { answer(["error": error.localizedDescription]) }
+                }
+                return
             case "close": LittleWindow.all.last?.close()
             case "state": break
             case "look": break
@@ -5845,6 +5873,7 @@ final class Bench {
                 "space": LittleWindow.all.map { $0.chosenSpace?.uuidString ?? "" },
                 // What the newest one's Open in says, and the spaces its menu lists.
                 "openIn": LittleWindow.all.last.map { OpenInPill.choices(home: $0.home).label } ?? "",
+                "spacesOut": LittleWindow.all.last?.spaces.open ?? false,
                 "openInOthers": LittleWindow.all.last.map { OpenInPill.choices(home: $0.home).others.map(\.name) } ?? [],
                 "said": LittleWindow.all.last?.said ?? "",
                 "zoom": LittleWindow.all.last?.tab.built.map { Double($0.pageZoom) } ?? 0,

@@ -97,6 +97,7 @@ ordered out, never in, and after the steps that make a browser or bring one
 back, every window is checked to be off screen.
 """
 import plistlib
+import os
 import subprocess
 import sys
 import time
@@ -349,6 +350,16 @@ def test_open_in_names_space_and_moves(t, w):
     t.ok("and its menu lists every other space, not that one",
          "Family" not in st.get("openInOthers", []) and {"Home", "Clients"} <= set(st.get("openInOthers", [])),
          st.get("openInOthers"))
+    # The list under the chevron, in the window; Escape puts it away and
+    # leaves the window open.
+    c({"do": "little", "what": "spaces"})
+    t.ok("the chevron brings the list out", little().get("spacesOut") is True, little().get("spacesOut"))
+    if os.environ.get("LITTLE_PICTURE"):
+        c({"do": "little", "what": "picture", "path": os.environ["LITTLE_PICTURE"]})
+    c({"do": "little", "what": "escape"}); time.sleep(0.3)
+    st = little()
+    t.ok("Escape puts the list away, not the window",
+         st.get("spacesOut") is False and w.url("moved") in st.get("littles", []), (st.get("spacesOut"), st.get("littles")))
     # Another space from the menu: into Clients' window, with its sign-ins.
     c({"do": "little", "what": "keepIn", "space": w.clients}); time.sleep(1.5)
     ws = windows()["windows"]
