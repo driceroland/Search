@@ -487,6 +487,18 @@ final class Bookmarks {
         }
     }
 
+    /// A file's bookmarks in place of every one here: Replace Bookmarks…
+    /// in Bring Things Over, the way back of exporting them, tidying the
+    /// file with some other tool and bringing it home. Nothing merges, so
+    /// what the tidying took out stays out. Returns how many pages came in.
+    @discardableResult
+    func replace(with nodes: [Bookmark], from name: String) -> Int {
+        roots = nodes
+        Store.settings.set(name, forKey: Bookmarks.topKey)
+        save()
+        return Bookmarks.count(nodes)
+    }
+
     /// Takes back out what an import added: every bookmark among `ids`
     /// wherever it now sits, then every folder among them left empty. A
     /// folder of theirs that you have put something of your own in stays,

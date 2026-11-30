@@ -171,4 +171,47 @@ enum BookmarksFile {
         }
         return out.replacingOccurrences(of: "&amp;", with: "&", options: .caseInsensitive)
     }
+
+    // MARK: - writing one
+
+    /// A profile's bookmarks as a bookmarks page, written as Chrome writes
+    /// its own (bookmark_html_writer.cc), the shape every browser and every
+    /// bookmark-tidying tool expects: the same header, and the top level
+    /// in a "Bookmarks bar" folder marked PERSONAL_TOOLBAR_FOLDER, which
+    /// `parse` lifts back to the top — so a file exported, tidied somewhere
+    /// else and brought back in replacing comes back as it went. No dates
+    /// (Search keeps none) and no icons (they would make a few thousand
+    /// bookmarks a file of megabytes).
+    static func html(_ roots: [Bookmark]) -> String {
+        var out = """
+        <!DOCTYPE NETSCAPE-Bookmark-file-1>
+        <!-- This is an automatically generated file.
+             It will be read and overwritten.
+             DO NOT EDIT! -->
+        <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+        <TITLE>Bookmarks</TITLE>
+        <H1>Bookmarks</H1>
+        <DL><p>
+
+        """
+        func line(_ depth: Int, _ text: String) { out += String(repeating: "    ", count: depth) + text + "\n" }
+        func write(_ nodes: [Bookmark], _ depth: Int) {
+            for node in nodes {
+                if let url = node.url {
+                    line(depth, "<DT><A HREF=\"\(SpacesExport.escape(url))\">\(SpacesExport.escape(node.title))</A>")
+                } else {
+                    line(depth, "<DT><H3>\(SpacesExport.escape(node.title))</H3>")
+                    line(depth, "<DL><p>")
+                    write(node.children ?? [], depth + 1)
+                    line(depth, "</DL><p>")
+                }
+            }
+        }
+        line(1, "<DT><H3 PERSONAL_TOOLBAR_FOLDER=\"true\">Bookmarks bar</H3>")
+        line(1, "<DL><p>")
+        write(roots, 2)
+        line(1, "</DL><p>")
+        out += "</DL><p>\n"
+        return out
+    }
 }

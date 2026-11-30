@@ -1815,18 +1815,47 @@ final class Browser: NSObject, ObservableObject {
 
     /// Something another browser exported: a bookmarks page, a passwords
     /// file, or Safari's own export (see ImportFile). Read once, never copied.
-    func importFile() {
+    ///
+    /// `replacing`: Replace Bookmarks… beside File… in Bring Things Over, the
+    /// way back of File › Export Bookmarks… after the file was tidied with
+    /// another tool: its bookmarks take the place of these rather than
+    /// joining them. A command of its own, not a tick box in the panel: the
+    /// open panel runs in another process, and a control put in it there
+    /// could be neither seen nor ticked.
+    func importFile(replacing: Bool = false) {
         guard fileImport == nil else { return }
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.html, .commaSeparatedText, .plainText, .zip, .json]
-        panel.canChooseDirectories = true
+        panel.canChooseDirectories = !replacing
         panel.allowsMultipleSelection = false
-        panel.prompt = "Bring In"
-        panel.message = "A file another browser exported: bookmarks (.html), passwords (.csv), Safari's File › Export Browsing Data (.zip), or a Search spaces file (.json)."
+        if replacing {
+            panel.allowedContentTypes = [.html]
+            panel.prompt = "Replace"
+            panel.message = "A bookmarks file (.html), as File › Export Bookmarks… saves one: its bookmarks take the place of the ones here."
+        } else {
+            panel.allowedContentTypes = [.html, .commaSeparatedText, .plainText, .zip, .json]
+            panel.prompt = "Bring In"
+            panel.message = "A file another browser exported: bookmarks (.html), passwords (.csv), Safari's File › Export Browsing Data (.zip), or a Search spaces file (.json)."
+        }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         // Search's own spaces file (File › Export Spaces…): its spaces.
-        if let said = takeSpacesFile(url) { announce(said); return }
-        Task { announce((await takeFile(url)).said) }
+        if !replacing, let said = takeSpacesFile(url) { announce(said); return }
+        Task { announce((await takeFile(url, replacing: replacing ? { [weak self] in self?.confirmReplacing($0, $1) ?? false } : nil)).said) }
+    }
+
+    /// Asked before a file's bookmarks take the place of these: what goes
+    /// is everything here, so the counts are given, to catch the wrong
+    /// file being chosen.
+    private func confirmReplacing(_ incoming: Int, _ current: Int) -> Bool {
+        func count(_ n: Int) -> String { n == 1 ? "1 bookmark" : "\(n.formatted()) bookmarks" }
+        let profiles = Profiles.shared
+        let alert = NSAlert()
+        alert.messageText = profiles.several
+            ? "Replace the \(count(current)) in \(profiles.profile(profileID).name) with the \(count(incoming)) in the file?"
+            : "Replace your \(count(current)) with the \(count(incoming)) in the file?"
+        alert.informativeText = "Every bookmark and folder here now goes, and the file's take their place. To keep a copy first, cancel and choose File › Export Bookmarks…"
+        alert.addButton(withTitle: "Replace").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     /// The file's bookmarks, history and passwords, taken in as a browser's
@@ -1843,8 +1872,11 @@ final class Browser: NSObject, ObservableObject {
         let cancelled: Bool
     }
 
+    /// `replacing`: the file's bookmarks take the place of these, once it
+    /// says yes, given how many come and how many go (asked only when
+    /// there are some here to lose); a no brings nothing in.
     @discardableResult
-    func takeFile(_ url: URL) async -> FileTake {
+    func takeFile(_ url: URL, replacing confirm: ((_ incoming: Int, _ current: Int) -> Bool)? = nil) async -> FileTake {
         guard !Browser.fileImportTerminating, fileImport == nil else { return FileTake(said: "An import is already running", bookmarks: 0, already: 0, places: 0, kept: 0, skipped: 0, cancelled: false) }
         let id = UUID()
         fileImport = FileImportJob(id: id, filename: url.lastPathComponent, message: "Reading…")
@@ -1862,7 +1894,7 @@ final class Browser: NSObject, ObservableObject {
             Browser.activeFileImports[id] = nil
             if fileImport?.id == id { fileImport = nil; fileImportControl = nil }
         }
-        var added = 0, already = 0, places = 0, kept = 0, skipped = 0
+        var added = 0, already = 0, places = 0, kept = 0, skipped = 0, replaced = 0
         var safari = false
         var failed = false
         var mergedBookmarks = false
@@ -1876,7 +1908,14 @@ final class Browser: NSObject, ObservableObject {
             safari = found.fromSafari
             try control.checkCancellation()
             let name = found.fromSafari ? "Safari" : url.deletingPathExtension().lastPathComponent
-            if !found.bookmarks.isEmpty {
+            if !found.bookmarks.isEmpty, let confirm {
+                guard bookmarks.isEmpty || confirm(Bookmarks.count(found.bookmarks), bookmarks.count) else {
+                    control.cancel()
+                    throw CancellationError()
+                }
+                replaced = bookmarks.replace(with: found.bookmarks, from: name)
+                mergedBookmarks = true
+            } else if !found.bookmarks.isEmpty {
                 fileImport?.message = "Merging bookmarks…"
                 fileImport?.completed = 0
                 fileImport?.total = nil
@@ -1931,6 +1970,9 @@ final class Browser: NSObject, ObservableObject {
         }
         func count(_ n: Int, _ one: String, _ many: String) -> String { n == 1 ? "1 \(one)" : "\(n) \(many)" }
         var parts: [String] = []
+        if mergedBookmarks, confirm != nil {
+            parts.append("\(count(replaced, "bookmark", "bookmarks")) in place of the ones before")
+        }
         if added > 0 || already > 0 {
             parts.append(already == 0 ? count(added, "bookmark", "bookmarks") : "\(count(added, "new bookmark", "new bookmarks")), \(already) already here")
         }
@@ -1947,7 +1989,7 @@ final class Browser: NSObject, ObservableObject {
         if safari, kept > 0 {
             said += " — the exported file holds your passwords in the clear: delete it now"
         }
-        return FileTake(said: said, bookmarks: added, already: already, places: places, kept: kept, skipped: skipped, cancelled: control.isCancelled)
+        return FileTake(said: said, bookmarks: added + replaced, already: already, places: places, kept: kept, skipped: skipped, cancelled: control.isCancelled)
     }
 
     // MARK: - what is kept, and getting rid of it

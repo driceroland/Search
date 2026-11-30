@@ -122,6 +122,10 @@ struct SearchApp: App {
                 // imports, or Search's own (SpacesExport.swift).
                 Button("Export Spaces…") { browser.exportSpaces() }
                     .shortcut("file.exportSpaces")
+                // The profile's bookmarks, to the file every browser
+                // imports (BookmarksExport.swift).
+                Button("Export Bookmarks…") { browser.exportBookmarks() }
+                    .shortcut("file.exportBookmarks")
                 Divider()
                 Button("Close Tab") { browser.closeFront() }
                     .shortcut("file.closeTab")
