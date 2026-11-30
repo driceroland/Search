@@ -6889,7 +6889,11 @@ final class Bench {
             reply(["resultID": Bench.short(page)])
 
         case "private":
-            browser.newShyTab()
+            if let url = (request["url"] as? String).flatMap(URL.init(string:)) {
+                browser.openShy(url)
+            } else {
+                browser.newShyTab()
+            }
             reply()
 
         case "bench":
@@ -6950,8 +6954,7 @@ final class Bench {
             reply()
 
         case "newTab":
-            browser.newTab()
-            reply()
+            reply(["resultID": Bench.short(browser.newTab())])
 
         case "reopen":
             browser.reopen()

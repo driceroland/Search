@@ -1718,7 +1718,7 @@ struct ContentView: View {
                 if browser.commandHeld != held { browser.commandHeld = held }
                 // The spaces' key, for their buttons' numbers (idea 1451):
                 // not while ⌃Tab's cards are up.
-                let spacesHeld = browser.prefs.showsTabShortcuts && browser.prefs.usesSpaces
+                let spacesHeld = browser.prefs.showsTabShortcuts && browser.showsSpaces
                     && KeyCombo.holdsSpaceNumbers(event.modifierFlags) && !browser.tabSwitcher.active
                 if browser.spaceKeysHeld != spacesHeld { browser.spaceKeysHeld = spacesHeld }
                 // ⌃ let go of switches to the tab the switcher is on — or
@@ -2248,7 +2248,7 @@ struct ContentView: View {
         // A key taken off a command goes back to the page.
         if ShortcutStore.shared.anyChanged || browser.prefs.usesSpaces, let combo = KeyCombo(event: event) {
             if let command = ShortcutStore.shared.customCommand(on: combo) {
-                if command.section == .spaces, !browser.prefs.usesSpaces { return false }
+                if command.section == .spaces, !browser.showsSpaces { return false }
                 if command.section == .profiles, !Profiles.shared.several { return false }
                 if Command.split.contains(command.id), !browser.prefs.splitView { return false }
                 if Command.ai.contains(command.id), !browser.prefs.ai { return false }

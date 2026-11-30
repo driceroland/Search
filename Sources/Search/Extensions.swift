@@ -2218,18 +2218,24 @@ extension Extensions: WKWebExtensionControllerDelegate {
 
     func webExtensionController(_ controller: WKWebExtensionController, openNewTabUsing configuration: WKWebExtension.TabConfiguration, for extensionContext: WKWebExtensionContext) async throws -> (any WKWebExtensionTab)? {
         // In the window asked for, or the one in front.
-        guard let browser = (configuration.window as? ExtensionWindow)?.browser ?? browser else { return nil }
+        guard var browser = (configuration.window as? ExtensionWindow)?.browser ?? browser else { return nil }
+        // The private window in front, and an extension not let into private
+        // tabs: in the regular window you were last in, as Chrome opens it.
+        if browser.privateWindow, !extensionContext.hasAccessToPrivateData {
+            browser = Browsers.regularWindow(profile: browser.profileID, foreground: configuration.shouldBeActive)
+        }
         // No address is Chrome's New Tab page, ⌘T's blank tab here. Vimium C
         // asks this way when its New tab URL is about:newtab.
         if configuration.url == nil, configuration.shouldBeActive, !configuration.shouldBePinned, !browser.websitePopup {
-            browser.newTab()
-            return browser.active.map { adapter(for: $0) }
+            return adapter(for: browser.newTab())
         }
         let url = configuration.url ?? URL(string: "about:blank")!
         try Extensions.mayOpen(url)
         let tab = browser.open(url, foreground: configuration.shouldBeActive, atEnd: true)
-        // Never a saved pin (idea 1462): see Tab.extensionPinned.
-        if configuration.shouldBePinned { browser.pinForExtension(tab) }
+        // Never a saved pin (idea 1462): see Tab.extensionPinned. In the
+        // window the tab went to, which for an extension's own page asked
+        // for in the private window is a regular one (Browser.open).
+        if configuration.shouldBePinned { (self.browser(of: tab) ?? browser).pinForExtension(tab) }
         return adapter(for: tab)
     }
 
@@ -2255,7 +2261,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
             guard let tab = (asked as? ExtensionTab)?.tab, seen(tab, for: extensionContext), let from = browser(of: tab) else {
                 throw NSError(domain: "Search", code: 1, userInfo: [NSLocalizedDescriptionKey: "No tab with that id."])
             }
-            guard tab.pin == nil, !tab.bench, moving.first.map({ $0.from.profileID == from.profileID }) ?? true else {
+            guard tab.pin == nil, !tab.bench, !from.privateWindow, moving.first.map({ $0.from.profileID == from.profileID }) ?? true else {
                 throw NSError(domain: "Search", code: 4, userInfo: [NSLocalizedDescriptionKey: "That tab can't be moved to another window."])
             }
             moving.append((tab, from))
@@ -2600,9 +2606,9 @@ final class ExtensionWindow: NSObject, WKWebExtensionWindow {
     /// A window here holds private tabs and others, and WebKit would take
     /// this answer for all of them. The shim marks the private ones instead
     /// (`privacy` in ExtensionShims), until WebKit can be told per tab. A
-    /// website's pop-up window holds its one page, so it can say.
+    /// dedicated private window or a website's one-page pop-up can say.
     func isPrivate(for context: WKWebExtensionContext) -> Bool {
-        browser?.websitePopup == true && browser?.active?.shy == true
+        browser?.privateWindow == true || (browser?.websitePopup == true && browser?.active?.shy == true)
     }
 
     func windowState(for context: WKWebExtensionContext) -> WKWebExtension.WindowState {
