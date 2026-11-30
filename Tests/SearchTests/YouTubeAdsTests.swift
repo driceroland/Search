@@ -142,6 +142,88 @@ final class YouTubeAdsTests: XCTestCase {
         XCTAssertFalse(YouTubeAds.skipper(hosts: YouTubeAds.hosts).contains("playbackRate"))
     }
 
+    /// A video opened inside the page (idea 1487): its player answer loses
+    /// its pre-roll, and the stream then held it black for the ad's length.
+    /// Once the page is that video's and the player has it, a video not
+    /// playing yet is started again through the player, once; one playing,
+    /// one with no ad taken out, and a playlist's are left alone.
+    func testVideoOpenedInsideThePageIsStartedAgainOnce() {
+        let c = context(host: "www.youtube.com")
+        c.evaluateScript("""
+        location.pathname = '/results'; location.search = '?search_query=a';
+        function URLSearchParams(q) { var m = {}; String(q).replace(/^\\?/, '').split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) m[p[0]] = p[1] || ''; }); this.m = m; }
+        URLSearchParams.prototype.get = function (k) { return k in this.m ? this.m[k] : null; };
+        var timers = [], clock = 1e12;
+        Date.now = function () { return clock; };
+        function setTimeout(f) { timers.push(f); }
+        function tick() { clock += 100; var now = timers; timers = []; now.forEach(function (f) { f(); }); }
+        function wait(ms) { for (var i = 0; i < ms / 100; i++) tick(); }
+        var loads = [];
+        var video = { paused: false, readyState: 0, currentTime: 0 };
+        var shown = null;
+        var player = {
+          getVideoData: function () { return { video_id: shown }; },
+          loadVideoById: function (id, at) { loads.push(id + '@' + at); },
+          querySelector: function () { return video; }
+        };
+        var document = { getElementById: function (id) { return id === 'movie_player' ? player : null; },
+                         addEventListener: function () {} };
+        function answer(id, ads) {
+          var a = { responseContext: {}, playabilityStatus: { status: 'OK' }, videoDetails: { videoId: id } };
+          if (ads) a.adPlacements = [{ a: 1 }];
+          return JSON.stringify(a);
+        }
+        """)
+        c.evaluateScript(YouTubeAds.page(hosts: YouTubeAds.hosts))
+        // The answer comes while the page still shows the results.
+        c.evaluateScript("new Response(answer('x', true)).json(); tick();")
+        XCTAssertEqual(run(c, "loads.length").toInt32(), 0, "not that video's page yet")
+        c.evaluateScript("location.pathname = '/watch'; location.search = '?v=x&t=7'; tick();")
+        XCTAssertEqual(run(c, "loads.length").toInt32(), 0, "the player doesn't have it yet")
+        c.evaluateScript("shown = 'x'; wait(700);")
+        XCTAssertEqual(run(c, "loads.length").toInt32(), 0, "given a second to start on its own")
+        c.evaluateScript("wait(400);")
+        XCTAssertEqual(run(c, "loads.join()").toString(), "x@7", "held: started again, at the page's own t")
+        // The player's own answer for the video started again: left alone.
+        c.evaluateScript("JSON.parse(answer('x', true)); tick(); tick();")
+        XCTAssertEqual(run(c, "loads.length").toInt32(), 1)
+
+        // Already playing: nothing held.
+        c.evaluateScript("""
+        location.search = '?v=y'; shown = 'y'; video = { paused: false, readyState: 4, currentTime: 3 };
+        JSON.parse(answer('y', true)); wait(3000);
+        """)
+        XCTAssertEqual(run(c, "loads.length").toInt32(), 1)
+        // No pre-roll taken out: nothing to start again.
+        c.evaluateScript("location.search = '?v=z'; shown = 'z'; video = { paused: false, readyState: 0, currentTime: 0 }; JSON.parse(answer('z', false)); wait(3000);")
+        XCTAssertEqual(run(c, "loads.length").toInt32(), 1)
+        // A playlist's video: loadVideoById would lose the list.
+        c.evaluateScript("location.search = '?v=w&list=PL1'; shown = 'w'; JSON.parse(answer('w', true)); wait(3000);")
+        XCTAssertEqual(run(c, "loads.length").toInt32(), 1)
+        // Never there: the watch gives up, nothing left running.
+        c.evaluateScript("JSON.parse(answer('q', true)); tick();")
+        XCTAssertEqual(run(c, "timers.length").toInt32(), 1)
+        c.evaluateScript("clock += 16000; tick();")
+        XCTAssertEqual(run(c, "timers.length + loads.length").toInt32(), 1)
+
+        // Starting on its own within the second: left alone.
+        c.evaluateScript("""
+        location.search = '?v=s'; shown = 's'; video = { paused: false, readyState: 0, currentTime: 0 };
+        JSON.parse(answer('s', true)); wait(600);
+        video = { paused: false, readyState: 4, currentTime: 0.5 }; wait(3000);
+        """)
+        XCTAssertEqual(run(c, "loads.length").toInt32(), 1)
+        // Held, no t: started where YouTube would start it, not at 0.
+        c.evaluateScript("location.search = '?v=r'; shown = 'r'; video = { paused: false, readyState: 0, currentTime: 0 }; loads2 = []; player.loadVideoById = function (a) { loads2.push(typeof a === 'object' ? 'obj:' + a.videoId : a); }; JSON.parse(answer('r', true)); wait(2500);")
+        XCTAssertEqual(run(c, "loads2.join()").toString(), "obj:r")
+        // A live stream is never started again.
+        c.evaluateScript("location.search = '?v=l'; shown = 'l'; loads2 = []; JSON.parse(JSON.stringify({ responseContext: {}, adPlacements: [1], videoDetails: { videoId: 'l', isLive: true } })); wait(3000);")
+        XCTAssertEqual(run(c, "loads2.length").toInt32(), 0)
+        // A throw from the player mid-way doesn't end the watch.
+        c.evaluateScript("location.search = '?v=e'; shown = 'e'; var flaky = 3; var good = player.getVideoData; player.getVideoData = function () { if (flaky-- > 0) throw 1; return { video_id: 'e' }; }; JSON.parse(answer('e', true)); wait(3000); player.getVideoData = good;")
+        XCTAssertEqual(run(c, "loads2.join()").toString(), "obj:e")
+    }
+
     /// YouTube's own `var ytcfg = {d, get, set}`, as its watch page writes
     /// it: the SABR enforcement flag goes off wherever set() puts it, and
     /// every other flag and value stays as set.

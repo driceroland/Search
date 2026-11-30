@@ -148,14 +148,23 @@ enum YouTubeAds {
               enumerable: true, configurable: true
             });
           }
+          // The video an answer is for, if it says; never a live one, whose
+          // start a reload would move.
+          function videoOf(o) {
+            var d = plain(o) && o.videoDetails;
+            if (!plain(d) || d.isLive === true || d.isLiveContent === true) return null;
+            return typeof d.videoId === 'string' ? d.videoId : null;
+          }
           function one(o) {
             if (!plain(o)) return;
-            strip(o);
+            var cut = strip(o), id = videoOf(o);
             if (youtubes(o)) hold(o);
             if (apply(owns, o, ['playerResponse']) && plain(o.playerResponse)) {
-              strip(o.playerResponse);
+              if (strip(o.playerResponse)) cut = true;
+              id = id || videoOf(o.playerResponse);
               if (youtubes(o.playerResponse)) hold(o.playerResponse);
             }
+            if (cut && id) later(id);
           }
           // Whatever happens in here, the page gets back what it asked for.
           function prune(value) {
@@ -301,8 +310,11 @@ enum YouTubeAds {
               });
             } catch (e) {}
           });
-          // The first video, held at 0:00 for its missing pre-roll, started
-          // again by the player itself: once, and only that video.
+          // A watch page's video, held at 0:00 for its missing pre-roll,
+          // started again by the player itself: once per video, and not
+          // again for a minute (when, and which video, it last was).
+          var kicked = Object.create(null), watching = Object.create(null);
+          function kickedLately(id) { return kicked[id] && Date.now() - kicked[id] < 60000; }
           function seconds(t) {
             if (!t) return 0;
             if (/^\\d+$/.test(t)) return +t;
@@ -318,12 +330,13 @@ enum YouTubeAds {
                 var at = seconds(query.get('t') || query.get('start')), href = location.href;
                 var until = Date.now() + 10000;
                 (function look() {
-                  if (location.href !== href || Date.now() > until) return;
+                  if (location.href !== href || Date.now() > until || kickedLately(id)) return;
                   var player = document.getElementById('movie_player');
                   if (player && typeof player.loadVideoById === 'function') {
                     // Already playing: nothing held.
                     var video = player.querySelector('video');
                     if (video && !video.paused && video.currentTime > 0) return;
+                    kicked[id] = Date.now();
                     try { player.loadVideoById(id, at); } catch (e) {}
                     return;
                   }
@@ -332,6 +345,53 @@ enum YouTubeAds {
               } catch (e) {}
             }, { once: true });
           } catch (e) {}
+          // The videos opened inside the page after the first: a video
+          // clicked in the results, beside a video or on the home page. The
+          // player asks /youtubei/v1/player for it, and its pre-roll taken
+          // out of that answer, the stream still holds the video for the
+          // ad's length, 5 seconds to well past 20, black with a spinner
+          // (idea 1487). Once the page is that video's watch page and the
+          // player has it, a video still not playing is started again the
+          // same way. Within 15 seconds of the answer, and a video started
+          // again isn't for a minute: the player's own second answer for it
+          // is left alone.
+          function later(id) {
+            if (kickedLately(id) || watching[id]) return;
+            // Shorts and the next video fetched ahead never get a watch page.
+            if (location.pathname.indexOf('/shorts') === 0) return;
+            if (Object.keys(watching).length >= 3) return;
+            watching[id] = true;
+            var until = Date.now() + 15000, since = 0;
+            (function look() {
+              try {
+                if (kickedLately(id) || Date.now() > until) { delete watching[id]; return; }
+                var query = new URLSearchParams(location.search);
+                var player = document.getElementById('movie_player');
+                var data = player && typeof player.getVideoData === 'function' ? player.getVideoData() : null;
+                if (location.pathname === '/watch' && query.get('v') === id && data && data.video_id === id
+                    && typeof player.loadVideoById === 'function') {
+                  if (query.get('list') || location.hostname.indexOf('music.') === 0) { delete watching[id]; return; }
+                  var video = player.querySelector('video');
+                  // Playing this video: nothing held.
+                  if (video && !video.paused && video.readyState >= 2 && video.currentTime > 0) { delete watching[id]; return; }
+                  // A video starts within a second of the player having it;
+                  // one held stays black for 5 or more. Only one still not
+                  // playing a second after the player has it is started again, at
+                  // the page's own t if it has one, else where YouTube
+                  // would start it.
+                  if (!since) since = Date.now();
+                  if (Date.now() - since >= 1000) {
+                    delete watching[id];
+                    kicked[id] = Date.now();
+                    var t = query.get('t') || query.get('start');
+                    if (t) player.loadVideoById(id, seconds(t)); else player.loadVideoById({ videoId: id });
+                    return;
+                  }
+                }
+              } catch (e) {}
+              setTimeout(look, 100);
+            })();
+          }
         })();
         """
     }

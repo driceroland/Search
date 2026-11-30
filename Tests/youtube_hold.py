@@ -36,6 +36,8 @@ WAIT = 45
 # the player is there and hasn't started (state -1, or 5 for cued).
 STARTED = """(function () {
   var p = document.getElementById('movie_player');
+  try { if (p && p.mute) { p.mute(); p.setVolume(0); } } catch (e) {}
+  var mv = document.querySelector('#movie_player video'); if (mv) { mv.muted = true; mv.volume = 0; }
   try { if (p && p.getPlayerState && [-1, 5].indexOf(p.getPlayerState()) >= 0) p.playVideo(); } catch (e) {}
   var v = document.querySelector('#movie_player video');
   var ad = !!document.querySelector('.ad-showing');
@@ -67,6 +69,10 @@ try:
     sv.setup(shield=True)
     sv.launch()
     id = sv.cmd({"do": "open", "url": "about:blank"})["id"]
+    # No sound, ever: the tab is muted at WebKit's page level before it goes
+    # anywhere (as youtube_black.py does).
+    if not sv.cmd({"do": "mute", "id": id}).get("muted"):
+        sys.exit("tab didn't report muted: stopping, nothing plays unmuted")
     for video in VIDEOS:
         url = f"https://www.youtube.com/watch?v={video}"
         times = []
