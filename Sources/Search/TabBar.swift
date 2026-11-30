@@ -94,6 +94,7 @@ struct TabBar: View {
                             .zIndex(2)
                     }
                     if browser.showsSpaces && !browser.prefs.showsSpaceButtons { SpaceDot(browser: browser).zIndex(1) }
+                    if browser.privateWindow { PrivateBadge() }
 
                     // The tabs, in a run of their own. While they fit, it is
                     // exactly as wide as they are and nothing about the row
@@ -683,11 +684,12 @@ struct TabBar: View {
         return max(0, strip - lights - dot - leading - 12 - Metrics.plusWidth - Metrics.tabRowHold - far - 3 * Metrics.tabGap)
     }
 
-    /// What the space's dot takes before the tabs, when there are spaces.
+    /// What the space's dot, or the private badge, takes before the tabs.
     /// With a button per space, nothing: they are among the doors at the
     /// far end (SpaceButtons), measured with them.
     private var dot: CGFloat {
-        browser.showsSpaces && !browser.prefs.showsSpaceButtons ? SpaceDot.width + Metrics.tabGap : 0
+        if browser.privateWindow { return PrivateBadge.labelledWidth + Metrics.tabGap }
+        return browser.showsSpaces && !browser.prefs.showsSpaceButtons ? SpaceDot.width + Metrics.tabGap : 0
     }
 
     /// Every loose tab is the same width, so the cross is always in the same

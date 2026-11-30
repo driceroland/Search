@@ -49,6 +49,9 @@ try:
     t.ok("on: ⇧⌘N opens a second window", len(ws) == 2 and ws[0]["ids"] == regular, ws)
     t.ok("holding one private tab", len(ws[1]["ids"]) == 1 and shy(2) == [True], ws)
     t.ok("not the profile's session files", not ws[1]["files"], ws)
+    look = sv.cmd({"do": "space", "window": 2})
+    t.ok("washed violet, at Rich", (look["wash"], look["strength"]) == ("Violet", "rich"), look["wash"])
+    t.ok("the regular window keeps its own", sv.cmd({"do": "space", "window": 1})["wash"] == "", windows())
 
     # Open in Private Tab, from the regular window: the same private window.
     sv.sp("private", url=f"{sv.BASE}/bookmark")

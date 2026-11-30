@@ -3304,6 +3304,9 @@ final class Browser: NSObject, ObservableObject {
     var regularWindow: Bool { !isPopup && !privateWindow }
     /// Whether the window shows its spaces: never the private window's.
     var showsSpaces: Bool { prefs.usesSpaces && !privateWindow }
+    /// Whether a door at the foot, or before the tabs, says where you are:
+    /// the space's dot, or the private window's badge (PrivateBadge).
+    var marksWindow: Bool { privateWindow || showsSpaces && !prefs.showsSpaceButtons }
     var isPopup: Bool { websitePopup || extensionPopup != nil }
     /// Its saved state, for a window other than the oldest (see Windows.swift).
     var record = WindowRecord()

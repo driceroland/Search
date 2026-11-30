@@ -75,6 +75,8 @@ enum Spaces {
         Color(red: 0.62, green: 0.40, blue: 0.90), // violet
     ]
     static let colourNames = ["None", "Blue", "Green", "Orange", "Red", "Violet"]
+    /// The private window's colour, whatever its profile's spaces wear.
+    static let privateColour = 5
 
     /// How much of a space's colour the chrome behind the tabs wears: the
     /// column, the strip, the bookmarks bar and the ground around the page's
@@ -442,13 +444,18 @@ extension Browser {
     /// What the chrome is washed with (see Spaces.wash): the space on
     /// screen's colour or gradient, so it follows a swipe, ⌃1–⌃9 and the
     /// profile shown. None with spaces off, and while a new one is being
-    /// made, as the dot has.
+    /// made, as the dot has. The private window's is its own, Rich, so it
+    /// reads at a glance as not one of yours.
     var wash: SpaceLook? {
-        showsSpaces && !makingSpace ? washSpace.look : nil
+        if privateWindow { return .colour(Spaces.privateColour) }
+        return showsSpaces && !makingSpace ? washSpace.look : nil
     }
 
     /// How strongly the wash is drawn: the space on screen's strength.
-    var washStrength: SpaceStrength { wash == nil ? .subtle : washSpace.washStrength }
+    var washStrength: SpaceStrength {
+        if privateWindow { return .rich }
+        return wash == nil ? .subtle : washSpace.washStrength
+    }
 
     /// The space the wash is of: the one a click is taking you to, already,
     /// or the one on screen. Waiting for the switch itself, the old colour
@@ -904,6 +911,35 @@ struct SpaceWash: View {
         .allowsHitTesting(false)
         .animation(Motion.quick, value: look)
         .animation(Motion.quick, value: strength)
+    }
+}
+
+/// In the private window, where the space's dot would be: its eye, and
+/// "Private" where there is room for a word. It takes no click.
+struct PrivateBadge: View {
+    /// With the word: at the column's foot in a row, and before the tabs.
+    var labelled = true
+
+    static let labelledWidth: CGFloat = 74
+
+    private var tint: Color { Spaces.colours[Spaces.privateColour] }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "eye.slash")
+                .font(.system(size: 12, weight: .medium))
+            if labelled {
+                Text("Private")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .lineLimit(1)
+            }
+        }
+        .foregroundStyle(tint)
+        .frame(width: labelled ? Self.labelledWidth : SpaceDot.width, height: 26)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint.opacity(0.14)))
+        .help("Private window: nothing in it is kept")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Private window")
     }
 }
 

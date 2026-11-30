@@ -115,7 +115,7 @@ struct SideBar: View {
     private var stripUp: Bool { strip && prefs.doorsUp }
     /// The foot's doors one above the other, and the margin under them.
     private var stackedDoors: CGFloat {
-        CGFloat(SideFoot.doors(prefs, browser.fetches, hanging: browser.downloadsHanging, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces)) * 28 + 8
+        CGFloat(SideFoot.doors(prefs, browser.fetches, hanging: browser.downloadsHanging, spaces: SpaceButtons.count(for: browser), mark: browser.marksWindow)) * 28 + 8
     }
     /// With icons only, the band the stacked lights take: gone in full
     /// screen, with them.
@@ -143,10 +143,10 @@ struct SideBar: View {
     /// there: how many pinned extensions show, not changing under the pointer.
     private var upRoom: CGFloat {
         max(SideBar.beyondHelm(prefs.columnWidth, fullScreen: browser.fullScreen,
-                               fold: SideBar.folds(prefs, width: prefs.columnWidth, fullScreen: browser.fullScreen), prefs: prefs), SideFoot.keptWidth(prefs, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces))
+                               fold: SideBar.folds(prefs, width: prefs.columnWidth, fullScreen: browser.fullScreen), prefs: prefs), SideFoot.keptWidth(prefs, spaces: SpaceButtons.count(for: browser), mark: browser.marksWindow))
     }
     private var doorsUp: Bool {
-        SideBar.doorsUp(prefs, width: width, fullScreen: browser.fullScreen, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces)
+        SideBar.doorsUp(prefs, width: width, fullScreen: browser.fullScreen, spaces: SpaceButtons.count(for: browser), mark: browser.marksWindow)
     }
     /// Where the doors are: up in the lights' row or down at the foot. Not
     /// doorsUp itself: while the edge is held, the doors up there stay up as
@@ -217,10 +217,10 @@ struct SideBar: View {
     /// with titles, and only where the doors that always show fit there —
     /// downloads counted whether running or not, so a download starting
     /// doesn't send them all back down.
-    @MainActor static func doorsUp(_ prefs: Preferences, width: CGFloat, fullScreen: Bool, spaces: Int = 0, dot: Bool = true) -> Bool {
+    @MainActor static func doorsUp(_ prefs: Preferences, width: CGFloat, fullScreen: Bool, spaces: Int = 0, mark: Bool? = nil) -> Bool {
         prefs.doorsUp && prefs.sidebar && !prefs.iconColumn
             && beyondHelm(width, fullScreen: fullScreen, fold: folds(prefs, width: width, fullScreen: fullScreen), prefs: prefs)
-                >= SideFoot.keptWidth(prefs, spaces: spaces, dot: dot)
+                >= SideFoot.keptWidth(prefs, spaces: spaces, mark: mark)
     }
 
     var body: some View {
@@ -2034,7 +2034,7 @@ struct SideBar: View {
         guard !icons else { return }
         guard prefs.doorsUp, prefs.sidebar else { drawnUp = nil; return }
         let up: Bool
-        let kept = SideFoot.keptWidth(prefs, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces)
+        let kept = SideFoot.keptWidth(prefs, spaces: SpaceButtons.count(for: browser), mark: browser.marksWindow)
         if doorsTop || live == nil {
             up = doorsUp
         } else {
@@ -2085,6 +2085,7 @@ private struct SideFoot: View {
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
                 SpaceButtons(browser: browser, vertical: true)
                 if browser.showsSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser) }
+                if browser.privateWindow { PrivateBadge(labelled: false) }
                 if prefs.showsProfileDoor { ProfileBadge(browser: browser) }
             }
             .frame(maxWidth: .infinity)
@@ -2097,6 +2098,7 @@ private struct SideFoot: View {
             HStack(spacing: 2) {
                 if prefs.showsProfileDoor { ProfileBadge(browser: browser) }
                 if browser.showsSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser, names: false) }
+                if browser.privateWindow { PrivateBadge(labelled: false) }
                 FetchDoor(browser: browser, fetches: fetches, arrowEdge: .bottom, live: live)
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: .bottom) }
                 SpaceButtons(browser: browser)
@@ -2106,6 +2108,7 @@ private struct SideFoot: View {
             HStack(spacing: 2) {
                 if prefs.showsProfileDoor { ProfileBadge(browser: browser) }
                 if browser.showsSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser) }
+                if browser.privateWindow { PrivateBadge() }
                 if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: !prefs.hidesExtensionsDoor, live: live) }
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
                 SpaceButtons(browser: browser, squeezes: true)
@@ -2126,12 +2129,12 @@ private struct SideFoot: View {
     }
 
     /// How many doors the foot has, stacked: what the rows stop short of.
-    /// `dot`: the window shows its spaces (Browser.showsSpaces).
-    @MainActor static func doors(_ prefs: Preferences, _ fetches: Fetches, hanging: Bool = false, spaces: Int = 0, dot: Bool = true) -> Int {
+    /// `mark`: the window has a dot or a badge (Browser.marksWindow); nil, as Settings has it.
+    @MainActor static func doors(_ prefs: Preferences, _ fetches: Fetches, hanging: Bool = false, spaces: Int = 0, mark: Bool? = nil) -> Int {
         var kept = spaces  // a button per space (SpaceButtons)
         if prefs.footPuzzle { kept += 1 }  // the puzzle
         if !prefs.hidesBookmarksDoor { kept += 1 }
-        if dot && prefs.usesSpaces && !prefs.showsSpaceButtons { kept += 1 }  // the dot
+        if mark ?? (prefs.usesSpaces && !prefs.showsSpaceButtons) { kept += 1 }  // the dot, or PrivateBadge
         if prefs.showsProfileDoor { kept += 1 }
         if FetchDoor.shows(fetches, prefs, hanging: hanging) { kept += 1 }
         return kept
@@ -2139,11 +2142,11 @@ private struct SideFoot: View {
 
     /// The doors that always show, and downloads, side by side: what the
     /// lights' row must have to take them (SideBar.doorsUp).
-    @MainActor static func keptWidth(_ prefs: Preferences, spaces: Int = 0, dot: Bool = true) -> CGFloat {
+    @MainActor static func keptWidth(_ prefs: Preferences, spaces: Int = 0, mark: Bool? = nil) -> CGFloat {
         var kept = 1 + spaces  // downloads and a button per space
         if prefs.footPuzzle { kept += 1 }  // the puzzle
         if !prefs.hidesBookmarksDoor { kept += 1 }
-        if dot && prefs.usesSpaces && !prefs.showsSpaceButtons { kept += 1 }  // the dot
+        if mark ?? (prefs.usesSpaces && !prefs.showsSpaceButtons) { kept += 1 }  // the dot, or PrivateBadge
         if prefs.showsProfileDoor { kept += 1 }
         return CGFloat(kept) * (26 + 2) - 2
     }
@@ -2155,11 +2158,13 @@ private struct SideFoot: View {
         var kept = SpaceButtons.count(for: browser)  // the spaces' buttons
         if prefs.footPuzzle { kept += 1 }  // the puzzle
         if !prefs.hidesBookmarksDoor { kept += 1 }
-        if browser.showsSpaces && !prefs.showsSpaceButtons { kept += 1 }  // the dot
+        if browser.marksWindow { kept += 1 }  // the dot, or PrivateBadge
         if prefs.showsProfileDoor { kept += 1 }
         // Up, downloads keep their place whether running or not.
         if up || FetchDoor.shows(fetches, prefs, hanging: browser.downloadsHanging) { kept += 1 }
-        let free = (up ? width : width - 2 * 10) + 2 - CGFloat(kept) * door
+        // In a row, the private badge has its word: wider than a door.
+        let word = !up && browser.privateWindow ? PrivateBadge.labelledWidth - SpaceDot.width : 0
+        let free = (up ? width : width - 2 * 10) + 2 - CGFloat(kept) * door - word
         return max(0, Int((free / door).rounded(.down)))
     }
 }
