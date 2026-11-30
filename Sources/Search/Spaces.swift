@@ -1125,13 +1125,6 @@ enum SpaceMenu {
         return item
     }
 
-    /// A space's icon for the menu, in its colour if it has one.
-    private static func image(_ symbol: String, tint: Color?) -> NSImage? {
-        let plain = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        guard let tint else { return plain }
-        return plain?.withSymbolConfiguration(.init(paletteColors: [NSColor(tint)]))
-    }
-
     static func show(for browser: Browser) {
         SpaceLookPopover.anchor = NSEvent.mouseLocation
         menu(for: browser).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
@@ -1155,7 +1148,6 @@ enum SpaceMenu {
                 let entry = item(space.name, key: index < 9 ? "\(index + 1)" : "", checked: space.id == browser.spaceID) {
                     browser.goToSpace(space.id)
                 }
-                entry.image = image(space.symbol, tint: space.tint)
                 menu.addItem(entry)
                 index += 1
             }
@@ -1181,7 +1173,10 @@ enum SpaceMenu {
         let icons = NSMenu()
         for (symbol, name) in zip(Spaces.icons, Spaces.iconNames) {
             let choice = item(name, checked: here.symbol == symbol) { browser.setSpaceIcon(here.id, to: symbol) }
-            choice.image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)
+            let preview = NSImage(systemSymbolName: symbol, accessibilityDescription: name)?
+                .withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
+            preview?.size = NSSize(width: 16, height: 16)
+            choice.image = preview
             icons.addItem(choice)
         }
         let icon = NSMenuItem(title: "Icon", action: nil, keyEquivalent: "")
