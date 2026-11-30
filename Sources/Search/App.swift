@@ -773,6 +773,10 @@ struct ContentView: View {
                     .padding(.trailing, sideOnRight ? side : farGap)
                     .padding(.top, rowsInCard ? Metrics.cardGap : 0)
                     .transition(.opacity)
+                    // Over the bookmarks bar under it: the address's
+                    // suggestions hang across the bar, and its folders drew
+                    // over the first one and took its click (idea 1509).
+                    .zIndex(1)
             }
 
             // The bookmarks bar, under the strip, the row above, or beside
