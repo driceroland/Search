@@ -10,9 +10,9 @@ import Foundation
 /// (`<?xml-stylesheet?>`, as a styled feed does) is drawn the way it asked.
 ///
 /// JSON opened on its own, which WebKit shows as one long line in a `<pre>`,
-/// is set out the same way, as Chrome and Firefox do: indented, coloured,
-/// each object and array folding, and its web addresses links. A
-/// "Pretty-print" box at the top, as in Chrome, gives the text as sent.
+/// still opens as that text, as sent, but with a "Pretty-print" box at the
+/// top, as in Chrome: ticked, it is set out the same way as XML, indented,
+/// coloured, each object and array folding, and its web addresses links.
 /// Text that doesn't parse, or is too large to be worth parsing, is left as
 /// WebKit drew it.
 ///
@@ -215,7 +215,7 @@ enum DataPages {
         const bar = el("label", "bar");
         const box = el("input");
         box.type = "checkbox";
-        box.checked = true;
+        box.checked = false;
         bar.append(box, " Pretty-print");
         const show = () => {
           tree.hidden = !box.checked;

@@ -3,8 +3,8 @@ import WebKit
 import XCTest
 @testable import Search
 
-/// A feed or other bare XML file is drawn as a tree, JSON is set out with a
-/// box to see it as sent, and pages, styled XML and broken JSON are left as
+/// A feed or other bare XML file is drawn as a tree, JSON opens as sent with a
+/// box to set it out, and pages, styled XML and broken JSON are left as
 /// they are. An unshown web view, no window.
 @MainActor
 final class DataPagesTests: XCTestCase {
@@ -106,11 +106,12 @@ final class DataPagesTests: XCTestCase {
         XCTAssertEqual(parts[safe: 1], "https://example.com/x")
         XCTAssertTrue(["12345678901234567890", "12345678901234567000"].contains(parts[safe: 2] ?? ""))
         XCTAssertEqual(parts[safe: 3], "2")
-        XCTAssertEqual(parts[safe: 4], "true")
-        XCTAssertEqual(parts[safe: 5], "true")
+        // As sent until Pretty-print is ticked.
+        XCTAssertEqual(parts[safe: 4], "false")
+        XCTAssertEqual(parts[safe: 5], "false")
     }
 
-    func testPrettyPrintOffShowsTheText() async throws {
+    func testPrettyPrintOnSetsItOut() async throws {
         let shown = try await open("data.json", #"{"a":1}"#, ask: """
             (() => {
               const box = document.querySelector(".bar input");
@@ -118,7 +119,7 @@ final class DataPagesTests: XCTestCase {
               return document.querySelector("pre").hidden + " " + document.querySelector(".dp").hidden;
             })()
             """) as? String
-        XCTAssertEqual(shown, "false true")
+        XCTAssertEqual(shown, "true false")
     }
 
     func testBrokenJSONIsLeftAlone() async throws {
