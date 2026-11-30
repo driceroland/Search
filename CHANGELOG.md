@@ -13,6 +13,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Added
 
+- History › Clear… lets you pick a time range — The last hour, Today, Today and yesterday, or All history — matching Safari, clearing matching visits and archived tabs while leaving older history intact. `swift test --filter 'ClearHistorySpanTests|ClearBrowsingDataTests'` ([#1835](https://github.com/driceroland/Search/issues/1835))
 - New Private Tab in the Dock icon's menu, under New Window, as ⇧⌘N does: into the window in front, a closed window brought back first. `swift test --filter DockMenuTests` (idea 1490)
 - Settings › Appearance › Tabs › Roomier tabs › Bigger pinned squares, on by default and only there while Roomier tabs is on: turned off, roomy rows keep the usual pinned squares, as in Arc, for more rows on a small screen; on, the squares grow with the rows as in 1.0.23. `swift test --filter RoomySquaresTests` (idea 1484)
 - Settings › Themes › Show behind the tabs, off unless turned on: on a blank tab the Home background reaches behind a see-through sidebar or tab strip, as the Themes preview drew it; the preview now shows the sidebar solid while the switch is off. Not on glass or in Split View; Find a setting finds it with "sidebar", "behind" or "translucent" (#1807). `swift test --filter 'HomeBackgroundSidebarTests|FollowFileTests'` Thanks [@aaravmaloo](https://github.com/aaravmaloo) ([#1819](https://github.com/driceroland/Search/pull/1819))
