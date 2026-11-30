@@ -126,6 +126,8 @@ struct Omnibox: View {
     }
 
     private var field: some View {
+        // Match the circular ends of the AppKit backdrop beneath the fill.
+        let capsule = Capsule(style: .circular)
         let hasWords = !browser.typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return HStack(spacing: 8) {
             if let site = browser.siteChip {
@@ -157,7 +159,7 @@ struct Omnibox: View {
         .padding(.trailing, 19)
         .background {
             if glass {
-                Capsule().fill(
+                capsule.fill(
                     LinearGradient(stops: [
                         .init(color: .black.opacity(0.96), location: 0),
                         .init(color: .black.opacity(0.75), location: 0.28),
@@ -168,19 +170,19 @@ struct Omnibox: View {
                 .shadow(color: .black.opacity(0.10), radius: 24, y: 8)
                 .background { SearchFieldBackdrop().allowsHitTesting(false).accessibilityHidden(true) }
             } else {
-                Capsule().fill(Color(nsColor: .windowBackgroundColor))
+                capsule.fill(Color(nsColor: .windowBackgroundColor))
                     .shadow(color: .black.opacity(0.10), radius: 24, y: 8)
             }
         }
         .overlay {
             if glass {
-                Capsule().strokeBorder(glow, lineWidth: 2).blur(radius: 7)
+                capsule.strokeBorder(glow, lineWidth: 2).blur(radius: 7)
                     .opacity(0.15 + (moves ? typingGlow * 0.09 : 0))
                     .allowsHitTesting(false)
-                Capsule().strokeBorder(glow, lineWidth: 0.8).opacity(0.18)
+                capsule.strokeBorder(glow, lineWidth: 0.8).opacity(0.18)
                     .allowsHitTesting(false)
             }
-            Capsule().strokeBorder(.red.opacity(refused ? 0.35 : 0))
+            capsule.strokeBorder(.red.opacity(refused ? 0.35 : 0))
                 .allowsHitTesting(false)
         }
         .modifier(Shake(travel: shake))
