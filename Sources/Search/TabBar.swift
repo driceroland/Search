@@ -2028,6 +2028,8 @@ struct TabMenu: View {
         Divider()
         Button("Copy Addresses") { browser.copySelectedTabLinks() }
             .disabled(browser.selectedTabLinkCount == 0)
+        Button("Share…") { browser.share(picked, atPointer: true) }
+            .disabled(browser.selectedTabLinkCount == 0)
         // Unmute when every one is muted; otherwise the ones still playing
         // are muted and the rest left as they are.
         let muted = picked.allSatisfy(\.muted)
@@ -2256,6 +2258,8 @@ struct TabMenu: View {
             browser.copyCleanLink()
         }
         .disabled(!tab.isWeb)
+        Button("Share…") { browser.share(tab, atPointer: true) }
+            .disabled(!tab.isWeb || tab.address == nil)
         if browser.prefs.sitesInPanel {
             Button("Open in Side Panel") { browser.openInSidePanel(tab) }
                 .disabled(!tab.isWeb || tab.shy)
