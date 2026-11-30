@@ -3201,6 +3201,9 @@ final class Browser: NSObject, ObservableObject {
     var comingSlot = 0
     /// Its page, in front already in place of this space's (SplitStage).
     var pageAhead: Tab?
+    /// Told once the rows of a space on its way in stand still, for the
+    /// stage alone (SplitStage) to draw its page ahead (SpaceSwipe.glide).
+    let aheadDrawn = SwipeSide()
     /// The key each loose row of the column is drawn under (see rowKey).
     var rowKeys: [Tab.ID: Int] = [:]
     var lastRowKey = 0

@@ -42,6 +42,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- Switching to a space with Settings, another of Search's own pages or an empty tab in front, its page comes as its rows stop sliding, where it came a second after them: the last space's page stayed until the space was taken. `python3 Tests/space_page_ahead.py` Thanks [@IGOLz](https://github.com/IGOLz) ([#1847](https://github.com/driceroland/Search/pull/1847))
 - A pinned square's icon gets its backdrop only when it really fades into the square: never round an icon with its own full background (a white tile drew a black frame round it, X's black tile a white one), nor round a coloured icon such as Google's G, Spotify's or WhatsApp's. Checked against 700 real site icons. `swift test --filter IconBackdropTests`
 - A new tab's site tile whose page is pinned in this space goes to that pin instead of opening the page a second time; ⌘-click still opens it in a tab. `swift test --filter TilePinTests` ([#1854](https://github.com/driceroland/Search/issues/1854))
 - ⇧Return in Find on Page goes to the match before, as in Safari; Return still goes to the next. `swift test --filter FindReturnTests` ([#1873](https://github.com/driceroland/Search/issues/1873))
