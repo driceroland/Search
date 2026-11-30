@@ -370,4 +370,68 @@ final class HostPipeTests: XCTestCase {
         pipe.stop()
         XCTAssertEqual(exits.count, 1)
     }
+
+    // (i) idea 1549: a host that hands its work to a child and exits at
+    // once. The child keeps the host's input and output and ignores both
+    // SIGTERM and its input's end; it is stopped with its host's group, and
+    // a moment later is no longer running. Before, it ran on as a child of
+    // launchd, one more at each connection.
+    private func handover(_ childFile: URL) -> String {
+        """
+        import signal
+        if os.fork() == 0:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            open(\(String(reflecting: childFile.path)), "w").write(str(os.getpid()))
+            while read() is not None: pass
+            while True: time.sleep(60)
+        time.sleep(0.05)
+        """
+    }
+
+    func testChildLeftByAnExitedHostIsStopped() throws {
+        let childFile = folder.appendingPathComponent("child.pid")
+        pids.append(childFile)
+        let (script, pidFile) = try host(handover(childFile))
+        let exits = Counter()
+        let pipe = pipe(script, exits: exits)
+        try pipe.start()
+        XCTAssertTrue(settle { self.alive(childFile) && !self.alive(pidFile) }, "the host handed over and exited")
+        // Exit grace, then kill grace.
+        XCTAssertTrue(settle(HostPipe.exitGrace + HostPipe.killGrace + 3) { !self.alive(childFile) }, "its child was left running")
+        XCTAssertEqual(exits.count, 1)
+    }
+
+    func testStoppingAfterTheHostExitedStopsWhatItLeft() throws {
+        let childFile = folder.appendingPathComponent("child.pid")
+        pids.append(childFile)
+        let (script, pidFile) = try host(handover(childFile))
+        let pipe = pipe(script, exits: Counter())
+        try pipe.start()
+        XCTAssertTrue(settle { self.alive(childFile) && !self.alive(pidFile) })
+        // The port goes before the exit grace is up.
+        pipe.stop()
+        XCTAssertTrue(settle(HostPipe.killGrace + 3) { !self.alive(childFile) }, "its child was left running")
+    }
+
+    // (j) idea 1549: Search quitting stops every host at once, one that
+    // ignores SIGTERM and its input's end included, and what a host left.
+    func testStopAllEndsEveryHostAtOnce() throws {
+        let (stubborn, stubbornPid) = try host("""
+        import signal
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        while read() is not None: pass
+        while True: time.sleep(60)
+        """)
+        let childFile = folder.appendingPathComponent("child.pid")
+        pids.append(childFile)
+        let (handing, _) = try host(handover(childFile))
+        let first = pipe(stubborn, exits: Counter()), second = pipe(handing, exits: Counter())
+        try first.start()
+        try second.start()
+        XCTAssertTrue(settle { self.alive(stubbornPid) && self.alive(childFile) })
+        let began = Date()
+        HostPipe.stopAll()
+        XCTAssertLessThan(Date().timeIntervalSince(began), 1)
+        XCTAssertTrue(settle(1) { !self.alive(stubbornPid) && !self.alive(childFile) }, "a host outlived the quit")
+    }
 }

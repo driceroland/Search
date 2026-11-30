@@ -235,6 +235,13 @@ enum ExtensionNative {
         }
     }
 
+    /// Search is quitting: every host it started, connected or answering a
+    /// single message, is stopped now rather than left running with no
+    /// browser, as Chrome stops its hosts when it quits (idea 1549).
+    static func stopAll() {
+        HostPipe.stopAll()
+    }
+
     /// Hosts that are connected, held until they end.
     private enum Live {
         nonisolated(unsafe) static var pipes: [ObjectIdentifier: (pipe: HostPipe, port: WKWebExtension.MessagePort, extensionID: String, worker: Bool, name: String, started: Date)] = [:]
@@ -281,6 +288,15 @@ final class HostPipe: @unchecked Sendable {
     private var finished = false
     private var inputClosed = false
     private var ending = false
+    /// The host's process group, once it runs: Foundation starts each child
+    /// as the leader of a group of its own, and whatever the host starts
+    /// without leaving that group is in it. 0 if it couldn't be confirmed.
+    private var group: pid_t = 0
+
+    /// Every host running, for a quit (weakly: the connection holds it).
+    private static let runningLock = NSLock()
+    nonisolated(unsafe) private static var running: [ObjectIdentifier: Weak] = [:]
+    private final class Weak { weak var pipe: HostPipe?; init(_ pipe: HostPipe) { self.pipe = pipe } }
 
     private static var exited: Error { ExtensionNative.Refused(why: "Native host has exited.") }
 
@@ -333,6 +349,68 @@ final class HostPipe: @unchecked Sendable {
             }
         }
         try process.run()
+        let pid = process.processIdentifier
+        lock.lock()
+        if pid > 0, getpgid(pid) == pid { group = pid }
+        lock.unlock()
+        Self.runningLock.lock()
+        Self.running[ObjectIdentifier(self)] = Weak(self)
+        Self.runningLock.unlock()
+    }
+
+    /// Sends `signal` to the host and to anything it started in its group.
+    /// A host may hand its work to a child and exit at once (1Password's
+    /// helper was seen to): the browser sees its own child end, while the
+    /// one doing the work, now a child of launchd, ran on with nothing to
+    /// stop it, one more at each connection, 181 of them in two days (idea
+    /// 1549). The group outlives its leader while any of it runs, and its
+    /// id isn't given to another process meanwhile, so it is signalled even
+    /// after the host itself has gone.
+    private func signal(_ signal: Int32) {
+        lock.lock()
+        let group = self.group
+        lock.unlock()
+        if group > 0 {
+            _ = kill(-group, signal)
+        } else if process.isRunning, process.processIdentifier > 0 {
+            _ = kill(process.processIdentifier, signal)
+        }
+    }
+
+    /// Search is quitting: each host's input closed and SIGTERM to its
+    /// group, a moment for them to go, then SIGKILL to what is left. Not
+    /// the usual two seconds: the app is on its way out.
+    static func stopAll(within grace: TimeInterval = 0.3) {
+        runningLock.lock()
+        let pipes = running.values.compactMap(\.pipe)
+        running = [:]
+        runningLock.unlock()
+        guard !pipes.isEmpty else { return }
+        for pipe in pipes {
+            pipe.lock.lock()
+            pipe.stopped = true
+            pipe.ending = true
+            pipe.lock.unlock()
+            pipe.output.fileHandleForReading.readabilityHandler = nil
+            pipe.writing.lock()
+            if !pipe.inputClosed {
+                pipe.inputClosed = true
+                try? pipe.input.fileHandleForWriting.close()
+            }
+            pipe.writing.unlock()
+            pipe.signal(SIGTERM)
+        }
+        let until = Date().addingTimeInterval(grace)
+        while Date() < until, pipes.contains(where: { $0.groupRuns }) { usleep(20_000) }
+        pipes.forEach { $0.signal(SIGKILL) }
+    }
+
+    /// Whether the host, or anything left in its group, still runs.
+    private var groupRuns: Bool {
+        lock.lock()
+        let group = self.group
+        lock.unlock()
+        return group > 0 ? kill(-group, 0) == 0 : process.isRunning
     }
 
     func stop() {
@@ -340,7 +418,9 @@ final class HostPipe: @unchecked Sendable {
         stopped = true
         lock.unlock()
         output.fileHandleForReading.readabilityHandler = nil
-        if process.isRunning { end() } else { finish() }
+        // Ended too when the host itself has already exited: what it left
+        // running in its group goes with it.
+        if process.isRunning { end() } else { finish(); end() }
     }
 
     func write(_ message: Any) throws {
@@ -445,12 +525,14 @@ final class HostPipe: @unchecked Sendable {
             }
             self.writing.unlock()
         }
-        guard process.isRunning else { return }
-        let pid = process.processIdentifier
-        guard pid > 0 else { return }
-        process.terminate()
+        // The host and its group, even once the host itself has exited:
+        // what it left in the group goes with it (see signal).
+        signal(SIGTERM)
         DispatchQueue.global().asyncAfter(deadline: .now() + Self.killGrace) {
-            if self.process.isRunning { kill(pid, SIGKILL) }
+            self.signal(SIGKILL)
+            Self.runningLock.lock()
+            Self.running[ObjectIdentifier(self)] = nil
+            Self.runningLock.unlock()
         }
     }
 
