@@ -590,12 +590,21 @@ enum ICloudMerge {
     /// shows, SYNC.md) when that one holds pins or folders here, and is
     /// signed in as the first space is (the same store: no page reopens
     /// signed out). `holds`: whether a space has pins or pin folders here.
+    ///
+    /// Not only iCloud's very first: the first in its order that holds
+    /// something here (1457, reopened). After Search's data is deleted from
+    /// iCloud and sync turned on again, the Mac that turns on first joins an
+    /// empty iCloud and its own empty first space goes up as `spaces`; the
+    /// Mac with the pins, joining after, adds its spaces behind that one. The
+    /// top of `spaces` is then this Mac's own empty home, and nothing moved.
+    /// A space with nothing pinned or foldered here is never what another
+    /// Mac shows, so it is passed over, as is one with sign-ins of its own.
     static func home(here: UUID, cloud: [Space], local: [Space], holds: (UUID) -> Bool) -> UUID? {
-        guard here == Space.firstID, !holds(here),
-              let top = cloud.first, top.id != here,
-              let mine = local.first(where: { $0.id == top.id }), mine.sharesSignIns == true,
-              holds(top.id) else { return nil }
-        return top.id
+        guard here == Space.firstID, !holds(here) else { return nil }
+        return cloud.first { top in
+            guard top.id != here, let mine = local.first(where: { $0.id == top.id }) else { return false }
+            return mine.sharesSignIns == true && holds(top.id)
+        }?.id
     }
 
     @MainActor static func settings(_ prefs: Preferences) -> SharedSettings {

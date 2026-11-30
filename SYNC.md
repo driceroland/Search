@@ -170,9 +170,11 @@ additively:
   An iPhone showing a space that's gone falls back to the first in `spaces`.
   A Mac with spaces off shows only its home, which each Mac keeps on its
   own; one whose home is still the first space, with no pins or pin
-  folders there, takes the first in `spaces` as its home when that one has
-  some (and shares the first's sign-ins), and its empty first space leaves
-  `spaces` (idea 1457). Records and the iPhone are unchanged.
+  folders there, takes as its home the first space in `spaces`' order that
+  has some (and shares the first's sign-ins), passing over spaces with none
+  (its own empty first space at the top, when it turned sync on first after
+  Search's data was deleted), and its empty first space leaves `spaces`
+  (idea 1457). Records and the iPhone are unchanged.
 - **Mac only, not in this contract:** pins shown in every space (shared
   pins), the folder sync (it may be on beside this one: that Mac then
   carries pins, spaces, bookmarks and settings between the two), a space's
