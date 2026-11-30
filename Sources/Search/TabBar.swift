@@ -705,6 +705,10 @@ struct TabMenu: View {
                 }
             }
         } else {
+            Toggle("Keep Loaded", isOn: Binding(
+                get: { tab.keepsPinLoaded },
+                set: { browser.setPinKeepLoaded(tab, $0) }
+            ))
             // A split pinned whole is rows only.
             if rows && browser.pinnedPair(of: tab) == nil {
                 Button(tab.listed ? "Show as Square" : "Show as Row") { browser.setListed(tab, !tab.listed) }

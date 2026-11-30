@@ -279,7 +279,7 @@ private struct SplitTabHalf: View {
     private var ground: some View {
         if focused {
             ZStack(alignment: .leading) {
-                Rectangle().fill(greys.washOnTile)
+                shape.activeTabBackground(greys.washOnTile, highlighted: stacked && prefs.highlightsActiveTab)
                 if prefs.showsReading, !narrow {
                     GeometryReader { geo in
                         ReadingFill(meter: tab.meter, width: geo.size.width)

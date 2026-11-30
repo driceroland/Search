@@ -30,6 +30,10 @@ enum Palette {
     /// Selected items lifted off a recessed surface: white in light, clearly
     /// elevated in dark.
     static let lifted = Color(nsColor: NS.lifted)
+    static let activeTabHighlight = Color(nsColor: NSColor(name: nil) { appearance in
+        let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return NSColor(white: 1, alpha: dark ? 0.22 : 0.84)
+    })
     /// The only two that aren't grey: a connection nobody can read on the
     /// way, and one anybody can (see SiteCard.swift).
     static let safe = Color(nsColor: NS.safe)           // green-700 · green-400
@@ -67,6 +71,18 @@ enum Palette {
                 return NSColor(white: dim ? dark : light, alpha: 1)
             }
         }
+    }
+}
+
+extension InsettableShape {
+    func activeTabBackground(_ fallback: Color, highlighted: Bool, glass: Bool = false) -> some View {
+        fill(glass ? Color.clear : highlighted ? Palette.activeTabHighlight : fallback)
+            .overlay {
+                if highlighted {
+                    strokeBorder(Palette.ink.opacity(0.17), lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }
 

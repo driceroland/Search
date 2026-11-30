@@ -753,13 +753,19 @@ final class Tab: ObservableObject, Identifiable {
     /// at the head of the row and gives up its title for that letter — which
     /// is all you need for the five or six pages you keep open all day.
     @Published var pin: String? {
-        didSet { if pin == nil, oldValue != nil { letGo = Date() } }
+        didSet {
+            if pin == nil, oldValue != nil {
+                letGo = Date()
+                if keepsPinLoaded { keepsPinLoaded = false }
+            }
+        }
     }
     /// For a pin, the page it was pinned at: a double-click on it goes back
     /// there (Browser.goHome).
     var home: URL?
     /// For a pin, which of the pins it is, in every window (see Pins.swift).
     var pinID: UUID?
+    @Published var keepsPinLoaded = false
     /// For a pin, the site a link from it was just peeked at, and when: the
     /// page's own script sending the pin there after all is turned away
     /// (see Browser.peek).

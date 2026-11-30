@@ -426,6 +426,9 @@ final class Preferences: ObservableObject {
     @Published var highContrastText: Bool {
         didSet { store.set(highContrastText, forKey: "tabs.highContrast") }
     }
+    @Published var highlightsActiveTab: Bool {
+        didSet { store.set(highlightsActiveTab, forKey: "tabs.highlightActive") }
+    }
     /// The tab you're on says where its page is, at rest, without a click:
     /// its site, from the address on screen (see AtRest.swift). On unless
     /// turned off.
@@ -1004,6 +1007,7 @@ final class Preferences: ObservableObject {
         showsReading = reading
         ScrollRelay.reading = reading
         highContrastText = store.object(forKey: "tabs.highContrast") as? Bool ?? true
+        highlightsActiveTab = store.object(forKey: "tabs.highlightActive") as? Bool ?? true
         // On for everyone who never touched it (Drice, 24 Oct 2026, on
         // Security's advice); a choice made before stands.
         showsAddress = store.object(forKey: "tabs.address") as? Bool ?? true
@@ -1232,6 +1236,7 @@ final class Preferences: ObservableObject {
         take(\.cardsInFullScreen, store.bool(forKey: "layout.cardsFullScreen"))
         take(\.addressLine, "address.shown", store.object(forKey: "address.shown") as? Bool, or: true)
         take(\.liquidTabs, store.bool(forKey: "tabs.liquid"))
+        take(\.highlightsActiveTab, "tabs.highlightActive", store.object(forKey: "tabs.highlightActive") as? Bool, or: true)
         take(\.bounces, store.bool(forKey: "pages.bounce"))
         Swipe.bounces = bounces
         take(\.glyph, "glyph", store.string(forKey: "glyph").flatMap(Glyph.init), or: .icons)

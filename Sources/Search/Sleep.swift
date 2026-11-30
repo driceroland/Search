@@ -162,10 +162,15 @@ extension Browser {
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in self?.sleepShut(again: false) }
     }
 
-    /// The window back after `sleepShut`: the tabs it shows wake, the others
-    /// wait to be looked at, as after a launch.
+    /// On launch and when a window comes back, wake its visible tabs and keep-loaded pins.
     func wakeShown() {
-        for tab in tabs where visibleTabIDs.contains(tab.id) { _ = tab.wake() }
+        let shown = visibleTabIDs
+        for tab in tabs where shown.contains(tab.id) { tab.wake() }
+        wakeKeptPins()
+    }
+
+    func wakeKeptPins() {
+        for tab in tabs where tab.keepsPinLoaded { tab.wake() }
     }
 
     /// Why a tab has to stay awake — nil when nothing keeps it. The clock is
@@ -196,9 +201,10 @@ extension Browser {
         }
     }
 
-    /// Why a pin stays awake: always while its window is open; with the last
-    /// window closed, only while its site may send notifications.
+    /// Pins stay awake in open windows. Keep Loaded and notification permission
+    /// can also keep them awake with the last window closed.
     private func pinKept(_ tab: Tab) -> String? {
+        if tab.keepsPinLoaded { return "pinned and set to keep loaded" }
         guard shut else { return "pinned" }
         return mayNotify(tab) ? "pinned, and its site may send notifications" : nil
     }
