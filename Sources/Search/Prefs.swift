@@ -662,7 +662,27 @@ final class Preferences: ObservableObject {
     /// closing the window (see Browser.close); ⇧⌘W still closes it. Off
     /// unless asked for.
     @Published var keepWindowAfterLast: Bool {
-        didSet { store.set(keepWindowAfterLast, forKey: "tabs.keepWindow") }
+        didSet {
+            store.set(keepWindowAfterLast, forKey: "tabs.keepWindow")
+            if keepWindowAfterLast, closesWindowWithLastPage { closesWindowWithLastPage = false }
+        }
+    }
+    /// ⌘W on a window's only page closes the window, as in Safari and
+    /// Chrome, rather than leaving an empty tab (#1839): the other end of
+    /// keepWindowAfterLast, so turning one on turns the other off. Off
+    /// unless asked for.
+    @Published var closesWindowWithLastPage: Bool {
+        didSet {
+            store.set(closesWindowWithLastPage, forKey: "tabs.closeWindowWithPage")
+            if closesWindowWithLastPage, keepWindowAfterLast { keepWindowAfterLast = false }
+        }
+    }
+    /// ⌘W with the field ⌘L or ⌘K raised over a page closes that page, as
+    /// in Safari and Chrome, rather than putting the field away first
+    /// (#1840). ⌘T's floating new tab is still only dismissed. Off unless
+    /// asked for.
+    @Published var closeUnderField: Bool {
+        didSet { store.set(closeUnderField, forKey: "tabs.closeUnderField") }
     }
     /// Closing the tab on screen goes back to the one viewed before it
     /// rather than the neighbour (see Browser.close). Off unless asked for.
@@ -694,6 +714,11 @@ final class Preferences: ObservableObject {
     /// tabs (see Browser.switcherRow). Off unless asked for (#1110).
     @Published var switcherLeavesOutPins: Bool {
         didSet { store.set(switcherLeavesOutPins, forKey: "tabs.switcherLeavesOutPins") }
+    }
+    /// Next Tab, Previous Tab and ⌘1–9 leave out pinned tabs, as the ⌃Tab
+    /// switcher can (#1832). Off unless asked for.
+    @Published var tabKeysLeaveOutPins: Bool {
+        didSet { store.set(tabKeysLeaveOutPins, forKey: "tabs.keysLeaveOutPins") }
     }
     /// Where a new tab goes in the row. Next unless asked for.
     @Published var newTabPlace: NewTabPlace {
@@ -1712,6 +1737,8 @@ final class Preferences: ObservableObject {
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         newTabAfterLast = Retired.on("tabs.newAfterLast", store)
         keepWindowAfterLast = store.bool(forKey: "tabs.keepWindow")
+        closesWindowWithLastPage = store.bool(forKey: "tabs.closeWindowWithPage") && !store.bool(forKey: "tabs.keepWindow")
+        closeUnderField = store.bool(forKey: "tabs.closeUnderField")
         closeGoesBack = store.bool(forKey: "tabs.closeGoesBack")
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         undoReopensTab = Retired.on("tabs.undoReopens", store)
@@ -1720,6 +1747,7 @@ final class Preferences: ObservableObject {
         homeTiles = store.bool(forKey: "home.tiles")
         switcherBehindFirst = store.bool(forKey: "tabs.switcherBehindFirst")
         switcherLeavesOutPins = store.bool(forKey: "tabs.switcherLeavesOutPins")
+        tabKeysLeaveOutPins = store.bool(forKey: "tabs.keysLeaveOutPins")
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         frontLinksBeside = Retired.on("tabs.frontBeside", store)
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).

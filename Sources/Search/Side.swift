@@ -2690,6 +2690,8 @@ private struct SideRow: View, Equatable {
         .tabMemoryTitle(tab, enabled: prefs.showsTabMemory && interactive && !editing,
                         hovering: hovering, memory: $memory)
         .onHover(perform: hover)
+        // A pinned row's glance, as a square's (PinPreview.swift, #1834).
+        .modifier(SiteCardPanel.Square(id: tab.id, on: interactive && tab.pin != nil, row: true))
         .onAppear { if interactive { Bench.rowAppeared(tab.id, hover: hover) } }
         .onDisappear { if interactive { Bench.rowDisappeared(tab.id) } }
         // Another space's tab come into this row (Browser.rowKey).
@@ -2712,7 +2714,10 @@ private struct SideRow: View, Equatable {
         .transition(.scale(scale: 0.94, anchor: .leading).combined(with: .opacity))
     }
 
-    private func hover(_ over: Bool) { hovering = over }
+    private func hover(_ over: Bool) {
+        hovering = over
+        if interactive, tab.pin != nil, !editing { PinPreview.hover(over, tab: tab, in: browser) }
+    }
 
     @ViewBuilder
     private var ground: some View {

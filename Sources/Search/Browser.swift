@@ -5635,12 +5635,14 @@ final class Browser: NSObject, ObservableObject {
         // whichever key raised it, and ⌘W closed the page under it unless
         // ⌘T had: a hand that learned ⌘W on one lost a tab to the other two.
         // A blank tab's field is the tab itself, and goes with it as before.
+        // With Settings › Tabs › ⌘W closes the tab under the address field,
+        // the page goes with its field, as in Safari (#1840).
         if editing, let tab = active, !tab.isBlank {
             summoning = false
             cycling = false
             editing = false
             typed = ""
-            return
+            if !prefs.closeUnderField { return }
         }
         if peekInFront { closePeek() }
         else if closePanel() { return }
@@ -5830,6 +5832,11 @@ final class Browser: NSObject, ObservableObject {
         if tabs.count == 1 {
             if tab.isBlank {
                 closeEmptyWindow(tab)
+            } else if closesWindow(withPage: tab) {
+                // Settings › Tabs › Close the window with its last page
+                // (#1839): the window goes with its page, kept for ⇧⌘T as
+                // any window closed is.
+                window?.performClose(nil)
             } else {
                 let fresh = Tab(configuration: Web.configuration(space: spaceID))
                 remember(tab, at: 0)
@@ -5935,6 +5942,14 @@ final class Browser: NSObject, ObservableObject {
             select(partner ?? openPin ?? before ?? tabs[min(index, tabs.count - 1)])
         }
         rememberSession()
+    }
+
+    /// Whether closing `tab`, a page, closes its window: it is the window's
+    /// only tab, no pin or group beside it, and Settings › Tabs › Close the
+    /// window with its last page is on (#1839).
+    func closesWindow(withPage tab: Tab) -> Bool {
+        prefs.closesWindowWithLastPage && !prefs.keepWindowAfterLast && !isPopup
+            && tabs.count == 1 && tabs.first === tab && !tab.isBlank
     }
 
     /// The empty tab left where closing it would close the window: its
@@ -6932,7 +6947,14 @@ final class Browser: NSObject, ObservableObject {
 
     /// Number shortcuts count a folded group once, even while its active tab
     /// is shown below its heading. Other tab navigation keeps using shownTabs.
+    /// With Settings › Tabs › Next Tab, Previous Tab and ⌘1–9 leave out
+    /// pinned tabs (#1832), pins have no number: ⌘1 is the first regular tab.
     var tabShortcutTargets: [(id: UUID, tab: Tab)] {
+        let all = numberedTabs
+        return prefs.tabKeysLeaveOutPins ? all.filter { $0.tab.pin == nil } : all
+    }
+
+    private var numberedTabs: [(id: UUID, tab: Tab)] {
         let row = displayedTabs
         guard prefs.usesTabGroups else { return row.map { ($0.id, $0) } }
         let off = pairedOff
@@ -7052,8 +7074,11 @@ final class Browser: NSObject, ObservableObject {
     /// ⌃Tab, ⌃⇧Tab: the next tab on screen, round to the first again. It
     /// walks the whole row from the tab you are on, so it finds its way out
     /// even when that tab is one the row doesn't show.
+    /// With Settings › Tabs › Next Tab, Previous Tab and ⌘1–9 leave out
+    /// pinned tabs (#1832), only regular tabs: from a pin, Next Tab is the
+    /// first of them and Previous Tab the last, as the row wraps.
     func step(_ direction: Int) {
-        let shown = Set(shownTabs.map(\.id))
+        let shown = Set(shownTabs.filter { !prefs.tabKeysLeaveOutPins || $0.pin == nil }.map(\.id))
         guard let anchor = activeSplit?.left ?? activeID,
               shown.count > 1 || (shown.count == 1 && !shown.contains(anchor)),
               let here = tabs.firstIndex(where: { $0.id == anchor }) else { return }
@@ -7404,6 +7429,26 @@ final class Browser: NSObject, ObservableObject {
     /// tab of its own, never in place of the one you are on (Drice: opened
     /// from a pin, it took the pin's place). An empty new tab is the one
     /// exception, since nothing is lost by using it. With ⌘ it opens behind.
+    /// A new tab's site tile whose page is pinned in this space: that pin,
+    /// rather than the page a second time in a tab of its own (#1854). Its
+    /// home address, or the page it is on now. ⌘-click still opens a tab.
+    func openTile(_ url: URL, behind: Bool = NSApp.currentEvent?.modifierFlags.contains(.command) ?? false) {
+        if !behind, let pin = pinned(at: url) {
+            editing = false
+            typed = ""
+            select(entry(pin))
+        } else {
+            openBookmark(url)
+        }
+    }
+
+    /// The pin of this space kept for `url`, or on it.
+    func pinned(at url: URL) -> Tab? {
+        let pins = tabs.filter { $0.pin != nil && !$0.shy && !$0.bench }
+        return pins.first { $0.home.map { Browser.samePage(url, $0) } ?? false }
+            ?? pins.first { Browser.samePage(url, $0.address) }
+    }
+
     func openBookmark(_ url: URL) {
         let behind = NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
         if !behind, let active, active.isBlank || active.page?.kind == .bookmarks, active.pin == nil, !active.floating {

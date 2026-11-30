@@ -35,6 +35,10 @@ enum SiteCardPanel {
     /// brought back at launch, the one you are on, or one put down — and
     /// Site Information… did nothing on them (idea 1118).
     private static var squares: [Tab.ID: (frame: CGRect, owner: UUID)] = [:]
+    /// Where each pinned row is, the same way: only a pin's glance hangs
+    /// from one (PinPreview.swift, #1834). Kept apart from the squares, as
+    /// Site Information… on a row opens under its address instead.
+    private static var rows: [Tab.ID: (frame: CGRect, owner: UUID)] = [:]
     /// What the card hangs from under a square: a view of no size to speak
     /// of, never hit, moved onto the square each time.
     private static var mark: NSView?
@@ -42,7 +46,16 @@ enum SiteCardPanel {
     /// The square's place in `window`, made into a view the card can hang
     /// from; nil when the square isn't drawn there.
     static func square(for id: Tab.ID, in window: NSWindow?) -> NSView? {
-        guard let window, let content = window.contentView, let frame = squares[id]?.frame,
+        spot(squares[id]?.frame, in: window)
+    }
+
+    /// A pin's square, or its row: what its glance hangs from.
+    static func pin(for id: Tab.ID, in window: NSWindow?) -> NSView? {
+        square(for: id, in: window) ?? spot(rows[id]?.frame, in: window)
+    }
+
+    private static func spot(_ frame: CGRect?, in window: NSWindow?) -> NSView? {
+        guard let window, let content = window.contentView, let frame,
               frame.width > 0, frame.height > 0 else { return nil }
         let rect = content.isFlipped ? frame
             : CGRect(x: frame.minX, y: content.bounds.height - frame.maxY, width: frame.width, height: frame.height)
@@ -64,25 +77,36 @@ enum SiteCardPanel {
         let id: Tab.ID
         /// Off for a square only drawn, as another space's are.
         var on = true
+        /// A pinned row rather than a square.
+        var row = false
         @State private var me = UUID()
         @State private var frame = CGRect.zero
+
+        private func put(_ id: Tab.ID, _ place: (frame: CGRect, owner: UUID)?) {
+            if row { rows[id] = place } else { squares[id] = place }
+        }
+
+        private func placed(_ id: Tab.ID) -> (frame: CGRect, owner: UUID)? {
+            row ? rows[id] : squares[id]
+        }
+
         func body(content: Content) -> some View {
             content
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { now in
                     frame = now
-                    if on { squares[id] = (now, me) }
+                    if on { put(id, (now, me)) }
                 }
                 .onChange(of: on) { _, on in
-                    if on { squares[id] = (frame, me) } else if squares[id]?.owner == me { squares[id] = nil }
+                    if on { put(id, (frame, me)) } else if placed(id)?.owner == me { put(id, nil) }
                 }
                 // Another tab come into this square (Browser.rowKey).
                 .onChange(of: id) { was, now in
-                    if on, let seen = squares[was], seen.owner == me {
-                        squares[was] = nil
-                        squares[now] = seen
+                    if on, let seen = placed(was), seen.owner == me {
+                        put(was, nil)
+                        put(now, seen)
                     }
                 }
-                .onDisappear { if squares[id]?.owner == me { squares[id] = nil } }
+                .onDisappear { if placed(id)?.owner == me { put(id, nil) } }
         }
     }
 
