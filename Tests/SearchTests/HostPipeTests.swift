@@ -435,3 +435,50 @@ final class HostPipeTests: XCTestCase {
         XCTAssertTrue(settle(1) { !self.alive(stubbornPid) && !self.alive(childFile) }, "a host outlived the quit")
     }
 }
+
+@available(macOS 15.4, *)
+extension HostPipeTests {
+    // (k) idea 1549 review: a quit never waits on a write stuck on a host
+    // that doesn't read. The write holds the input's lock until the host is
+    // signalled; stopAll took that lock before signalling, and Search hung
+    // in applicationWillTerminate.
+    func testStopAllIsNotHeldByAWriteStuckOnAHostThatDoesNotRead() throws {
+        let (deaf, deafPid) = try host("""
+        while True: time.sleep(60)
+        """)
+        let pipe = HostPipe(program: deaf, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/")
+        try pipe.start()
+        XCTAssertTrue(settle { self.alive(deafPid) })
+        let big = String(repeating: "x", count: 500_000)
+        DispatchQueue.global().async { try? pipe.write(big) }
+        Thread.sleep(forTimeInterval: 0.3)
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async { HostPipe.stopAll(); done.signal() }
+        XCTAssertEqual(done.wait(timeout: .now() + 2), .success, "the quit waited on a stuck write")
+        XCTAssertTrue(settle(2) { !self.alive(deafPid) })
+    }
+
+    // (l) idea 1549 review: runtime.sendNativeMessage hosts are stopped as
+    // in Chrome, by their pid only. One that starts a program for the user
+    // (a player, an editor) and answers leaves that program running.
+    func testOneShotHostLeavesWhatItStartedRunning() async throws {
+        let childFile = folder.appendingPathComponent("launched.pid")
+        pids.append(childFile)
+        let (script, _) = try host("""
+        if os.fork() == 0:
+            os.close(0); os.close(1)
+            open(\(String(reflecting: childFile.path)), "w").write(str(os.getpid()))
+            while True: time.sleep(60)
+        read()
+        send({"ok": True})
+        """)
+        let pipe = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
+        try pipe.start()
+        let reply = try await pipe.request(["go": 1])
+        pipe.stop()
+        XCTAssertEqual((reply as? [String: Any])?["ok"] as? Bool, true)
+        XCTAssertTrue(settle { self.alive(childFile) })
+        try await Task.sleep(for: .seconds(HostPipe.killGrace + 0.5))
+        XCTAssertTrue(alive(childFile), "what the host started was stopped with it")
+    }
+}

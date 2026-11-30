@@ -110,7 +110,10 @@ enum ExtensionNative {
     /// `runtime.sendNativeMessage`: run, send one, read one, stop.
     static func send(_ message: Any, to name: String, from extensionID: String) async throws -> Any? {
         let program = try host(name, for: extensionID)
-        let pipe = HostPipe(program: program, origin: "chrome-extension://\(extensionID)/")
+        // By its pid only, as in Chrome: a one-shot host is often there to
+        // start a program for the user (a player, an editor), which must
+        // outlive the answer.
+        let pipe = HostPipe(program: program, origin: "chrome-extension://\(extensionID)/", wholeGroup: false)
         try pipe.start()
         defer { pipe.stop() }
         return try await pipe.request(message)
@@ -292,6 +295,8 @@ final class HostPipe: @unchecked Sendable {
     /// as the leader of a group of its own, and whatever the host starts
     /// without leaving that group is in it. 0 if it couldn't be confirmed.
     private var group: pid_t = 0
+    /// Whether the host's whole group is stopped with it, or the host alone.
+    private let wholeGroup: Bool
 
     /// Every host running, for a quit (weakly: the connection holds it).
     private static let runningLock = NSLock()
@@ -300,7 +305,8 @@ final class HostPipe: @unchecked Sendable {
 
     private static var exited: Error { ExtensionNative.Refused(why: "Native host has exited.") }
 
-    init(program: URL, origin: String) {
+    init(program: URL, origin: String, wholeGroup: Bool = true) {
+        self.wholeGroup = wholeGroup
         process.executableURL = program
         process.arguments = [origin]
         process.standardInput = input
@@ -351,7 +357,7 @@ final class HostPipe: @unchecked Sendable {
         try process.run()
         let pid = process.processIdentifier
         lock.lock()
-        if pid > 0, getpgid(pid) == pid { group = pid }
+        if wholeGroup, pid > 0, getpgid(pid) == pid { group = pid }
         lock.unlock()
         Self.runningLock.lock()
         Self.running[ObjectIdentifier(self)] = Weak(self)
@@ -371,6 +377,10 @@ final class HostPipe: @unchecked Sendable {
         let group = self.group
         lock.unlock()
         if group > 0 {
+            // Once the host itself has been reaped, a process with the
+            // group's id is a newcomer that was given it again: its group
+            // isn't ours.
+            if !process.isRunning, kill(group, 0) == 0 || errno == EPERM { return }
             _ = kill(-group, signal)
         } else if process.isRunning, process.processIdentifier > 0 {
             _ = kill(process.processIdentifier, signal)
@@ -392,12 +402,15 @@ final class HostPipe: @unchecked Sendable {
             pipe.ending = true
             pipe.lock.unlock()
             pipe.output.fileHandleForReading.readabilityHandler = nil
-            pipe.writing.lock()
-            if !pipe.inputClosed {
-                pipe.inputClosed = true
-                try? pipe.input.fileHandleForWriting.close()
+            // Never waited on: a write stuck on a host that doesn't read
+            // holds `writing` until the signals free it (see end).
+            if pipe.writing.try() {
+                if !pipe.inputClosed {
+                    pipe.inputClosed = true
+                    try? pipe.input.fileHandleForWriting.close()
+                }
+                pipe.writing.unlock()
             }
-            pipe.writing.unlock()
             pipe.signal(SIGTERM)
         }
         let until = Date().addingTimeInterval(grace)
