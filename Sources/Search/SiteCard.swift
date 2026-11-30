@@ -229,7 +229,8 @@ enum SiteCardPanel {
     /// puts it away.
     static func toggle(for tab: Tab, in browser: Browser, under line: NSView, button: NSView) {
         guard !isShown else { return hide() }
-        show(for: tab, in: browser, under: line)
+        hubButton = button
+        show(for: tab, in: browser, under: line, hub: true)
         clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak button] event in
             MainActor.assumeIsolated {
                 // The button's own click toggles it; the card's is the card's.
@@ -240,23 +241,32 @@ enum SiteCardPanel {
         }
     }
     private static var clicks: Any?
+    /// The address bar's button the panel was opened from: an extension
+    /// pressed in the panel hangs its popup from it (SiteHub).
+    static weak var hubButton: NSView?
 
-    /// Under `field`, the tab's address, in `browser`'s window.
-    private static func show(for tab: Tab, in browser: Browser, under field: NSView) {
+    /// Under `field`, the tab's address, in `browser`'s window. `hub`: the
+    /// address bar's panel (SiteHub), with the full card behind its …;
+    /// otherwise the card itself, as from a tab.
+    private static func show(for tab: Tab, in browser: Browser, under field: NSView, hub: Bool = false) {
         guard let window = field.window else { return }
         hide()
         shownTab = tab
-        let card = SiteCard(browser: browser, tab: tab) {
+        let close = {
             SiteCardPanel.hide()
             browser.cancelTabEdit()
         }
-        let host = FirstClick(rootView: AnyView(card.fixedSize()))
+        let content: AnyView = hub
+            ? AnyView(SiteHub(browser: browser, tab: tab, close: close).fixedSize())
+            : AnyView(SiteCard(browser: browser, tab: tab, close: close).fixedSize())
+        let host = FirstClick(rootView: content)
         let size = host.fittingSize
+        let corner: CGFloat = hub ? 16 : MenuMetrics.corner
         let glass = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
-        glass.material = .menu
+        glass.material = hub ? .hudWindow : .menu
         glass.state = .active
         glass.wantsLayer = true
-        glass.layer?.cornerRadius = MenuMetrics.corner
+        glass.layer?.cornerRadius = corner
         glass.layer?.cornerCurve = .continuous
         glass.layer?.masksToBounds = true
         glass.layer?.borderWidth = 0.5
@@ -264,7 +274,7 @@ enum SiteCardPanel {
         // The material behind the window ignores the layer's corners: a pale
         // square showed past each rounded one, before macOS 26 and on it too.
         // A mask rounds the material, and the window's shadow with it.
-        glass.maskImage = Self.rounded(MenuMetrics.corner)
+        glass.maskImage = Self.rounded(corner)
         host.frame = glass.bounds
         host.autoresizingMask = [.width, .height]
         glass.addSubview(host)

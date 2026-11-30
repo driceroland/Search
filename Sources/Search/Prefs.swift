@@ -1673,6 +1673,8 @@ final class Preferences: ObservableObject {
         cards = store.object(forKey: "layout.cards") as? Bool ?? true
         cardsInFullScreen = store.bool(forKey: "layout.cardsFullScreen")
         squareFolded = store.bool(forKey: "window.squareFolded")
+        // On unless turned off (oasis): the address bar and its panel (SiteHub).
+        store.register(defaults: ["address.shown": true])
         addressLine = store.bool(forKey: "address.shown")
         let fades = store.bool(forKey: "scrollbars.fade")
         scrollbarsFade = fades

@@ -80,21 +80,33 @@ struct AddressLine: View {
         @State private var options = ViewAnchor.Box()
 
         private var address: String { tab.page?.url.absoluteString ?? tab.address?.absoluteString ?? "" }
+        /// At rest, a web page reads as its site alone, as the address bar's
+        /// panel is about the site (oasis): twitch.tv, not the whole address.
+        private var site: String {
+            guard tab.isWeb, let url = tab.page?.url ?? tab.address, let host = url.host(), !host.isEmpty else { return address }
+            return Address.withoutWWW(host)
+        }
 
         var body: some View {
             HStack(spacing: 6) {
                 if browser.editingInline {
                     AddressField(browser: browser, size: 12)
                 } else {
-                    Text(address.isEmpty ? "Search or enter address" : address)
-                        .foregroundStyle(address.isEmpty ? Palette.faint : Palette.muted)
+                    Text(site.isEmpty ? "Search or enter address" : site)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(site.isEmpty ? Palette.faint : Palette.ink)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .help(address)
                     Spacer(minLength: 0)
                     if let trailing { trailing }
+                    // Copy the page's address.
+                    if tab.isWeb {
+                        button("link", help: "Copy Address") { browser.copyAddress() }
+                    }
                     // The site card (#1240), for a page on the web.
                     if tab.isWeb {
-                        button("slider.horizontal.3", help: "Site Settings") {
+                        button("switch.2", help: "Site Settings, Extensions and More") {
                             guard let under = line.view, let from = options.view else { return }
                             SiteCardPanel.toggle(for: tab, in: browser, under: under, button: from)
                         }

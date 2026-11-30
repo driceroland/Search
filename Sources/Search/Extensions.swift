@@ -2862,6 +2862,14 @@ private struct ExtensionButtons: View {
     }
 }
 
+/// An extension's icon with its badge, for the address bar's panel (SiteHub).
+@available(macOS 15.4, *)
+struct ExtensionTileIcon: View {
+    let button: Extensions.Button
+    let size: CGFloat
+    var body: some View { ExtensionIcon(button: button, size: size) }
+}
+
 /// An extension's icon with its badge in the corner.
 @available(macOS 15.4, *)
 private struct ExtensionIcon: View {

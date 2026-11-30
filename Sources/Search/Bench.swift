@@ -5979,7 +5979,11 @@ final class Bench {
             guard let tab = browser.active, !tab.isBlank else { answer(["error": "no page on screen"]); return }
             let deeper = request["security"] as? Bool == true
             // On the ground: off screen there is no glass to stand on.
-            let host = NSHostingView(rootView: AnyView(SiteCard(browser: browser, tab: tab, deeper: deeper) {}.fixedSize().background(Palette.ground)))
+            // "hub": the address bar's panel (SiteHub) instead.
+            let content: AnyView = request["hub"] as? Bool == true
+                ? AnyView(SiteHub(browser: browser, tab: tab) {}.fixedSize().background(Color(nsColor: .windowBackgroundColor)))
+                : AnyView(SiteCard(browser: browser, tab: tab, deeper: deeper) {}.fixedSize().background(Palette.ground))
+            let host = NSHostingView(rootView: content)
             host.frame = NSRect(origin: .zero, size: host.fittingSize)
             let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.appearance = NSApp.effectiveAppearance
