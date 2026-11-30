@@ -60,6 +60,8 @@ final class FollowFileTests: XCTestCase {
             "tabRowDoubleClickLikeTitleBar",
             // Pinned extensions at the address (#1793).
             "extensionsAtAddress",
+            // The sidebar's own sizes: rows, gaps and icons (savannah).
+            "sidebarSizes",
             // Bigger pinned squares with Roomier tabs (idea 1484).
             "roomySquares",
         ])
