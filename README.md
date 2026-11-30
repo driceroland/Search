@@ -159,8 +159,8 @@ MIT — see [LICENSE](LICENSE). Do what you want with the code. "Search" and the
 
 Spoof Mode applies **per website**, as in oasis and Prism. Turn it on for the
 site you're on with **View › Spoof Mode for This Site** (`⌥⌘S`), the switch
-in the site card (click the tab you're on), or the theater masks beside the
-address when the address bar is shown (right-click them for settings). The page
+in the site card (click the tab you're on), or the theater masks beside
+reload at the top of the tabs (right-click them for settings). The page
 reloads in the new mode. **Settings › Spoof Mode** lists the websites (each
 optionally with its subdomains), every feature switch, and the identity.
 Feature changes apply to open pages at once, frames included, without a reload.
