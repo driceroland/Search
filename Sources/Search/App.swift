@@ -834,7 +834,7 @@ struct ContentView: View {
     @ViewBuilder
     private var stage: some View {
         if browser.prefs.splitView {
-            SplitStage(browser: browser, corner: cardCorner, squareTop: rowsInCard, immersed: fullscreenTab?.id)
+            SplitStage(browser: browser, aheadDrawn: browser.aheadDrawn, corner: cardCorner, squareTop: rowsInCard, immersed: fullscreenTab?.id)
         } else if let tab = browser.active {
             Page(tab: tab, corner: cardCorner, squareTop: rowsInCard, browser: browser)
                 .overlay {

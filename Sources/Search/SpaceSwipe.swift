@@ -283,6 +283,13 @@ final class SpaceSwipe {
             browser.showAhead(id)
         }) { [weak self, weak browser] in
             guard let self, let browser, browser.spaceComing == id || id == browser.spaceID else { return }
+            // A web page the stage took halfway, at once. Search's own pages
+            // and an empty tab are SwiftUI's to draw, which nothing told:
+            // the last space's page stayed until the space was taken, a
+            // second after the key (#1845). Told now the rows stand still,
+            // not halfway: built there, a long Settings page held the slide,
+            // a third of a second the first time.
+            browser.aheadDrawn.value += 1
             self.landSoon(browser)
         }
     }
