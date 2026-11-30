@@ -2192,7 +2192,16 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 tab?.continueLoadAndVerify(url, state: state, view: view, token: token, waited: false)
             }
         }
-        if waking { whenExternalReady(for: url, token: token, load) } else { load(self) }
+        // Waking, its sign-ins first: session cookies lost with a network
+        // process that ended while it slept come back (idea 1518).
+        let store = view.configuration.websiteDataStore
+        if waking {
+            whenExternalReady(for: url, token: token) { tab in
+                SessionCookies.beforeLoad(in: store) { [weak tab] in tab.map(load) }
+            }
+        } else {
+            load(self)
+        }
     }
 
     private func continueLoadAndVerify(_ url: URL, state: Any?, view: PageView, token: UInt64, waited: Bool) {
