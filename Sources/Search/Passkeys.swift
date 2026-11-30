@@ -255,7 +255,11 @@ final class Passkeys: NSObject {
         }
     }
 
-    func perform(_ body: [String: Any], from caller: Caller, answer: @escaping ([String: Any]) -> Void) {
+    /// `delegated`: a frame from another site the page let ask for a
+    /// passkey with its iframe's allow="publickey-credentials-get", as the
+    /// standard has it, checked by the page's own frame (see delegates).
+    func perform(_ body: [String: Any], from caller: Caller, delegated: Bool = false,
+                 answer: @escaping ([String: Any]) -> Void) {
         // Switched off in Settings: what reaches here came through an
         // extension's page script, which the patch runs ahead of whatever the
         // setting — the site hears no, as it would from a browser without them.
@@ -300,8 +304,26 @@ final class Passkeys: NSObject {
         let pageHost = page?.host()?.lowercased()
         let suffix = Passkeys.publicSuffix.map { test in { (name: String) in test(name as CFString) } }
         let sameSite = pageHost.map { Registrable.sameSite($0, host, isSuffix: suffix) } ?? false
-        guard caller.mainFrame || (sameSite && page?.scheme?.lowercased() == scheme) else {
-            return refuse(answer, "NotAllowedError", "Passkeys can't be asked for from another site's frame.")
+        guard caller.mainFrame || delegated || (sameSite && page?.scheme?.lowercased() == scheme) else {
+            // Signing in, though, the page may hand over to a frame of
+            // another site, as Safari and Chrome let it: Meta's business
+            // pages sign in through a frame of accounts.meta.com (#1862).
+            // Only to sign in with a passkey, never to make one, only on a
+            // secure page, and only when the page's own frame says the
+            // frame was allowed. The site still hears it was a frame, and
+            // whose page it was in (topOrigin, below).
+            guard kind == "get", page?.scheme?.lowercased() == "https", let web = caller.web else {
+                return refuse(answer, "NotAllowedError", "Passkeys can't be asked for from another site's frame.")
+            }
+            let frameOrigin = "\(scheme)://\(host.contains(":") ? "[\(host)]" : host)" + (caller.origin.port == 0 ? "" : ":\(caller.origin.port)")
+            Passkeys.delegates(in: web, to: frameOrigin, page: page) { [weak self] allowed in
+                guard let self else { return }
+                guard allowed else {
+                    return self.refuse(answer, "NotAllowedError", "Passkeys can't be asked for from another site's frame.")
+                }
+                self.perform(body, from: caller, delegated: true, answer: answer)
+            }
+            return
         }
         // The page's own request comes from the page the tab has open. The
         // frame and its origin are what the page's process says they are;
@@ -616,6 +638,41 @@ final class Passkeys: NSObject {
         answer = nil
         prfKey = nil
     }
+
+    /// Whether the page in `web`, still at `page`, has an iframe from
+    /// `origin` it lets ask for a passkey: allow="publickey-credentials-get"
+    /// on it, for that frame's own origin or all. Asked of the page's frame in
+    /// Search's own world, where the site's scripts can't reach; only a
+    /// frame the page itself put there with that attribute counts, as the
+    /// page's permissions policy does in Safari. A frame inside a frame
+    /// isn't looked for: it is refused, as before.
+    static func delegates(in web: WKWebView, to origin: String, page: URL?, _ done: @escaping @MainActor (Bool) -> Void) {
+        web.callAsyncJavaScript(delegationScript, arguments: ["origin": origin], in: nil, in: Web.world) { [weak web] result in
+            MainActor.assumeIsolated {
+                // Still the same page: one gone on meanwhile answers nothing.
+                guard let web, Passkeys.committed(web) == page, case .success(let value) = result else { return done(false) }
+                done(value as? Bool == true)
+            }
+        }
+    }
+
+    static let delegationScript = """
+        for (const frame of document.querySelectorAll("iframe[allow]")) {
+          let from;
+          try { from = new URL(frame.getAttribute("src") || "", document.baseURI).origin; } catch (e) { continue; }
+          if (from !== origin) continue;
+          // The feature alone is the frame's own origin ('src'); a list
+          // must name it, or everyone.
+          const granted = (frame.getAttribute("allow") || "").split(";").some(part => {
+            const words = part.trim().split(/\\s+/);
+            if (words[0].toLowerCase() !== "publickey-credentials-get") return false;
+            const list = words.slice(1);
+            return list.length === 0 || list.some(word => word === "*" || word === "'src'" || word === origin);
+          });
+          if (granted) return true;
+        }
+        return false;
+        """
 
     private func refuse(_ answer: ([String: Any]) -> Void, _ name: String, _ message: String) {
         Passkeys.log.notice("refused: \(message, privacy: .public)")
