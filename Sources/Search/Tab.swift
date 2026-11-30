@@ -30,7 +30,7 @@ enum Web {
     @MainActor static func release(_ controller: WKUserContentController) {
         for name in [ScrollRelay.name, VeilRelay.name, FormRelay.name, ImageRelay.name, MediaKeys.name,
                      StoreRelay.name, PasskeyRelay.name, MiddleRelay.name, IconRelay.name, PopupGestureRelay.name, DuskRelay.name,
-                     TranslateRelay.name, PageDrafts.name, MeetPiPRelay.name] {
+                     TranslateRelay.name, PageDrafts.name, MeetPiPRelay.name, SelectionRelay.name] {
             controller.removeScriptMessageHandler(forName: name, contentWorld: world)
             controller.removeScriptMessageHandler(forName: name, contentWorld: .page)
         }
@@ -822,6 +822,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var imageFrame: WKFrameInfo? { images.frame }
     var searchName: (() -> String?)?
     var onSearch: ((Tab, String) -> Void)?
+    /// Go to a selected address, from the page's right-click menu.
+    var onGoTo: ((Tab, URL) -> Void)?
     /// Bookmark This Page in the page's right-click menu (Browser.bookmark),
     /// and whether the page is kept already, for its title.
     var onBookmark: ((Tab) -> Void)?
@@ -849,6 +851,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private let veils_ = VeilRelay()
     private let forms = FormRelay()
     private let images = ImageRelay()
+    private let selections = SelectionRelay()
     private let media = MediaKeys()
     /// Counting down once the page's sound stops, to give the media keys
     /// back (see MediaKeys.swift). One at most.
@@ -1220,6 +1223,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             guard let self else { return }
             self.onSearch?(self, text)
         }
+        web.onGoTo = { [weak self] url in
+            guard let self else { return }
+            self.onGoTo?(self, url)
+        }
         web.onFirstFrame = { [weak self] in
             self?.painted = true
             // A tab waking from sleep: this view is the page coming back.
@@ -1263,6 +1270,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         controller.add(relay, contentWorld: Web.world, name: ScrollRelay.name)
         controller.add(veils_, contentWorld: Web.world, name: VeilRelay.name)
         controller.add(images, contentWorld: Web.world, name: ImageRelay.name)
+        controller.add(selections, contentWorld: Web.world, name: SelectionRelay.name)
         controller.add(media, contentWorld: Web.world, name: MediaKeys.name)
         controller.add(shop, contentWorld: Web.world, name: StoreRelay.name)
         controller.add(iconChanges, contentWorld: Web.world, name: IconRelay.name)
@@ -1364,6 +1372,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         veils_.tab = self
         forms.tab = self
         images.tab = self
+        selections.tab = self
         media.tab = self
         shop.tab = self
         iconChanges.tab = self
@@ -1466,6 +1475,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             add(ImageRelay.keepMenu, .atDocumentStart, mainFrameOnly: false, in: Web.world)
         }
         add(ImageRelay.watch, .atDocumentStart, mainFrameOnly: false, in: Web.world)
+        // Every frame: Go to a selected address needs the selection as the
+        // menu opens, not as its item is chosen (GoToSelection.swift).
+        add(SelectionRelay.watch, .atDocumentStart, mainFrameOnly: false, in: Web.world)
         // Every frame, in Search's world: a paused video gives the media keys
         // back (see MediaKeys.swift).
         add(MediaKeys.watch, .atDocumentStart, mainFrameOnly: false, in: Web.world)
@@ -2768,6 +2780,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.onImage = nil
         web.pictureItems = nil
         web.onSearch = nil
+        web.onGoTo = nil
         web.stopLoading()
         // Every handler below is an empty closure rather than nil: some WebKit
         // builds (seen on macOS 14 and 15) call the handler without checking it,
@@ -3164,6 +3177,20 @@ final class PageView: WKWebView {
             item.target = self
             menu.insertItem(item, at: at)
         }
+        // Go to example.com (GoToSelection.swift): above Search with, when
+        // the words selected where the right-click was are an address, or
+        // have one in them. Told by the page just before this menu.
+        if Shared.prefs.goToSelection, onGoTo != nil,
+           let kept = selected, Date().timeIntervalSince(kept.at) < SelectedAddress.fresh,
+           let target = SelectedAddress.url(in: kept.text),
+           let search = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierSearchWeb" }) {
+            let item = NSMenuItem(title: SelectedAddress.title(for: target), action: #selector(goToSelection(_:)), keyEquivalent: "")
+            item.identifier = NSUserInterfaceItemIdentifier("SearchGoToSelection")
+            item.target = self
+            item.representedObject = target
+            menu.insertItem(item, at: search)
+        }
+        selected = nil
         // The bench's linkmenu: the item it names is chosen as the menu
         // comes up, the way a hand would choose it, and the menu goes.
         if Store.testing, let title = PageView.picking {
@@ -3224,6 +3251,14 @@ final class PageView: WKWebView {
     var searchName: (() -> String?)?
     var onSearch: ((String) -> Void)?
     private var selection: String?
+    /// Go to a selected address: the selection the page told of as the
+    /// right-click came (SelectionRelay), and when.
+    var onGoTo: ((URL) -> Void)?
+    private var selected: (text: String, at: Date)?
+    func keepSelection(_ text: String) { selected = (text, Date()) }
+    @objc private func goToSelection(_ item: NSMenuItem) {
+        if let url = item.representedObject as? URL { onGoTo?(url) }
+    }
     /// Bookmark This Page, or Edit Bookmark… once it is kept: with
     /// Settings › Bookmarks from the right-click menu on.
     var bookmarked: (() -> Bool)?

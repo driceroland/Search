@@ -1317,6 +1317,12 @@ final class Preferences: ObservableObject {
     @Published var bookmarksFromMenu: Bool {
         didSet { store.set(bookmarksFromMenu, forKey: "bookmarks.fromMenu") }
     }
+    /// Go to example.com in the page's right-click menu when the words
+    /// selected are an address, or have one in them, as Safari, Chrome and
+    /// Dia have it (GoToSelection.swift). On unless turned off.
+    @Published var goToSelection: Bool {
+        didSet { store.set(goToSelection, forKey: "menu.goToSelection") }
+    }
     /// Whether the bookmarks bar is in the column now: the bar shown, asked
     /// for there, and the tabs down a side. With the bar hidden it is hidden
     /// in the column too (Show Bookmarks Bar still says where it is); with
@@ -1966,6 +1972,7 @@ final class Preferences: ObservableObject {
         bookmarksIconsOnly = store.bool(forKey: "bookmarks.iconsOnly")
         bookmarksNewTabOnly = store.bool(forKey: "bookmarks.newTabOnly")
         bookmarksFromMenu = store.bool(forKey: "bookmarks.fromMenu")
+        goToSelection = store.object(forKey: "menu.goToSelection") as? Bool ?? true
         alwaysShowsDownloads = store.bool(forKey: "downloads.button")
         downloadsOpening = store.string(forKey: "downloads.open").flatMap(DownloadsOpening.init(rawValue:)) ?? .tab
         let links = store.object(forKey: "links.show") as? Bool ?? true

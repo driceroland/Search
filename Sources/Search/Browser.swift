@@ -8582,6 +8582,9 @@ final class Browser: NSObject, ObservableObject {
             // From a private tab, the search is private too (see open(_:foreground:atEnd:from:)).
             self.open(url, foreground: true, from: tab)
         }
+        // Go to a selected address: a new tab in front, as Search with
+        // opens its search, private from a private tab.
+        tab.onGoTo = { [weak self] tab, url in self?.open(url, foreground: true, from: tab) }
         tab.onStoreAdd = { [weak self] tab in self?.addFromStore(tab) }
         // The middle button on a link opens it beside the tab you are on, as
         // it does in every other browser (see MiddleRelay).

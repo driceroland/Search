@@ -1023,7 +1023,9 @@ struct SettingsPanel: View {
         case "bookmarks.bar": Switch(on: $prefs.bookmarksBar)
         case "bookmarks.iconsOnly": Switch(on: $prefs.bookmarksIconsOnly)
         case "bookmarks.newTabOnly": Switch(on: $prefs.bookmarksNewTabOnly)
-        case "bookmarks.fromMenu": Switch(on: $prefs.bookmarksFromMenu)
+        case "bookmarks.fromMenu":
+            Ticks(items: [("Bookmark", $prefs.bookmarksFromMenu),
+                          ("Go to selected address", $prefs.goToSelection)])
         case "bookmarks.side":
             Switch(on: Binding(
                 get: { prefs.bookmarksInSidebar },
