@@ -91,7 +91,7 @@ extension Browser {
             let ticket = turnTicket
             if !columnTurning { columnTurning = true }
             withAnimation(Motion.glide) {
-                if prefs.narrowStrip { prefs.narrowed = false } else { prefs.sideIcons.toggle() }
+                if prefs.narrowStrip { prefs.narrowed = false } else { prefs.turnIconsByFold() }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
                 guard let self, ticket == self.turnTicket else { return }
