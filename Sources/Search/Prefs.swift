@@ -695,6 +695,11 @@ final class Preferences: ObservableObject {
     @Published var switcherLeavesOutPins: Bool {
         didSet { store.set(switcherLeavesOutPins, forKey: "tabs.switcherLeavesOutPins") }
     }
+    /// Private tabs in a window of their own, one for each profile (see
+    /// Browsers.privateWindow). Off: in the window they were asked for in.
+    @Published var privateTabsInSeparateWindow: Bool {
+        didSet { store.set(privateTabsInSeparateWindow, forKey: "tabs.privateWindow") }
+    }
     /// Where a new tab goes in the row. Next unless asked for.
     @Published var newTabPlace: NewTabPlace {
         didSet { store.set(newTabPlace.rawValue, forKey: "tabs.newPlace") }
@@ -1725,6 +1730,7 @@ final class Preferences: ObservableObject {
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         swipeBackCloses = Retired.on("tabs.swipeBackCloses", store)
         mirrorsTabs = store.bool(forKey: "tabs.mirror")
+        privateTabsInSeparateWindow = store.bool(forKey: "tabs.privateWindow")
         newTabPlace = store.string(forKey: "tabs.newPlace").flatMap(NewTabPlace.init(rawValue:)) ?? .next
         startsFresh = store.bool(forKey: Preferences.freshKey)
         confirmsQuit = store.bool(forKey: Preferences.confirmQuitKey)

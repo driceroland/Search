@@ -191,7 +191,7 @@ extension Browsers {
         current.window?.animationBehavior = .none
         if let there = OneWindow.siblings(of: current).first(where: { $0.profileID == profile }) { return there }
         if let alone = all.last(where: { other in
-            other.profileID == profile && (other.isOpen || other.tucked) && !other.isPopup && other.mergeID == nil
+            other.profileID == profile && (other.isOpen || other.tucked) && other.regularWindow && other.mergeID == nil
                 && other.window?.styleMask.contains(.fullScreen) != true
         }) {
             alone.mergeID = group
@@ -285,7 +285,7 @@ private final class FullScreenTurn {
 
 extension Browser {
     /// Profiles in one window, in a window it applies to.
-    var merges: Bool { OneWindow.on && !isPopup }
+    var merges: Bool { OneWindow.on && regularWindow }
 
     /// Every space this window can go to, in order: its profile's, and with
     /// profiles in one window every profile's, profile by profile.
