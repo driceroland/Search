@@ -511,3 +511,27 @@ enum YouTubeAds {
         return rules
     }
 }
+
+// YouTube's settings menu (quality, speed, subtitles) scrolled to its end
+// handed the rest of the wheel to the page, which scrolled away under the
+// player (idea 1492). That is the web's scroll chaining, the same in plain
+// WebKit, Safari and Chrome: YouTube's scrolling panel (.ytp-panel,
+// overflow-y: auto) doesn't say overscroll-behavior: contain. Search says it
+// for that panel alone, on YouTube's own hosts, Shield on or off: the menu
+// scrolls as it did and stops at its end. Nothing else on the page changes —
+// overscroll-behavior on html or body is what once stopped wheel scrolling
+// in WebKit (see Swipe.calm), and this is on neither. Put as Hide Elements'
+// sheets are, adopted by the document, so YouTube's style-src can't refuse it.
+enum YouTubeMenus {
+    static let css = ".ytp-settings-menu .ytp-panel, .ytp-settings-menu .ytp-panel-menu { overscroll-behavior: contain; }"
+
+    @MainActor static var script: String {
+        """
+        (function () {
+          if (\(YouTubeAds.hostList(YouTubeAds.hostsThisRun)).indexOf(location.hostname) < 0) return;
+          \(Veiling.sheets)
+          window.__officeSheet('office-youtube-menus', '\(css)');
+        })();
+        """
+    }
+}

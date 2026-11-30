@@ -1528,6 +1528,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // (see YouTubeAds.swift). Every frame; each script does nothing in a
         // frame that isn't YouTube's.
         scripts += YouTubeAds.scripts(for: Dusk.host(of: url ?? pageAddress))
+        // YouTube's settings menu stops at its end instead of scrolling the
+        // page on (YouTubeMenus, idea 1492). Shield on or off; every frame,
+        // for players embedded elsewhere; nothing in a frame not YouTube's.
+        add(YouTubeMenus.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
         // The few sites whose ad-blocker test Shield answers (AdWalls.swift).
         scripts += AdWalls.scripts(for: Dusk.host(of: url ?? pageAddress))
         if !css.isEmpty {
