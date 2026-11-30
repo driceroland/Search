@@ -65,6 +65,7 @@ try:
 
     # A Clear undone: every tab with its own.
     c = sv.page("c1"); walk(c, "c2"); d = sv.page("d1"); walk(d, "d2")
+    sv.sp("select", id=keep)
     sv.sp("clear"); time.sleep(0.6); sv.sp("reopen"); time.sleep(1)
     for name in ("c2", "d2"):
         back = woken(name)

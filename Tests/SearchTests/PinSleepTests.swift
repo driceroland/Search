@@ -80,4 +80,50 @@ final class PinSleepTests: XCTestCase {
         XCTAssertNil(browser.awake(because: port), "Another port is another origin")
     }
 
+    func testKeepLoadedWakesOnlyTheChosenPinAndPersistsAcrossWindows() throws {
+        let target = URL(string: "about:blank#keep-loaded")!
+        let ordinary = URL(string: "about:blank#ordinary-pin")!
+        let pin = Tab()
+        let otherPin = Tab()
+        for (tab, url) in [(pin, target), (otherPin, ordinary)] {
+            browser.prepare(tab)
+            tab.restore(url: url, title: url.absoluteString)
+            browser.insert(tab, at: browser.tabs.count)
+            browser.pin(tab)
+        }
+        defer {
+            browser.unpin(pin)
+            browser.unpin(otherPin)
+        }
+
+        browser.setPinKeepLoaded(pin, true)
+        let web = try XCTUnwrap(pin.built)
+        XCTAssertFalse(pin.asleep)
+        XCTAssertTrue(otherPin.asleep)
+        XCTAssertEqual(Pins.defs().first { $0.id == pin.pinID }?.keepLoaded, true)
+
+        browser.select(pin)
+        browser.closeTab(pin)
+        XCTAssertNotEqual(browser.activeID, pin.id)
+        XCTAssertTrue(pin.built === web, "Switching away with Close Tab retains the web view")
+
+        browser.shut = true
+        XCTAssertEqual(browser.awake(because: pin), "pinned and set to keep loaded")
+        let defs = try XCTUnwrap(Pins.encode(Pins.defs()).flatMap(Pins.decode))
+        XCTAssertEqual(defs.first { $0.id == pin.pinID }?.keepLoaded, true)
+        XCTAssertNil(defs.first { $0.id == otherPin.pinID }?.keepLoaded)
+
+        let anotherWindow = Browser(record: WindowRecord())
+        defer { anotherWindow.closeAll() }
+        let restored = try XCTUnwrap(anotherWindow.tabs.first { $0.pinID == pin.pinID })
+        XCTAssertTrue(restored.keepsPinLoaded)
+        XCTAssertFalse(restored.asleep)
+
+        browser.setPinKeepLoaded(pin, false)
+        XCTAssertFalse(restored.keepsPinLoaded)
+        XCTAssertNil(Pins.defs().first { $0.id == pin.pinID }?.keepLoaded)
+        browser.closeTab(pin)
+        XCTAssertTrue(pin.asleep)
+    }
+
 }

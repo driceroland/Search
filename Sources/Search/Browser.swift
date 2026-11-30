@@ -1548,6 +1548,13 @@ final class Browser: NSObject, ObservableObject {
         writeSession(now: true)
     }
 
+    func setPinKeepLoaded(_ tab: Tab, _ on: Bool) {
+        guard tab.pin != nil, tabs.contains(where: { $0 === tab }), tab.keepsPinLoaded != on else { return }
+        tab.keepsPinLoaded = on
+        writeSession(now: true)
+        if on { tab.wake() }
+    }
+
     /// A pin put in its place: the squares, then the rows, then everything
     /// else. `first`: at the head of its kind rather than the end.
     private func settlePin(_ tab: Tab, first: Bool = false) {
@@ -1616,6 +1623,7 @@ final class Browser: NSObject, ObservableObject {
             newPin.pin = letter
             newPin.home = home
             newPin.pinID = pinID
+            newPin.keepsPinLoaded = tab.keepsPinLoaded
             newPin.listed = listed
             newPin.pinFolder = tab.pinFolder
             newPin.name = tab.name
@@ -2117,10 +2125,6 @@ final class Browser: NSObject, ObservableObject {
     /// The bulk close under way, whose tabs are remembered
     /// together (see closingTogether).
     private var batching: (id: UUID, kind: CloseKind)?
-    /// The last Clear, and the empty tab it left in front: an undo takes
-    /// that tab away again while it is still empty.
-    private var lastClear: (batch: UUID, blank: Tab.ID?)?
-
     private var bag = Set<AnyCancellable>()
     /// The minute-by-minute look for tabs to put to sleep, and the ear for
     /// macOS saying memory is short. See Sleep.swift.
@@ -2358,28 +2362,25 @@ final class Browser: NSObject, ObservableObject {
         // one beside the pins.
         let front = saved.tabs.isEmpty || saved.active < 0 ? nil
             : restored.active.flatMap { id in tabs.first { $0.id == id } } ?? tabs.first { $0.pin == nil } ?? tabs.first
-        guard let first = front else {
+        if let front {
+            activeID = front.id
+        } else {
             frontBlank()
-            return
         }
-        activeID = first.id
-        // Only the one you were looking at actually loads. Started hidden,
-        // it waits for the extensions, which load at once then, so that
+        // The tabs to load wait for the extensions on a hidden launch, so that
         // their scripts meant to run before the page's do (#199). On a
         // visible launch, waking waits one run-loop turn so the window paints
         // its first frame before WKWebView and its user scripts spin up.
         if #available(macOS 15.4, *), NSApp.isHidden, Extensions.shared.starting {
             Extensions.shared.whenStarted(within: 1.5) { [weak self] in
-                guard let self else { return }
-                for tab in self.tabs where self.visibleTabIDs.contains(tab.id) { _ = tab.wake() }
+                self?.wakeShown()
             }
         } else if !NSApp.isHidden && (!Store.testing || Store.measuring) {
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                for tab in self.tabs where self.visibleTabIDs.contains(tab.id) { _ = tab.wake() }
+                self?.wakeShown()
             }
         } else {
-            for tab in tabs where visibleTabIDs.contains(tab.id) { _ = tab.wake() }
+            wakeShown()
         }
     }
 
@@ -2646,7 +2647,7 @@ final class Browser: NSObject, ObservableObject {
                           home: (tab.home ?? tab.pending ?? tab.address)?.absoluteString ?? "",
                           title: tab.title, name: tab.name, listed: tab.listed ? true : nil,
                           folder: tab.listed ? tab.pinFolder : nil,
-                          pair: pinnedPair(of: tab)?.id)
+                          pair: pinnedPair(of: tab)?.id, keepLoaded: tab.keepsPinLoaded ? true : nil)
         }
     }
 
@@ -2697,6 +2698,7 @@ final class Browser: NSObject, ObservableObject {
             if tab.pin != def.letter { tab.pin = def.letter }
             if tab.name != def.name { tab.name = def.name }
             if tab.listed != (def.listed == true) { tab.listed = def.listed == true }
+            if tab.keepsPinLoaded != (def.keepLoaded == true) { tab.keepsPinLoaded = def.keepLoaded == true }
             tab.pinFolder = def.folder
             tab.home = URL(string: def.home)
             out.append(tab)
@@ -2724,6 +2726,7 @@ final class Browser: NSObject, ObservableObject {
             !pair.tabs.allSatisfy { id in tabs.contains { $0.id == id } }
         }
         splits += pinnedPairs(in: tabs, besides: splits)
+        wakeKeptPins()
         writeRow(session(tabs, active: activeID, groups: tabGroups, splits: splits), now: false)
     }
 
@@ -3849,8 +3852,8 @@ final class Browser: NSObject, ObservableObject {
     /// Ordinary tabs first. Falling back to the most recent tab of any kind
     /// meant closing one pin landed you on another pin, and ⌘W bounced
     /// between the two instead of getting you out of them.
-    private func leave(_ tab: Tab) {
-        let others = tabs.filter { $0.id != tab.id && !$0.asleep }
+    private func leave(_ tab: Tab, together: TabSplit? = nil) {
+        let others = tabs.filter { $0.id != tab.id && together?.contains($0.id) != true && !$0.asleep }
         let loose = others.filter { $0.pin == nil }
         if let back = (loose.isEmpty ? others : loose).max(by: { $0.touched < $1.touched }) {
             select(back)
@@ -3905,26 +3908,27 @@ final class Browser: NSObject, ObservableObject {
         // put down whole, below.
         let together = pinnedPair(of: tab)
         if together == nil { leaveSplit(tab) }
-        heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
-        dropQuestions(for: tab.id)
-        dropCertificateAsks(for: tab.id)
-        forgetCertificates(for: tab.id)
+        if !tab.keepsPinLoaded {
+            heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
+            dropQuestions(for: tab.id)
+            dropCertificateAsks(for: tab.id)
+            forgetCertificates(for: tab.id)
 
-        // A tab whose page is out in the little window takes the window with
-        // it. Left alone, the window would go on holding a page belonging to a
-        // tab that no longer exists.
-        if floating == tab.id { land(covering: false) }
+            // A floating page returns before the tab it belongs to is put down or closed.
+            if floating == tab.id { land(covering: false) }
+        }
 
-        // A pinned tab is not closed by ⌘W — it is put down. The letter keeps
-        // its place, the page is let go, and you land on whatever you were
-        // looking at before. Only Unpin takes it out of the row.
+        // ⌘W leaves the pin in the row and switches away. Keep Loaded pins
+        // retain their page, including when another pane of their split closes.
         if tab.pin != nil {
             // Put down is also gone home with Settings › Tabs › Pins stay on
             // their site, as Arc's pins are: the pin wakes on the page it was
             // pinned at, not wherever its links had taken it.
             let going = together.map { pair in tabs.filter { pair.contains($0.id) } } ?? [tab]
-            for each in going { each.rest(at: prefs.pinsGoHome || prefs.pinsPeek ? each.home : nil) }
-            leave(tab)
+            for each in going where !each.keepsPinLoaded {
+                each.rest(at: prefs.pinsGoHome || prefs.pinsPeek ? each.home : nil)
+            }
+            leave(tab, together: together)
             writeSession(now: true)
             return
         }
@@ -4084,16 +4088,23 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
-    /// Arc's Clear, on the line above the tabs that come and go: each of
-    /// them closed as ⌘W closes it, and all of it remembered as one, so a
-    /// single ⇧⌘T puts every tab back. Pins stay, and so does a tab group:
-    /// a section you named is one you are keeping. The page on screen goes
-    /// last, once an empty tab has taken its place: closed first, a
-    /// neighbour would wake only to be closed.
+    var canClearTabs: Bool {
+        let shown = visibleTabIDs
+        return tabs.contains { clears($0, keeping: shown) }
+    }
+
+    private func clears(_ tab: Tab, keeping shown: Set<Tab.ID>) -> Bool {
+        !shown.contains(tab.id) && tab.pin == nil && !tab.bench && group(of: tab) == nil
+    }
+
+    /// Close loose tabs in the background as one act, so a single ⇧⌘T brings them back.
     func clearTabs() {
-        let going = tabs.filter { $0.pin == nil && !$0.bench && group(of: $0) == nil }
+        let shown = visibleTabIDs
+        let going = tabs.filter { clears($0, keeping: shown) }
         guard !going.isEmpty else { return }
-        closingTogether { batch in clear(going, batch: batch) }
+        closingTogether { _ in
+            for tab in going { close(tab) }
+        }
     }
 
     /// Tabs closed as one act: remembered together, so
@@ -4107,21 +4118,6 @@ final class Browser: NSObject, ObservableObject {
             if let at = ghosts.lastIndex(where: { $0.batch == batch && $0.was == was }) { ghosts[at].front = true }
         }
         close(batch)
-    }
-
-    private func clear(_ going: [Tab], batch: UUID) {
-        lastClear = (batch, nil)
-        for tab in going where !visibleTabIDs.contains(tab.id) { close(tab) }
-        let onScreen = going.filter { visibleTabIDs.contains($0.id) }
-        // Already an empty tab in front: that is where Clear leaves you.
-        guard !onScreen.isEmpty, !(onScreen.count == 1 && onScreen[0].isBlank) else { return }
-        // After the others went, so it can't reuse an empty one among them.
-        // It may still reuse one of yours, in a group: that one is yours to
-        // keep, and only a tab Clear made is taken away again by the undo.
-        let had = Set(tabs.map(\.id))
-        newTab()
-        lastClear = (batch, activeID.flatMap { had.contains($0) ? nil : $0 })
-        for tab in onScreen where tab.id != activeID { close(tab) }
     }
 
     /// A link let go of over the tabs becomes a tab among them.
@@ -4191,8 +4187,7 @@ final class Browser: NSObject, ObservableObject {
     /// it stood just before that tab left it; a closed group comes back
     /// with its first tab, named as it was. They come back asleep, as last
     /// session's tabs do, but for the one you were on, which comes back in
-    /// front; the empty tab Clear left there goes, if nothing has been
-    /// typed into it. Closed from somewhere else, a pin say, you stay there.
+    /// front. When the active tab stayed open, undo leaves focus where it is.
     private func reopen(batch: UUID) {
         let members = ghosts.filter { $0.batch == batch }
         ghosts.removeAll { $0.batch == batch }
@@ -4230,13 +4225,6 @@ final class Browser: NSObject, ObservableObject {
         }
         if regrouped { arrangeGroupedTabs() }
         if let front { select(front) }
-        if let clear = lastClear, clear.batch == batch, let id = clear.blank,
-           let blank = tabs.first(where: { $0.id == id }), blank.isBlank, blank.draft.isEmpty, activeID != id {
-            close(blank)
-        }
-        // Only this Clear's own undo lets its empty tab go: a Close Group
-        // made after it, undone first, leaves the Clear's still to undo.
-        if lastClear?.batch == batch { lastClear = nil }
         rememberSession()
     }
 
@@ -4903,6 +4891,7 @@ final class Browser: NSObject, ObservableObject {
             // card, as ⌘W puts one down, without taking you anywhere; a tab
             // in a group is put away the same way (closeTab).
             if tab.pin != nil || putsAway(tab), id != activeID, partner == nil {
+                if tab.keepsPinLoaded { return }
                 tab.rest()
                 writeSession(now: true)
                 return switcher.redraw()

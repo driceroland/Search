@@ -231,7 +231,7 @@ struct IconTile: View {
     private var ground: some View {
         if live {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(greys.pinLive)
+                .activeTabBackground(greys.pinLive, highlighted: prefs.highlightsActiveTab)
                 .modifier(LiveMatch(id: LivePill.id(browser), in: pill))
         } else if browser.selectedTabIDs.contains(tab.id) {
             RoundedRectangle(cornerRadius: 9, style: .continuous).fill(greys.wash)
@@ -320,7 +320,7 @@ struct IconPair: View {
             .background {
                 if focused == tab.id {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(greys.pinLive)
+                        .activeTabBackground(greys.pinLive, highlighted: prefs.highlightsActiveTab)
                         .padding(2)
                         .modifier(LiveMatch(id: LivePill.id(browser), in: pill))
                 }
