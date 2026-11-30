@@ -7307,7 +7307,8 @@ final class Browser: NSObject, ObservableObject {
     /// a ⌃-click is a right-click to AppKit, not a click the card's button
     /// can be counted on to take. From #358, by oddharsh.
     func clickTabSwitcher(at point: CGPoint) -> Bool {
-        tabSwitcher.click(at: point) { commitTabSwitch(picking: $0) }
+        tabSwitcher.click(at: point, pick: { commitTabSwitch(picking: $0) },
+                          close: { [self] in act(.close, onCard: $0, in: tabSwitcher) })
     }
 
     func commitTabSwitch(picking id: Tab.ID? = nil) {
