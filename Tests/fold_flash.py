@@ -1,18 +1,9 @@
 #!/usr/bin/env python3
 """⌘S without a flash of empty page, in a hidden probe.
 
-Build first (`./build.sh`), then `python3 Tests/fold_flash.py`. It uses the
-split suite's harness: started hidden in a world of its own, no window shown,
-moved or resized, everything removed afterwards.
-
-Hiding the column gives the page the column's room. Given it as the slide
-started, the page grew while it slid, and the part WebKit had not drawn yet
-at the new size came in from the far edge as a bar of the web view's own
-ground, black or white with the theme. The page now takes its new size
-before the column moves, and keeps it through the slide; showing the column
-slides over a page still at its size, which gives up the room only once the
-slide is over. Read through the bench's `foldtime`: the page's width and
-whether the column is folded at the end of each pass of the main run loop.
+Build first (`./build.sh`), then `python3 Tests/fold_flash.py`. A hidden probe
+records the column and WebKit viewport on the same display frames. Opening
+and closing the sidebar both change the viewport across the slide.
 """
 import sys
 import time
@@ -25,35 +16,21 @@ sv.use("fold-flash")
 t = sv.T()
 
 
-def fold():
-    return sv.cmd({"do": "foldtime"})
-
-
 def check(label):
-    a = fold()
-    passes = a["passes"]
-    widths = [p["page"] for p in passes]
-    t.ok(f"{label} hide: folded", a["folded"], a)
-    final = widths[-1] if widths else 0
-    t.ok(f"{label} hide: the page is wider", final > a["pageBefore"], (a["pageBefore"], final))
-    sliding = [i for i, p in enumerate(passes) if p["folded"]]
-    grown = [i for i, p in enumerate(passes) if p["page"] == final]
-    start = sliding[0] if sliding else -1
-    if grown and sliding:
-        print(f"  {label}: page grown at {passes[grown[0]]['at']:.0f} ms, column moving at {passes[start]['at']:.0f} ms")
-    t.ok(f"{label} hide: the page has its new width a pass before the column moves",
-         bool(grown) and grown[0] < start, [(p["at"], p["page"], p["folded"]) for p in passes])
-    t.ok(f"{label} hide: …and keeps it through the slide",
-         all(passes[i]["page"] == final for i in sliding), [(p["at"], p["page"], p["folded"]) for p in passes])
-    time.sleep(0.6)
-    b = fold()
-    passes = b["passes"]
-    t.ok(f"{label} show: out", not b["folded"], b)
-    narrowed = [p for p in passes if p["page"] < b["pageBefore"]]
-    first = narrowed[0]["at"] if narrowed else 9999
-    t.ok(f"{label} show: the page keeps its width until the slide is over ({first} ms)", first >= 250,
-         [(p["at"], p["page"], p["folded"]) for p in passes])
-    time.sleep(0.6)
+    for slides in (False, True):
+        run = sv.cmd({"do": "foldframes", "times": 2, "track": True, "slides": slides})
+        style = "slide" if slides else "spring"
+        for press in run["presses"]:
+            hiding = not press["was"]
+            widths = press["pageWidths"]
+            track = [f for f in press["track"] if "pageSize" in f and "column" in f]
+            together = sum(a["pageSize"][0] != b["pageSize"][0] and a["column"] != b["column"]
+                           for a, b in zip(track, track[1:]))
+            name = f"{label} {style} {'hide' if hiding else 'show'}"
+            t.ok(f"{name}: the page {'widens' if hiding else 'narrows'}",
+                 len(widths) > 1 and (widths[-1] > widths[0]) == hiding, widths)
+            t.ok(f"{name}: the page resizes as the column moves", together >= 4, together)
+            t.ok(f"{name}: the page background stays solid", press["middle"]["clearPages"] == 0)
 
 
 def twice(label):

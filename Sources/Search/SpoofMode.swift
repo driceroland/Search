@@ -14,10 +14,9 @@ enum SpoofMode {
   static let marker = "/* Oasis activity privacy"
 
   /// Builds the page-world script for one set of preferences.
-  /// `resolution` and `pixelRatio`: the display the fullscreen lock lays the
-  /// page out at (PageView.spoofLocked), reported as the screen.
-  static func source(_ settings: SpoofSettings, resolution: CGSize = .zero, pixelRatio: CGFloat = 2,
-                     locked: Bool = false) -> String {
+  /// `display` is captured once for a share and used for both page layout
+  /// and the size exposed to the document.
+  @MainActor static func source(_ settings: SpoofSettings, display: SpoofLock.Display? = nil) -> String {
     var options: [String: Any] = [
       "focusVisibility": settings.focusVisibility, "fullscreen": settings.fullscreen,
       "keyboard": settings.keyboard, "clipboardEvents": settings.clipboardEvents,
@@ -28,10 +27,10 @@ enum SpoofMode {
       // Real fullscreen requests still work, as in oasis on Chromium; the
       // page goes on seeing a full-screen document either way.
       "realFullscreen": true,
-      "resolution": ["width": Int(resolution.width), "height": Int(resolution.height)],
+      "resolution": ["width": Int(display?.size.width ?? 0), "height": Int(display?.size.height ?? 0)],
       // The page is laid out at `resolution` and scaled to fit (SpoofLock).
-      "locked": locked && settings.fullscreen && resolution.width > 0,
-      "pixelRatio": Double(pixelRatio),
+      "locked": display != nil && settings.fullscreen,
+      "pixelRatio": Double(display?.scale ?? 1),
     ]
     options["identity"] = settings.identity?.scriptValue ?? NSNull()
     let data = (try? JSONSerialization.data(withJSONObject: options, options: [.sortedKeys])) ?? Data("{}".utf8)
@@ -43,9 +42,8 @@ enum SpoofMode {
   /// For one frame at a time, evaluated into frames already on screen. Ends
   /// in a plain value: WebKit reports a script whose result it cannot carry
   /// back (undefined) as a failure, which read as the frame being gone.
-  @MainActor static func frameSource(_ settings: SpoofSettings, window: NSWindow?, locked: Bool) -> String {
-    let display = SpoofLock.display(for: window)
-    return source(settings, resolution: display.size, pixelRatio: display.scale, locked: locked).replacingOccurrences(of: "install(window);", with: "install(window, false);") + "\ntrue;"
+  @MainActor static func frameSource(_ settings: SpoofSettings, display: SpoofLock.Display?) -> String {
+    source(settings, display: display).replacingOccurrences(of: "install(window);", with: "install(window, false);") + "\ntrue;"
   }
 
   private static let template = #"""

@@ -17,7 +17,12 @@ final class Lights: NSObject {
     /// Where the close button's centre goes, from the window's top-left: where
     /// a unified toolbar put it, which Metrics.lights and sideLights are
     /// measured from. Down the strip's middle, however tall it is.
-    static var centre: CGPoint { CGPoint(x: 26, y: Metrics.strip / 2) }
+    // [savannah]: where a window without a toolbar has them, 16 in from the
+    // edge as in other apps, not a toolbar's 26 (the row's gaps below give
+    // back the same 10, see Metrics.lights and sideLights).
+    static var centre: CGPoint { CGPoint(x: 16, y: Metrics.strip / 2) }
+    /// Stacked down the column of icons: its middle, as before.
+    static let stackedX: CGFloat = 26
 
     private static var kept: [ObjectIdentifier: Lights] = [:]
 

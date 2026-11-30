@@ -20,8 +20,9 @@ import WebKit
 // the tint and the grain. The tint is the space's own colour or gradient:
 // the wash the column, the strip and the bars lay over a solid ground is
 // far too faint to read on glass, so on glass they leave it out and the
-// glass wears the colour instead, once, under all of them. Transparency
-// takes the colour off, down to the glass alone; the blur is always whole.
+// glass wears the colour instead, once, under all of them. With Liquid
+// Glass, Transparency adjusts a neutral backing beneath the space's colour.
+// Frosted glass fades the tint as Transparency rises.
 // Transparency and Grain are chosen where the colour is, in the space's
 // Colour… (see SpaceLookPicker), and hold for every space; with spaces off,
 // where there is no Colour…, in Settings under Glass.
@@ -77,8 +78,7 @@ extension Browser {
 }
 
 /// The glass the card and the column sit on, tinted with the space's
-/// colour or gradient (its menu › Colour…), or the plain ground for a space
-/// with none, as much as Transparency leaves, under the Grain.
+/// colour or gradient (its menu › Colour…), under the Grain.
 struct GlassGround: View {
     @ObservedObject var prefs: Preferences
     let look: SpaceLook?
@@ -98,22 +98,31 @@ struct GlassGround: View {
     /// How much of the colour lies on the glass. The clear half of the
     /// slider is as it always was, the default at its middle unchanged; the
     /// other half goes on from there to all but solid.
-    static func tintOpacity(clear: Double) -> Double {
+    static func tintOpacity(clear: Double, style: GlassStyle) -> Double {
+        if style.usesLiquidGlass { return mostTint }
         let clear = min(1, max(0, clear))
         if clear >= 0.5 { return (1 - clear) * mostTint }
         let half = 0.5 * mostTint
         return half + (solidTint - half) * (0.5 - clear) / 0.5
     }
+    /// Keep bright wallpaper from washing out the dark sidebar at full
+    /// transparency. The backing changes independently of the space tint.
+    private var backingOpacity: Double {
+        let minimum = scheme == .dark ? 0.50 : 0.08
+        return minimum + (Self.solidTint - minimum) * (1 - prefs.glassClear)
+    }
+
     /// Grain at one: past the gradient's faint grain, and no further than
     /// still reads as glass rather than as noise.
     static let mostGrain = 0.113
 
     var body: some View {
         ZStack {
-            // The blur is always whole; Transparency takes the colour off it,
-            // down to the glass alone.
             material
-            tint.opacity(Self.tintOpacity(clear: prefs.glassClear))
+            if prefs.glassStyle.usesLiquidGlass {
+                Palette.frame.opacity(backingOpacity)
+            }
+            tint.opacity(Self.tintOpacity(clear: prefs.glassClear, style: prefs.glassStyle))
             if prefs.glassGrain > 0 {
                 Image(nsImage: Grain.tile)
                     .resizable(resizingMode: .tile)
@@ -134,8 +143,6 @@ struct GlassGround: View {
         }
     }
 
-    /// The colour itself, at its full strength: Transparency says how much
-    /// of it lies on the glass.
     /// Toned as the wash tones it (Subtle, Rich or Vivid), so a space keeps
     /// the hue it has without glass.
     @ViewBuilder private var tint: some View {
@@ -151,7 +158,7 @@ struct GlassGround: View {
             .id(gradient)
             .transition(.opacity)
         default:
-            Palette.frame
+            if !prefs.glassStyle.usesLiquidGlass { Palette.frame }
         }
     }
 }
@@ -332,6 +339,8 @@ enum GlassStyle: String, CaseIterable, Identifiable {
 
     /// Liquid Glass is the Mac's from macOS 26; before that there is only
     /// frosted, and the choice isn't offered.
+    var usesLiquidGlass: Bool { self == .liquid && Self.liquidAvailable }
+
     static var liquidAvailable: Bool {
         if #available(macOS 26, *) { return true }
         return false

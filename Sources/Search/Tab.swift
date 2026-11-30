@@ -1048,8 +1048,14 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// it — which is the difference between a browser that starts in half a
     /// second with twenty tabs and one that doesn't.
     private(set) var pending: URL? {
-        didSet { if pending == nil, oldValue != nil { TidyTitles.saw(self) } }
+        didSet {
+            if pending == nil, oldValue != nil {
+                if manuallyUnloaded { manuallyUnloaded = false }
+                TidyTitles.saw(self)
+            }
+        }
     }
+    @Published private(set) var manuallyUnloaded = false
 
     /// For a tab put to sleep for not being looked at: the page's own history
     /// — the back list, the page, where it was scrolled to — handed to the
@@ -1429,8 +1435,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // in the page's own world and every frame, so nothing the page runs
         // sees the browser before it does. Part of this list rather than
         // added beside it, or the next navigation's re-arming took it away.
-        if let spoofed = SpoofStore.shared.script(for: url ?? pageAddress, window: built?.window,
-                                                 sharing: spoof.sharing.locksPage) {
+        if let spoofed = SpoofStore.shared.script(for: url ?? pageAddress,
+                                                 sharedDisplay: spoof.sharing.lockedDisplay) {
             add(spoofed, .atDocumentStart, mainFrameOnly: false, in: .page)
             add(SpoofTab.tracker, .atDocumentStart, mainFrameOnly: false, in: SpoofTab.world)
         }
@@ -1930,7 +1936,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// and nothing fetched.
     /// Given `state`, a closed tab's keepsake, the view built to wake it
     /// opens with that history, as a tab that slept does.
-    func restore(url: URL, title: String, name: String? = nil, state: Any? = nil) {
+    func restore(url: URL, title: String, name: String? = nil, state: Any? = nil, manuallyUnloaded: Bool = false) {
         if let own = InternalPage(url: url) {
             self.name = name
             show(own)
@@ -1940,6 +1946,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         self.title = title
         self.name = name
         pending = url
+        if self.manuallyUnloaded != manuallyUnloaded { self.manuallyUnloaded = manuallyUnloaded }
         memory = state
         adoptIcon()
     }
@@ -1999,12 +2006,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// view built to wake it opens the same page, at the same place, with
     /// Back still going back. What was typed and not sent is the one thing
     /// that can't come back, which is why the browser asks `unsaved` first.
-    func sleep(picture: Data?) {
+    func sleep(picture: Data?, manual: Bool = false) {
         guard let url = address, let built else { return }
         memory = built.interactionState
         // A private tab's stays in memory: nothing of one is written down.
         self.picture = picture.map { KeptPicture($0, inMemory: shy) }
         pending = url
+        if manual { manuallyUnloaded = true }
         stale = false
         pull = nil
         discard()
@@ -2986,22 +2994,23 @@ final class PageView: WKWebView {
     /// fit what it is given, centred, with bars on the sides left over — as
     /// oasis did on Chromium. Whoever sizes the page keeps asking for the
     /// space it has; the page fits itself in it.
-    var spoofLocked = false {
-        didSet { if spoofLocked != oldValue { relock() } }
+    var spoofDisplay: SpoofLock.Display? {
+        didSet { if spoofDisplay != oldValue { relock() } }
     }
+    var spoofLocked: Bool { spoofDisplay != nil }
     /// The frame lockSpace for, before the lock fitted the page into it.
     private var lockSpace: NSRect?
     /// Search's own zoom for the page, held while the lock sets the scale.
     private var ownZoom: CGFloat = 1
     /// The display size the lock lays the page out at.
-    private(set) var lockedSize: CGSize = .zero
+    var lockedSize: CGSize { spoofDisplay?.size ?? .zero }
 
     override var frame: NSRect {
         get { super.frame }
         set {
             lockSpace = newValue
-            guard spoofLocked else { super.frame = newValue; return }
-            fitLocked(in: newValue)
+            guard let spoofDisplay else { super.frame = newValue; return }
+            fitLocked(spoofDisplay.size, in: newValue)
         }
     }
 
@@ -3013,21 +3022,18 @@ final class PageView: WKWebView {
         }
     }
 
-    /// The lock turned on or off, or the display under the page changed.
+    /// The share's display was fixed or released.
     func relock() {
         let space = lockSpace ?? super.frame
-        if spoofLocked {
-            fitLocked(in: space)
+        if let spoofDisplay {
+            fitLocked(spoofDisplay.size, in: space)
         } else {
-            lockedSize = .zero
             if super.frame != space { super.frame = space }
             if abs(super.pageZoom - ownZoom) > 0.001 { super.pageZoom = ownZoom }
         }
     }
 
-    private func fitLocked(in space: NSRect) {
-        let size = SpoofLock.resolution(for: window)
-        lockedSize = size
+    private func fitLocked(_ size: CGSize, in space: NSRect) {
         let fitted = SpoofLock.fit(size, in: space)
         if super.frame != fitted.frame { super.frame = fitted.frame }
         if abs(super.pageZoom - fitted.scale) > 0.001 { super.pageZoom = fitted.scale }
@@ -3616,8 +3622,6 @@ final class PageView: WKWebView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        // Another window can be on another display, of another size.
-        if spoofLocked { relock() }
         gateTrackingAreas()
         // In sight now: a load waiting its turn starts (LoadTurns), and so
         // does a try at a site that couldn't be found (DNSRetry).

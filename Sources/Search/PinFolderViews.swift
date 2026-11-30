@@ -34,7 +34,7 @@ struct PinFolderHeading: View {
     }
 
     /// The width a tab row gives its site's icon (SideRow's Mark).
-    private var mark: CGFloat { prefs.roomyTabs ? 17 : 15 }
+    private var mark: CGFloat { prefs.sideMark(pinned: true) }
 
     private var editing: Bool { interactive && browser.editingPinFolder == folder.id }
 
@@ -143,7 +143,7 @@ struct PinFolderHeading: View {
     /// High contrast text, as a tab's title is.
     private func titleColour(hovering: Bool) -> Color {
         if prefs.highContrastText { return Palette.ink }
-        return hovering ? Palette.ink.opacity(0.7) : Palette.muted
+        return hovering ? Palette.ink.opacity(0.7) : greys.controlInk
     }
 
     /// A live folder's feed, or that its last fetch failed: nothing louder.

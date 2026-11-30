@@ -466,11 +466,77 @@ final class Preferences: ObservableObject {
     @Published var showsPlayer: Bool {
         didSet { store.set(showsPlayer, forKey: "sidebar.player") }
     }
-    /// One tab's line in the column, and the size its title is set in.
-    var sideRow: CGFloat { iconColumn ? Metrics.iconTile : roomyTabs ? 36 : 28 }
-    var sideTitle: CGFloat { roomyTabs ? 14 : 12.5 }
-    /// A pinned square at its tallest in the column (SideBar.square).
-    var pinSquare: CGFloat { SideBar.square(roomy: roomyTabs, squares: roomySquares) }
+    var sideInset: CGFloat { iconColumn ? 10 : sidebarSize(.inset) }
+    var sideRow: CGFloat { iconColumn ? Metrics.iconTile : sidebarSize(.tabHeight) }
+    var sideTitle: CGFloat { iconColumn ? defaultSidebarSize(.tabText) : sidebarSize(.tabText) }
+    var sideRowGap: CGFloat { iconColumn ? 2 : sidebarSize(.tabSpacing) }
+    var pinSquare: CGFloat { sidebarSize(.pinHeight) }
+
+    func sideMark(pinned: Bool) -> CGFloat {
+        if iconColumn { return defaultSidebarSize(.tabIcon) }
+        return sidebarSize(pinned ? .pinnedTabIcon : .tabIcon)
+    }
+
+    func pinMark(in tileSize: CGFloat) -> CGFloat {
+        if let custom = sidebarSizes[SidebarMeasure.pinIcon.rawValue] {
+            return min(CGFloat(custom), tileSize)
+        }
+        return tileSize * 16 / 34
+    }
+
+    @Published private(set) var sidebarSizes: [String: Double] {
+        didSet {
+            if sidebarSizes.isEmpty { store.removeObject(forKey: SidebarMeasure.settingsKey) }
+            else { store.set(sidebarSizes, forKey: SidebarMeasure.settingsKey) }
+        }
+    }
+
+    func sidebarSize(_ measure: SidebarMeasure) -> CGFloat {
+        if measure == .width { return max(sideWidth, sidebarRange(measure).lowerBound) }
+        return sidebarSizes[measure.rawValue].map { CGFloat($0) } ?? defaultSidebarSize(measure)
+    }
+
+    func sidebarRange(_ measure: SidebarMeasure) -> ClosedRange<CGFloat> {
+        if measure == .width, narrowsToIcons { return Metrics.narrowLine...Metrics.sideMax }
+        return measure.range
+    }
+
+    func setSidebarSize(_ value: CGFloat, for measure: SidebarMeasure) {
+        guard value.isFinite else { return }
+        let range = sidebarRange(measure)
+        let value = min(range.upperBound, max(range.lowerBound, value))
+        if measure == .width {
+            sideWidth = value
+            narrowed = false
+        } else {
+            sidebarSizes[measure.rawValue] = Double(value)
+        }
+    }
+
+    func resetSidebarSizes() {
+        sidebarSizes = [:]
+        sideWidth = Metrics.side
+        narrowed = false
+    }
+
+    private func defaultSidebarSize(_ measure: SidebarMeasure) -> CGFloat {
+        switch measure {
+        case .width: return Metrics.side
+        case .inset: return 10
+        case .tabSpacing: return 2
+        case .pinSpacing: return 4
+        case .topBar: return Metrics.fullStrip
+        case .navigationButton: return 26
+        case .addressHeight, .tabHeight: return roomyTabs ? 36 : 28
+        case .addressText: return 13
+        case .addressButton: return 22
+        case .tabText: return roomyTabs ? 14 : 12.5
+        case .tabIcon, .pinnedTabIcon: return roomyTabs ? 17 : 15
+        case .pinIcon: return pinSquare * 16 / 34
+        case .pinHeight: return SideBar.square(roomy: roomyTabs, squares: roomySquares)
+        }
+    }
+
     /// How wide the column is. Pulled by its edge, and remembered.
     @Published var sideWidth: CGFloat {
         didSet { store.set(Double(sideWidth), forKey: "sidebar.width") }
@@ -529,11 +595,8 @@ final class Preferences: ObservableObject {
     @Published var glassGrain: Double {
         didSet { store.set(glassGrain, forKey: "window.glass.grain") }
     }
-    /// How see-through the glass is: nought, as much of the space's colour
-    /// as glass takes (GlassGround.mostTint); one, the glass alone, frosted,
-    /// with no colour and no dimming over what shows through. The blur
-    /// itself is always there. Chosen in the space's Colour…
-    /// (SpaceLookPicker), or in Settings with spaces off.
+    /// How see-through the glass is. Liquid Glass varies the neutral
+    /// backing, while Frosted varies the space tint (see GlassGround).
     @Published var glassClear: Double {
         didSet { store.set(glassClear, forKey: "window.glass.clear") }
     }
@@ -1668,6 +1731,7 @@ final class Preferences: ObservableObject {
         narrowed = store.bool(forKey: "sidebar.narrowed")
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         showsPlayer = Retired.on("sidebar.player", store)
+        sidebarSizes = SidebarMeasure.read(store)
         let width = store.object(forKey: "sidebar.width") as? Double ?? Double(Metrics.side)
         sideWidth = min(Metrics.sideMax, max(Metrics.sideMin, CGFloat(width)))
         cards = store.object(forKey: "layout.cards") as? Bool ?? true
@@ -2031,6 +2095,7 @@ final class Preferences: ObservableObject {
         take(\.foldStaysPut, store.bool(forKey: "sidebar.foldStays"))
         take(\.narrowsToIcons, Retired.on("sidebar.narrowIcons", store))
         take(\.narrowed, store.bool(forKey: "sidebar.narrowed"))
+        take(\.sidebarSizes, SidebarMeasure.read(store))
         take(\.sideWidth, "sidebar.width", (store.object(forKey: "sidebar.width") as? Double).map { CGFloat($0) }
             .flatMap { (Metrics.sideMin...Metrics.sideMax).contains($0) ? $0 : nil }, or: Metrics.side)
         take(\.sidePanelWidth, "sidepanel.width", (store.object(forKey: "sidepanel.width") as? Double).map { CGFloat($0) }

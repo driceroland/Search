@@ -81,6 +81,8 @@ struct Greys {
     /// The faintest ink, New tab's, the same way: on Vivid the opaque grey
     /// all but vanished into the colour.
     let faint: Color
+    /// Secondary icons and labels, such as the address bar's buttons.
+    let controlInk: Color
     /// The hover of something that rests on `tile` (a pinned square): a
     /// step above it, short of `pinLive`. The plain `hover` is no darker
     /// than `tile` on the white (0.035 against 0.035), so a pin under the
@@ -95,11 +97,26 @@ struct Greys {
     static let white = Greys(wash: shade(0.063, 0.073), hover: shade(0.035, 0.045),
                              tile: shade(0.063, 0.073).opacity(0.55), pinLive: shade(0.10, 0.112),
                              washOnTile: shade(0.0294, 0.0342), hoverOnTile: shade(0.004, 0.005),
-                             muted: shade(0.45, 0.5281), faint: shade(0.17, 0.236))
+                             muted: shade(0.45, 0.5281), faint: shade(0.17, 0.236), controlInk: Palette.muted)
     static let frame = Greys(wash: shade(0.0628, 0.0865), hover: shade(0.0419, 0.0595),
                              tile: shade(0.0314, 0.0432), pinLive: shade(0.0995, 0.1243),
                              washOnTile: shade(0.0324, 0.0452), hoverOnTile: shade(0.0108, 0.0169),
-                             muted: shade(0.4241, 0.5459), faint: shade(0.1309, 0.2649))
+                             muted: shade(0.4241, 0.5459), faint: shade(0.1309, 0.2649), controlInk: Palette.muted)
+
+    /// Lift the controls over the dark glass while letting the space tint
+    /// show through. The window's glass and tint are drawn separately.
+    private static let liquidDark = Greys(wash: .white.opacity(0.13), hover: .white.opacity(0.10),
+                                         tile: .white.opacity(0.085), pinLive: .white.opacity(0.17),
+                                         washOnTile: .white.opacity(0.0492), hoverOnTile: .white.opacity(0.0164),
+                                         muted: .white.opacity(0.63), faint: .white.opacity(0.36),
+                                         controlInk: .white.opacity(0.65))
+
+    @MainActor static func chrome(for browser: Browser, onFrame: Bool = false, scheme: ColorScheme) -> Greys {
+        if scheme == .dark && browser.glassy && browser.prefs.glassStyle.usesLiquidGlass {
+            return liquidDark
+        }
+        return onFrame ? .frame : .white
+    }
 
     private static func shade(_ light: CGFloat, _ dark: CGFloat) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
@@ -220,8 +237,11 @@ enum Metrics {
     /// up with. Shorter tab bar, with the tabs across the top, takes it down
     /// to a few points above and below the 28-point tabs: a strip, not a
     /// toolbar. The column keeps the full band, as its first row shares it.
+    static let fullStrip: CGFloat = 52
     @MainActor static var strip: CGFloat {
-        Shared.prefs.compactStrip && !Shared.prefs.sidebar ? 36 : 52
+        let prefs = Shared.prefs
+        if prefs.sidebar, !prefs.iconColumn, !prefs.toolbar { return prefs.sidebarSize(.topBar) }
+        return prefs.compactStrip && !prefs.sidebar ? 36 : fullStrip
     }
     /// With the tabs down the side the page is a card: this far from the
     /// window's edges (and from the column, folded away), and its corners
@@ -240,7 +260,7 @@ enum Metrics {
     /// Where the first tab starts. The traffic lights run from 19 to 79 —
     /// measured, not guessed — so this leaves them the same air on their right
     /// that the window gives them on their left.
-    static let lights: CGFloat = 100
+    static let lights: CGFloat = 90
     /// Back, forward and reload, at the far end of the row beside the
     /// bookmarks: three doors and the air before the next one.
     static let helm: CGFloat = 3 * 26 + 2 * 2 + 8
@@ -252,10 +272,10 @@ enum Metrics {
     /// lights, about the 19 the window leaves on their left, as a toolbar's
     /// first item sits in Safari. A column too narrow for that gives back
     /// what it must (SideBar.lights), down to where it was.
-    static let sideLights: CGFloat = 80
+    static let sideLights: CGFloat = 70
     /// The least of it the fold door may have: its box 3 points clear of
     /// the zoom button (SideBar.folds).
-    static let sideLightsLeast: CGFloat = 72
+    static let sideLightsLeast: CGFloat = 62
     /// The three doors' own width, without the air after them.
     static let helmDoors: CGFloat = 3 * 26 + 2 * 4
     /// The same two, for the doors Settings leaves shown (idea 815): all

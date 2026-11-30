@@ -20,8 +20,7 @@ background there. Measured against 1.0.15 the same way:
   frames longer than three display frames (one press in ten may have one,
   as 1.0.15's did, never past 50 ms), the 95th percentile one frame;
 - the page is never drawn clear while the column moves;
-- folding the column away paints the page no more often than bringing it
-  back does (1.0.15: the same; 1.0.16: twice as often);
+- the viewport changes size over several display frames in each direction;
 - and a window made wider still clears its page's ground while WebKit
   catches up (#1250), and one made narrower doesn't, having nothing undrawn.
 """
@@ -42,11 +41,6 @@ def world():
     os.makedirs(sv.SUPPORT, exist_ok=True)
     tabs = [{"url": f"{sv.BASE}/long" if i == N - 1 else f"{sv.BASE}/tab-{i}", "title": f"tab {i}"} for i in range(N)]
     json.dump({"tabs": tabs, "active": N - 1}, open(f"{sv.SUPPORT}/session.json", "w"))
-
-
-def painted(press):
-    """The page's tiles given new contents over the press."""
-    return sum(n for who, n in press["redrawers"].items() if who.startswith("WebActionDisablingCALayerDelegate"))
 
 
 try:
@@ -71,9 +65,8 @@ try:
         t.ok(f"{name}: one frame between the column's frames", p95 <= frame + 1, (p95, frame))
         clear = [p["middle"].get("clearPages", 0) for p in presses]
         t.ok(f"{name}: the page is never drawn clear mid-slide", not any(clear), clear)
-        away = statistics.median(painted(p) for p in presses if not p["was"])
-        back = statistics.median(painted(p) for p in presses if p["was"])
-        t.ok(f"{name}: folding away paints the page no more than coming back", away <= back + 2, (away, back))
+        widths = [p["pageWidths"] for p in presses]
+        t.ok(f"{name}: the page resizes with every press", all(len(w) >= 5 for w in widths), widths)
     # #1250 kept: a window made wider still clears its page's own ground
     # while WebKit catches up, and gives it back; made narrower, nothing
     # is left undrawn, so nothing is cleared.

@@ -133,11 +133,16 @@ try:
             window.__observed = []; new ResizeObserver(e => __observed.push(Math.round(e[0].contentRect.width) + 'x' + Math.round(e[0].contentRect.height))).observe(document.documentElement);
             window.__vv = visualViewport.width + 'x' + visualViewport.height; true""")
         before_size = lock["space"] if lock else None
+        video_size = "window.__video.videoWidth + 'x' + window.__video.videoHeight"
+        before_video = ev(tab, video_size)
         sv.cmd({"do": "resize", "width": 1100, "height": 760})
         time.sleep(1)
         after = json.loads(ev(tab, "JSON.stringify({iw: innerWidth, ih: innerHeight, sw: screen.width, r: __resized, vv: visualViewport.width + 'x' + visualViewport.height, vv0: __vv, ro: __observed})"))
         check("lock: a window resize changes nothing the page sees", [after["iw"], after["ih"]] == [page["iw"], page["ih"]]
               and after["r"] == 0 and after["vv"] == after["vv0"], str(after))
+        after_video = ev(tab, video_size)
+        check("share: resizing keeps the stream dimensions fixed", bool(before_video) and before_video != "0x0" and after_video == before_video,
+              f"{before_video} -> {after_video}")
         check("lock: the document's size never changed (ResizeObserver)", len(set(after["ro"])) <= 1, str(after["ro"]))
         lock2 = next((l for l in spoof()["locked"] if l["id"] == tab), None)
         check("lock: the window really changed size", lock2 is not None and lock2["space"] != before_size, f"{before_size} -> {lock2}")

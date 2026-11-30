@@ -9,6 +9,7 @@ struct TabBar: View {
     private var lights: CGFloat { browser.fullScreen ? 12 : Metrics.lights }
 
     @ObservedObject var browser: Browser
+    @Environment(\.colorScheme) private var scheme
 
     @Namespace private var pill
     /// The live tab's glass, when it is glass (LiquidTab.swift).
@@ -314,6 +315,7 @@ struct TabBar: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
+        .environment(\.greys, .chrome(for: browser, scheme: scheme))
         .frame(height: Metrics.strip)
         .onHover { nearby = $0 }
         .onAppear { SpaceSwipe.shared.start(for: browser) }
@@ -798,17 +800,18 @@ struct Helm: View {
     @ObservedObject var browser: Browser
     /// One above the other, for the column of icons.
     var vertical = false
+    var buttonWidth: CGFloat = 26
 
     var body: some View {
         if let tab = browser.active {
-            Wheel(browser: browser, tab: tab, nav: tab.nav, vertical: vertical)
+            Wheel(browser: browser, tab: tab, nav: tab.nav, vertical: vertical, buttonWidth: buttonWidth)
         } else {
             // Nowhere to go and nothing to reload: the doors stay in place,
             // greyed, so the row doesn't shift when a tab arrives.
             Helm.stack(vertical) {
-                if !browser.prefs.hidesBack { Door(icon: "chevron.left") {} }
-                if !browser.prefs.hidesForward { Door(icon: "chevron.right") {} }
-                if !browser.prefs.hidesReload { Door(icon: "arrow.clockwise") {} }
+                if !browser.prefs.hidesBack { Door(icon: "arrow.left", width: buttonWidth) {} }
+                if !browser.prefs.hidesForward { Door(icon: "arrow.right", width: buttonWidth) {} }
+                if !browser.prefs.hidesReload { Door(icon: "arrow.clockwise", width: buttonWidth) {} }
             }
             .opacity(Helm.dimmed)
             .allowsHitTesting(false)
@@ -824,7 +827,8 @@ struct Helm: View {
         let browser: Browser
         @ObservedObject var tab: Tab
         @ObservedObject var nav: Navigation
-        var vertical = false
+        let vertical: Bool
+        let buttonWidth: CGFloat
 
         var body: some View {
             let back = !tab.isBlank && nav.canGoBack
@@ -832,12 +836,12 @@ struct Helm: View {
             Helm.stack(vertical) {
                 // Each can be hidden in Settings › Appearance (idea 815).
                 if !browser.prefs.hidesBack {
-                    Door(icon: "chevron.left", help: "Back", shortcut: "tabs.back", held: { Rewind.menu(tab, back: true) }) { browser.back() }
+                    Door(icon: "arrow.left", help: "Back", shortcut: "tabs.back", held: { Rewind.menu(tab, back: true) }, width: buttonWidth) { browser.back() }
                         .disabled(!back)
                         .opacity(back ? 1 : Helm.dimmed)
                 }
                 if !browser.prefs.hidesForward {
-                    Door(icon: "chevron.right", help: "Forward", shortcut: "tabs.forward", held: { Rewind.menu(tab, back: false) }) { browser.forward() }
+                    Door(icon: "arrow.right", help: "Forward", shortcut: "tabs.forward", held: { Rewind.menu(tab, back: false) }, width: buttonWidth) { browser.forward() }
                         .disabled(!forward)
                         .opacity(forward ? 1 : Helm.dimmed)
                 }
@@ -847,7 +851,8 @@ struct Helm: View {
                     icon: nav.loading ? "xmark" : "arrow.clockwise",
                     // Stop's ⌘. is the Mac's own, not one of Settings › Shortcuts.
                     help: nav.loading ? "Stop   ⌘." : "Reload",
-                    shortcut: nav.loading ? nil : "view.reload"
+                    shortcut: nav.loading ? nil : "view.reload",
+                    width: buttonWidth
                 ) {
                     if nav.loading { tab.stop() } else { browser.reload() }
                 }
@@ -864,38 +869,11 @@ struct Helm: View {
                     }
                 }
                 }
-                // Spoof Mode for this website (Spoof.swift), beside reload as
-                // oasis had it in its toolbar: filled while on. Right-click
-                // for its settings.
-                if browser.canSpoof {
-                    SpoofDoor(browser: browser, tab: tab)
-                }
             }
             .animation(Motion.quick, value: back)
             .animation(Motion.quick, value: forward)
             .animation(Motion.quick, value: nav.loading)
         }
-    }
-}
-
-/// The theater masks beside reload: click turns Spoof Mode on or off for
-/// this website, right-click opens Settings › Spoof Mode.
-struct SpoofDoor: View {
-    let browser: Browser
-    @ObservedObject var tab: Tab
-    @ObservedObject private var store = SpoofStore.shared
-
-    var body: some View {
-        let on = store.applies(to: tab.pageAddress)
-        Door(icon: on ? "theatermasks.fill" : "theatermasks", on: on,
-             help: on ? "Spoof Mode is on for this website (right-click for settings)"
-                      : "Turn on Spoof Mode for this website (right-click for settings)",
-             shortcut: "view.spoof",
-             alternate: { browser.showSpoofSettings() }) {
-            browser.toggleSpoof()
-        }
-        .accessibilityLabel("Spoof Mode")
-        .accessibilityValue(on ? "On" : "Off")
     }
 }
 
@@ -1039,7 +1017,7 @@ private struct TabPill: View, Equatable {
     /// whatever Dim sleeping tabs says, as its row in the column is, so a
     /// press on its minus is seen to have done something (idea 950).
     private var dim: Bool {
-        (prefs.dimsSleepingTabs || browser.group(of: tab) != nil) && tab.asleep && !live && !hovering
+        (prefs.dimsSleepingTabs || tab.manuallyUnloaded || browser.group(of: tab) != nil) && tab.asleep && !live && !hovering
     }
     /// Its cross closes it, in a group as anywhere (idea 1412); putting a
     /// grouped tab's page away is ⌘W and the tab's menu.
@@ -1067,7 +1045,7 @@ private struct TabPill: View, Equatable {
                         Ring(size: 11)
                     } else if prefs.glyph == .icons, let icon = tab.icon {
                         Mark(icon: icon, letter: tab.pin ?? "", size: 16, dim: tab.asleep,
-                             contrast: prefs.highContrastText, backdrop: true)
+                             contrast: prefs.highContrastText, backdrop: true, desaturated: tab.manuallyUnloaded)
                     } else {
                         Text(tab.pin ?? "")
                             .font(.system(size: 12, weight: .medium))
@@ -1170,7 +1148,7 @@ private struct TabPill: View, Equatable {
                     Ring()
                 } else {
                     Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: 15, dim: tab.asleep,
-                         contrast: prefs.highContrastText)
+                         contrast: prefs.highContrastText, desaturated: tab.manuallyUnloaded)
                         .overlay(alignment: .bottomTrailing) { AgentMark(tab: tab) }
                 }
             }
@@ -1197,7 +1175,7 @@ private struct TabPill: View, Equatable {
             } else {
                 if !tab.isBlank {
                     Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: Metrics.tabMark, dim: dim,
-                         contrast: prefs.highContrastText)
+                         contrast: prefs.highContrastText, desaturated: tab.manuallyUnloaded)
                         .overlay(alignment: .bottomTrailing) { AgentMark(tab: tab) }
                 }
                 if tab.bench, !tab.agent {
@@ -1458,7 +1436,8 @@ struct Carried: ViewModifier {
                         // Asked every move, so the block it left lets go
                         // of it as soon as it is elsewhere.
                         let crossed = !overPage && cross?(value.location) == true
-                        if !overPage, vertical, let browser, value.location.x < -10 || value.location.x > browser.prefs.columnWidth - 10 {
+                        if !overPage, vertical, let browser,
+                           value.location.x < -browser.prefs.sideInset || value.location.x > browser.prefs.columnWidth - browser.prefs.sideInset {
                             overPage = true
                             travel = Carried.leading(of: index, in: steps) - start
                         }
@@ -1703,9 +1682,9 @@ struct Carried: ViewModifier {
         guard carried.pin == nil else { return }
         let slack: CGFloat = 8
         let point = TabDrag.shared.pointer(in: browser)
-        // The column's rows are measured from 10 inside its edges.
+        let inset = browser.prefs.sideInset
         let off = browser.isPastEdge(point) || (vertical
-            ? location.x < -10 - slack || location.x > browser.prefs.columnWidth - 10 + slack
+            ? location.x < -inset - slack || location.x > browser.prefs.columnWidth - inset + slack
             : location.y < -slack || location.y > Metrics.strip + slack)
         if off != lifted { lifted = off }
         if off {
@@ -2288,15 +2267,8 @@ struct TabMenu: View {
                 .disabled(!tab.isWeb || tab.shy)
         }
         Button(tab.muted ? "Unmute Tab" : "Mute Tab") { tab.toggleMute() }
-        // Its page let go of now, as it would be after half an hour unseen:
-        // the row keeps its title and picture, and it loads again when gone
-        // to. Not the tab on screen, nor one that has to stay awake (#310).
-        Button("Put to Sleep") {
-            browser.sleep(tab) { outcome in
-                if outcome != "asleep" { browser.announce("Stays awake: \(outcome)") }
-            }
-        }
-        .disabled(browser.awake(because: tab) != nil)
+        Button("Unload Tab") { browser.unload(tab) }
+            .disabled(browser.unloadReason(tab) != nil)
         Divider()
         if browser.putsAway(tab) {
             // A grouped tab's page: put away, as its minus does, or closed

@@ -228,10 +228,11 @@ struct Omnibox: View {
                     }
             }
         }
-        .background(glass ? Color.black.opacity(0.78) : Color(nsColor: .windowBackgroundColor), in: shape)
         .background {
             if glass {
                 SearchFieldBackdrop(cornerRadius: 18).allowsHitTesting(false).accessibilityHidden(true)
+            } else {
+                shape.fill(Color(nsColor: .windowBackgroundColor))
             }
         }
         .overlay(shape.strokeBorder(glass ? Color.white.opacity(0.12) : Palette.hairline).allowsHitTesting(false))

@@ -94,14 +94,16 @@ def case_reachable(t):
     shown = [i for i in drawn if not i["advanced"]]
     # Cut in half on 27 Nov 2026, from 163: a budget, not a rule.
     t.ok("at most half of 163 rows on the pages", 60 <= len(shown) <= 81, len(shown))
-    t.ok("about 110 with every Advanced open", len(drawn) <= 112, len(drawn))
+    # Spoof Mode adds two rows and sidebar sizing adds one grouped row.
+    t.ok("about 115 with every Advanced open", len(drawn) <= 115, len(drawn))
     # Under Advanced, or a line of a row of several: still found.
     for words, id in [("middle button", "autoscroll"), ("liquid glass", "tabs.liquid"), ("rename", "tabs.clickRenames"),
                       ("advanced", "bench")]:
         found = settings(find=words)["found"]
         t.ok(f"“{words}” finds {id}", any(i["id"] == id for i in found), [i["id"] for i in found])
-    t.ok("twelve sections, What's New first and Themes among them (#1318)",
-         len(every["pages"]) == 12 and every["pages"][0] == "whatsNew" and "themes" in every["pages"], every["pages"])
+    t.ok("thirteen sections, What's New first, with Themes and Spoof Mode",
+         len(every["pages"]) == 13 and every["pages"][0] == "whatsNew"
+         and {"themes", "spoof"} <= set(every["pages"]), every["pages"])
     # Old addresses land in the new sections.
     sv.cmd({"do": "ui", "show": "search://settings/shortcuts"}); time.sleep(0.6)
     t.ok("search://settings/shortcuts opens Keyboard & Mouse", settings()["settingsPage"] == "keyboard",
@@ -205,9 +207,33 @@ def case_merged(t):
     t.ok("after a relaunch the merged values read back", v["arc"] and v["tabs.sleep"] == "later" and v["float.own"] == "tabs" and v["links.peek"] == "shift", v)
 
 
+def case_sidebar_sizes(t):
+    """sidebar dimensions are discoverable, take effect and survive a relaunch"""
+    sv.setup(sidebar=True)
+    sv.launch()
+    original = settings()["values"]["sidebar.sizes"]
+    t.ok("original sidebar sizing is the default", original["width"] == 232 and original["topBar"] == 52
+         and original["tabHeight"] == 28 and original["pinHeight"] == 34
+         and (original["tabIcon"], original["pinnedTabIcon"], original["pinIcon"]) == (15, 15, 16), original)
+    found = settings(find="pinned tile height")["found"]
+    t.ok("Find a setting includes pinned tile height", any(i["id"] == "sidebar.size.pinHeight" for i in found), found)
+    custom = {"width": 300, "topBar": 60, "tabHeight": 42, "tabSpacing": 8, "pinHeight": 52,
+              "tabIcon": 13, "pinnedTabIcon": 20, "pinIcon": 28}
+    for key, value in custom.items():
+        current = settings(set=f"sidebar.size.{key}", value=value)["values"]["sidebar.sizes"]
+        t.ok(f"sidebar setting applies {key}", current[key] == value, current[key])
+    t.ok("the sidebar width changes in the window", sv.cmd({"do": "icons"})["columnWidth"] == 300)
+    sv.quit()
+    sv.launch()
+    current = settings()["values"]["sidebar.sizes"]
+    t.ok("custom sizes survive relaunch", all(current[key] == value for key, value in custom.items()), current)
+    reset = settings(set="sidebar.size.reset", value=True)["values"]["sidebar.sizes"]
+    t.ok("reset restores original sizes", reset == original and read("sidebar.sizes") is None, reset)
+
+
 def main():
     t = sv.T()
-    cases = [case_reachable, case_defaults, case_explicit, case_merged]
+    cases = [case_reachable, case_defaults, case_explicit, case_merged, case_sidebar_sizes]
     try:
         for case in cases:
             print(case.__doc__)

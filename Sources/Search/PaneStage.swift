@@ -512,7 +512,7 @@ final class PaneStage: NSView {
             // Grown, by a page not already covered for it by ⌘S's cover.
             if visible, slot.frame.width > 0,
                frame.width > slot.frame.width + 0.5 || frame.height > slot.frame.height + 0.5,
-               !((page(tabs[index]) as? WKWebView).map { FoldCover.coming.contains($0) } ?? false) {
+               !((page(tabs[index]) as? WKWebView).map { FoldCover.keepsBackground($0) } ?? false) {
                 grew = true
             }
             let targetFrame = heldPiP ? area : frame

@@ -197,9 +197,9 @@ final class SpoofSharing: NSObject {
     private var generation = UUID()
     private var token: String?
     var isSharing: Bool { token != nil }
-    /// Set from the moment the user agrees to share until the share ends:
-    /// the page is locked at the display's size before the first frame.
-    private(set) var locksPage = false
+    /// Use the display at consent for the whole share, even if the browser
+    /// window moves to another display or the display mode changes.
+    private(set) var lockedDisplay: SpoofLock.Display?
     private var source: WebViewCaptureSource?
     private var display: DisplayCapture?
     private var deliveredSequence = -1
@@ -229,8 +229,8 @@ final class SpoofSharing: NSObject {
         }
         token = nil
         (webView as? PageView)?.sharingPage = false
-        if locksPage {
-            locksPage = false
+        if lockedDisplay != nil {
+            lockedDisplay = nil
             owner?.shareChanged()
         }
         source?.close()
@@ -269,7 +269,7 @@ final class SpoofSharing: NSObject {
             surface = choice.surface
             // The fullscreen lock, while the share lasts: the page laid out
             // at the display's size, and a moment for it to be drawn so.
-            locksPage = true
+            lockedDisplay = SpoofLock.display(for: window)
             owner?.shareChanged()
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard enabled, generation == requestGeneration else {

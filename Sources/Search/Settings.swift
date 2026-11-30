@@ -552,7 +552,9 @@ struct SettingsPanel: View {
     }
 
     private func groups(of page: Page) -> some View {
-        ForEach(SettingsIndex.groups(of: page).filter { !SettingsIndex.items(in: $0.id).isEmpty }) { group in
+        ForEach(SettingsIndex.groups(of: page).filter {
+            ($0.id != "updates" || Updater.enabled) && !SettingsIndex.items(in: $0.id).isEmpty
+        }) { group in
             GroupBlock(title: group.title, icon: group.icon) {
                 Card { rows(SettingsIndex.items(in: group.id).filter(shown), searched: false) }
             }
@@ -764,7 +766,7 @@ struct SettingsPanel: View {
     private func detail(of item: SettingsItem) -> String {
         switch item.id {
         case "general.default":
-            return isDefault ? "Search is the default browser on this Mac" : item.detail
+            return isDefault ? "\(BrowserBrand.name) is the default browser on this Mac" : item.detail
         case "mail.default":
             if mailDefault { return "Email links from other apps open here" }
             return mailHandler.map { "Email links from other apps go to \($0) now" } ?? item.detail
@@ -921,7 +923,7 @@ struct SettingsPanel: View {
         case "icloud.erase":
             Pill("Delete…") {
                 let alert = NSAlert()
-                alert.messageText = "Delete Search's data from iCloud?"
+                alert.messageText = "Delete \(BrowserBrand.name)'s data from iCloud?"
                 alert.informativeText = "Open tabs, pins, spaces, bookmarks and settings leave iCloud for every device. What is on each device stays. Sync with iCloud turns off here and on your other devices."
                 alert.addButton(withTitle: "Delete")
                 alert.addButton(withTitle: "Cancel")
@@ -990,6 +992,26 @@ struct SettingsPanel: View {
                 set: { on in withAnimation(Motion.glide) { prefs.compactStrip = on } }
             ))
         case "tabs.liquid": Switch(on: $prefs.liquidTabs)
+        case "sidebar.size.reset":
+            Pill("Reset") { prefs.resetSidebarSizes() }
+        case let id where id.hasPrefix(SidebarMeasure.idPrefix):
+            if let measure = SidebarMeasure(settingsID: id) {
+                HStack(spacing: 10) {
+                    Slider(value: Binding(get: { prefs.sidebarSize(measure) },
+                                          set: { prefs.setSidebarSize($0, for: measure) }),
+                           in: prefs.sidebarRange(measure), step: 0.5) {
+                        Text(measure.title)
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(width: 145)
+                    Text(Double(prefs.sidebarSize(measure)).formatted(.number.precision(.fractionLength(0...1))))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: 34, alignment: .trailing)
+                        .accessibilityHidden(true)
+                }
+            }
         case "sidebar.roomy":
             Switch(on: Binding(
                 get: { prefs.roomyTabs },
@@ -1207,7 +1229,7 @@ struct SettingsPanel: View {
                 guard on else { prefs.fillsContacts = false; return }
                 Task { @MainActor in
                     guard await MeCard.shared.ask() else {
-                        browser.announce("Search may not read Contacts: System Settings › Privacy & Security › Contacts")
+                        browser.announce("\(BrowserBrand.name) may not read Contacts: System Settings › Privacy & Security › Contacts")
                         return
                     }
                     guard await MeCard.shared.reload() else {
@@ -1290,7 +1312,7 @@ struct SettingsPanel: View {
         case "shield":
             if let trouble = shield.trouble {
                 Rule()
-                Line(trouble, "Nothing is being blocked until this clears. Try again, or restart Search") {
+                Line(trouble, "Nothing is being blocked until this clears. Try again, or restart \(BrowserBrand.name)") {
                     Pill("Try again") { shield.compile() }
                 }
                 .under()
@@ -1309,7 +1331,7 @@ struct SettingsPanel: View {
             // asks (Passkeys.wait), so the question is put from here.
             if !searched, prefs.passkeysPossible, prefs.passkeys, passkeyAccess == .notDetermined {
                 Rule()
-                SettingRow(icon: "lock.open", title: "Let Search use this Mac's passkeys",
+                SettingRow(icon: "lock.open", title: "Let \(BrowserBrand.name) use this Mac's passkeys",
                            detail: "macOS asks once. Until then, sign-in fields offer no passkeys") {
                     Pill("Allow…") {
                         Passkeys.ask {
@@ -1533,7 +1555,7 @@ struct SettingsPanel: View {
     /// Says so when a password manager extension has taken the saving over.
     private var savingDetail: String {
         if #available(macOS 15.4, *), let name = Extensions.shared.passwordSavingTakenBy {
-            return "\(name) does the saving; it asked Search not to offer"
+            return "\(name) does the saving; it asked \(BrowserBrand.name) not to offer"
         }
         return "Asked once per site, never again for a site you refuse"
     }
@@ -1547,15 +1569,14 @@ struct SettingsPanel: View {
 
     private var aboutHeader: some View {
         HStack(spacing: 14) {
-            Logomark()
-                .fill(Palette.ink, style: FillStyle(eoFill: true))
-                .aspectRatio(Logomark.canvas.width / Logomark.canvas.height, contentMode: .fit)
-                .frame(height: 34)
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Search")
+                Text(BrowserBrand.name)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Palette.ink)
-                Text("by Office Commun · version \(Updater.version)")
+                Text("Based on Search · version \(Updater.version)")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.muted)
             }

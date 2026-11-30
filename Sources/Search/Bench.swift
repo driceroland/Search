@@ -538,6 +538,11 @@ final class Bench {
             guard let tab = find(request, in: browser) else { answer(missing(request)); return }
             browser.sleep(tab) { said in answer(["said": said, "asleep": tab.asleep]) }
 
+        case "unload":
+            guard Store.testing else { answer(["error": "unload is for test runs"]); return }
+            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            browser.unload(tab) { said in answer(["said": said, "asleep": tab.asleep, "unloaded": tab.manuallyUnloaded]) }
+
         case "reload":
             // Every tab the bench opened, reloaded at once, as a run of ⌘R
             // over many tabs would. Test runs only.
@@ -1906,7 +1911,7 @@ final class Bench {
             }
             let prefs = browser.prefs
             // The rows on screen, top to bottom.
-            let fit = Int((Double(window.frame.height) - Double(Metrics.strip) - 60) / (Double(prefs.sideRow) + 2))
+            let fit = Int((Double(window.frame.height) - Double(Metrics.strip) - 60) / (Double(prefs.sideRow + prefs.sideRowGap)))
             let order = browser.displayedTabs.map(\.id).filter { Bench.hoverRows[$0] != nil }
             let rows = max(1, min(request["rows"] as? Int ?? fit, fit, order.count))
             let interval = request["interval"] as? Double ?? 1.0 / 60
@@ -4527,7 +4532,7 @@ final class Bench {
                 return
             }
             let items = NSApp.mainMenu?.items.first { $0.submenu?.title == "Window" }?.submenu?.items ?? []
-            guard let item = items.first(where: { $0.title == "Search" }), let action = item.action else {
+            guard let item = items.first(where: { $0.title == BrowserBrand.name }), let action = item.action else {
                 answer(["error": "no Search item in the Window menu", "items": items.map(\.title)])
                 return
             }

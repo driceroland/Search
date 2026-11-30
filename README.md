@@ -1,15 +1,20 @@
-# Search
+# [savannah]
 
-> **This is the oasis fork of Search.** Search is the core browser, with
+> **[savannah] is the oasis fork of Search.** Search is the core browser, with
 > oasis's features built in: **Spoof Mode** (per website, with tab and screen
 > sharing), **Type Clipboard**, and oasis's **⌘T new tab** overlay. Spaces
 > are Search's own. See [oasis features](#oasis-features) below.
 
-A small, fast, quiet web browser for the Mac, by [Office Commun](https://officecommun.com).
+A small, fast, quiet web browser for the Mac, based on Search by [Office Commun](https://officecommun.com).
+
+Run `./build.sh debug` to build [savannah]. The local build remains at
+`build/Search.app` for the existing tools and tests. Copy it to Applications
+as `[savannah].app` to use the branded app. [savannah] uses the same browser data
+and macOS bundle identifier as the local Search build.
 
 ![Search, with its tabs down the left and a page taking the rest of the window](.github/screenshot.png)
 
-**[Download for macOS →](https://searchbrowser.app)** · macOS 14 or later · free · about 14 MB
+**[Download upstream Search for macOS →](https://searchbrowser.app)** · macOS 14 or later · free · about 14 MB
 
 Or with [Homebrew](https://brew.sh): `brew install --cask driceroland/tap/search`
 

@@ -39,7 +39,7 @@ final class DisplayCapture: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         guard CGPreflightScreenCaptureAccess() else {
             // Shows the system prompt (first time) or adds Search to the list in Settings.
             _ = CGRequestScreenCaptureAccess()
-            throw failure("Allow Search under System Settings › Privacy & Security › Screen & System Audio Recording, then quit and reopen Search and share again.")
+            throw failure("Allow \(BrowserBrand.name) under System Settings › Privacy & Security › Screen & System Audio Recording, then quit and reopen \(BrowserBrand.name) and share again.")
         }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {

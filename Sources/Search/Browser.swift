@@ -2942,6 +2942,8 @@ final class Browser: NSObject, ObservableObject {
     /// The file a "Saved …" line is about: clicked, the line shows it in
     /// the Finder, and it stays long enough to be clicked.
     @Published private(set) var announcedFile: URL?
+    /// The copied URL the share button should send, even after switching tabs.
+    @Published private(set) var announcedAddress: URL?
     /// Downloads while they happen (see Fetching.swift).
     let fetches = Shared.fetches
     /// Where and when the pointer last went down in this window, in the
@@ -2958,12 +2960,12 @@ final class Browser: NSObject, ObservableObject {
     /// The downloads button this window shows, for a flight to aim at.
     let doorSpot = DoorSpot()
 
-    /// ⌘⇧C. The address, in the clipboard, and a line that says as much.
+    /// ⌘⇧C. Copy the address and offer to share the same URL.
     func copyAddress(to board: NSPasteboard = .general) {
         guard let url = active?.address else { return }
         board.clearContents()
-        board.setString(url.absoluteString, forType: .string)
-        announce("Address copied")
+        guard board.setString(url.absoluteString, forType: .string) else { return }
+        announce("Copied current URL!", address: url)
     }
 
     /// Edit › Paste and Match Style: the clipboard as plain text, in the
@@ -3011,7 +3013,7 @@ final class Browser: NSObject, ObservableObject {
     /// a short fade, which moves nothing.
     static var lineMotion: Animation { Motion.settle ?? .easeOut(duration: 0.2) }
 
-    func announce(_ text: String, file: URL? = nil) {
+    func announce(_ text: String, file: URL? = nil, address: URL? = nil) {
         // Its coming and going animated here, where it is put up and taken
         // away: an animation on the line itself began only once it was
         // there, so it came in half-animated, juddering, and went with none.
@@ -3019,16 +3021,18 @@ final class Browser: NSObject, ObservableObject {
         withAnimation(announcement == nil ? Browser.lineMotion : nil) {
             announcement = text
             announcedFile = file
+            announcedAddress = address
         }
         hush?.cancel()
         let work = DispatchWorkItem { [weak self] in
             withAnimation(Browser.lineMotion) {
                 self?.announcement = nil
                 self?.announcedFile = nil
+                self?.announcedAddress = nil
             }
         }
         hush = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + (file == nil ? 1.7 : 4), execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (file == nil && address == nil ? 1.7 : 4), execute: work)
     }
 
     /// The names extensions asked their downloads to be saved under.
@@ -4677,7 +4681,8 @@ final class Browser: NSObject, ObservableObject {
                 // what it always was.
                 twinID: prefs.mirrorsTabs && twinnable(tab) ? tab.twinID : nil,
                 lifted: liftedIDs.contains(tab.id) ? tab.id : nil,
-                unseen: tab.pin != nil && !tab.looked && !visibleTabIDs.contains(tab.id) ? true : nil
+                unseen: tab.pin != nil && !tab.looked && !visibleTabIDs.contains(tab.id) ? true : nil,
+                manuallyUnloaded: tab.manuallyUnloaded ? true : nil
             ))
         }
         // The tab you were on isn't kept — a private one: the one kept just
@@ -7724,7 +7729,7 @@ final class Browser: NSObject, ObservableObject {
             let tab = Tab(space: space)
             prepare(tab)
             tab.restore(url: url, title: url == saved ? entry.title : url.host ?? "", name: entry.name,
-                        state: url == saved ? entry.keepsake?.state : nil)
+                        state: url == saved ? entry.keepsake?.state : nil, manuallyUnloaded: entry.manuallyUnloaded == true)
             // Never later than now: a clock set wrong once would keep the tab forever.
             if let touched = entry.touched { tab.touch(at: min(touched, Date()), looked: entry.unseen != true) }
             tab.letGo = entry.letGo.map { min($0, Date()) }

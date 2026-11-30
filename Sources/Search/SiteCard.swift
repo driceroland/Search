@@ -19,9 +19,12 @@ import SwiftUI
 @MainActor
 enum SiteCardPanel {
     private static var panel: Panel?
+    private static var popover: NSPopover?
+    private static var popoverClosed: Any?
     private static var resign: Any?
 
-    static var isShown: Bool { panel != nil }
+    static var isShown: Bool { panel != nil || popover?.isShown == true }
+    private static var cardWindow: NSWindow? { panel ?? popover?.contentViewController?.view.window }
     /// The tab the card that is up is about.
     private(set) static weak var shownTab: Tab?
 
@@ -99,7 +102,7 @@ enum SiteCardPanel {
         // where the square is once picking it has settled.
         DispatchQueue.main.async {
             guard let square = square(for: tab.id, in: browser.window) else { return }
-            toggle(for: tab, in: browser, under: square, button: square)
+            togglePin(for: tab, in: browser, under: square)
         }
     }
 
@@ -108,7 +111,7 @@ enum SiteCardPanel {
     static func geometry(_ browser: Browser) -> [String: [Double]] {
         var out: [String: [Double]] = [:]
         let rect = { (r: NSRect) in [r.minX, r.minY, r.width, r.height].map { Double($0) } }
-        if let panel { out["card"] = rect(panel.frame) }
+        if let cardWindow { out["card"] = rect(cardWindow.frame) }
         if let window = browser.window ?? Links.window { out["window"] = rect(window.frame) }
         if let window = browser.window ?? Links.window,
            let field = (window.firstResponder as? NSTextView)?.delegate as? NSTextField ?? anchor, field.window != nil {
@@ -223,21 +226,59 @@ enum SiteCardPanel {
         return (origin, above)
     }
 
-    /// From a button of its own, the address bar's (AddressLine.swift): the
-    /// card under `line`, or put away if it is up. There is no edit to end
-    /// it there, so a click anywhere but the card, or the button again,
-    /// puts it away.
-    static func toggle(for tab: Tab, in browser: Browser, under line: NSView, button: NSView) {
-        guard !isShown else { return hide() }
+    /// AppKit draws the Liquid Glass and tracks the button as the window or
+    /// sidebar moves. Its arrow stays aimed at the button even near a screen edge.
+    static func toggleHub(for tab: Tab, in browser: Browser, from button: NSView) {
+        guard popover?.isShown != true else { return hide() }
+        guard button.window != nil, !button.bounds.isEmpty else { return }
+        hide()
+
+        let popover = NSPopover()
+        popover.animates = !Motion.reduced
+        let controller = NSViewController()
+        let host = FirstClick(rootView: AnyView(SiteHub(browser: browser, tab: tab, close: hide).fixedSize()))
+        host.frame.size = host.fittingSize
+        controller.view = host
+        popover.contentViewController = controller
+        popover.contentSize = host.frame.size
+        host.onResize = { [weak popover] size in
+            guard let popover, popover.isShown, size.width > 0, size.height > 0,
+                  size != popover.contentSize else { return }
+            popover.contentSize = size
+        }
+
+        self.popover = popover
         hubButton = button
-        show(for: tab, in: browser, under: line, hub: true)
-        clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak button] event in
-            MainActor.assumeIsolated {
-                // The button's own click toggles it; the card's is the card's.
+        shownTab = tab
+        popoverClosed = NotificationCenter.default.addObserver(forName: NSPopover.didCloseNotification, object: popover, queue: .main) { _ in
+            MainActor.assumeIsolated { hide() }
+        }
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .maxY)
+        watchForDeactivation()
+        watchClicks(from: button, dismissOnEscape: true)
+    }
+
+    private static func togglePin(for tab: Tab, in browser: Browser, under square: NSView) {
+        guard !isShown else { return hide() }
+        show(for: tab, in: browser, under: square, hub: true)
+        hubButton = square
+        watchClicks(from: square, dismissOnEscape: false)
+    }
+
+    private static func watchClicks(from button: NSView, dismissOnEscape: Bool) {
+        let events: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
+        clicks = NSEvent.addLocalMonitorForEvents(matching: dismissOnEscape ? events.union(.keyDown) : events) { [weak button] event in
+            let consume = MainActor.assumeIsolated {
+                if event.type == .keyDown {
+                    guard event.keyCode == 53, event.window != nil else { return false }
+                    hide()
+                    return true
+                }
                 let onButton = button.map { $0.window === event.window && $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } ?? false
-                if event.window !== panel, !onButton { hide() }
+                if event.window !== cardWindow, !onButton { hide() }
+                return false
             }
-            return event
+            return consume ? nil : event
         }
     }
     private static var clicks: Any?
@@ -245,9 +286,7 @@ enum SiteCardPanel {
     /// pressed in the panel hangs its popup from it (SiteHub).
     static weak var hubButton: NSView?
 
-    /// Under `field`, the tab's address, in `browser`'s window. `hub`: the
-    /// address bar's panel (SiteHub), with the full card behind its …;
-    /// otherwise the card itself, as from a tab.
+    /// Under the tab's address or a pin, in the browser's window.
     private static func show(for tab: Tab, in browser: Browser, under field: NSView, hub: Bool = false) {
         guard let window = field.window else { return }
         hide()
@@ -300,6 +339,10 @@ enum SiteCardPanel {
             panel.setFrame(frame, display: true)
         }
         self.panel = panel
+        watchForDeactivation()
+    }
+
+    private static func watchForDeactivation() {
         resign = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { SiteCardPanel.hide() }
         }
@@ -326,6 +369,12 @@ enum SiteCardPanel {
         resign = nil
         if let clicks { NSEvent.removeMonitor(clicks) }
         clicks = nil
+        hubButton = nil
+        if let popoverClosed { NotificationCenter.default.removeObserver(popoverClosed) }
+        popoverClosed = nil
+        let closingPopover = popover
+        popover = nil
+        closingPopover?.close()
         guard let panel else { return }
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
@@ -361,6 +410,7 @@ struct SiteCard: View {
     let browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject var tab: Tab
+    let showsSpoof: Bool
     let close: () -> Void
 
     /// One step in: the connection, said in full.
@@ -371,10 +421,11 @@ struct SiteCard: View {
     /// been asked, off the main thread: asking can go to the network.
     @State private var certified: Bool?
 
-    init(browser: Browser, tab: Tab, deeper: Bool = false, close: @escaping () -> Void) {
+    init(browser: Browser, tab: Tab, deeper: Bool = false, showsSpoof: Bool = true, close: @escaping () -> Void) {
         self.browser = browser
         self.prefs = browser.prefs
         self.tab = tab
+        self.showsSpoof = showsSpoof
         self.close = close
         _deeper = State(initialValue: deeper)
     }
@@ -428,7 +479,7 @@ struct SiteCard: View {
             sound
             grounded
             darken
-            spoof
+            if showsSpoof { spoof }
             if DevMode.host(of: tab.pageAddress) != nil {
                 Developer(tab: tab)
             }

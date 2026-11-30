@@ -22,16 +22,17 @@ import SwiftUI
 struct Toolbar: View {
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
+    @Environment(\.colorScheme) private var scheme
     var ground = RowGround.own
     /// The air at its ends: none over a card it stands beside, whose edges
     /// the row lines up with; inside a card or edge to edge, some.
     var air: CGFloat = 10
 
     /// The column's top row's height (Metrics.strip).
-    static let height: CGFloat = Metrics.strip
+    static let height: CGFloat = Metrics.fullStrip
     /// Inside the card, from the card's top down, centred on the lights'
     /// line as the column's top row is.
-    static let inCard: CGFloat = 2 * (Metrics.strip / 2 - Metrics.cardGap)
+    static let inCard: CGFloat = height - 2 * Metrics.cardGap
     /// The address field: a tab's height, as it is in the column.
     private static let field: CGFloat = 28
 
@@ -69,7 +70,7 @@ struct Toolbar: View {
                 if ground == .own { Rectangle().fill(Palette.hairline).frame(height: 1) }
             }
         }
-        .environment(\.greys, ground == .frame ? .frame : .white)
+        .environment(\.greys, .chrome(for: browser, onFrame: ground == .frame, scheme: scheme))
     }
 }
 

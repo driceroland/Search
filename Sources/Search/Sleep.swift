@@ -200,10 +200,10 @@ extension Browser {
     /// the caller's business; this is everything else.
     /// `onScreen` false asks for every other reason: what keeps the tab in
     /// front awake once it is left (see sleepFront).
-    func awake(because tab: Tab, onScreen: Bool = true) -> String? {
+    func awake(because tab: Tab, onScreen: Bool = true, manual: Bool = false) -> String? {
         // With the last window closed (`shut`) nothing is on screen.
         if onScreen, !shut, visibleTabIDs.contains(tab.id) { return "on screen" }
-        if tab.pin != nil, let kept = pinKept(tab) { return kept }
+        if !manual, tab.pin != nil, let kept = pinKept(tab) { return kept }
         if tab.bench { return "a bench tab" }
         if tab.isBlank { return "blank" }
         if tab.asleep { return "already asleep" }
@@ -270,37 +270,50 @@ extension Browser {
         return nil
     }
 
-    /// Tabs › Put Tab to Sleep, and a key of your own for it (#1729, #1790):
-    /// the right-click menu's Put to Sleep, for the tab in front, which
-    /// `sleep` leaves alone as on screen. It is left first, for the tab
-    /// looked at before, as closing a pin leaves it, then let go. Whatever
-    /// else keeps it awake (sound, a call, something typed, a pin in the
-    /// space on screen) is said, and the tab stays in front. Not in Split
-    /// View, where leaving one page takes its pair off screen too.
+    /// Tabs › Put Tab to Sleep uses the same action as the context menu.
     func sleepFront() {
-        guard let tab = active, tab.isWeb, activeSplit == nil else { return }
-        if let reason = awake(because: tab, onScreen: false) {
-            announce("Stays awake: \(reason)")
+        if let tab = active { unload(tab) }
+    }
+
+    func unloadReason(_ tab: Tab) -> String? {
+        if !tab.isWeb { return "not a website" }
+        if activeSplit != nil, visibleTabIDs.contains(tab.id) { return "on screen in Split View" }
+        return awake(because: tab, onScreen: false, manual: true)
+    }
+
+    /// Keep the row and its restorable state, including for a pinned tab.
+    func unload(_ tab: Tab, done: ((String) -> Void)? = nil) {
+        let finish: (String) -> Void = { [weak self] outcome in
+            if outcome != "asleep" { self?.announce("Stays awake: \(outcome)") }
+            done?(outcome)
+        }
+        if let reason = unloadReason(tab) {
+            finish(reason)
             return
         }
+        guard active === tab else { sleep(tab, manual: true, done: finish); return }
+        let document = tab.documentGeneration, touched = tab.touched
         tab.unsaved { [weak self, weak tab] typed in
-            guard let self, let tab, self.active === tab else { return }
-            if typed {
-                self.announce("Stays awake: holding something typed")
+            guard let self, let tab, self.active === tab,
+                  tab.documentGeneration == document, tab.touched == touched else {
+                finish("page changed")
                 return
             }
-            self.leave(tab)
-            self.sleep(tab) { outcome in
-                if outcome != "asleep" { self.announce("Stays awake: \(outcome)") }
+            if typed {
+                finish("holding something typed")
+                return
             }
+            if let reason = self.unloadReason(tab) { finish(reason); return }
+            self.leave(tab)
+            self.sleep(tab, manual: true, done: finish)
         }
     }
 
     /// Asks the page whether it holds anything typed, pictures it, then lets
     /// it go — looking again at each step, since each takes a moment and you
     /// may have gone back to the tab in the meantime.
-    func sleep(_ tab: Tab, done: ((String) -> Void)? = nil) {
-        if let reason = awake(because: tab) {
+    func sleep(_ tab: Tab, manual: Bool = false, done: ((String) -> Void)? = nil) {
+        if let reason = awake(because: tab, manual: manual) {
             done?(reason)
             return
         }
@@ -311,13 +324,13 @@ extension Browser {
                 done?("holding something typed")
                 return
             }
-            if let reason = self.awake(because: tab) {
+            if let reason = self.awake(because: tab, manual: manual) {
                 done?(reason)
                 return
             }
             tab.snapshot { [weak self, weak tab] picture in
                 guard let self, let tab else { done?("gone"); return }
-                if let reason = self.awake(because: tab) { done?(reason); return }
+                if let reason = self.awake(because: tab, manual: manual) { done?(reason); return }
                 KeptSession.capture(tab) { storage in
                   KeptPlace.capture(tab) { place in
                     // A draft may have appeared while WebKit took the picture or read storage.
@@ -327,10 +340,11 @@ extension Browser {
                             return
                         }
                         if typed { done?("holding something typed"); return }
-                        if let reason = self.awake(because: tab) { done?(reason); return }
+                        if let reason = self.awake(because: tab, manual: manual) { done?(reason); return }
                         KeptSession.remember(storage, for: tab, in: self)
                         KeptPlace.remember(place, for: tab, in: self)
-                        tab.sleep(picture: picture)
+                        tab.sleep(picture: picture, manual: manual)
+                        if manual { self.writeSessionSoon() }
                         done?("asleep")
                     }
                   }

@@ -13,12 +13,9 @@ import SwiftUI
 // it passes on its way, the way Liquid Glass bends what is under it, and
 // is gone by the time the glass has landed rather than lying over the
 // tab's own title. Both are held to the room the rows scroll in, so a tab
-// scrolled out of sight takes its glass with it, never over the pins or
-// the foot.
-//
-// Only the tabs of the column with titles and of the row across the top:
-// a pinned square, the column as icons only and two pages split keep the
-// grey they have.
+// scrolled out of sight takes its glass with it. The sidebar's active pin
+// draws the same pane in its own tile. The column as icons only and two
+// pages split keep their usual selection style.
 //
 // Both panes are moved by one spring of their own (LensMotion) rather than
 // by an animation: what they have is a speed, and the speed shows. The
@@ -106,7 +103,7 @@ private struct LiveLens: View {
             if let mark = marks.first(where: { $0.tab == active }) ?? marks.first,
                !over || motion.moving > 0 {
                 let aim = Aim(rect: geo[mark.anchor], tab: mark.tab, space: space)
-                LiquidPane(cornerRadius: 9, motion: over ? nil : motion)
+                LiquidPane(cornerRadius: 9, motion: over ? nil : motion, over: over)
                     .frame(width: max(0, motion.frame.width), height: max(0, motion.frame.height))
                     .scaleEffect(x: motion.stretch.width, y: motion.stretch.height)
                     .position(x: motion.frame.midX, y: motion.frame.midY)
@@ -227,10 +224,11 @@ final class LensMotion: NSObject, ObservableObject {
 
 /// One pane of Liquid Glass, clear so the title over it still reads. Only
 /// ever asked for where there is Liquid Glass (ContentView's liquidTabs).
-private struct LiquidPane: View {
+struct LiquidPane: View {
     let cornerRadius: CGFloat
     /// The spring the pane under the rows lends its view to, for its clock.
     let motion: LensMotion?
+    var over = false
 
     @Environment(\.colorScheme) private var scheme
 
@@ -239,7 +237,7 @@ private struct LiquidPane: View {
             // Clear glass on a light column all but vanished: in light mode
             // the pane under the rows gets a faint tint and a hairline edge,
             // as dark mode's glass already reads by its own (idea 843).
-            let light = scheme == .light && motion != nil
+            let light = scheme == .light && !over
             LiquidPaneView(cornerRadius: cornerRadius, motion: motion, light: light)
                 .overlay {
                     if light {

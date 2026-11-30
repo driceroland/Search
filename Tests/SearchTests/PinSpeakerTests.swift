@@ -3,9 +3,9 @@ import SwiftUI
 import XCTest
 @testable import Search
 
-/// A pinned square whose page plays sound, or was muted, wears the speaker
-/// the icons-only column's tiles wear, in its bottom corner (idea 1328): in
-/// the column and across the top. Drawn in borderless windows that are
+/// A pinned square whose page plays sound, or was muted, wears a speaker by
+/// its favicon in the sidebar and at the tile corner across the top.
+/// Drawn in borderless windows that are
 /// never ordered in, never activated. SEARCH_RENDER_DIR, when set, keeps
 /// every picture there as a PNG.
 @MainActor

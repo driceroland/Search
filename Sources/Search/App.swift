@@ -65,7 +65,7 @@ struct SearchApp: App {
         // shares, and a probe resized for a test once changed the size the
         // real window came back at. The other windows' frames are in
         // windows.json (see Windows.swift).
-        Window("Search", id: Browsers.sceneID) {
+        Window(BrowserBrand.name, id: Browsers.sceneID) {
             SceneRoot(slot: SceneSlot.shared)
                 .frame(minWidth: 640, minHeight: 420)
         }
@@ -531,8 +531,8 @@ struct SearchApp: App {
             // (About.swift); then Check for Updates…, as in any Mac app, and
             // What's New…, this version's card again (idea 968).
             CommandGroup(replacing: .appInfo) {
-                Button("About Search") { AboutWindow.show() }
-                UpdateMenuItem()
+                Button("About \(BrowserBrand.name)") { AboutWindow.show() }
+                if Updater.enabled { UpdateMenuItem() }
                 Button("What's New…") { WhatsNew.showAgain(in: browser) }
                     .disabled(WhatsNew.current == nil)
             }
@@ -557,7 +557,7 @@ private struct QuitAndHelp: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appTermination) {
-            Button("Quit Search") {
+            Button("Quit \(BrowserBrand.name)") {
                 if Links.shouldQuit() { NSApp.terminate(nil) }
             }
             .keyboardShortcut("q", modifiers: .command)
@@ -688,10 +688,9 @@ struct ContentView: View {
             // strip, not behind them — a page sliding beneath floating chrome
             // is a browser showing off, and it costs a compositing pass.
             //
-            // When the column or the strip comes or goes, the page slides with
-            // it and is resized once, not on every frame of the slide: laid out
-            // again thirty times a second, the page juddered along its right
-            // edge and overshot the window with the spring (see `room`).
+            // The website resizes as the sidebar opens or closes. While the
+            // sidebar's edge is dragged or the top strip moves, the stage
+            // slides at a fixed size until it gets its final room.
             //
             // With the tabs down the side the page is a card on the window's
             // ground: a gap on the far side and along the bottom here, at the
@@ -699,13 +698,9 @@ struct ContentView: View {
             // side by side are a card each (see PaneStage).
             //
             // The card itself — its clip, ground and edge — is drawn where
-            // the column and the gaps leave it at every frame of a ⌘S, the
-            // page inside laid out once at its new size: a page given its
-            // room before the column slides away reached past the window's
-            // far edge with the card's own round corners, and the card's
-            // edge was seen to grow out of the window and come back. Folded
-            // away, the card is the whole window, edge to edge, its corners
-            // square; it grows into that and back with the column's slide.
+            // the column and the gaps leave it at every frame of a ⌘S.
+            // Folded away, the card takes the whole window and its corners
+            // are square.
             stage
                 .modifier(DevToolsStage(browser: browser))
                 // A line along the page's top says the page is coming, as
@@ -925,7 +920,7 @@ struct ContentView: View {
     }
 
     /// The far gap the page is laid out to leave (see `farRoom`).
-    private var laidFar: CGFloat { farRoom ?? farGap }
+    private var laidFar: CGFloat { followsSidebar ? farGap : farRoom ?? farGap }
 
     /// The column's width: the setting, or where its edge is while held.
     private var sideWidth: CGFloat { edges.side ?? browser.prefs.columnWidth }
@@ -1008,8 +1003,13 @@ struct ContentView: View {
         rowsInCard ? .card : cards && !edgeToEdge ? .frame : .own
     }
 
-    /// The room the page is laid out to leave them, which is not animated.
-    private var roomed: CGSize { room ?? chrome }
+    /// A sidebar toggle resizes the page along with its animation. A drag,
+    /// an icons-only transition or Reduce Motion uses the staged layout.
+    private var followsSidebar: Bool {
+        browser.prefs.sidebar && !browser.columnTurning && !Motion.reduced && edges.side == nil
+    }
+
+    private var roomed: CGSize { followsSidebar ? chrome : room ?? chrome }
 
     private var sideOnRight: Bool {
         browser.prefs.sidebar && browser.prefs.sidePosition == .right
@@ -1020,6 +1020,13 @@ struct ContentView: View {
     /// still at its old size, which gives up the room once the slide is over.
     /// A column being dragged wider or narrower is followed as it goes.
     private func make(room new: CGSize, after old: CGSize) {
+        if followsSidebar {
+            // Keep the settled size for the next edge drag or layout change.
+            roomTicket += 1
+            room = new
+            farRoom = farGap
+            return
+        }
         let now = roomed
         // The column's edge held: the page is laid out once, as wide as the
         // narrowest column would leave it, and from then on only slides
@@ -1279,6 +1286,7 @@ struct ContentView: View {
             .overlay(alignment: .topTrailing) {
                 if let job = browser.fileImport { ImportProgress(browser: browser, job: job) }
             }
+            .overlay(alignment: .topTrailing) { copiedAddressToast }
             .environment(\.tabShortcutNumbers, browser.tabShortcutNumbers)
             // One gradient across the column, the bars and the ground alike.
             .environment(\.washRoom, CGSize(width: across, height: tall))
@@ -1309,7 +1317,7 @@ struct ContentView: View {
                 WindowCorners.set(window, square: square, animated: true)
             }
             // The lights sit on the strip's middle, which moves with its height.
-            .onChange(of: browser.prefs.compactStrip) { _, _ in
+            .onChange(of: Metrics.strip) { _, _ in
                 DispatchQueue.main.async { Lights.refresh(window); measureLights() }
             }
             .onChange(of: browser.prefs.sidePosition) { _, _ in
@@ -1422,10 +1430,26 @@ struct ContentView: View {
 
     // MARK: - the window
 
+    private var copiedAddressToast: some View {
+        let showing = browser.announcedAddress != nil
+        return ZStack {
+            if let address = browser.announcedAddress, let text = browser.announcement {
+                CopiedAddressToast(address: address, text: text)
+                    .transition(Motion.reduced ? .opacity : .asymmetric(
+                        insertion: .scale(scale: 0.72, anchor: .topTrailing).combined(with: .opacity),
+                        removal: .opacity
+                    ))
+            }
+        }
+        .animation(showing && !Motion.reduced ? .easeOut(duration: 0.48) : Motion.quick, value: showing)
+        .padding(.top, band + 12)
+        .padding(.trailing, (sideOnRight ? chrome.width : 0) + 14)
+    }
+
     /// A line at the bottom that comes into focus, says one thing, and goes.
     @ViewBuilder
     private var announcement: some View {
-        if let text = browser.announcement {
+        if let text = browser.announcement, browser.announcedAddress == nil {
             HStack(spacing: 8) {
                 Text(text)
                     .foregroundStyle(Palette.ink)
@@ -1568,7 +1592,10 @@ struct ContentView: View {
         view.spots = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
             .compactMap { window.standardWindowButton($0) }
             .map { $0.convert($0.bounds, to: view) }
-        view.isHidden = NSApp.isActive || window.styleMask.contains(.fullScreen)
+        // [savannah]: the Mac's own buttons in every state, as any app has
+        // them — grey and outlined while another app is in front — rather
+        // than flat circles drawn over them.
+        view.isHidden = true
     }
 
     /// The window, once there is one: held, dressed, and named for the page
@@ -1637,7 +1664,8 @@ struct ContentView: View {
         Lights.keep(window, centreX: { window in
             browser.prefs.sidebar && browser.prefs.sidePosition == .right
                 ? window.frame.width - (edges.side ?? browser.prefs.columnWidth) + Lights.centre.x
-                : Lights.centre.x
+                // Stacked down the column of icons, they stay in its middle.
+                : browser.prefs.iconColumn ? Lights.stackedX : Lights.centre.x
         }, vertical: { _ in browser.prefs.iconColumn }, drop: { _ in
             browser.columnFloats ? Metrics.cardGap : 0
         }) { measureLights() }
@@ -1881,6 +1909,7 @@ struct ContentView: View {
     /// ⌘K is always Search's, on every page: the way to any open page is
     /// the one key that must never be taken (Drice; #238). Slack, X, GitHub
     /// and ChatGPT use it themselves, and given it first they kept it.
+    /// ⇧⌘C copies the browser's current URL even when the page has focus.
     ///
     /// ⌘← and ⌘→ are Search's too while nothing is being typed: WebKit takes
     /// them to scroll the page sideways and never hands them back, so
@@ -1890,6 +1919,7 @@ struct ContentView: View {
             || ((key == "[" || key == "]" || key == "{" || key == "}") && shifted)
             || (key == "z" && browser.veiling)
             || (key == "k" && !shifted)
+            || (key == "c" && shifted)
             || (key == "r" && !shifted && !event.modifierFlags.contains(.option))
             || (!shifted && (event.keyCode == 123 || event.keyCode == 124) && !caretIn(event))
         guard !reserved, event.window?.firstResponder is PageView else { return false }

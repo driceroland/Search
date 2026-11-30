@@ -249,7 +249,12 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // keep their values back for good, even after a "show password"
       // button turns one into a text box.
       var secrets = globalThis.__searchSecrets || (globalThis.__searchSecrets = new WeakSet());
-      function keepSecret(box) { try { if (box) secrets.add(box); } catch (e) {} }
+      // The watch for a box swapped out (below) starts with the first
+      // secret: until then it has nothing to carry over, and a page with
+      // no password box (most pages, every frame of every ad) paid for a
+      // whole-document MutationObserver on each change it made.
+      var swapsWatched = false;
+      function keepSecret(box) { try { if (box) { secrets.add(box); watchSwaps(); } } catch (e) {} }
       // A password box, or a text box that says it takes the password (a
       // page that draws its own dots, or a "show password" left on).
       function passwordBox(el) {
@@ -348,7 +353,10 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       Array.prototype.forEach.call(document.querySelectorAll('input[type="password"]'), keepSecret);
       // A "show password" that swaps the box for a new one holding the
       // same value: the new one is as secret as the one it replaced.
-      try {
+      function watchSwaps() {
+        if (swapsWatched) return;
+        swapsWatched = true;
+        try {
         new MutationObserver(function (changes) {
           var gone = [], came = [];
           function inputs(node, into) {
@@ -368,7 +376,10 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
             if (typed.indexOf(b.value) >= 0) touch(b);
           });
         }).observe(document, { childList: true, subtree: true });
-      } catch (err) {}
+        } catch (err) {}
+      }
+      // Search's other scripts in this world that keep a box secret.
+      globalThis.__searchWatchSwaps = watchSwaps;
 
       // The password box, and the last box before it that could hold a name.
       // `near`, the box the caret is in: the password box it is, or the
@@ -1087,15 +1098,19 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         });
       }
 
-      document.addEventListener('submit', offer, true);
-      document.addEventListener('keydown', function (e) {
+      // offer() says nothing from a frame, so a frame doesn't listen: each
+      // Enter looked through the whole page for a sign-in first (inside a
+      // web component, through every element of it), and a frame's own
+      // app — a to-do list taking an Enter per item — paid for it each time.
+      if (!framed) document.addEventListener('submit', offer, true);
+      if (!framed) document.addEventListener('keydown', function (e) {
         if (e.key !== 'Enter') return;
         var el = active(), both = pair(el);
         if (both && (el === both.pass || el === both.user)) offer();
         else if (!both && nameBox(el)) offer();
       }, true);
       // Plenty of sign-in buttons aren't in a form and never fire submit.
-      document.addEventListener('click', function (e) {
+      if (!framed) document.addEventListener('click', function (e) {
         var el = e.target;
         if (!el || !el.closest) return;
         if (el.closest('button, input[type="submit"], [role="button"]')) {

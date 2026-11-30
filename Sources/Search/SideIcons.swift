@@ -140,7 +140,7 @@ struct IconTile: View {
                 // The strip shows what the rows with titles would, letters
                 // or icons; icons only has always shown icons.
                 Mark(icon: prefs.narrowStrip && prefs.glyph == .letters ? nil : tab.icon, letter: tab.monogram, size: 16, dim: tab.asleep,
-                     backdrop: tab.pin != nil)
+                     backdrop: tab.pin != nil, desaturated: tab.manuallyUnloaded)
                     .opacity(live || hovering ? 1 : 0.85)
             }
         }
@@ -274,11 +274,14 @@ struct IconTile: View {
     }
 }
 
-/// The speaker of a tile: small, in its bottom corner, on a disc of the
-/// column's ground so it reads over any mark. A press mutes or unmutes.
-/// A pinned square wears it too, in the column and across the top (idea 1328).
+/// A button that mutes or unmutes the tab. Essentials place a high-contrast
+/// badge over the favicon. Other tiles place it on the tile's corner.
 struct CornerSpeaker: View {
     @ObservedObject var tab: Tab
+    var iconBadgeSize: CGFloat? = nil
+
+    private var size: CGFloat { iconBadgeSize ?? 13 }
+    private var actionTitle: String { tab.muted ? "Unmute Tab" : "Mute Tab" }
 
     /// Whether a tile or a square of `tab` wears it: its page plays sound,
     /// or was muted, and isn't on its way (the ring has the place then).
@@ -287,16 +290,17 @@ struct CornerSpeaker: View {
     var body: some View {
         Button(action: tab.toggleMute) {
             Image(systemName: tab.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                .font(.system(size: 6.5))
-                .foregroundStyle(Palette.muted)
-                .frame(width: 13, height: 13)
-                .background(Palette.ground, in: Circle())
+                .font(.system(size: iconBadgeSize.map { $0 * 0.6 } ?? 6.5))
+                .foregroundStyle(iconBadgeSize == nil ? Palette.muted : Color.white)
+                .frame(width: size, height: size)
+                .background(iconBadgeSize == nil ? Palette.ground : Color(white: 0.24), in: Circle())
                 .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 0.5))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help(tab.muted ? "Unmute Tab" : "Mute Tab")
-        .offset(x: 3, y: 3)
+        .accessibilityLabel(actionTitle)
+        .help(actionTitle)
+        .offset(x: iconBadgeSize == nil ? 3 : 0, y: iconBadgeSize == nil ? 3 : 0)
     }
 }
 

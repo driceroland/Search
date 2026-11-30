@@ -55,6 +55,7 @@ struct AddressLine: View {
     @ObservedObject var browser: Browser
     /// A tab's height in the column; the row's across the top.
     var height: CGFloat = 28
+    var inSidebar = false
     var trailing: AnyView? = nil
 
     /// The room after it, before the tabs across the top.
@@ -63,7 +64,7 @@ struct AddressLine: View {
     var body: some View {
         // The tab says when its address changes; the browser only which tab.
         if let tab = browser.active {
-            Shown(browser: browser, tab: tab, height: height, trailing: trailing).id(tab.id)
+            Shown(browser: browser, tab: tab, height: height, inSidebar: inSidebar, trailing: trailing).id(tab.id)
         }
     }
 
@@ -71,12 +72,12 @@ struct AddressLine: View {
         @ObservedObject var browser: Browser
         @ObservedObject var tab: Tab
         let height: CGFloat
+        let inSidebar: Bool
         let trailing: AnyView?
         @Environment(\.greys) private var greys
         @State private var frame: CGRect = .zero
         @State private var clicks: Any?
-        /// The line and its site button, for the site card to hang under.
-        @State private var line = ViewAnchor.Box()
+        /// The site settings button, for the popover to hang from.
         @State private var options = ViewAnchor.Box()
 
         private var address: String { tab.page?.url.absoluteString ?? tab.address?.absoluteString ?? "" }
@@ -90,10 +91,10 @@ struct AddressLine: View {
         var body: some View {
             HStack(spacing: 6) {
                 if browser.editingInline {
-                    AddressField(browser: browser, size: 12)
+                    AddressField(browser: browser, size: inSidebar ? browser.prefs.sidebarSize(.addressText) - 1 : 12)
                 } else {
                     Text(site.isEmpty ? "Search or enter address" : site)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: inSidebar ? browser.prefs.sidebarSize(.addressText) : 13, weight: .medium))
                         .foregroundStyle(site.isEmpty ? Palette.faint : Palette.ink)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -107,10 +108,16 @@ struct AddressLine: View {
                     // The site card (#1240), for a page on the web.
                     if tab.isWeb {
                         button("switch.2", help: "Site Settings, Extensions and More") {
-                            guard let under = line.view, let from = options.view else { return }
-                            SiteCardPanel.toggle(for: tab, in: browser, under: under, button: from)
+                            guard let button = options.view else { return }
+                            SiteCardPanel.toggleHub(for: tab, in: browser, from: button)
                         }
                         .background(ViewAnchor(box: options))
+                        .accessibilityLabel("Site Settings, Extensions and More")
+                        .onDisappear {
+                            if let button = options.view, SiteCardPanel.hubButton === button {
+                                SiteCardPanel.hide()
+                            }
+                        }
                     }
                 }
             }
@@ -120,7 +127,6 @@ struct AddressLine: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: height)
             .background(greys.hover, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .background(ViewAnchor(box: line))
             .contentShape(Rectangle())
             .onTapGesture { if !browser.editing { browser.edit(); browser.inlineEdit = true } }
             .shortcutHelp("Type an address or a search", "file.openAddress")
@@ -162,40 +168,13 @@ struct AddressLine: View {
         private func button(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
             Button(action: action) {
                 Image(systemName: symbol)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Palette.muted)
-                    .frame(width: 22, height: 22)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(greys.controlInk)
+                    .frame(width: inSidebar ? browser.prefs.sidebarSize(.addressButton) : 22, height: 22)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(help)
-        }
-    }
-}
-
-/// The theater masks beside the address: filled while Spoof Mode is on here.
-struct SpoofButton: View {
-    let browser: Browser
-    @ObservedObject var tab: Tab
-    @ObservedObject private var store = SpoofStore.shared
-
-    var body: some View {
-        let on = store.applies(to: tab.pageAddress)
-        Button { browser.toggleSpoof() } label: {
-            Image(systemName: on ? "theatermasks.fill" : "theatermasks")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(on ? Palette.ink : Palette.muted)
-                .frame(width: 22, height: 22)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(on ? "Spoof Mode is on for this website. Click to turn it off; right-click for settings."
-                 : "Turn on Spoof Mode for this website. Right-click for settings.")
-        .accessibilityLabel("Spoof Mode")
-        .accessibilityValue(on ? "On" : "Off")
-        .contextMenu {
-            Button(on ? "Turn Off Spoof Mode Here" : "Turn On Spoof Mode Here") { browser.toggleSpoof() }
-            Button("Spoof Mode Settings…") { browser.showSpoofSettings() }
         }
     }
 }
