@@ -92,7 +92,8 @@ final class DataPagesTests: XCTestCase {
     func testJSONIsSetOut() async throws {
         let json = #"{"name":"Search","tags":["a","b"],"site":"https://example.com/x","n":12345678901234567890,"ok":true,"none":null,"empty":{}}"#
         let text = try await open("data.json", json, ask: """
-            [[...document.querySelectorAll(".dp .key")].map(k => k.textContent).join(" "),
+            [(document.querySelector(".dp") ? "drawn" : "") + (document.querySelector(".bar input").click(), ""),
+             [...document.querySelectorAll(".dp .key")].map(k => k.textContent).join(" "),
              document.querySelector(".dp a")?.getAttribute("href"),
              document.querySelector(".dp .number")?.textContent,
              document.querySelectorAll(".dp .fold").length,
@@ -100,15 +101,59 @@ final class DataPagesTests: XCTestCase {
              document.querySelector(".bar input").checked].join("|")
             """) as? String
         // The long number keeps its digits only where WebKit hands its source to JSON.parse.
-        let parts = text?.split(separator: "|").map(String.init) ?? []
-        XCTAssertEqual(parts.count, 6)
-        XCTAssertEqual(parts.first, #""name" "tags" "site" "n" "ok" "none" "empty""#)
-        XCTAssertEqual(parts[safe: 1], "https://example.com/x")
-        XCTAssertTrue(["12345678901234567890", "12345678901234567000"].contains(parts[safe: 2] ?? ""))
-        XCTAssertEqual(parts[safe: 3], "2")
-        // As sent until Pretty-print is ticked.
-        XCTAssertEqual(parts[safe: 4], "false")
-        XCTAssertEqual(parts[safe: 5], "false")
+        let parts = text?.split(separator: "|", omittingEmptySubsequences: false).map(String.init) ?? []
+        XCTAssertEqual(parts.count, 7)
+        // No tree until Pretty-print is first ticked.
+        XCTAssertEqual(parts.first, "")
+        XCTAssertEqual(parts[safe: 1], #""name" "tags" "site" "n" "ok" "none" "empty""#)
+        XCTAssertEqual(parts[safe: 2], "https://example.com/x")
+        XCTAssertTrue(["12345678901234567890", "12345678901234567000"].contains(parts[safe: 3] ?? ""))
+        XCTAssertEqual(parts[safe: 4], "2")
+        XCTAssertEqual(parts[safe: 5], "true")
+        XCTAssertEqual(parts[safe: 6], "true")
+    }
+
+    func testJSONTreeIsDrawnOnceOnFirstTick() async throws {
+        let drawn = try await open("data.json", #"{"a":[1,2]}"#, ask: """
+            (() => {
+              const box = document.querySelector(".bar input");
+              const before = document.querySelectorAll(".dp").length;
+              box.click(); box.click(); box.click();
+              return before + " " + document.querySelectorAll(".dp").length + " " + document.querySelector("pre").hidden;
+            })()
+            """) as? String
+        XCTAssertEqual(drawn, "0 1 true")
+    }
+
+    func testLargeJSONIsTruncatedWithALine() async throws {
+        let json = "[" + (0..<200_100).map(String.init).joined(separator: ",") + "]"
+        let text = try await open("big.json", json, ask: """
+            (() => {
+              document.querySelector(".bar input").click();
+              return document.querySelectorAll(".dp .box").length + "|" + (document.querySelector(".dp .truncated")?.textContent ?? "");
+            })()
+            """) as? String
+        XCTAssertEqual(text, "200000|Truncated: only the first 200,000 nodes are shown.")
+    }
+
+    func testSmallJSONHasNoTruncatedLine() async throws {
+        let found = try await open("data.json", #"{"a":1}"#, ask: """
+            (document.querySelector(".bar input").click(), !!document.querySelector(".truncated"))
+            """) as? Bool
+        XCTAssertEqual(found, false)
+    }
+
+    func testLargeXMLIsTruncatedWithALine() async throws {
+        let xml = "<?xml version=\"1.0\"?><list>" + String(repeating: "<i/>", count: 200_100) + "</list>"
+        let text = try await open("big.xml", xml, ask: """
+            document.querySelectorAll(".dp .box").length + "|" + (document.querySelector(".dp .truncated")?.textContent ?? "")
+            """) as? String
+        XCTAssertEqual(text, "200000|Truncated: only the first 200,000 nodes are shown.")
+    }
+
+    func testSmallXMLHasNoTruncatedLine() async throws {
+        let found = try await open("feed.xml", feed, ask: "!!document.querySelector('.truncated')") as? Bool
+        XCTAssertEqual(found, false)
     }
 
     func testPrettyPrintOnSetsItOut() async throws {

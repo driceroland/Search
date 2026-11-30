@@ -54,6 +54,7 @@ enum DataPages {
           .dp .more { display: none; color: #888; }
           .dp .shut > .line .more { display: inline; }
           .dp a { color: inherit; }
+          .dp .truncated { margin-top: 8px; color: #888; font-style: italic; }
         `;
         const fold = (box) => {
           const f = el("span", "fold");
@@ -66,6 +67,12 @@ enum DataPages {
           return f;
         };
 
+        // A tree this large would hang the page: drawing stops there, and
+        // says so at the end, as Safari's does.
+        const LIMIT = 200000;
+        const truncated = () => el("div", "line truncated",
+          "Truncated: only the first " + LIMIT.toLocaleString("en-US") + " nodes are shown.");
+
         const root = d.documentElement;
         const xml = root && root.namespaceURI !== XHTML
           && root.namespaceURI !== "http://www.w3.org/2000/svg"
@@ -76,7 +83,6 @@ enum DataPages {
             if (n.nodeType === Node.PROCESSING_INSTRUCTION_NODE && n.target === "xml-stylesheet") return;
           }
           let count = 0;
-          const LIMIT = 200000;
           const open = (line, e, closed) => {
             line.append(el("span", "punct", "<"), el("span", "tag", e.nodeName));
             for (const a of e.attributes) {
@@ -133,6 +139,7 @@ enum DataPages {
             const k = draw(n);
             if (k) tree.append(k);
           }
+          if (count > LIMIT) tree.append(truncated());
           const html = el("html");
           const body = el("body");
           const note = el("div", "note", "This XML file does not appear to have any style information associated with it. The document tree is shown below.");
@@ -157,21 +164,30 @@ enum DataPages {
         if (!pre || pre.localName !== "pre") return;
         const text = pre.textContent;
         if (!text || text.length > 20 * 1024 * 1024) return;
-        // A number too long for a double keeps the digits it was sent with,
-        // where WebKit can say what they were.
-        const NUM = Symbol();
+        // On load only a plain parse, to know the box is worth showing; the
+        // tree is drawn the first time the box is ticked.
         let value;
-        try {
-          value = JSON.parse(text, function (k, v, context) {
-            if (typeof v === "number" && context && typeof context.source === "string" && String(v) !== context.source) {
-              return { [NUM]: context.source };
-            }
-            return v;
-          });
-        } catch (_) { return; }
+        try { value = JSON.parse(text); } catch (_) { return; }
         if (value === null || typeof value !== "object") return;
+        // A number too long for a double keeps the digits it was sent with,
+        // where WebKit can say what they were. Only when the text has such a
+        // number, so a plain file isn't parsed through a function per value.
+        const NUM = Symbol();
+        const exact = () => {
+          if (!/\d{16}/.test(text)) return value;
+          try {
+            return JSON.parse(text, function (k, v, context) {
+              if (typeof v === "number" && context && typeof context.source === "string" && String(v) !== context.source) {
+                return { [NUM]: context.source };
+              }
+              return v;
+            });
+          } catch (_) { return value; }
+        };
+        let count = 0;
 
         const draw = (v, key, last) => {
+          if (++count > LIMIT) return null;
           const box = el("div", "box");
           const line = el("div", "line");
           box.append(line);
@@ -187,7 +203,10 @@ enum DataPages {
             const n = entries.length;
             line.append(el("span", "more", "…" + b + comma + "  // " + n + (list ? (n === 1 ? " item" : " items") : (n === 1 ? " key" : " keys"))));
             const inside = el("div", "kids");
-            entries.forEach(([k, x], i) => inside.append(draw(x, k, i === n - 1)));
+            for (let i = 0; i < n && count <= LIMIT; i++) {
+              const k = draw(entries[i][1], entries[i][0], i === n - 1);
+              if (k) inside.append(k);
+            }
             box.append(inside, el("div", "line end punct", b + comma));
             return box;
           }
@@ -210,20 +229,26 @@ enum DataPages {
           return box;
         };
 
-        const tree = el("div", "dp");
-        tree.append(draw(value, null, true));
+        let tree = null;
         const bar = el("label", "bar");
         const box = el("input");
         box.type = "checkbox";
         box.checked = false;
         bar.append(box, " Pretty-print");
         const show = () => {
-          tree.hidden = !box.checked;
+          if (box.checked && !tree) {
+            tree = el("div", "dp");
+            const top = draw(exact(), null, true);
+            if (top) tree.append(top);
+            if (count > LIMIT) tree.append(truncated());
+            value = null;
+            d.body.append(tree);
+          }
+          if (tree) tree.hidden = !box.checked;
           pre.hidden = box.checked;
         };
         box.addEventListener("change", show);
         d.body.prepend(bar);
-        d.body.append(tree);
         show();
         style(common + `
           .bar { display: block; font: 13px -apple-system, system-ui, sans-serif; padding: 8px 16px;
