@@ -770,6 +770,10 @@ struct AddressField: NSViewRepresentable {
                 && responder !== self
                 && !(responder is NSText)
                 && !(responder is NSTextField)
+                // A page given the keys on purpose (Split View's pane keys,
+                // a key handed on) keeps them: one taking them by itself on
+                // a plain new tab is refused in PageView.becomeFirstResponder.
+                && !(responder is PageView)
                 && window.attachedSheet == nil
             guard responder === window || stolenUnasked else { return }
             window.makeFirstResponder(self)
