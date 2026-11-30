@@ -197,7 +197,9 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             // takes the click before any view does.
             guard let height = little.window.contentView?.bounds.height else { return event }
             let at = event.locationInWindow
-            return switcher.click(at: CGPoint(x: at.x, y: height - at.y)) { commit(picking: $0) } ? nil : event
+            return switcher.click(at: CGPoint(x: at.x, y: height - at.y), pick: { commit(picking: $0) }, close: { id in
+                if let card = holding(id) { card.act(.close, in: switcher) } else { planet?.act(.close, onCard: id, in: switcher) }
+            }) ? nil : event
         }) {
             watching.append(monitor)
         }

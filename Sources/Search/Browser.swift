@@ -1815,18 +1815,47 @@ final class Browser: NSObject, ObservableObject {
 
     /// Something another browser exported: a bookmarks page, a passwords
     /// file, or Safari's own export (see ImportFile). Read once, never copied.
-    func importFile() {
+    ///
+    /// `replacing`: Replace Bookmarks… beside File… in Bring Things Over, the
+    /// way back of File › Export Bookmarks… after the file was tidied with
+    /// another tool: its bookmarks take the place of these rather than
+    /// joining them. A command of its own, not a tick box in the panel: the
+    /// open panel runs in another process, and a control put in it there
+    /// could be neither seen nor ticked.
+    func importFile(replacing: Bool = false) {
         guard fileImport == nil else { return }
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.html, .commaSeparatedText, .plainText, .zip, .json]
-        panel.canChooseDirectories = true
+        panel.canChooseDirectories = !replacing
         panel.allowsMultipleSelection = false
-        panel.prompt = "Bring In"
-        panel.message = "A file another browser exported: bookmarks (.html), passwords (.csv), Safari's File › Export Browsing Data (.zip), or a Search spaces file (.json)."
+        if replacing {
+            panel.allowedContentTypes = [.html]
+            panel.prompt = "Replace"
+            panel.message = "A bookmarks file (.html), as File › Export Bookmarks… saves one: its bookmarks take the place of the ones here."
+        } else {
+            panel.allowedContentTypes = [.html, .commaSeparatedText, .plainText, .zip, .json]
+            panel.prompt = "Bring In"
+            panel.message = "A file another browser exported: bookmarks (.html), passwords (.csv), Safari's File › Export Browsing Data (.zip), or a Search spaces file (.json)."
+        }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         // Search's own spaces file (File › Export Spaces…): its spaces.
-        if let said = takeSpacesFile(url) { announce(said); return }
-        Task { announce((await takeFile(url)).said) }
+        if !replacing, let said = takeSpacesFile(url) { announce(said); return }
+        Task { announce((await takeFile(url, replacing: replacing ? { [weak self] in self?.confirmReplacing($0, $1, dropped: $2) ?? false } : nil)).said) }
+    }
+
+    /// Asked before a file's bookmarks take the place of these: what goes
+    /// is everything here, so the counts are given, to catch the wrong
+    /// file being chosen.
+    private func confirmReplacing(_ incoming: Int, _ current: Int, dropped: Int) -> Bool {
+        func count(_ n: Int) -> String { n == 1 ? "1 bookmark" : "\(n.formatted()) bookmarks" }
+        let profiles = Profiles.shared
+        let alert = NSAlert()
+        alert.messageText = profiles.several
+            ? "Replace the \(count(current)) in \(profiles.profile(profileID).name) with the \(count(incoming)) in the file?"
+            : "Replace your \(count(current)) with the \(count(incoming)) in the file?"
+        alert.informativeText = Browser.replacingDetail(dropped: dropped)
+        alert.addButton(withTitle: "Replace").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     /// The file's bookmarks, history and passwords, taken in as a browser's
@@ -1843,8 +1872,23 @@ final class Browser: NSObject, ObservableObject {
         let cancelled: Bool
     }
 
+    /// What Replace Bookmarks… says under its question: what goes, that
+    /// sync takes it everywhere, and what in the file won't come.
+    static func replacingDetail(dropped: Int) -> String {
+        var text = "Every bookmark and folder here now goes, and the file's take their place. With sync on, your other devices get the change too. A copy of the ones here is kept in Backups; to keep one of your own, cancel and choose File › Export Bookmarks…"
+        if dropped > 0 {
+            text += "\n\n" + (dropped == 1
+                ? "1 link in the file isn't a web address (a bookmarklet or a file, say) and won't come in."
+                : "\(dropped.formatted()) links in the file aren't web addresses (bookmarklets or files, say) and won't come in.")
+        }
+        return text
+    }
+
+    /// `replacing`: the file's bookmarks take the place of these, once it
+    /// says yes, given how many come and how many go (asked only when
+    /// there are some here to lose); a no brings nothing in.
     @discardableResult
-    func takeFile(_ url: URL) async -> FileTake {
+    func takeFile(_ url: URL, replacing confirm: ((_ incoming: Int, _ current: Int, _ dropped: Int) -> Bool)? = nil) async -> FileTake {
         guard !Browser.fileImportTerminating, fileImport == nil else { return FileTake(said: "An import is already running", bookmarks: 0, already: 0, places: 0, kept: 0, skipped: 0, cancelled: false) }
         let id = UUID()
         fileImport = FileImportJob(id: id, filename: url.lastPathComponent, message: "Reading…")
@@ -1862,7 +1906,7 @@ final class Browser: NSObject, ObservableObject {
             Browser.activeFileImports[id] = nil
             if fileImport?.id == id { fileImport = nil; fileImportControl = nil }
         }
-        var added = 0, already = 0, places = 0, kept = 0, skipped = 0
+        var added = 0, already = 0, places = 0, kept = 0, skipped = 0, replaced = 0
         var safari = false
         var failed = false
         var mergedBookmarks = false
@@ -1876,7 +1920,14 @@ final class Browser: NSObject, ObservableObject {
             safari = found.fromSafari
             try control.checkCancellation()
             let name = found.fromSafari ? "Safari" : url.deletingPathExtension().lastPathComponent
-            if !found.bookmarks.isEmpty {
+            if !found.bookmarks.isEmpty, let confirm {
+                guard bookmarks.isEmpty || confirm(Bookmarks.count(found.bookmarks), bookmarks.count, found.droppedBookmarks) else {
+                    control.cancel()
+                    throw CancellationError()
+                }
+                replaced = bookmarks.replace(with: found.bookmarks, from: name)
+                mergedBookmarks = true
+            } else if !found.bookmarks.isEmpty {
                 fileImport?.message = "Merging bookmarks…"
                 fileImport?.completed = 0
                 fileImport?.total = nil
@@ -1931,6 +1982,9 @@ final class Browser: NSObject, ObservableObject {
         }
         func count(_ n: Int, _ one: String, _ many: String) -> String { n == 1 ? "1 \(one)" : "\(n) \(many)" }
         var parts: [String] = []
+        if mergedBookmarks, confirm != nil {
+            parts.append("\(count(replaced, "bookmark", "bookmarks")) in place of the ones before")
+        }
         if added > 0 || already > 0 {
             parts.append(already == 0 ? count(added, "bookmark", "bookmarks") : "\(count(added, "new bookmark", "new bookmarks")), \(already) already here")
         }
@@ -1947,7 +2001,7 @@ final class Browser: NSObject, ObservableObject {
         if safari, kept > 0 {
             said += " — the exported file holds your passwords in the clear: delete it now"
         }
-        return FileTake(said: said, bookmarks: added, already: already, places: places, kept: kept, skipped: skipped, cancelled: control.isCancelled)
+        return FileTake(said: said, bookmarks: added + replaced, already: already, places: places, kept: kept, skipped: skipped, cancelled: control.isCancelled)
     }
 
     // MARK: - what is kept, and getting rid of it
@@ -2048,33 +2102,48 @@ final class Browser: NSObject, ObservableObject {
     /// `space`: nil for everywhere you have been, as the History menu and
     /// Settings clear it; a space for the history it keeps alone, as Safari
     /// clears one profile's, chosen in History's Clear… (see historyScopes).
-    func clearHistory(in space: UUID? = nil) {
+    /// `span`: how far back to clear (the last hour, today, today and
+    /// yesterday, or all history — #1835).
+    func clearHistory(in space: UUID? = nil, span: History.Span = .all, now: Date = Date(), calendar: Calendar = .current) {
+        let cutoff = span.cutoff(now: now, calendar: calendar)
         let all = Spaces.read(profile: profileID).map(\.id)
         let forgotten: [UUID]
         if let space {
-            Spaces.history(for: space).forget()
+            Spaces.history(for: space).forget(since: cutoff)
             // The spaces that write to that history: it alone, or the ones signed in together.
             forgotten = Spaces.ownsStore(space) ? [space] : all.filter { !Spaces.ownsStore($0) }
         } else {
             forgotten = all
             // Everywhere you have been: the signed-out spaces' own histories too.
-            for history in Spaces.histories(of: profileID) { history.forget() }
+            for history in Spaces.histories(of: profileID) { history.forget(since: cutoff) }
             // The tabs Search closed by itself are pages you have been to.
-            archive.clear()
+            archive.clear(since: cutoff)
         }
-        // Where links went is a list of where you have been, too.
-        let choices = LinkChooser.cleared(prefs.linkChoices, spaces: Set(forgotten))
-        if choices != prefs.linkChoices { prefs.linkChoices = choices }
-        // The sites' icons are a list of where you have been, too, and so
-        // are the searches learned from sites visited (SiteSearch.swift).
-        // Every space shares them, so they go whichever history does.
-        Favicons.shared.forgetAll()
-        SiteSearch.forget()
-        Shared.forgetDownloadAddresses()
-        // The copies Backups keeps of every row of tabs are where you have
-        // been too: all of them go, whichever history was cleared.
-        Backups.wipe()
-        announce("History cleared")
+        if let cutoff {
+            // A partial clear: where files came from in the range, and the
+            // copies Backups kept of the rows of tabs from that day on.
+            Shared.forgetDownloadAddresses(since: cutoff)
+            Backups.wipe(since: cutoff, calendar: calendar)
+        } else {
+            // Where links went is a list of where you have been, too.
+            let choices = LinkChooser.cleared(prefs.linkChoices, spaces: Set(forgotten))
+            if choices != prefs.linkChoices { prefs.linkChoices = choices }
+            // The sites' icons are a list of where you have been, too, and so
+            // are the searches learned from sites visited (SiteSearch.swift).
+            // Every space shares them, so they go whichever history does.
+            Favicons.shared.forgetAll()
+            SiteSearch.forget()
+            Shared.forgetDownloadAddresses()
+            // The copies Backups keeps of every row of tabs are where you have
+            // been too: all of them go, whichever history was cleared.
+            Backups.wipe()
+        }
+        switch span {
+        case .lastHour: announce("Cleared the last hour")
+        case .today: announce("Cleared today's history")
+        case .todayAndYesterday: announce("Cleared today and yesterday")
+        case .all: announce("History cleared")
+        }
     }
 
     /// The histories this window's spaces keep, for Clear…'s choice: the one
@@ -3190,6 +3259,9 @@ final class Browser: NSObject, ObservableObject {
     var comingSlot = 0
     /// Its page, in front already in place of this space's (SplitStage).
     var pageAhead: Tab?
+    /// Told once the rows of a space on its way in stand still, for the
+    /// stage alone (SplitStage) to draw its page ahead (SpaceSwipe.glide).
+    let aheadDrawn = SwipeSide()
     /// The key each loose row of the column is drawn under (see rowKey).
     var rowKeys: [Tab.ID: Int] = [:]
     var lastRowKey = 0
@@ -3299,6 +3371,15 @@ final class Browser: NSObject, ObservableObject {
     var extensionPopup: String?
     /// A sized website pop-up, kept separately from an extension's identity.
     let websitePopup: Bool
+    /// The profile's window of private tabs (Settings › Tabs › Open private
+    /// tabs in a separate window): every tab in it is private, it keeps
+    /// nothing, and it has no spaces of its own, its space being only its
+    /// profile's home (see Browsers.privateWindow).
+    let privateWindow: Bool
+    /// A window of your tabs: neither a popup nor the private window.
+    var regularWindow: Bool { !isPopup && !privateWindow }
+    /// Whether the window shows its spaces: never the private window's.
+    var showsSpaces: Bool { prefs.usesSpaces && !privateWindow }
     var isPopup: Bool { websitePopup || extensionPopup != nil }
     /// Its saved state, for a window other than the oldest (see Windows.swift).
     var record = WindowRecord()
@@ -3317,7 +3398,8 @@ final class Browser: NSObject, ObservableObject {
 
     /// `record`: another window's, from windows.json or ⇧⌘T, or a new
     /// window's, empty.
-    init(record: WindowRecord?, websitePopup: Bool = false) {
+    init(record: WindowRecord?, websitePopup: Bool = false, privateWindow: Bool = false) {
+        self.privateWindow = privateWindow
         self.websitePopup = websitePopup
         // The profile of the space the window shows: the one it was in, or
         // the space the app was last in, for the first window.
@@ -3340,7 +3422,7 @@ final class Browser: NSObject, ObservableObject {
         // The session files of a profile are its oldest window's: the first
         // window's, and a window of a profile no open window is in.
         // A pop-up window never holds a profile's session files.
-        usesFiles = !websitePopup && (record == nil || !Browsers.all.contains { $0.profileID == profile && $0.usesFiles && !$0.isPopup })
+        usesFiles = regularWindow && (record == nil || !Browsers.all.contains { $0.profileID == profile && $0.usesFiles && !$0.isPopup })
         if first {
             Spaces.seedHistories()
             Shield.shared.enabled = prefs.shielded
@@ -3450,7 +3532,11 @@ final class Browser: NSObject, ObservableObject {
                 let list = Spaces.read(profile: profileID)
                 guard list != spaces, !list.isEmpty, all.contains(where: { $0.id == list[0].id }) else { return }
                 spaces = list
-                if !list.contains(where: { $0.id == self.spaceID }) { enter(list[0].id) }
+                // The private window's home gone: the profile's next one,
+                // its private tabs where they are.
+                if !list.contains(where: { $0.id == self.spaceID }) {
+                    if privateWindow { spaceID = homeSpaceID } else { enter(list[0].id) }
+                }
             }
             .store(in: &bag)
 
@@ -3487,7 +3573,7 @@ final class Browser: NSObject, ObservableObject {
         if record == nil { Spaces.current = spaceID }
         // A website pop-up holds only the page WebKit hands over: no pins,
         // restored tabs or warm pages from other spaces.
-        guard !websitePopup else { return }
+        guard !websitePopup, !privateWindow else { return }
         restoreSession()
         // The open tabs every window lists, a turn from now: by then a
         // window made for an extension's pop-up is known to be one, and has
@@ -3652,6 +3738,7 @@ final class Browser: NSObject, ObservableObject {
                     if !on, spaceID != homeSpaceID { window?.close() }
                     return
                 }
+                guard !privateWindow else { return }
                 guard !isPopup else { return }
                 if on { preloadSpaces() } else { leaveSpaces() }
             }
@@ -3940,7 +4027,7 @@ final class Browser: NSObject, ObservableObject {
     }
 
     func writeSession(now: Bool = false) {
-        guard !isPopup, !retired else { return }
+        guard regularWindow, !retired else { return }
         // The pins as they are here, for the other windows (see Pins.swift):
         // the space's own, and the ones every space shows (only from a row
         // that holds them: see Pins.sharedToWrite).
@@ -4061,7 +4148,7 @@ final class Browser: NSObject, ObservableObject {
 
     /// Another window changed a space's pins: this window's row there follows.
     func pinsChanged(in space: UUID) {
-        guard !isPopup, !retired else { return }
+        guard regularWindow, !retired else { return }
         if space == spaceID {
             // Drawn again even when only a pin's letter or name changed.
             objectWillChange.send()
@@ -4147,6 +4234,9 @@ final class Browser: NSObject, ObservableObject {
     @discardableResult
     func takeArc(_ sidebar: ArcSidebar, from source: ImportSource? = nil, profile: String? = nil)
         -> (spaces: Int, pins: Int, tabs: Int) {
+        if privateWindow {
+            return Browsers.regularWindow(profile: profileID, foreground: true).takeArc(sidebar, from: source, profile: profile)
+        }
         var made = 0, pins = 0, added = 0
         // This profile's home as it was before: replaced by the spaces that
         // come in, below, if nothing was ever put in it.
@@ -4332,6 +4422,9 @@ final class Browser: NSObject, ObservableObject {
     @discardableResult
     func takeSession(_ snapshot: SessionImport.Snapshot, from source: ImportSource? = nil, profile: String? = nil)
         -> (pins: Int, tabs: Int, groups: Int) {
+        if privateWindow {
+            return Browsers.regularWindow(profile: profileID, foreground: true).takeSession(snapshot, from: source, profile: profile)
+        }
         let all = snapshot.capped().windows.joined()
         var brought: [URL] = []
         var defs = Pins.defs(spaceID)
@@ -5329,17 +5422,16 @@ final class Browser: NSObject, ObservableObject {
         typed = ""
     }
 
-    func newTab() {
+    @discardableResult
+    func newTab() -> Tab {
         if websitePopup {
-            if active?.shy == true { tabDestination.newShyTab() } else { tabDestination.newTab() }
-            return
+            return active?.shy == true ? tabDestination.newShyTab() : tabDestination.newTab()
         }
         // On a private tab, a new one is private too: ⌘T from a page that
         // keeps nothing and landing on one that keeps everything is how a
         // private search ends up in the history.
-        if active?.shy == true {
-            newShyTab()
-            return
+        if privateWindow || active?.shy == true {
+            return newShyTab()
         }
         // An extension's new tab page, if one asked and you said yes. One
         // added since that also asks is still asked, over the page it would
@@ -5359,7 +5451,7 @@ final class Browser: NSObject, ObservableObject {
             }
             rememberSession()
             Extensions.shared.offerNewTabPage(into: tab)
-            return
+            return tab
         }
         // Reuse an empty tab at the chosen position, clearing its draft:
         // repeated ⌘T must not leave a row of identical empty tabs. Never
@@ -5379,7 +5471,7 @@ final class Browser: NSObject, ObservableObject {
             // Asked here too: the blank a window opens with is the one the
             // first ⌘T after adding an extension lands on.
             if #available(macOS 15.4, *) { Extensions.shared.offerNewTabPage(into: blank) }
-            return
+            return blank
         }
         let tab = Tab(configuration: Web.configuration(space: spaceID))
         prepare(tab)
@@ -5392,6 +5484,7 @@ final class Browser: NSObject, ObservableObject {
         focusRequest += 1
         rememberSession()
         if #available(macOS 15.4, *) { Extensions.shared.offerNewTabPage(into: tab) }
+        return tab
     }
 
     /// The extension's new tab page ⌘T just opened, until it has loaded,
@@ -5490,6 +5583,7 @@ final class Browser: NSObject, ObservableObject {
     /// the field comes up instead and the tab Return makes goes there (see
     /// open's `loose`). Never private: a private tab is in no group.
     func newTab(inGroup id: UUID) {
+        if privateWindow { newShyTab(); return }
         guard prefs.usesTabGroups, !websitePopup, let index = tabGroups.firstIndex(where: { $0.id == id }) else { return }
         if let here = active, !here.shy, prefs.floatingNewTab, !here.isBlank, !peekInFront {
             var extensionPage = false
@@ -5542,6 +5636,7 @@ final class Browser: NSObject, ObservableObject {
     /// another extension's: the page needs a view built from that
     /// extension's configuration, so it is a new tab in the old one's place.
     func replaceNewTab(_ tab: Tab, with url: URL) {
+        guard !privateWindow else { return }
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         let url = Browser.page(url)
         let page = Tab(configuration: Browser.extensionConfiguration(for: url))
@@ -5625,12 +5720,14 @@ final class Browser: NSObject, ObservableObject {
         // whichever key raised it, and ⌘W closed the page under it unless
         // ⌘T had: a hand that learned ⌘W on one lost a tab to the other two.
         // A blank tab's field is the tab itself, and goes with it as before.
+        // With Settings › Tabs › ⌘W closes the tab under the address field,
+        // the page goes with its field, as in Safari (#1840).
         if editing, let tab = active, !tab.isBlank {
             summoning = false
             cycling = false
             editing = false
             typed = ""
-            return
+            if !prefs.closeUnderField { return }
         }
         if peekInFront { closePeek() }
         else if closePanel() { return }
@@ -5768,6 +5865,7 @@ final class Browser: NSObject, ObservableObject {
     /// says, as a swipe back that closes a link's tab means to.
     func close(_ tab: Tab, goingBack: Bool = false) {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        if privateWindow && tabs.count == 1 { window?.close(); return }
         // Its peek, hidden or not, goes with it.
         if peekFrom == tab.id { closePeek() }
         let pair = split(for: tab)
@@ -5820,6 +5918,11 @@ final class Browser: NSObject, ObservableObject {
         if tabs.count == 1 {
             if tab.isBlank {
                 closeEmptyWindow(tab)
+            } else if closesWindow(withPage: tab) {
+                // Settings › Tabs › Close the window with its last page
+                // (#1839): the window goes with its page, kept for ⇧⌘T as
+                // any window closed is.
+                window?.performClose(nil)
             } else {
                 let fresh = Tab(configuration: Web.configuration(space: spaceID))
                 remember(tab, at: 0)
@@ -5925,6 +6028,14 @@ final class Browser: NSObject, ObservableObject {
             select(partner ?? openPin ?? before ?? tabs[min(index, tabs.count - 1)])
         }
         rememberSession()
+    }
+
+    /// Whether closing `tab`, a page, closes its window: it is the window's
+    /// only tab, no pin or group beside it, and Settings › Tabs › Close the
+    /// window with its last page is on (#1839).
+    func closesWindow(withPage tab: Tab) -> Bool {
+        prefs.closesWindowWithLastPage && !prefs.keepWindowAfterLast && !isPopup
+            && tabs.count == 1 && tabs.first === tab && !tab.isBlank
     }
 
     /// The empty tab left where closing it would close the window: its
@@ -6048,7 +6159,7 @@ final class Browser: NSObject, ObservableObject {
         // It may still reuse one of yours, in a group: that one is yours to
         // keep, and only a tab Clear made is taken away again by the undo.
         let had = Set(tabs.map(\.id))
-        newTab()
+        if active?.shy == true { addBlankPrivateTab() } else { newTab() }
         lastClear = (batch, activeID.flatMap { had.contains($0) ? nil : $0 })
         for tab in onScreen where tab.id != activeID { close(tab) }
     }
@@ -6417,7 +6528,7 @@ final class Browser: NSObject, ObservableObject {
     @discardableResult
     private func finishMove(_ tab: Tab, toSpace id: UUID, group: TabGroup? = nil, quietly: Bool = false,
                             spacesOff: Bool = false) -> Bool {
-        guard prefs.usesSpaces || spacesOff, id != spaceID,
+        guard prefs.usesSpaces || spacesOff, !privateWindow, id != spaceID,
               let destination = spaces.first(where: { $0.id == id }),
               let index = tabs.firstIndex(where: { $0.id == tab.id })
         else { return false }
@@ -6507,17 +6618,23 @@ final class Browser: NSObject, ObservableObject {
 
     // MARK: - a tab to another window
 
+    /// Whether Move to Window can take the tab there: another window of
+    /// this profile, and the private window only for a private tab. Never
+    /// out of the private window, the one place its tabs are kept.
+    func acceptsMove(of tab: Tab, to destination: Browser) -> Bool {
+        !privateWindow && destination !== self && !destination.isPopup && destination.profileID == profileID
+            && (!destination.privateWindow || tab.shy)
+    }
+
     /// The tab's menu: Move to New Window, or to another window. The tab
     /// goes as it is, page and all, into the other window's row after the
     /// tab it's on, in front there; into a space with other sign-ins it
     /// reopens with those, as Move to Space does. Not a pin: pins are
     /// already in every window.
     func moveToWindow(_ tab: Tab, _ target: Browser?, at point: NSPoint? = nil) {
-        guard target?.isPopup != true else { return }
+        guard target.map({ acceptsMove(of: tab, to: $0) }) ?? !privateWindow else { return }
         guard tab.pin == nil, !tab.bench, target !== self, tabs.contains(where: { $0.id == tab.id }),
-              target != nil || tabs.count > 1 || !tab.isBlank,
-              // A window of another profile is another browser: never there.
-              target.map({ $0.profileID == profileID }) ?? true
+              target != nil || tabs.count > 1 || !tab.isBlank
         else { return }
         let destination = target ?? Browser(record: WindowRecord(space: spaceID))
         // With Same tabs in every window, it is there already: that window
@@ -6544,8 +6661,9 @@ final class Browser: NSObject, ObservableObject {
     /// Safari. False when it was let go over this window, where the drag
     /// keeps its meaning, or can't leave (a pin).
     func dragOut(_ tab: Tab, at point: NSPoint = NSEvent.mouseLocation) -> Bool {
-        guard tab.pin == nil, !tab.bench, isPastEdge(point) else { return false }
-        let over = Browsers.all.first { $0 !== self && $0.isOpen && !$0.isPopup && $0.profileID == profileID && $0.window?.frame.contains(point) == true }
+        guard tab.pin == nil, !tab.bench, !privateWindow, isPastEdge(point) else { return false }
+        // A window that can't take it is passed over, as a popup is.
+        let over = Browsers.all.first { $0.isOpen && acceptsMove(of: tab, to: $0) && $0.window?.frame.contains(point) == true }
         guard over != nil || tabs.count > 1 else { return false }
         // After the drag has let go, not inside it.
         DispatchQueue.main.async { [weak self] in self?.moveToWindow(tab, over, at: point) }
@@ -6922,7 +7040,14 @@ final class Browser: NSObject, ObservableObject {
 
     /// Number shortcuts count a folded group once, even while its active tab
     /// is shown below its heading. Other tab navigation keeps using shownTabs.
+    /// With Settings › Tabs › Next Tab, Previous Tab and ⌘1–9 leave out
+    /// pinned tabs (#1832), pins have no number: ⌘1 is the first regular tab.
     var tabShortcutTargets: [(id: UUID, tab: Tab)] {
+        let all = numberedTabs
+        return prefs.tabKeysLeaveOutPins ? all.filter { $0.tab.pin == nil } : all
+    }
+
+    private var numberedTabs: [(id: UUID, tab: Tab)] {
         let row = displayedTabs
         guard prefs.usesTabGroups else { return row.map { ($0.id, $0) } }
         let off = pairedOff
@@ -7042,8 +7167,11 @@ final class Browser: NSObject, ObservableObject {
     /// ⌃Tab, ⌃⇧Tab: the next tab on screen, round to the first again. It
     /// walks the whole row from the tab you are on, so it finds its way out
     /// even when that tab is one the row doesn't show.
+    /// With Settings › Tabs › Next Tab, Previous Tab and ⌘1–9 leave out
+    /// pinned tabs (#1832), only regular tabs: from a pin, Next Tab is the
+    /// first of them and Previous Tab the last, as the row wraps.
     func step(_ direction: Int) {
-        let shown = Set(shownTabs.map(\.id))
+        let shown = Set(shownTabs.filter { !prefs.tabKeysLeaveOutPins || $0.pin == nil }.map(\.id))
         guard let anchor = activeSplit?.left ?? activeID,
               shown.count > 1 || (shown.count == 1 && !shown.contains(anchor)),
               let here = tabs.firstIndex(where: { $0.id == anchor }) else { return }
@@ -7184,7 +7312,8 @@ final class Browser: NSObject, ObservableObject {
     /// a ⌃-click is a right-click to AppKit, not a click the card's button
     /// can be counted on to take. From #358, by oddharsh.
     func clickTabSwitcher(at point: CGPoint) -> Bool {
-        tabSwitcher.click(at: point) { commitTabSwitch(picking: $0) }
+        tabSwitcher.click(at: point, pick: { commitTabSwitch(picking: $0) },
+                          close: { [self] in act(.close, onCard: $0, in: tabSwitcher) })
     }
 
     func commitTabSwitch(picking id: Tab.ID? = nil) {
@@ -7201,6 +7330,11 @@ final class Browser: NSObject, ObservableObject {
     /// A popup has one page; links that need tabs return to its Space.
     private var tabDestination: Browser {
         guard websitePopup else { return self }
+        // A private page's pop-up, with private tabs in a window of their own:
+        // its tabs go there, never in among your regular ones.
+        if active?.shy == true, prefs.privateTabsInSeparateWindow {
+            return Browsers.privateWindow(profile: profileID) { $0 }
+        }
         let destination = Browsers.ensureWindow()
         destination.switchSpace(to: spaceID)
         return destination
@@ -7235,11 +7369,18 @@ final class Browser: NSObject, ObservableObject {
         // An extension's own page is served only to a view built from that
         // extension's configuration.
         let url = Browser.page(url)
+        // The private window holds private tabs alone: an extension's page,
+        // which is never one, opens in a regular window of the profile.
+        if privateWindow, Browser.extensionHost(of: url) != nil {
+            return Browsers.regularWindow(profile: profileID, foreground: foreground).open(url, foreground: foreground, atEnd: atEnd)
+        }
         let page = Browser.extensionConfiguration(for: url)
         // A new tab is in this window's space, with its sign-ins — not the
         // space of whichever window is in front, when this one is behind it.
         let tab = if let source, source.shy, page == nil {
             Tab(shy: true, configuration: Web.configuration(shy: true, store: source.store))
+        } else if privateWindow {
+            Tab(shy: true)
         } else {
             Tab(configuration: page ?? Web.configuration(space: spaceID))
         }
@@ -7286,6 +7427,13 @@ final class Browser: NSObject, ObservableObject {
     func replace(_ tab: Tab, going url: URL) {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         let page = Browser.extensionConfiguration(for: url)
+        // A private window holds no extension's page: it opens in the
+        // profile's regular window instead, and the private tab stays as it
+        // is, on its page, in its own store.
+        if page != nil, Browser.extensionPageGoesToRegularWindow(privateWindow: privateWindow) {
+            Browsers.regularWindow(profile: profileID, foreground: true).open(url, foreground: true)
+            return
+        }
         let fresh = Tab(shy: tab.shy, bench: tab.bench, configuration: page ?? websiteConfiguration(for: tab))
         // Preserve the sign-in popup's link to the page that opened it —
         // and, since a website can now start the swap, what you made of the
@@ -7315,6 +7463,10 @@ final class Browser: NSObject, ObservableObject {
         tab.close()
         rememberSession()
     }
+
+    /// Whether an extension's page swapped into a tab goes to a regular
+    /// window instead (see replace(_:going:)): only from a private window.
+    static func extensionPageGoesToRegularWindow(privateWindow: Bool) -> Bool { privateWindow }
 
     /// The normal configuration for `tab` to show a website in this window.
     /// A private tab stays private, and keeps its own sign-ins when it
@@ -7355,6 +7507,8 @@ final class Browser: NSObject, ObservableObject {
     /// `agent`: a coding agent's (AgentControl), marked as such.
     @discardableResult
     func benchOpen(_ url: URL, shy: Bool = false, agent: Bool = false) -> Tab {
+        // Every tab of the private window is private, a script's too.
+        let shy = shy || privateWindow
         let url = Browser.page(url)
         let tab = Tab(shy: shy, bench: true, configuration: shy ? nil : Browser.extensionConfiguration(for: url))
         tab.agent = agent
@@ -7394,6 +7548,26 @@ final class Browser: NSObject, ObservableObject {
     /// tab of its own, never in place of the one you are on (Drice: opened
     /// from a pin, it took the pin's place). An empty new tab is the one
     /// exception, since nothing is lost by using it. With ⌘ it opens behind.
+    /// A new tab's site tile whose page is pinned in this space: that pin,
+    /// rather than the page a second time in a tab of its own (#1854). Its
+    /// home address, or the page it is on now. ⌘-click still opens a tab.
+    func openTile(_ url: URL, behind: Bool = NSApp.currentEvent?.modifierFlags.contains(.command) ?? false) {
+        if !behind, let pin = pinned(at: url) {
+            editing = false
+            typed = ""
+            select(entry(pin))
+        } else {
+            openBookmark(url)
+        }
+    }
+
+    /// The pin of this space kept for `url`, or on it.
+    func pinned(at url: URL) -> Tab? {
+        let pins = tabs.filter { $0.pin != nil && !$0.shy && !$0.bench }
+        return pins.first { $0.home.map { Browser.samePage(url, $0) } ?? false }
+            ?? pins.first { Browser.samePage(url, $0.address) }
+    }
+
     func openBookmark(_ url: URL) {
         let behind = NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
         if !behind, let active, active.isBlank || active.page?.kind == .bookmarks, active.pin == nil, !active.floating {
@@ -7469,6 +7643,10 @@ final class Browser: NSObject, ObservableObject {
     /// the one it comes from is. Used, for one, by the bookmarks bar's Open
     /// in Private Tab.
     func openShy(_ url: URL) {
+        withPrivateTabDestination { $0.addPrivateTab(at: url) }
+    }
+
+    private func addPrivateTab(at url: URL) {
         let tab = Tab(shy: true)
         adopt(tab)
         tab.go(to: url)
@@ -7497,8 +7675,23 @@ final class Browser: NSObject, ObservableObject {
 
     /// ⌘⇧N. A tab that keeps nothing — its own cookies, its own sign-ins, no
     /// history, and no place in tomorrow's session.
-    func newShyTab() {
-        if websitePopup { tabDestination.newShyTab(); return }
+    @discardableResult
+    func newShyTab() -> Tab {
+        withPrivateTabDestination { $0.addBlankPrivateTab() }
+    }
+
+    /// Where a private tab asked for here goes: the profile's private
+    /// window, with Settings › Tabs › Open private tabs in a separate window;
+    /// otherwise this window's row, as it always did.
+    private func withPrivateTabDestination<Result>(_ add: (Browser) -> Result) -> Result {
+        if !privateWindow && prefs.privateTabsInSeparateWindow {
+            return Browsers.privateWindow(profile: profileID, add)
+        }
+        return add(websitePopup ? tabDestination : self)
+    }
+
+    @discardableResult
+    private func addBlankPrivateTab() -> Tab {
         // With every window closed, ⇧⌘N brings the closed window back, and a
         // window that held nothing but an empty tab came back with it beside
         // the private one: two tabs, the regular one first (idea 1415). Only
@@ -7517,7 +7710,7 @@ final class Browser: NSObject, ObservableObject {
             blank.draft = ""
             editing = false
             focusRequest += 1
-            return
+            return blank
         }
         let tab = Tab(shy: true)
         prepare(tab)
@@ -7529,6 +7722,7 @@ final class Browser: NSObject, ObservableObject {
         editing = false
         focusRequest += 1
         announce("A tab that keeps nothing")
+        return tab
     }
 
     /// The empty regular tabs of a window that came back for a private tab
@@ -8113,6 +8307,21 @@ final class Browser: NSObject, ObservableObject {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Meet's mini window went back to its call (MeetPiPWindow.back): the
+    /// call's tab in front, in its space, and Search forward, as Chrome's
+    /// back-to-tab does from another app.
+    func showCall(_ id: UUID) {
+        guard let tab = (tabs + parkedTabs).first(where: { $0.id == id }) else { return }
+        if let space = parked.first(where: { $0.value.tabs.contains { $0 === tab } })?.key {
+            switchSpace(to: space)
+        }
+        guard tabs.contains(where: { $0 === tab }) else { return }
+        select(tab, floatPrevious: false)
+        Browsers.show(self)
+        guard !Store.testing else { return }
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     /// Everything but the video goes out of the way, and the page it lives in
     /// moves house — into a small window that stays above everything.
     /// `otherwise`: the other page of a pair, tried when this one has
@@ -8378,6 +8587,9 @@ final class Browser: NSObject, ObservableObject {
             // From a private tab, the search is private too (see open(_:foreground:atEnd:from:)).
             self.open(url, foreground: true, from: tab)
         }
+        // Go to a selected address: a new tab in front, as Search with
+        // opens its search, private from a private tab.
+        tab.onGoTo = { [weak self] tab, url in self?.open(url, foreground: true, from: tab) }
         tab.onStoreAdd = { [weak self] tab in self?.addFromStore(tab) }
         // The middle button on a link opens it beside the tab you are on, as
         // it does in every other browser (see MiddleRelay).
@@ -11282,6 +11494,8 @@ extension Browser {
     @discardableResult
     func show(_ page: InternalPage) -> Tab {
         // A pop-up window holds its one page: Search's own open beside it.
+        // Nor does the private window: Search's pages are in a regular one.
+        if privateWindow { return Browsers.regularWindow(profile: profileID, foreground: true).show(page) }
         if websitePopup { return tabDestination.show(page) }
         if page.kind == .settings, let detail = page.detail, let section = SettingsPanel.Page.named( detail) {
             settingsPage = section

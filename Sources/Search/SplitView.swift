@@ -7,6 +7,10 @@ import SwiftUI
 /// stage says the pages are.
 struct SplitStage: View {
     @ObservedObject var browser: Browser
+    /// Told when the page of a space on its way in is to be drawn
+    /// (Browser.aheadDrawn): watched here alone, so nothing else is drawn
+    /// again for it.
+    @ObservedObject var aheadDrawn: SwipeSide
     /// Each page's corners, as a card (see CardEdge).
     var corner: CGFloat = 0
     /// Their top two square, under the rows above the page inside the card

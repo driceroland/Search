@@ -161,6 +161,24 @@ enum MeetPiP {
 
           listen.call(window, 'pagehide', function () { if (current && !current.closed) current.close(); });
 
+          // Meet's back-to-tab button, as in Chrome: a click in its window
+          // focuses the call's page, and Chrome brings the call's tab forward
+          // and closes the window. WebKit drops a page's focus() of itself;
+          // Search hears it instead, and acts only on a click in the window
+          // just now (MeetPiPWindow.back).
+          try {
+            var focusSelf = window.focus;
+            var clicked = function (w) {
+              try { var a = w.navigator.userActivation; return !a || a.isActive; } catch (e) { return true; }
+            };
+            Object.defineProperty(window, 'focus', {
+              value: function focus() {
+                if (current && !current.closed && clicked(current)) say({ kind: 'back' });
+                return focusSelf.apply(this, arguments);
+              }, writable: true, configurable: true, enumerable: true
+            });
+          } catch (e) {}
+
           try {
             Object.defineProperty(window, 'documentPictureInPicture', { get: function () { return pip; }, enumerable: true, configurable: true });
             window.DocumentPictureInPicture = DocumentPictureInPicture;
@@ -302,6 +320,8 @@ final class MeetPiPRelay: NSObject, WKScriptMessageHandler {
             case "ask":
                 guard MeetPiP.applies(web.url), width > 0, height > 0 else { return }
                 tab.meetPiPAsk = (ProcessInfo.processInfo.systemUptime, width, height)
+            case "back":
+                MeetPiPWindow.all.first { $0.openerID == tab.id }?.back()
             default: break
             }
         }
@@ -309,14 +329,16 @@ final class MeetPiPRelay: NSObject, WKScriptMessageHandler {
 }
 
 /// Meet's window: its blank page, in a small panel over every app, in a
-/// corner of the screen. Its page can't go anywhere, open anything or use
-/// the camera; it closes with its call's tab, and when its page closes it.
+/// corner of the screen, with no title bar: only Meet's own tiles and
+/// buttons show, as in Chrome, and a drag anywhere on it moves it. Its page
+/// can't go anywhere, open anything or use the camera; it closes with its
+/// call's tab, and when its page closes it.
 @MainActor
 final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
     private(set) static var all: [MeetPiPWindow] = []
 
     let openerID: UUID
-    let web: WKWebView
+    let web: MeetPiPWebView
     let panel: NSPanel
     /// Opened by Search on a tab switch, so closed when you come back.
     let auto: Bool
@@ -335,19 +357,29 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
         // None of the opener's scripts or handlers: a page of the site's own
         // to draw into, nothing of Search's in it.
         configuration.userContentController = WKUserContentController()
-        web = WKWebView(frame: .zero, configuration: configuration)
+        web = MeetPiPWebView(frame: .zero, configuration: configuration)
         let screen = (browser.window?.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let fitted = Self.fit(size, in: screen)
         let place = NSRect(x: screen.maxX - fitted.width - 20, y: screen.minY + 20, width: fitted.width, height: fitted.height)
-        panel = NSPanel(contentRect: place, styleMask: [.titled, .closable, .resizable, .utilityWindow, .nonactivatingPanel],
-                        backing: .buffered, defer: true)
+        // Titled for the system's round corners, shadow and edges to size it
+        // by; the bar itself see-through, empty and under the page.
+        panel = NSPanel(contentRect: place, styleMask: Self.style, backing: .buffered, defer: true)
         super.init()
         panel.title = host
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        // Its close button stays, as Chrome's window keeps one: without it,
+        // leaving the call or going back to its tab was the only way out.
+        for kind in [NSWindow.ButtonType.miniaturizeButton, .zoomButton] {
+            panel.standardWindowButton(kind)?.isHidden = true
+        }
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        panel.becomesKeyOnlyIfNeeded = true
+        // Key on a click, without bringing Search forward: with another app
+        // in front, the first click on Meet's buttons is a click on them.
+        panel.becomesKeyOnlyIfNeeded = false
         panel.minSize = Self.smallestFrame
         panel.delegate = self
         web.navigationDelegate = self
@@ -360,6 +392,19 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
     }
 
     private static var smallestFrame: NSSize { MeetPiP.smallest }
+
+    static let style: NSWindow.StyleMask = [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel]
+
+    /// Meet's back-to-tab button (see MeetPiP.page): the call's tab in
+    /// front in its window, Search forward, and the panel gone, as Chrome's
+    /// back-to-tab does. Only for a click on the panel just now: the page
+    /// can say "back" whenever it likes, and gets nothing for it otherwise.
+    func back() {
+        guard ProcessInfo.processInfo.systemUptime - web.clicked < 1, let browser else { return }
+        let id = openerID
+        close()
+        browser.showCall(id)
+    }
 
     static func fit(_ size: NSSize, in screen: NSRect) -> NSSize {
         let most = NSSize(width: min(MeetPiP.largest.width, screen.width / 2), height: min(MeetPiP.largest.height, screen.height * 0.7))
@@ -423,7 +468,52 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
     /// What the bench reports.
     var state: [String: Any] {
         ["opener": openerID.uuidString, "auto": auto, "host": host, "shown": panel.isVisible,
+         "style": panel.styleMask.rawValue, "titleShown": panel.titleVisibility == .visible || !panel.titlebarAppearsTransparent,
+         "buttonsShown": [NSWindow.ButtonType.miniaturizeButton, .zoomButton].contains { panel.standardWindowButton($0)?.isHidden == false },
+         "closeShown": panel.standardWindowButton(.closeButton)?.isHidden == false,
+         "firstMouse": web.acceptsFirstMouse(for: nil), "keyOnClick": panel.canBecomeKey && !panel.becomesKeyOnlyIfNeeded,
          "level": panel.level.rawValue, "frame": [panel.frame.minX, panel.frame.minY, panel.frame.width, panel.frame.height],
          "url": web.url?.absoluteString ?? ""]
+    }
+}
+
+/// Meet's page in its panel. A first click reaches the page with another
+/// app in front (WebKit takes it for a click that only brings the window
+/// forward, otherwise), and a drag anywhere on it moves the panel, which has
+/// no title bar to hold: past a few points the page hears no more of it, and
+/// is let go away from the button it was pressed on, so nothing is clicked.
+final class MeetPiPWebView: WKWebView {
+    /// When a hand last pressed on it (see MeetPiPWindow.back).
+    private(set) var clicked: TimeInterval = -.infinity
+    private var grab: (mouse: NSPoint, origin: NSPoint)?
+    private var moving = false
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        clicked = ProcessInfo.processInfo.systemUptime
+        grab = window.map { (NSEvent.mouseLocation, $0.frame.origin) }
+        moving = false
+        super.mouseDown(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let window, let grab else { return super.mouseDragged(with: event) }
+        let mouse = NSEvent.mouseLocation
+        let dx = mouse.x - grab.mouse.x, dy = mouse.y - grab.mouse.y
+        guard moving || hypot(dx, dy) >= 4 else { return super.mouseDragged(with: event) }
+        moving = true
+        window.setFrameOrigin(NSPoint(x: grab.origin.x + dx, y: grab.origin.y + dy))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer { grab = nil; moving = false }
+        guard moving, let window,
+              let away = NSEvent.mouseEvent(
+                  with: .leftMouseUp, location: NSPoint(x: -10_000, y: -10_000), modifierFlags: event.modifierFlags,
+                  timestamp: event.timestamp, windowNumber: window.windowNumber, context: nil,
+                  eventNumber: event.eventNumber, clickCount: event.clickCount, pressure: 0)
+        else { return super.mouseUp(with: event) }
+        super.mouseUp(with: away)
     }
 }

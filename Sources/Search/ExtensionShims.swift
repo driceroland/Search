@@ -3202,6 +3202,13 @@ enum ExtensionShims {
       define("notifications", ["create", "update", "clear", "getAll", "getPermissionLevel"],
         ["onClicked", "onClosed", "onButtonClicked", "onPermissionLevelChanged", "onShowSettings"]);
       define("tts", ["speak", "stop", "pause", "resume", "isSpeaking", "getVoices"], ["onVoicesChanged"]);
+      // Only for one that asks for it, as in Chrome — and as in Safari,
+      // which has no chrome.identity at all. Code shared between a Chrome
+      // and a Safari build picks its sign-in by whether chrome.identity is
+      // there: a Safari app's extension that found it took the Chrome way,
+      // sent its server a chromiumapp.org address made for no store id the
+      // server knows, and was told "Invalid redirect uri" (idea 1520).
+      if ([...(manifest.permissions || []), ...(manifest.optional_permissions || [])].includes("identity"))
       define("identity",
         ["launchWebAuthFlow", "getAuthToken", "getProfileUserInfo", "removeCachedAuthToken", "clearAllCachedAuthTokens"],
         ["onSignInChanged"],
@@ -6237,7 +6244,7 @@ enum ExtensionShims {
                              address: spec?["u"] as? String, for: context)
         }
         guard Browsers.all.count <= 1 else { return nil }
-        let visible = owner.visibleTabs(for: context)
+        let visible = owner.windowTabs(for: context)
         return visible.indices.contains(index) ? visible[index] : nil
     }
 
@@ -6819,7 +6826,7 @@ enum ExtensionShims {
         case "action.popup":
             let path = first as? String ?? ""
             let index = args.dropFirst().first as? Int ?? -1
-            let visible = owner.visibleTabs(for: context)
+            let visible = owner.windowTabs(for: context)
             if index >= 0, visible.indices.contains(index) {
                 popups[id, default: [:]][visible[index].id.uuidString] = path
             } else {

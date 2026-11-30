@@ -143,6 +143,9 @@ try:
     call = sv.page("call")
     t.ok("the call starts", until(lambda: sv.ev(call, "window.state") == "started"), sv.ev(call, "window.state"))
     t.ok("WebKit says the tab is on a call", until(lambda: tab(call)["onCall"]), tab(call))
+    # A covered window would hide the page from WebKit and stall the call (Tab.settleAwake).
+    t.ok("on a call: occlusion detection is off", until(lambda: not tab(call)["occlusionDetection"]), tab(call))
+    t.ok("no call: occlusion detection stays on", tab(idle)["occlusionDetection"], tab(idle))
     front = rates(call)
     t.ok("in front: the camera goes out", front.get("sent", 0) > 20, front)
 
@@ -196,6 +199,7 @@ try:
     t.ok("away again: kept", tab(call)["heldForCall"], tab(call))
     sv.ev(call, "stream.getTracks().forEach(t => t.stop()); pa.close(); pb.close(); 1")
     t.ok("call over behind: WebKit says so", until(lambda: not tab(call)["onCall"]), tab(call))
+    t.ok("call over: occlusion detection is back on", until(lambda: tab(call)["occlusionDetection"]), tab(call))
     t.ok("call over behind: the page leaves the window",
          until(lambda: not tab(call)["inWindow"] and not tab(call)["heldForCall"]), tab(call))
     st = sv.sp("state")

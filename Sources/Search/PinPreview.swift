@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 // A glance at a pin (idea 1205): rest the pointer on a pinned Gmail, Calendar
-// or any other pin in the column and, after a moment, a small card beside it
+// or any other pin in the column, square or row (#1834) and, after a moment, a small card beside it
 // shows a picture of its page, its title and, for a mailbox, how many are
 // unread — the way Chrome's tab hover cards and Arc's previews do, without
 // going to it. Moving along the pins while one is up shows the next at once.
@@ -93,7 +93,7 @@ enum PinPreview {
         guard let window = browser.window, window.isVisible, window.isKeyWindow, NSApp.isActive else {
             return "window not in front"
         }
-        if SiteCardPanel.square(for: tab.id, in: window) == nil { return "no square" }
+        if SiteCardPanel.pin(for: tab.id, in: window) == nil { return "no square" }
         return nil
     }
 
@@ -122,7 +122,7 @@ enum PinPreview {
     private static func present(_ tab: Tab, picture: NSImage?, in browser: Browser) {
         // Still on it, and still nothing in the way.
         guard refusal(tab, in: browser) == nil, let window = browser.window,
-              let square = SiteCardPanel.square(for: tab.id, in: window) else { return }
+              let square = SiteCardPanel.pin(for: tab.id, in: window) else { return }
         hide()
         shownTab = tab
         last["pictured"] = picture != nil

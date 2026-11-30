@@ -95,6 +95,7 @@ final class Bookmarks {
     func retire() {
         retired = true
         Disk.remove(file)
+        Backups.forgetBookmarks(of: fileName)
         Store.settings.removeObject(forKey: sideOpenKey)
     }
 
@@ -485,6 +486,22 @@ final class Bookmarks {
             save()
             return (prepared.added, prepared.already)
         }
+    }
+
+    /// A file's bookmarks in place of every one here: Replace Bookmarks…
+    /// in Bring Things Over, the way back of exporting them, tidying the
+    /// file with some other tool and bringing it home. Nothing merges, so
+    /// what the tidying took out stays out. Returns how many pages came in.
+    @discardableResult
+    func replace(with nodes: [Bookmark], from name: String) -> Int {
+        // What goes, kept first in Backups (the last five), as it was.
+        if !roots.isEmpty, let data = try? JSONEncoder().encode(roots) {
+            Backups.keepBookmarks(data, list: fileName)
+        }
+        roots = nodes
+        Store.settings.set(name, forKey: Bookmarks.topKey)
+        save()
+        return Bookmarks.count(nodes)
     }
 
     /// Takes back out what an import added: every bookmark among `ids`

@@ -128,6 +128,23 @@ struct CookiePolls: Equatable {
     var idle: Bool { until.isEmpty }
 }
 
+/// Stores whose session cookies are being set back after their network
+/// process started again (idea 1518). Meanwhile a read of the jar finds it
+/// still empty, and saving that would write the sign-ins out of the file
+/// the restore is reading from.
+struct CookieRestores: Equatable {
+    private(set) var under: [String: Int] = [:]
+
+    mutating func begin(_ key: String) { under[key, default: 0] += 1 }
+
+    mutating func end(_ key: String) {
+        guard let n = under[key] else { return }
+        under[key] = n > 1 ? n - 1 : nil
+    }
+
+    func busy(_ key: String) -> Bool { under[key] != nil }
+}
+
 @MainActor
 final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     private static let shared = SessionCookies()
@@ -152,6 +169,11 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     private var generation: [String: Int] = [:]
     /// The last save at quit, begun or done.
     private var quitSave = false
+    /// The network process each store was last seen with (its pid; 0 while
+    /// none runs), so one that has ended and been started again is noticed.
+    private var networkSeen: [String: Int32] = [:]
+    /// Restores under way: nothing is saved for their stores meanwhile.
+    private var restores = CookieRestores()
 
     private static func key(_ store: WKWebsiteDataStore) -> String {
         store.identifier?.uuidString.lowercased() ?? "default"
@@ -181,6 +203,16 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     static func activity(in store: WKWebsiteDataStore) {
         guard store.isPersistent else { return }
         shared.arm(Self.key(store))
+    }
+
+    /// A slept tab about to load again into this store: if the network
+    /// process its session cookies lived in has ended since (a crash, or the
+    /// system taking it back under memory pressure, more likely with many
+    /// tabs asleep), they come back first, as at a launch (idea 1518).
+    /// At once, and nothing asked of WebKit, when it hasn't.
+    static func beforeLoad(in store: WKWebsiteDataStore, _ go: @escaping @MainActor () -> Void) {
+        guard store.isPersistent else { return go() }
+        shared.bringBackIfRestarted(Self.key(store), then: go)
     }
 
     /// Search is quitting: every store watched is read once more and what
@@ -335,6 +367,19 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         let all = await store.httpCookieStore.allCookies()
         // Forgotten meanwhile: what was read is what was being cleared.
         guard !Task.isCancelled, generation[key, default: 0] == asked else { return }
+        // Being filled again from the file: what was read may be the jar
+        // before that, and isn't written over it.
+        if restores.busy(key) { return }
+        // Read from a network process started since the last look: its jar
+        // lost every session cookie with the old one. Not written over the
+        // file; what the file holds is put back instead.
+        if restarted(key) {
+            if let back = written[key]?.fresh(), !back.isEmpty {
+                restores.begin(key)
+                await bringBack(key, back, asked: asked, present: all)
+            }
+            return
+        }
         if Self.startsFresh {
             written[key] = nil
             Self.remove(key)
@@ -345,6 +390,59 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         written[key] = now
         if now.cookies.isEmpty { Self.remove(key); return }
         Self.write(now, key)
+    }
+
+    // MARK: - a network process started again
+
+    nonisolated static func networkProcess(of store: WKWebsiteDataStore) -> Int32 {
+        let ask = NSSelectorFromString("_networkProcessIdentifier")
+        guard store.responds(to: ask) else { return 0 }
+        typealias Get = @convention(c) (AnyObject, Selector) -> Int32
+        return unsafeBitCast(store.method(for: ask), to: Get.self)(store, ask)
+    }
+
+    /// Whether the store's network process is another than the one last
+    /// seen running (none running counts as another); notes the one now.
+    /// Nothing to compare with the first time, or while none was seen yet.
+    private func restarted(_ key: String) -> Bool {
+        guard let store = watched[key] else { return false }
+        let now = Self.networkProcess(of: store)
+        let before = networkSeen[key] ?? 0
+        if now != 0 { networkSeen[key] = now }
+        return before != 0 && now != before
+    }
+
+    private func bringBackIfRestarted(_ key: String, then go: @escaping @MainActor () -> Void) {
+        guard watched[key] != nil, restarted(key), let back = written[key]?.fresh(), !back.isEmpty else { return go() }
+        // What to set back, and the generation it belongs to, taken now:
+        // a save meanwhile can't empty it, a forget meanwhile ends it.
+        let asked = generation[key, default: 0]
+        restores.begin(key)
+        Task { @MainActor [weak self] in
+            await self?.bringBack(key, back, asked: asked, present: nil)
+            go()
+        }
+    }
+
+    /// `back`, those of it the store has none of now, set back; and the
+    /// process they now live in noted. Each cookie only while the store is
+    /// still watched and nothing has been forgotten since `asked`: "Sign out
+    /// of everything" or a deleted space in the middle stops it there.
+    /// Called with `restores` begun for the store; ends it.
+    private func bringBack(_ key: String, _ back: [HTTPCookie], asked: Int, present: [HTTPCookie]?) async {
+        defer { restores.end(key) }
+        guard let store = watched[key] else { return }
+        let jar = store.httpCookieStore
+        let still = { [unowned self] in self.generation[key, default: 0] == asked && self.watched[key] === store }
+        guard still() else { return }
+        let all: [HTTPCookie]
+        if let present { all = present } else { all = await jar.allCookies() }
+        for cookie in SavedCookies.missing(back, from: all) {
+            guard still() else { return }
+            await jar.setCookie(cookie)
+        }
+        let now = Self.networkProcess(of: store)
+        if now != 0 { networkSeen[key] = now }
     }
 
     // MARK: - the file

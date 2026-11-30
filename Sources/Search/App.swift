@@ -122,6 +122,10 @@ struct SearchApp: App {
                 // imports, or Search's own (SpacesExport.swift).
                 Button("Export Spaces…") { browser.exportSpaces() }
                     .shortcut("file.exportSpaces")
+                // The profile's bookmarks, to the file every browser
+                // imports (BookmarksExport.swift).
+                Button("Export Bookmarks…") { browser.exportBookmarks() }
+                    .shortcut("file.exportBookmarks")
                 Divider()
                 Button("Close Tab") { browser.closeFront() }
                     .shortcut("file.closeTab")
@@ -754,10 +758,12 @@ struct ContentView: View {
             // Inside the card, the card's top above the page: its ground and
             // round corners, under the address and the bookmarks bar.
             if rowsInCard {
+                // On the card's own edges: not past the band an auto-hidden
+                // column's edge keeps free (`side`), which the rows leave.
                 CardHead(scale: displayScale)
                     .frame(height: chrome.height - Metrics.cardGap)
-                    .padding(.leading, sideOnRight ? farGap : side)
-                    .padding(.trailing, sideOnRight ? side : farGap)
+                    .padding(.leading, sideOnRight ? farGap : chrome.width)
+                    .padding(.trailing, sideOnRight ? chrome.width : farGap)
                     .padding(.top, Metrics.cardGap)
                     .transition(.opacity)
             }
@@ -768,6 +774,10 @@ struct ContentView: View {
                     .padding(.trailing, sideOnRight ? side : farGap)
                     .padding(.top, rowsInCard ? Metrics.cardGap : 0)
                     .transition(.opacity)
+                    // Over the bookmarks bar under it: the address's
+                    // suggestions hang across the bar, and its folders drew
+                    // over the first one and took its click (idea 1509).
+                    .zIndex(1)
             }
 
             // The bookmarks bar, under the strip, the row above, or beside
@@ -829,7 +839,7 @@ struct ContentView: View {
     @ViewBuilder
     private var stage: some View {
         if browser.prefs.splitView {
-            SplitStage(browser: browser, corner: cardCorner, squareTop: rowsInCard, immersed: fullscreenTab?.id)
+            SplitStage(browser: browser, aheadDrawn: browser.aheadDrawn, corner: cardCorner, squareTop: rowsInCard, immersed: fullscreenTab?.id)
         } else if let tab = browser.active {
             Page(tab: tab, corner: cardCorner, squareTop: rowsInCard, browser: browser)
                 .overlay {
@@ -905,7 +915,10 @@ struct ContentView: View {
     /// The column folded away with the page as a card: the card takes the
     /// whole window, with no gap around it and square corners. Out over the
     /// page, the column is a card of its own (see Fold).
-    private var edgeToEdge: Bool { cards && browser.folded }
+    /// Not for a column hidden until the pointer reaches the edge
+    /// (Settings' Hide the column…): that is how it rests, and the page
+    /// keeps its card, gap, edge and corners (idea 1522).
+    private var edgeToEdge: Bool { cards && browser.folded && !browser.prefs.sideHides }
 
     /// The card's corners: square edge to edge.
     private var cardCorner: CGFloat { cards && !edgeToEdge ? Metrics.cardRadius : 0 }
@@ -1746,7 +1759,7 @@ struct ContentView: View {
                 if browser.commandHeld != held { browser.commandHeld = held }
                 // The spaces' key, for their buttons' numbers (idea 1451):
                 // not while ⌃Tab's cards are up.
-                let spacesHeld = browser.prefs.showsTabShortcuts && browser.prefs.usesSpaces
+                let spacesHeld = browser.prefs.showsTabShortcuts && browser.showsSpaces
                     && KeyCombo.holdsSpaceNumbers(event.modifierFlags) && !browser.tabSwitcher.active
                 if browser.spaceKeysHeld != spacesHeld { browser.spaceKeysHeld = spacesHeld }
                 // ⌃ let go of switches to the tab the switcher is on — or
@@ -1932,13 +1945,16 @@ struct ContentView: View {
     }
 
     /// Whether the caret is in something editable: the address field or a
-    /// panel's, or a text box on the page. The page's own word on typing
-    /// misses a click straight into a frame and never reaches into another
-    /// site's, such as an embedded comment box; the web view has an input
-    /// context while the caret is in something editable, in any frame.
+    /// panel's, or a text box on the page, the peek's while it is in front.
+    /// The page's own word on typing misses a click straight into a frame
+    /// and never reaches into another site's, such as an embedded comment
+    /// box; the web view has an input context while the caret is in
+    /// something editable, in any frame. Asked of the tab under the peek,
+    /// ⌘← in the peek's text box took that tab back.
     private func caretIn(_ event: NSEvent) -> Bool {
-        event.window?.firstResponder is NSTextView || browser.active?.typing == true
-            || browser.active?.built?.inputContext != nil
+        let page = (browser.peekInFront ? browser.peekTab : nil) ?? browser.active
+        return event.window?.firstResponder is NSTextView || page?.typing == true
+            || page?.built?.inputContext != nil
     }
 
     /// Sends a caret-moving arrow key straight to the focused text editor or
@@ -2278,7 +2294,7 @@ struct ContentView: View {
         // A key taken off a command goes back to the page.
         if ShortcutStore.shared.anyChanged || browser.prefs.usesSpaces, let combo = KeyCombo(event: event) {
             if let command = ShortcutStore.shared.customCommand(on: combo) {
-                if command.section == .spaces, !browser.prefs.usesSpaces { return false }
+                if command.section == .spaces, !browser.showsSpaces { return false }
                 if command.section == .profiles, !Profiles.shared.several { return false }
                 if Command.split.contains(command.id), !browser.prefs.splitView { return false }
                 if Command.ai.contains(command.id), !browser.prefs.ai { return false }

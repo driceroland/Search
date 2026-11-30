@@ -1126,7 +1126,12 @@ final class AgentControl: ObservableObject {
         if verb == "hello" {
             session.greeted = true
             session.client = AgentRules.clientName(request["client"])
-            session.browser = Browsers.all.first { $0.window?.isKeyWindow == true } ?? Browsers.primary
+            // Never the private window, whose tabs an agent can't use: the
+            // regular window you were last in, brought forward for the
+            // question it asks there.
+            let key = Browsers.all.first { $0.window?.isKeyWindow == true }
+            session.browser = key.map { $0.privateWindow ? Browsers.regularWindow(profile: $0.profileID, foreground: true) : $0 }
+                ?? Browsers.primary
             guard session.browser != nil else {
                 refuse(AgentRefusal(code: "no_window", message: "Search has no window open"))
                 end(session, "no window")

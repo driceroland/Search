@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Search
 
@@ -40,6 +41,41 @@ final class ToolbarTests: XCTestCase {
         prefs.sidebar = true
         prefs.addressLine = false
         XCTAssertFalse(prefs.toolbar, "The address not shown: no row for it")
+    }
+
+    /// On glass the row has no ground of its own, and its hairline was then
+    /// all its background held: centred in the row, it crossed back,
+    /// forward and reload halfway up. It belongs at the row's foot, as it
+    /// is over a ground.
+    func testHairlineAtTheFootOnGlass() throws {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let prefs = browser.prefs
+        let saved = prefs.glass
+        defer { prefs.glass = saved }
+        prefs.glass = true
+        XCTAssertTrue(browser.glassy)
+
+        let size = CGSize(width: 600, height: Toolbar.height)
+        let row = Toolbar(browser: browser, prefs: prefs).frame(width: size.width, height: size.height)
+        let host = NSHostingView(rootView: row)
+        host.appearance = NSAppearance(named: .darkAqua)
+        host.frame = CGRect(origin: .zero, size: size)
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        host.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+
+        // Down the row's air at its leading end, clear of every control:
+        // only the hairline is drawn there.
+        let scale = CGFloat(rep.pixelsHigh) / size.height
+        let x = Int(4 * scale)
+        let drawn = (0..<rep.pixelsHigh).filter { (rep.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.02 }
+        XCTAssertFalse(drawn.isEmpty, "the hairline is drawn")
+        let foot = rep.pixelsHigh - Int(ceil(scale))
+        XCTAssertTrue(drawn.allSatisfy { $0 >= foot }, "only at the row's foot, not across it: rows \(drawn) of \(rep.pixelsHigh)")
     }
 
     func testSidebarByDefaultAndListed() {

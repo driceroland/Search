@@ -59,11 +59,16 @@ struct WindowRecord: Codable {
 final class Front: ObservableObject {
     static let shared = Front()
     @Published private(set) var browser: Browser?
+    /// The last regular window in front (see Browser.regularWindow): the one
+    /// a private window's links to Settings, a compose page or an
+    /// extension's page go to, as the one you were last in.
+    private(set) weak var regular: Browser?
     private var relay: AnyCancellable?
 
     func set(_ browser: Browser?) {
         guard browser !== self.browser else { return }
         self.browser = browser
+        if browser?.regularWindow == true { regular = browser }
         relay = browser?.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
 }
@@ -107,7 +112,7 @@ enum Browsers {
     /// under (#204); a test run's own.
     static let sceneID = Store.world.map { "search (\($0))" } ?? "search"
 
-    static var primary: Browser? { all.first }
+    static var primary: Browser? { all.first { $0.regularWindow } }
     static var front: Browser? { Front.shared.browser ?? all.last }
     /// The browser to act on when a menu or a link needs one.
     static var acting: Browser { front ?? SceneSlot.shared.browser }
@@ -115,7 +120,8 @@ enum Browsers {
     /// window's. The one whose space a link from another app takes when
     /// nothing asks for another.
     static var frontBrowser: Browser {
-        front.flatMap { !$0.isPopup ? $0 : nil } ?? primary ?? SceneSlot.shared.browser
+        if let front, front.privateWindow, let regular = lastRegular(profile: front.profileID) { return regular }
+        return front.flatMap { $0.regularWindow ? $0 : nil } ?? primary ?? SceneSlot.shared.browser
     }
 
     static func register(_ browser: Browser) {
@@ -154,11 +160,73 @@ enum Browsers {
         if !browser.tucked, let window = browser.window, window.isExcludedFromWindowsMenu { window.isExcludedFromWindowsMenu = false }
         browser.shut = false
         Front.shared.set(browser)
-        Spaces.current = browser.spaceID
+        // A private window's space is only its profile's home: new pages
+        // stay in the space of the regular window you were in.
+        if !browser.privateWindow { Spaces.current = browser.spaceID }
         if #available(macOS 15.4, *) { Extensions.shared.focused(browser) }
     }
 
     // MARK: - opening
+
+    /// The profile's private window, with Settings › Tabs › Open private
+    /// tabs in a separate window: one for every private tab of the profile,
+    /// whichever space it was asked for in, as Safari and Chrome keep
+    /// theirs. Made when there is none. `add` puts the tab in before the
+    /// window comes forward, so a new one never opens empty.
+    static func privateWindow<Result>(profile: UUID, _ add: (Browser) -> Result) -> Result {
+        if let there = all.first(where: { $0.privateWindow && $0.profileID == profile && $0.window != nil }) {
+            let result = add(there)
+            show(there)
+            if let window = there.window, window.isMiniaturized { window.deminiaturize(nil) }
+            return result
+        }
+        let made = Browser(record: WindowRecord(space: Profiles.shared.profile(profile).home), privateWindow: true)
+        let result = add(made)
+        open(made, frame: nil)
+        return result
+    }
+
+    /// The window in front once the front one has closed: an open regular
+    /// one, else a regular one closed but kept.
+    static func nextFront(in browsers: [Browser]) -> Browser? {
+        browsers.last { $0.isOpen && $0.regularWindow } ?? browsers.last { $0.regularWindow }
+    }
+
+    /// An open regular window of the profile, the one last in front first.
+    static func lastRegular(profile: UUID) -> Browser? {
+        let last = Front.shared.regular.flatMap { regular in all.first { $0 === regular } }
+        return ([last].compactMap { $0 } + all.reversed())
+            .first { $0.isOpen && $0.regularWindow && $0.profileID == profile }
+    }
+
+    /// A regular window of the profile, for what a private window doesn't
+    /// hold: Search's own pages, an extension's, a compose page that needs
+    /// your sign-ins. The one you were last in; the one closed but kept; or
+    /// a new one. `foreground` false leaves the private window in front.
+    static func regularWindow(profile: UUID, foreground: Bool) -> Browser {
+        if let there = lastRegular(profile: profile) {
+            if foreground {
+                show(there)
+                if let window = there.window, window.isMiniaturized { window.deminiaturize(nil) }
+            }
+            return there
+        }
+        if let kept = all.first(where: { $0.shut && $0.regularWindow && $0.profileID == profile }) {
+            // Behind the private window, when it has its window still: the
+            // scene's, closed, has none to order back, and is shown instead.
+            if foreground || kept.window == nil {
+                show(kept)
+            } else {
+                kept.shut = false
+                kept.window?.orderBack(nil)
+            }
+            return kept
+        }
+        if foreground { return open(profile: profile) }
+        let made = Browser(record: WindowRecord(space: lastSpace(profile: profile)))
+        open(made, frame: nil, foreground: false)
+        return made
+    }
 
     /// ⌘N. A window that is closed but kept — the last one, closed with the
     /// app running — comes back first, as a window always did; otherwise a
@@ -170,7 +238,8 @@ enum Browsers {
             return
         }
         // Folded or not as the window it came from, as in Safari and Arc.
-        var fresh = WindowRecord(space: front?.spaceID ?? Space.firstID)
+        // From a private window, in the space you were last in.
+        var fresh = WindowRecord(space: front.map { $0.privateWindow ? Spaces.current : $0.spaceID } ?? Space.firstID)
         if front?.isPopup == false, front?.folded == true { fresh.folded = true }
         let browser = Browser(record: fresh)
         open(browser, frame: nil)
@@ -208,9 +277,11 @@ enum Browsers {
     @discardableResult
     static func ensureWindow() -> Browser {
         bringBack()
-        if let front, front.isOpen, !front.isPopup { return front }
-        if let open = all.last(where: { $0.isOpen && !$0.isPopup }) { return open }
-        let kept = all.first { $0.shut && !$0.isPopup } ?? all.first ?? SceneSlot.shared.browser
+        if let front, front.isOpen, front.regularWindow { return front }
+        // A private window in front: the window of its profile you were last in.
+        if let front, front.privateWindow, let regular = lastRegular(profile: front.profileID) { return regular }
+        if let open = all.last(where: { $0.isOpen && $0.regularWindow }) { return open }
+        let kept = all.first { $0.shut && $0.regularWindow } ?? primary ?? SceneSlot.shared.browser
         show(kept)
         return kept
     }
@@ -259,7 +330,7 @@ enum Browsers {
     /// chosen (see open(profile:)). Not by keepAway, which takes every
     /// browser window off screen.
     static func outOfSight(profile id: UUID) -> Browser {
-        if let there = all.last(where: { $0.profileID == id && !$0.isPopup }) { return there }
+        if let there = all.last(where: { $0.profileID == id && $0.regularWindow }) { return there }
         let space = lastSpace(profile: id)
         // With profiles in one window, tucked behind the one in front, where
         // choosing that profile's space looks for it.
@@ -271,7 +342,7 @@ enum Browsers {
     }
 
     /// A window around `browser`, made here rather than by SwiftUI.
-    static func open(_ browser: Browser, frame: NSRect?) {
+    static func open(_ browser: Browser, frame: NSRect?, foreground: Bool = true) {
         let popup = browser.isPopup
         let host: NSView
         if popup {
@@ -333,6 +404,10 @@ enum Browsers {
         // keeps them away: off screen with the rest (see keepAway).
         if keptAway, !popup {
             away.append(window)
+            return
+        }
+        if !foreground {
+            window.orderBack(nil)
             return
         }
         window.makeKeyAndOrderFront(nil)
@@ -462,7 +537,7 @@ enum Browsers {
         browser.cancelFileImport()
         browser.cancelDisplay()
         // A popup goes, and isn't one ⇧⌘T brings back.
-        if browser.isPopup {
+        if !browser.regularWindow {
             retire(browser, remembered: false)
             return
         }
@@ -472,7 +547,7 @@ enum Browsers {
             retire(browser)
             return
         }
-        let others = all.filter { $0 !== browser && $0.isOpen && !$0.isPopup }
+        let others = all.filter { $0 !== browser && $0.isOpen && $0.regularWindow }
         guard !others.isEmpty else {
             // Its tucked windows stay with it, kept as they are: the merged
             // window comes back whole.
@@ -514,7 +589,7 @@ enum Browsers {
         all.removeAll { $0 === browser }
         // Its tabs in small windows (Open in Small Window) stay open: another
         // window of the profile keeps them, and writes them down now.
-        if let heir = all.first(where: { $0.isOpen && !$0.isPopup && $0.profileID == browser.profileID }) {
+        if let heir = all.first(where: { $0.isOpen && $0.regularWindow && $0.profileID == browser.profileID }) {
             LittleWindow.rehome(from: browser, to: heir)
             heir.writeSession(now: true)
         }
@@ -523,10 +598,12 @@ enum Browsers {
         ContentView.forget(browser)
         frames[ObjectIdentifier(browser)] = nil
         if Front.shared.browser === browser {
-            Front.shared.set(all.last { $0.isOpen && !$0.isPopup } ?? all.last { !$0.isPopup })
+            // A regular window, never a private one or a popup: what comes
+            // to the front next takes new pages and links from other apps.
+            Front.shared.set(Browsers.nextFront(in: all))
         }
         if browser.inScene { SceneSlot.shared.refresh() }
-        if owned, let heir = all.first(where: { $0.profileID == browser.profileID && !$0.isPopup }) { heir.takeFiles() }
+        if owned, let heir = all.first(where: { $0.profileID == browser.profileID && $0.regularWindow }) { heir.takeFiles() }
         if wasPrimary, let next = primary { next.becomePrimary() }
         save(now: true)
     }
@@ -587,7 +664,7 @@ enum Browsers {
     private static var file: URL { Store.file("windows.json") }
 
     /// The windows that are written down, oldest first: popups never come back.
-    static var saved: [Browser] { all.filter { !$0.isPopup } }
+    static var saved: [Browser] { all.filter { $0.regularWindow } }
 
     /// windows.json: the oldest window's frame and space first, then every
     /// other window whole.
@@ -724,7 +801,7 @@ extension Browser {
     /// does, and the space when there are spaces.
     var windowName: String {
         let page = active.map { $0.isBlank ? "New Tab" : $0.label } ?? "Window"
-        var name = prefs.usesSpaces ? "\(page) — \(space.name)" : page
+        var name = privateWindow ? "\(page) — Private" : prefs.usesSpaces ? "\(page) — \(space.name)" : page
         if Profiles.shared.several { name += " (\(Profiles.shared.profile(profileID).name))" }
         return name
     }

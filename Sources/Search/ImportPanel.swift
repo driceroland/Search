@@ -155,6 +155,10 @@ struct ImportPanel: View {
                     Spacer(minLength: 8)
                     Pill("File…") { browser.importFile() }
                         .disabled(bringing)
+                    // A bookmarks file in place of the bookmarks here, not
+                    // added to them (Browser.importFile).
+                    Pill("Replace Bookmarks…") { browser.importFile(replacing: true) }
+                        .disabled(bringing)
                 }
             }
         }

@@ -12,8 +12,11 @@ struct TabBar: View {
     @Environment(\.colorScheme) private var scheme
 
     @Namespace private var pill
-    /// The live tab's glass, when it is glass (LiquidTab.swift).
-    @StateObject private var lens = LensMotion()
+    /// The live tab's glass, when it is glass (LiquidTab.swift). Kept, not
+    /// watched: only its panes read it, and they watch it themselves. As a
+    /// StateObject, each frame the glass moved (every frame of a scroll)
+    /// drew the whole row again.
+    @State private var lens = LensMotion()
     /// The height the tabs and the bar's buttons take, centred in the bar:
     /// above and below it the bar is title bar (see DragStrip.band).
     static let band: CGFloat = 30
@@ -72,7 +75,7 @@ struct TabBar: View {
                 // theirs, only as tall as they are: above and below them is
                 // title bar too.
                 DragStrip(reserved: lights + dot + leading + (making ? min(540, row.room) : row.run) + Metrics.tabGap + Metrics.plusWidth, trailing: doors + 12,
-                          band: making ? nil : TabBar.band, onDoubleClick: browser.newTab)
+                          band: making ? nil : TabBar.band, onDoubleClick: { browser.newTab() })
                 // And the corner the lights sit in, which is title bar too —
                 // with the stretch past the plus a full row still keeps
                 // (Metrics.tabRowHold), where to take hold when tabs fill it.
@@ -94,7 +97,7 @@ struct TabBar: View {
                             .padding(.trailing, AddressLine.after)
                             .zIndex(2)
                     }
-                    if browser.prefs.usesSpaces && !browser.prefs.showsSpaceButtons { SpaceDot(browser: browser).zIndex(1) }
+                    if browser.showsSpaces && !browser.prefs.showsSpaceButtons { SpaceDot(browser: browser).zIndex(1) }
 
                     // The tabs, in a run of their own. While they fit, it is
                     // exactly as wide as they are and nothing about the row
@@ -689,7 +692,7 @@ struct TabBar: View {
     /// With a button per space, nothing: they are among the doors at the
     /// far end (SpaceButtons), measured with them.
     private var dot: CGFloat {
-        browser.prefs.usesSpaces && !browser.prefs.showsSpaceButtons ? SpaceDot.width + Metrics.tabGap : 0
+        browser.showsSpaces && !browser.prefs.showsSpaceButtons ? SpaceDot.width + Metrics.tabGap : 0
     }
 
     /// Every loose tab is the same width, so the cross is always in the same
@@ -1997,7 +2000,7 @@ struct TabMenu: View {
             Button("Unpin \(count) Tabs") { for each in picked { browser.unpin(each) } }
             pickedFolderMenu(picked)
         }
-        if browser.prefs.usesSpaces, picked.allSatisfy({ !$0.bench && !$0.everywhere
+        if browser.showsSpaces, picked.allSatisfy({ !$0.bench && !$0.everywhere
                && $0.address.flatMap({ Browser.extensionHost(of: $0) }) == nil }) {
             Menu("Move to Space") {
                 ForEach(browser.spaces.filter { $0.id != browser.spaceID }) { space in
@@ -2023,7 +2026,9 @@ struct TabMenu: View {
                 .disabled(browser.pickedSplit == nil)
         }
         // Into a window already open, as Move to Window lists them.
-        let others = Browsers.all.filter { $0 !== browser && $0.isOpen && !$0.isPopup && $0.profileID == browser.profileID }
+        let others = Browsers.all.filter { other in
+            other.isOpen && picked.allSatisfy { browser.acceptsMove(of: $0, to: other) }
+        }
         if !others.isEmpty, picked.allSatisfy({ $0.pin == nil && !$0.bench }) {
             Menu("Move to Window") {
                 ForEach(Array(others.enumerated()), id: \.offset) { _, other in
@@ -2033,6 +2038,8 @@ struct TabMenu: View {
         }
         Divider()
         Button("Copy Addresses") { browser.copySelectedTabLinks() }
+            .disabled(browser.selectedTabLinkCount == 0)
+        Button("Share…") { browser.share(picked, atPointer: true) }
             .disabled(browser.selectedTabLinkCount == 0)
         // Unmute when every one is muted; otherwise the ones still playing
         // are muted and the rest left as they are.
@@ -2148,7 +2155,7 @@ struct TabMenu: View {
             Button("Delete") { browser.deletePin(tab) }
         }
         // A shared pin is in every space already: nowhere to move it.
-        if browser.prefs.usesSpaces, !tab.bench, !tab.everywhere,
+        if browser.showsSpaces, !tab.bench, !tab.everywhere,
            tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil {
             Menu("Move to Space") {
                 ForEach(browser.spaces.filter { $0.id != browser.spaceID }) { space in
@@ -2205,9 +2212,12 @@ struct TabMenu: View {
             }
         }
         if tab.pin == nil, !tab.bench {
-            // Another window, or a new one (see Browser.moveToWindow).
-            let others = Browsers.all.filter { $0 !== browser && $0.isOpen && !$0.isPopup && $0.profileID == browser.profileID }
-            if others.isEmpty {
+            // Another window, or a new one (see Browser.moveToWindow). Never
+            // out of the private window (see acceptsMove).
+            let others = Browsers.all.filter { $0.isOpen && browser.acceptsMove(of: tab, to: $0) }
+            if browser.privateWindow {
+                EmptyView()
+            } else if others.isEmpty {
                 Button("Move to New Window") { browser.moveToWindow(tab, nil) }
                     .disabled(browser.tabs.count < 2)
             } else {
@@ -2262,6 +2272,8 @@ struct TabMenu: View {
             browser.copyCleanLink()
         }
         .disabled(!tab.isWeb)
+        Button("Share…") { browser.share(tab, atPointer: true) }
+            .disabled(!tab.isWeb || tab.address == nil)
         if browser.prefs.sitesInPanel {
             Button("Open in Side Panel") { browser.openInSidePanel(tab) }
                 .disabled(!tab.isWeb || tab.shy)

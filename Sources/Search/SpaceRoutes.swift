@@ -149,14 +149,14 @@ enum SpaceRoutes {
     /// one in front first; otherwise `source`, or a window of the space's
     /// profile, switched to it. Nil if it couldn't be.
     @MainActor static func window(for space: Space, from source: Browser) -> Browser? {
-        let windows = ([Browsers.front].compactMap { $0 } + Browsers.all.reversed()).filter { $0.isOpen && !$0.isPopup }
+        let windows = ([Browsers.front].compactMap { $0 } + Browsers.all.reversed()).filter { $0.isOpen && $0.regularWindow }
         if let shown = windows.first(where: { $0.spaceID == space.id }) { return shown }
         let window = space.profileID == source.profileID ? source : Browsers.open(profile: space.profileID)
         guard window.prefs.usesSpaces else { return nil }
         window.switchSpace(to: space.id)
         // With profiles in one window, the switch can bring that profile's
         // window into this one's place (see OneWindow.swift).
-        return ([window] + Browsers.all.reversed()).first { $0.isOpen && !$0.isPopup && $0.spaceID == space.id }
+        return ([window] + Browsers.all.reversed()).first { $0.isOpen && $0.regularWindow && $0.spaceID == space.id }
     }
 
     /// The spaces a rule can name, with the profile's name before each once

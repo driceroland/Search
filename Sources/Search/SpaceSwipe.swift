@@ -148,7 +148,7 @@ final class SpaceSwipe {
 
     /// One space on (1) or back (-1), from a button or a swipe over the tabs.
     private func go(_ step: Int, _ event: NSEvent) -> Bool {
-        guard let browser = Browsers.browser(for: window(of: event)), !browser.isPopup, browser.prefs.usesSpaces,
+        guard let browser = Browsers.browser(for: window(of: event)), !browser.isPopup, browser.showsSpaces,
               !browser.folded || browser.peeking, overTabs(event, in: browser), !overEditing(event) else { return false }
         self.browser = browser
         let here = shown(browser)
@@ -283,6 +283,13 @@ final class SpaceSwipe {
             browser.showAhead(id)
         }) { [weak self, weak browser] in
             guard let self, let browser, browser.spaceComing == id || id == browser.spaceID else { return }
+            // A web page the stage took halfway, at once. Search's own pages
+            // and an empty tab are SwiftUI's to draw, which nothing told:
+            // the last space's page stayed until the space was taken, a
+            // second after the key (#1845). Told now the rows stand still,
+            // not halfway: built there, a long Settings page held the slide,
+            // a third of a second the first time.
+            browser.aheadDrawn.value += 1
             self.landSoon(browser)
         }
     }
@@ -415,7 +422,7 @@ final class SpaceSwipe {
         if event.phase == .began || wheeled, let over = Browsers.browser(for: window(of: event)) {
             browser = over
         }
-        guard let browser, browser.prefs.usesSpaces, !browser.folded || browser.peeking else { return false }
+        guard let browser, browser.showsSpaces, !browser.folded || browser.peeking else { return false }
         // A mouse wheel over the tabs: a notch along the spaces' axis — up or down
         // in the bar, sideways in the column — brings one space. In the column
         // only a notch more sideways than up or down: scrolling the tabs is

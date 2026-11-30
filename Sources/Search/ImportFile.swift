@@ -142,6 +142,9 @@ enum ImportFile {
         /// Known by its history file, which only Safari's export has.
         var fromSafari = false
 
+        /// Bookmarks left out for not being web addresses.
+        var droppedBookmarks = 0
+
         var isEmpty: Bool { bookmarks.isEmpty && places.isEmpty && passwords.isEmpty }
         fileprivate var safariHistory = false
     }
@@ -258,10 +261,12 @@ enum ImportFile {
         let label = label(for: file, relativeTo: root)
         switch file.pathExtension.lowercased() {
         case "html", "htm":
+            let dropped = BookmarksFile.Dropped()
             if let marks = try BookmarksFile.read(file, control: control, progress: { stage, completed, total in
                 control.report(Progress(message: "\(label): \(stage)", completed: completed, total: total))
-            }) {
+            }, dropped: dropped) {
                 found.bookmarks += marks
+                found.droppedBookmarks += dropped.count
             }
         case "csv":
             let data = try readData(file, control: control) { completed, total in
