@@ -44,6 +44,23 @@ final class WebKitImportTests: XCTestCase {
         XCTAssertEqual(inBar[1].children?.map(\.url), ["https://docs.example/"])
     }
 
+    /// Orion's favourites bar: a folder with no name at the top. Its pages
+    /// and folders land at the top, as Safari's bar does, not in "Folder"
+    /// (idea 1488).
+    func testOrionUntitledBarLandsAtTheTop() throws {
+        let bar: [String: Any] = [
+            "f-root": ["id": "f-root", "type": "folder", "title": "", "index": 0],
+            "b-one": ["id": "b-one", "type": "bookmark", "title": "One", "url": "https://one.example/", "index": 0, "parentId": "f-root"],
+            "f-news": ["id": "f-news", "type": "folder", "title": "News", "index": 1, "parentId": "f-root"],
+            "b-two": ["id": "b-two", "type": "bookmark", "title": "Two", "url": "https://two.example/", "index": 0, "parentId": "f-news"],
+            "b-out": ["id": "b-out", "type": "bookmark", "title": "Out", "url": "https://out.example/", "index": 1],
+        ]
+        let tree = WebKitBrowser.orionTree(try XCTUnwrap(WebKitBrowser.orionItems(bar)))
+        XCTAssertEqual(tree.map(\.title), ["One", "News", "Out"])
+        XCTAssertFalse(tree.contains { $0.title == "Folder" })
+        XCTAssertEqual(tree[1].children?.map(\.url), ["https://two.example/"])
+    }
+
     func testOrionProfileIsFoundAndRead() throws {
         let defaults = orion.appendingPathComponent("Defaults", isDirectory: true)
         let other = orion.appendingPathComponent("A1B2-PROFILE", isDirectory: true)

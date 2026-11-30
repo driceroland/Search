@@ -313,17 +313,28 @@ final class Links: NSObject, NSApplicationDelegate {
     /// tabs. Its session is written as it closes (see Browsers.closing).
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    /// New Window in the Dock icon's menu, as every browser has it.
+    /// New Window and New Private Tab in the Dock icon's menu, as every
+    /// browser has them (idea 1490).
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
-        let item = NSMenuItem(title: "New Window", action: #selector(newWindow), keyEquivalent: "")
-        item.target = self
-        menu.addItem(item)
+        for (title, action) in [("New Window", #selector(newWindow)), ("New Private Tab", #selector(newPrivateTab))] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
         return menu
     }
 
     @objc private func newWindow() {
         MainActor.assumeIsolated { Browsers.newWindow() }
+    }
+
+    /// As ⇧⌘N: into the window in front, the closed one brought back first.
+    @objc private func newPrivateTab() {
+        MainActor.assumeIsolated {
+            Browsers.frontBrowser.newShyTab()
+            NSApp.activate(ignoringOtherApps: true)
+        }
     }
 
     /// The browser, once it has a window. Anything that came earlier is
