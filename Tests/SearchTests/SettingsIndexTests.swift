@@ -67,6 +67,9 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertEqual(prefs.sleepChoice, .normal)
             XCTAssertEqual(prefs.floatOwn, .tabs)
             XCTAssertEqual(prefs.peekChoice, .shift)
+            XCTAssertTrue(prefs.floatingNewTab)
+            prefs.floatingNewTab = false
+            XCTAssertFalse(Preferences().floatingNewTab)
             // Nothing written just for reading them.
             for key in ["pins.home", "pins.peek", "pages.120.mode", "swipe.history", "tabs.address"] {
                 XCTAssertNil(Store.settings.object(forKey: key), key)
@@ -166,13 +169,13 @@ final class SettingsIndexTests: XCTestCase {
             let before = prefs.arcSnapshot
             let layout = prefs.tabsLayout
             XCTAssertFalse(prefs.looksLikeArc)
-            // The five from 1.0.7, closing tabs after 12 hours and swipe
-            // back closing a link's tab; float and peek are on already.
-            XCTAssertEqual(prefs.setUpLikeArc().count, 7)
+            // Floating new tabs, floating video and peek are already on.
+            XCTAssertEqual(prefs.setUpLikeArc().count, 6)
             XCTAssertTrue(prefs.looksLikeArc)
             prefs.restore(before)
             XCTAssertEqual(prefs.tabsLayout, layout)
-            XCTAssertFalse(prefs.usesSpaces || prefs.listsPins || prefs.pinsKeepSite || prefs.floatingNewTab)
+            XCTAssertFalse(prefs.usesSpaces || prefs.listsPins || prefs.pinsKeepSite)
+            XCTAssertTrue(prefs.floatingNewTab)
             XCTAssertEqual(prefs.tabLife, .never)
             XCTAssertFalse(prefs.swipeBackCloses)
         }

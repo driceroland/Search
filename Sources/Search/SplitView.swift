@@ -353,9 +353,9 @@ private struct OpenTabs: View {
 
     /// The Home grid's height and a gap, when this side shows it (HomeGrid,
     /// drawn only on the side you're on).
-    private var below: CGFloat {
+    private func belowGrid(in width: CGFloat) -> CGFloat {
         guard browser.activeID == blank.id else { return 0 }
-        let grid = HomeGrid.height(browser)
+        let grid = HomeGrid.height(browser, width: width)
         return grid > 0 ? grid + 20 : 0
     }
 
@@ -363,6 +363,7 @@ private struct OpenTabs: View {
         let list = candidates
         GeometryReader { geo in
             if !list.isEmpty {
+                let width = Omnibox.fieldWidth(in: geo.size.width)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Or bring in an open tab")
                         .font(.system(size: 11.5))
@@ -375,11 +376,10 @@ private struct OpenTabs: View {
                 }
                 // As wide as the field, its rows' text under the field's.
                 .padding(.horizontal, 12)
-                .frame(width: min(Metrics.fieldWidth, max(0, geo.size.width - 28)), alignment: .leading)
+                .frame(width: width, alignment: .leading)
                 .frame(maxWidth: .infinity)
-                // Under the field, which stands 60 points above the middle,
-                // and under the Home grid when it stands there (#1381).
-                .offset(y: geo.size.height / 2 + 10 + below)
+                // Under the field and the Home grid when present (#1381).
+                .offset(y: Omnibox.fieldBottom(in: geo.size.height) + 15 + belowGrid(in: width))
             }
         }
     }

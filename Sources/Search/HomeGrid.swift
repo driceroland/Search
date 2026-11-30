@@ -17,10 +17,10 @@ struct HomeGrid: View {
     /// How tall the grid stands under the field, nought when it isn't
     /// drawn: the open tabs an empty side of a Split View offers go under
     /// it, where they lay over its tiles (#1381).
-    static func height(_ browser: Browser) -> CGFloat {
+    static func height(_ browser: Browser, width: CGFloat = Omnibox.maximumWidth) -> CGFloat {
         // Settings › Site tiles on a new tab: the same folder, drawn as
         // tiles with icons that can be changed there (HomeTiles.swift).
-        if browser.prefs.homeTiles { return HomeTiles.height(browser) }
+        if browser.prefs.homeTiles { return HomeTiles.height(browser, width: width) }
         guard browser.prefs.homeGrid, browser.active?.isBlank == true, browser.typing.typed.isEmpty else { return 0 }
         let count = browser.bookmarks.homeSites.count
         guard count > 0 else { return 0 }
@@ -34,10 +34,9 @@ struct HomeGrid: View {
             HomeTiles(browser: browser)
         } else if prefs.homeGrid, browser.active?.isBlank == true, typing.typed.isEmpty,
            case let sites = browser.bookmarks.homeSites, !sites.isEmpty {
-            // The field's own width and row height, hung just under it: the
-            // field is centred, lifted 30, and 50 tall.
+            // As wide as the field, just below it.
             GeometryReader { page in
-                let width = min(Metrics.fieldWidth, max(0, page.size.width - 28))
+                let width = Omnibox.fieldWidth(in: page.size.width)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                     ForEach(sites) { site in
                         Button { site.address.map(browser.openBookmark) } label: {
@@ -56,7 +55,7 @@ struct HomeGrid: View {
                 }
                 .frame(width: width)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .padding(.top, page.size.height / 2 - 30 + 25 + 10)
+                .padding(.top, Omnibox.fieldBottom(in: page.size.height) + 10)
             }
         }
     }

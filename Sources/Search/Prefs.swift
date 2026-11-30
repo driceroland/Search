@@ -1832,6 +1832,7 @@ final class Preferences: ObservableObject {
         commandBar = Retired.on("commandbar", store)
         handoff = store.bool(forKey: "handoff")
         updateNote = store.object(forKey: Self.updateNoteKey) as? Bool ?? true
+        store.register(defaults: ["newtab.floating": true])
         floatingNewTab = store.bool(forKey: "newtab.floating")
         fieldOnWindow = store.bool(forKey: "field.window")
         fieldHidesPage = Retired.off("field.hidesPage", store)
