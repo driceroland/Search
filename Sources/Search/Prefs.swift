@@ -417,13 +417,48 @@ final class Preferences: ObservableObject {
     /// fixed narrow width, and nothing that grows under the pointer (idea
     /// 413). Off unless asked for; Settings › Appearance › Tabs, Icons only.
     @Published var sideIcons: Bool {
-        didSet { store.set(sideIcons, forKey: "sidebar.icons") }
+        didSet {
+            store.set(sideIcons, forKey: "sidebar.icons")
+            // Chosen anywhere but ⌘S (Settings, Set Up, What's New): that
+            // is the layout now, with nothing of ⌘S's left to undo.
+            if !turningByFold, sideIcons != oldValue, iconsTurnedByFold { iconsTurnedByFold = false }
+        }
     }
     /// ⌘S makes the column icons only, and gives it its titles back, rather
     /// than folding it away: the tabs stay in sight (idea 620). Off unless
     /// asked for; Settings › Appearance › Tabs.
     @Published var foldsToIcons: Bool {
-        didSet { store.set(foldsToIcons, forKey: "sidebar.foldIcons") }
+        didSet {
+            store.set(foldsToIcons, forKey: "sidebar.foldIcons")
+            // Turned off with the column turned by ⌘S: it goes back to the
+            // layout chosen in Settings, titles or icons, rather than
+            // staying as ⌘S left it with no ⌘S to undo it (#1882).
+            if !foldsToIcons, iconsTurnedByFold { undoFoldTurn() }
+        }
+    }
+    /// The column turned to icons only, or back to its titles, by ⌘S
+    /// (foldsToIcons) rather than as chosen in Settings: sideIcons is then
+    /// the other way from the layout chosen (#1882).
+    var iconsTurnedByFold: Bool {
+        didSet { store.set(iconsTurnedByFold, forKey: "sidebar.foldTurned") }
+    }
+    /// True while ⌘S itself turns sideIcons, so the turn is not taken for
+    /// a layout chosen.
+    private var turningByFold = false
+
+    /// ⌘S's turn of the column: sideIcons the other way, remembered as ⌘S's.
+    func turnIconsByFold() {
+        turningByFold = true
+        sideIcons.toggle()
+        turningByFold = false
+        iconsTurnedByFold.toggle()
+    }
+
+    private func undoFoldTurn() {
+        turningByFold = true
+        sideIcons.toggle()
+        turningByFold = false
+        iconsTurnedByFold = false
     }
     /// A column folded with ⌘S comes back only with ⌘S: the pointer at the
     /// window's edge, or flung past it, leaves it folded. Off unless asked
@@ -1696,6 +1731,7 @@ final class Preferences: ObservableObject {
         foldButton = store.bool(forKey: "sidebar.foldButton")
         sideIcons = store.bool(forKey: "sidebar.icons")
         foldsToIcons = store.bool(forKey: "sidebar.foldIcons")
+        iconsTurnedByFold = store.bool(forKey: "sidebar.foldTurned")
         foldStaysPut = store.bool(forKey: "sidebar.foldStays")
         narrowsToIcons = Retired.on("sidebar.narrowIcons", store)
         narrowed = store.bool(forKey: "sidebar.narrowed")
@@ -2061,7 +2097,10 @@ final class Preferences: ObservableObject {
         take(\.doorsUp, store.bool(forKey: "sidebar.doorsUp"))
         take(\.extensionsAtAddress, store.bool(forKey: "extensions.atAddress"))
         take(\.foldButton, store.bool(forKey: "sidebar.foldButton"))
+        // Read before sideIcons is taken: a layout taken as chosen clears it.
+        let foldTurned = store.bool(forKey: "sidebar.foldTurned")
         take(\.sideIcons, store.bool(forKey: "sidebar.icons"))
+        take(\.iconsTurnedByFold, foldTurned)
         take(\.foldsToIcons, store.bool(forKey: "sidebar.foldIcons"))
         take(\.foldStaysPut, store.bool(forKey: "sidebar.foldStays"))
         take(\.narrowsToIcons, Retired.on("sidebar.narrowIcons", store))

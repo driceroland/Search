@@ -39,6 +39,9 @@ final class FollowFileTests: XCTestCase {
             "narrowed", "narrowsToIcons", "foldButton",
             // Only ⌘S brings the folded column back.
             "foldStaysPut",
+            // The column turned by ⌘S rather than chosen, undone when the
+            // switch goes off (#1882).
+            "iconsTurnedByFold",
             // The bookmarks bar at the top of the sidebar (#1390).
             "bookmarksInSidebar",
             // A click on the tab you're on edits its address only (idea 951).
