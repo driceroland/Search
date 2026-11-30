@@ -91,4 +91,64 @@ final class ClearHistorySpanTests: XCTestCase {
                        calendar.date(from: DateComponents(year: 2026, month: 11, day: 29, hour: 0, minute: 0)))
         XCTAssertNil(History.Span.all.cutoff(now: now, calendar: calendar))
     }
+
+    /// A partial clear takes the Backups day folders from the cutoff's day
+    /// on, and latest/ and shrunk/, which may hold rows from any time since;
+    /// older days stay.
+    func testPartialClearTakesBackupsFromTheCutoffsDayOn() throws {
+        let files = FileManager.default
+        try? files.removeItem(at: Backups.folder)
+        defer { try? files.removeItem(at: Backups.folder) }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 15)))
+        for sub in ["2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30", "latest", "shrunk", "deleted"] {
+            let dir = Backups.folder.appendingPathComponent(sub, isDirectory: true)
+            try files.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("[]".utf8).write(to: dir.appendingPathComponent("windows.json"))
+        }
+        let cutoff = try XCTUnwrap(History.Span.todayAndYesterday.cutoff(now: now, calendar: calendar))
+        Backups.wipe(since: cutoff, calendar: calendar)
+        let left = try files.contentsOfDirectory(atPath: Backups.folder.path).sorted()
+        XCTAssertEqual(left, ["2026-11-27", "2026-11-28", "deleted"])
+
+        Backups.wipe(since: now.addingTimeInterval(-3600), calendar: calendar)
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: Backups.folder.path).sorted(), ["2026-11-27", "2026-11-28", "deleted"])
+    }
+
+    /// Clearing the last hour through the browser takes today's copies too.
+    func testClearingTheLastHourTakesTodaysBackups() throws {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        browsers.append(browser)
+        let files = FileManager.default
+        let today = Backups.folder.appendingPathComponent(Backups.day(of: Date()), isDirectory: true)
+        let old = Backups.folder.appendingPathComponent("2001-01-01", isDirectory: true)
+        let latest = Backups.folder.appendingPathComponent("latest", isDirectory: true)
+        for dir in [today, old, latest] { try files.createDirectory(at: dir, withIntermediateDirectories: true) }
+        defer { try? files.removeItem(at: old) }
+        browser.clearHistory(span: .lastHour)
+        XCTAssertFalse(files.fileExists(atPath: today.path))
+        XCTAssertFalse(files.fileExists(atPath: latest.path))
+        XCTAssertTrue(files.fileExists(atPath: old.path))
+    }
+
+    /// A partial clear forgets where the files fetched since the cutoff came
+    /// from; older downloads keep their address. All history forgets every one.
+    func testPartialClearForgetsOnlyRecentDownloadAddresses() throws {
+        let loot = Loot()
+        loot.forgetAll()
+        defer { loot.forgetAll() }
+        let now = Date()
+        loot.add(Keep(name: "old.zip", from: "old.example", path: "/tmp/span-old.zip",
+                      date: now.addingTimeInterval(-3 * 3600), address: "https://old.example/old.zip"))
+        loot.add(Keep(name: "new.zip", from: "new.example", path: "/tmp/span-new.zip",
+                      date: now.addingTimeInterval(-600), address: "https://new.example/new.zip"))
+        loot.forgetAddresses(since: now.addingTimeInterval(-3600))
+        let by = Dictionary(uniqueKeysWithValues: loot.kept.map { ($0.name, $0.address) })
+        XCTAssertEqual(by["old.zip"] ?? nil, "https://old.example/old.zip")
+        XCTAssertNil(by["new.zip"] ?? nil)
+        loot.forgetAddresses()
+        XCTAssertTrue(loot.kept.allSatisfy { $0.address == nil })
+    }
 }

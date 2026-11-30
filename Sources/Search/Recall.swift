@@ -188,12 +188,14 @@ struct HistoryPanel: View {
         switch (clearsSpan, scope) {
         case (.all, nil): return "Everywhere you have been"
         case (.all, let name?): return "Where you have been in \(name)"
-        case (.lastHour, nil): return "Pages visited in the last hour"
-        case (.lastHour, let name?): return "Pages visited in \(name) in the last hour"
-        case (.today, nil): return "Pages visited today"
-        case (.today, let name?): return "Pages visited in \(name) today"
-        case (.todayAndYesterday, nil): return "Pages visited today and yesterday"
-        case (.todayAndYesterday, let name?): return "Pages visited in \(name) today and yesterday"
+        // History keeps one record per page, with its last visit: a page
+        // visited before and again in the range goes whole.
+        case (.lastHour, nil): return "Pages visited in the last hour, and their earlier visits"
+        case (.lastHour, let name?): return "Pages visited in \(name) in the last hour, and their earlier visits"
+        case (.today, nil): return "Pages visited today, and their earlier visits"
+        case (.today, let name?): return "Pages visited in \(name) today, and their earlier visits"
+        case (.todayAndYesterday, nil): return "Pages visited today and yesterday, and their earlier visits"
+        case (.todayAndYesterday, let name?): return "Pages visited in \(name) today and yesterday, and their earlier visits"
         }
     }
 

@@ -382,6 +382,22 @@ enum Backups {
         }
     }
 
+    /// History cleared from `cutoff` on (#1835): the day folders from the
+    /// cutoff's day onward, and latest/ and shrunk/, which may hold rows of
+    /// any time since. Older days stay, with what they held before.
+    static func wipe(since cutoff: Date, calendar: Calendar = .current) {
+        lock.lock()
+        defer { lock.unlock() }
+        let files = FileManager.default
+        let first = day(of: cutoff, calendar: calendar)
+        for folder in dayFolders() where folder.lastPathComponent >= first {
+            try? files.removeItem(at: folder)
+        }
+        for sub in ["latest", "shrunk"] {
+            try? files.removeItem(at: folder.appendingPathComponent(sub, isDirectory: true))
+        }
+    }
+
     /// The kept file's name a file set aside for not reading was, or nil.
     private static func unreadable(_ name: String) -> String? {
         guard let range = name.range(of: ".unreadable-") else { return nil }
@@ -489,8 +505,11 @@ enum Backups {
     /// Milliseconds: two copies of one file in a second each keep a name.
     private static func stamp() -> String { String(Int(Date().timeIntervalSince1970 * 1000)) }
 
-    private static func today() -> String {
-        let parts = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+    private static func today() -> String { day(of: Date()) }
+
+    /// A day folder's name: 2026-11-30.
+    static func day(of date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 }

@@ -65,6 +65,9 @@ final class FetchEntry: ObservableObject, Identifiable {
     /// History cleared while it was under way. `request` stays, for Resume
     /// and Retry, but its address is no longer offered or kept.
     @Published var addressForgotten = false
+    /// When it was asked for: a partial Clear History forgets the
+    /// addresses of the ones asked for in its range only.
+    let began = Date()
     /// For Copy Address on the row.
     var address: String? { addressForgotten ? nil : Keep.address(of: request?.url) }
     /// The page's own view while it is there; the row never keeps it, nor

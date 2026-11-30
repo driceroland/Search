@@ -54,6 +54,13 @@ extension Shared {
         loot.forgetAddresses()
         fetches.entries.forEach { $0.addressForgotten = true }
     }
+
+    /// History cleared from `cutoff` on (#1835): the addresses of the files
+    /// fetched since then, and of the ones still coming in that began since.
+    @MainActor static func forgetDownloadAddresses(since cutoff: Date) {
+        loot.forgetAddresses(since: cutoff)
+        fetches.entries.filter { $0.began >= cutoff }.forEach { $0.addressForgotten = true }
+    }
 }
 
 @MainActor
@@ -87,6 +94,13 @@ final class Loot: ObservableObject {
     func forgetAddresses() {
         guard kept.contains(where: { $0.address != nil }) else { return }
         for index in kept.indices { kept[index].address = nil }
+        save()
+    }
+
+    /// The same, for the files fetched at or after `cutoff` only.
+    func forgetAddresses(since cutoff: Date) {
+        guard kept.contains(where: { $0.address != nil && $0.date >= cutoff }) else { return }
+        for index in kept.indices where kept[index].date >= cutoff { kept[index].address = nil }
         save()
     }
 

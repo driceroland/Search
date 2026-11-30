@@ -2065,7 +2065,12 @@ final class Browser: NSObject, ObservableObject {
             // The tabs Search closed by itself are pages you have been to.
             archive.clear(since: cutoff)
         }
-        if cutoff == nil {
+        if let cutoff {
+            // A partial clear: where files came from in the range, and the
+            // copies Backups kept of the rows of tabs from that day on.
+            Shared.forgetDownloadAddresses(since: cutoff)
+            Backups.wipe(since: cutoff, calendar: calendar)
+        } else {
             // Where links went is a list of where you have been, too.
             let choices = LinkChooser.cleared(prefs.linkChoices, spaces: Set(forgotten))
             if choices != prefs.linkChoices { prefs.linkChoices = choices }
