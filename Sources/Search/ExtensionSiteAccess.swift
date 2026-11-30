@@ -223,6 +223,7 @@ extension Extensions {
     /// again (see `rebuildScripts`). Either way a page it may still run in
     /// gets its scripts once more — WebKit's, once per change.
     static func apply(_ access: SiteAccess, to context: WKWebExtensionContext, keeping clicks: [ClickGrant] = []) {
+        defer { Extensions.shared.refreshContentSites(in: context) }
         let id = context.uniqueIdentifier
         // What it would hold, worked out on a context of its own that is
         // never loaded.
@@ -232,6 +233,7 @@ extension Extensions {
         fence(fresh)
         let wanted = Set(fresh.grantedPermissionMatchPatterns.keys.filter { isWebsite($0, of: id) }.map(\.string))
             .union(clicks.flatMap(\.patterns))
+            .union(Extensions.shared.activeContentSitePatterns(in: context).map(\.string))
         let held = context.grantedPermissionMatchPatterns.keys
         var gone = held.filter { isWebsite($0, of: id) && !wanted.contains($0.string) }
         var added = wanted.subtracting(held.map(\.string)).sorted().compactMap { try? WKWebExtension.MatchPattern(string: $0) }

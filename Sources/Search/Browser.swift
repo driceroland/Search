@@ -9391,6 +9391,10 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
     ) {
         decide(webView, action) { [weak self] policy in
+            if #available(macOS 15.4, *), policy == .allow, let frame = action.targetFrame,
+               let tab = self?.popupTab(for: webView) {
+                Extensions.shared.contentWillNavigate(tab, to: action.request.url, mainFrame: frame.isMainFrame)
+            }
             // Revoke before WebKit can run the old document's unload handlers.
             // A nil target is a new window, not this tab leaving its document,
             // and a jump to a #fragment of the same page keeps it: the click
@@ -10621,6 +10625,9 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if #available(macOS 15.4, *), let tab = popupTab(for: webView) {
+            Extensions.shared.contentDidCommit(tab, to: webView.url)
+        }
         SessionCookies.activity(in: webView.configuration.websiteDataStore)
         // Another page now: what the one before was asked goes with it.
         // (Not at the start of a load: WebKit opens the connection before
