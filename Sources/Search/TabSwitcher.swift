@@ -604,8 +604,8 @@ struct TabSwitcherOverlay: View {
             Image(systemName: "record.circle")
                 .font(.system(size: 10))
                 .foregroundStyle(.red)
-                .help("Recording")
-                .accessibilityLabel("Recording")
+                .help("Using the camera, microphone or screen")
+                .accessibilityLabel("On a call or recording")
         }
     }
 

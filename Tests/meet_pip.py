@@ -179,8 +179,8 @@ try:
          w.get("level") == 3 and not w.get("auto"), w)
     t.ok("it is never on screen in a test run", nothing_on_screen(), mp())
     TITLED, FULL, NONACTIVATING = 1 << 0, 1 << 15, 1 << 7
-    t.ok("no title bar shows: see-through, empty, the page under it", w.get("style", 0) & FULL and w.get("style", 0) & TITLED
-         and w.get("titleShown") is False and w.get("buttonsShown") is False, w)
+    t.ok("no title bar shows: see-through, the page under it, only its close button", w.get("style", 0) & FULL and w.get("style", 0) & TITLED
+         and w.get("titleShown") is False and w.get("buttonsShown") is False and w.get("closeShown") is True, w)
     t.ok("a first click reaches the page, and makes it key without bringing Search forward",
          w.get("firstMouse") is True and w.get("keyOnClick") is True and w.get("style", 0) & NONACTIVATING, w)
     t.ok("the page heard enter, with the window", until(lambda: sv.ev(call, "window.entered") == entered0 + 1 and sv.ev(call, "window.enterWindowOK")), sv.ev(call, "JSON.stringify([entered, enterWindowOK, log])"))

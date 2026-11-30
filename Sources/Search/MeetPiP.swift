@@ -368,7 +368,9 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
         panel.title = host
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
-        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+        // Its close button stays, as Chrome's window keeps one: without it,
+        // leaving the call or going back to its tab was the only way out.
+        for kind in [NSWindow.ButtonType.miniaturizeButton, .zoomButton] {
             panel.standardWindowButton(kind)?.isHidden = true
         }
         panel.level = .floating
@@ -467,7 +469,8 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
     var state: [String: Any] {
         ["opener": openerID.uuidString, "auto": auto, "host": host, "shown": panel.isVisible,
          "style": panel.styleMask.rawValue, "titleShown": panel.titleVisibility == .visible || !panel.titlebarAppearsTransparent,
-         "buttonsShown": [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].contains { panel.standardWindowButton($0)?.isHidden == false },
+         "buttonsShown": [NSWindow.ButtonType.miniaturizeButton, .zoomButton].contains { panel.standardWindowButton($0)?.isHidden == false },
+         "closeShown": panel.standardWindowButton(.closeButton)?.isHidden == false,
          "firstMouse": web.acceptsFirstMouse(for: nil), "keyOnClick": panel.canBecomeKey && !panel.becomesKeyOnlyIfNeeded,
          "level": panel.level.rawValue, "frame": [panel.frame.minX, panel.frame.minY, panel.frame.width, panel.frame.height],
          "url": web.url?.absoluteString ?? ""]
