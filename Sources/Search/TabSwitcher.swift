@@ -597,6 +597,18 @@ struct TabSwitcherOverlay: View {
             .accessibilityLabel("Muted")
     }
 
+    /// A card whose page is using the camera, the microphone or the screen,
+    /// or an extension recording from it: the call to come back to.
+    @ViewBuilder private func recordingMark(_ tabs: Tab?...) -> some View {
+        if tabs.contains(where: { $0?.onCall == true || $0?.recording == true }) {
+            Image(systemName: "record.circle")
+                .font(.system(size: 10))
+                .foregroundStyle(.red)
+                .help("Recording")
+                .accessibilityLabel("Recording")
+        }
+    }
+
     private func card(_ tab: Tab, width: CGFloat, previewHeight: CGFloat, height: CGFloat) -> some View {
         let partner: Tab? = switcher.partners[tab.id].flatMap(self.tab)
         let caption: String = partner.map { tab.label + " · " + $0.label } ?? tab.label
@@ -622,6 +634,7 @@ struct TabSwitcherOverlay: View {
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                     if tab.muted || partner?.muted == true { mutedMark }
+                    recordingMark(tab, partner)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -658,6 +671,7 @@ struct TabSwitcherOverlay: View {
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                     if tab.muted { mutedMark }
+                    recordingMark(tab)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
