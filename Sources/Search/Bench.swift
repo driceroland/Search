@@ -4747,7 +4747,7 @@ final class Bench {
                 let path = (request["path"] as? String) ?? NSTemporaryDirectory() + "search-bench-meetpip-\(n).png"
                 shoot(windows[n].web, to: URL(fileURLWithPath: path), width: request["width"] as? Double, answer)
             default:
-                answer(["on": MeetPiP.on, "windows": windows.map(\.state),
+                answer(["on": MeetPiP.on, "windows": windows.map(\.state), "active": browser.active.map { Bench.short($0) } ?? "",
                         "armed": (browser.tabs + browser.parkedTabs).filter(\.meetPiPArmed).map(\.id.uuidString),
                         "visibleOnScreen": windows.contains { $0.panel.isVisible }])
             }
