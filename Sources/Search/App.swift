@@ -759,10 +759,12 @@ struct ContentView: View {
             // Inside the card, the card's top above the page: its ground and
             // round corners, under the address and the bookmarks bar.
             if rowsInCard {
+                // On the card's own edges: not past the band an auto-hidden
+                // column's edge keeps free (`side`), which the rows leave.
                 CardHead(scale: displayScale)
                     .frame(height: chrome.height - Metrics.cardGap)
-                    .padding(.leading, sideOnRight ? farGap : side)
-                    .padding(.trailing, sideOnRight ? side : farGap)
+                    .padding(.leading, sideOnRight ? farGap : chrome.width)
+                    .padding(.trailing, sideOnRight ? chrome.width : farGap)
                     .padding(.top, Metrics.cardGap)
                     .transition(.opacity)
             }
@@ -914,7 +916,10 @@ struct ContentView: View {
     /// The column folded away with the page as a card: the card takes the
     /// whole window, with no gap around it and square corners. Out over the
     /// page, the column is a card of its own (see Fold).
-    private var edgeToEdge: Bool { cards && browser.folded }
+    /// Not for a column hidden until the pointer reaches the edge
+    /// (Settings' Hide the column…): that is how it rests, and the page
+    /// keeps its card, gap, edge and corners (idea 1522).
+    private var edgeToEdge: Bool { cards && browser.folded && !browser.prefs.sideHides }
 
     /// The card's corners: square edge to edge.
     private var cardCorner: CGFloat { cards && !edgeToEdge ? Metrics.cardRadius : 0 }
