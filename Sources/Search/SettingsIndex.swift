@@ -391,7 +391,7 @@ enum SettingsIndex {
               keys: ["tabs.newPlace"], words: ["new tab", "order"]),
         .init(id: "tabs.privateWindow", group: "newtabs", icon: "macwindow",
               title: "Open private tabs in a separate window", detail: "⇧⌘N and Open in Private Tab use one private window for each profile",
-              keys: ["tabs.privateWindow"], words: ["private browsing", "incognito"]),
+              keys: ["tabs.privateWindow"], words: ["private browsing", "incognito"], within: "tabs.newPlace"),
         .init(id: "tabs.frontBeside", group: "newtabs", icon: "arrow.turn.down.right",
               title: "Links opened in front go beside their page", detail: "A link that opens a new tab lands right after the tab it came from",
               more: "In the order you click them, as ⌘-clicks do, while you go back and forth between the page and the tabs it opened. Going to any other tab starts again right after the page.",
