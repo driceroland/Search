@@ -7367,6 +7367,13 @@ final class Browser: NSObject, ObservableObject {
     func replace(_ tab: Tab, going url: URL) {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         let page = Browser.extensionConfiguration(for: url)
+        // A private window holds no extension's page: it opens in the
+        // profile's regular window instead, and the private tab stays as it
+        // is, on its page, in its own store.
+        if page != nil, Browser.extensionPageGoesToRegularWindow(privateWindow: privateWindow) {
+            Browsers.regularWindow(profile: profileID, foreground: true).open(url, foreground: true)
+            return
+        }
         let fresh = Tab(shy: tab.shy, bench: tab.bench, configuration: page ?? websiteConfiguration(for: tab))
         // Preserve the sign-in popup's link to the page that opened it —
         // and, since a website can now start the swap, what you made of the
@@ -7396,6 +7403,10 @@ final class Browser: NSObject, ObservableObject {
         tab.close()
         rememberSession()
     }
+
+    /// Whether an extension's page swapped into a tab goes to a regular
+    /// window instead (see replace(_:going:)): only from a private window.
+    static func extensionPageGoesToRegularWindow(privateWindow: Bool) -> Bool { privateWindow }
 
     /// The normal configuration for `tab` to show a website in this window.
     /// A private tab stays private, and keeps its own sign-ins when it

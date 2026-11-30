@@ -186,6 +186,12 @@ enum Browsers {
         return result
     }
 
+    /// The window in front once the front one has closed: an open regular
+    /// one, else a regular one closed but kept.
+    static func nextFront(in browsers: [Browser]) -> Browser? {
+        browsers.last { $0.isOpen && $0.regularWindow } ?? browsers.last { $0.regularWindow }
+    }
+
     /// An open regular window of the profile, the one last in front first.
     static func lastRegular(profile: UUID) -> Browser? {
         let last = Front.shared.regular.flatMap { regular in all.first { $0 === regular } }
@@ -592,7 +598,9 @@ enum Browsers {
         ContentView.forget(browser)
         frames[ObjectIdentifier(browser)] = nil
         if Front.shared.browser === browser {
-            Front.shared.set(all.last { $0.isOpen && !$0.isPopup } ?? all.last { !$0.isPopup })
+            // A regular window, never a private one or a popup: what comes
+            // to the front next takes new pages and links from other apps.
+            Front.shared.set(Browsers.nextFront(in: all))
         }
         if browser.inScene { SceneSlot.shared.refresh() }
         if owned, let heir = all.first(where: { $0.profileID == browser.profileID && $0.regularWindow }) { heir.takeFiles() }
