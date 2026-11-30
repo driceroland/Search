@@ -420,8 +420,18 @@ final class Extensions: NSObject, ObservableObject {
         Browsers.primary.map { windowTabs(of: $0, for: context) } ?? []
     }
 
-    /// Which peek each window last showed extensions, by window.
-    private var peeksShown: [ObjectIdentifier: Tab.ID] = [:]
+    /// Which peek each window last showed extensions, by window, and
+    /// whether it was a private one.
+    private var peeksShown: [ObjectIdentifier: (id: Tab.ID, shy: Bool)] = [:]
+
+    /// Whether a peek coming or going is news to an extension: only if it
+    /// may see the peek that came or the one that went. A private peek, to
+    /// one not let into private tabs, changed nothing it knows of; told
+    /// anyway, it heard its tab in front activated again, each time one
+    /// opened or closed.
+    nonisolated static func hearsPeek(now nowShy: Bool?, was wasShy: Bool?, mayGoPrivate: Bool) -> Bool {
+        [nowShy, wasShy].contains { $0.map { !$0 || mayGoPrivate } ?? false }
+    }
 
     /// A peek opened, put away, kept, or hidden behind another tab or shown
     /// again: extensions hear the window's tab in front changed
@@ -429,12 +439,14 @@ final class Extensions: NSObject, ObservableObject {
     func peekChanged(in browser: Browser) {
         guard following[ObjectIdentifier(browser)] != nil else { return }
         let key = ObjectIdentifier(browser)
-        let now = shownPeek(of: browser)?.id
+        let shown = shownPeek(of: browser)
+        let now = shown?.id
         let was = peeksShown[key]
-        guard now != was else { return }
-        peeksShown[key] = now
+        guard now != was?.id else { return }
+        peeksShown[key] = shown.map { ($0.id, $0.shy) }
         for context in contexts.values {
-            guard let front = activeAdapter(of: browser, for: context) else { continue }
+            guard Extensions.hearsPeek(now: shown?.shy, was: was?.shy, mayGoPrivate: context.hasAccessToPrivateData),
+                  let front = activeAdapter(of: browser, for: context) else { continue }
             // Leaving the peek, it may be closed already: no previous then.
             let previous: ExtensionTab? = now == nil ? nil : browser.active.flatMap { seen($0, for: context) ? adapter(for: $0) : nil }
             context.didActivateTab(front, previousActiveTab: previous)
