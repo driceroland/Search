@@ -161,8 +161,11 @@ final class DragStripDoubleClickTests: XCTestCase {
         strip.performDoubleClick(at: NSPoint(x: 400, y: 26))
 
         XCTAssertEqual(opened, 0, "turned on, empty tab row no longer opens a new tab")
+        // Only Minimize and Do Nothing leave the window as it is: unset,
+        // Maximize and Fill all zoom (DoubleClick.decide), as the title
+        // bar does.
         let system = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")
-        XCTAssertEqual(window.zoomCalls, system == nil || system == "Maximize" ? 1 : 0, "it does what the title bar does")
+        XCTAssertEqual(window.zoomCalls, system == "Minimize" || system == "None" ? 0 : 1, "it does what the title bar does")
     }
 
     // MARK: - harness
