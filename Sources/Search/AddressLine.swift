@@ -92,11 +92,6 @@ struct AddressLine: View {
                         .truncationMode(.middle)
                     Spacer(minLength: 0)
                     if let trailing { trailing }
-                    // Spoof Mode for this website, as oasis's toolbar had it:
-                    // a click turns it on or off, a right-click opens its settings.
-                    if tab.isWeb, browser.canSpoof {
-                        SpoofButton(browser: browser, tab: tab)
-                    }
                     // The site card (#1240), for a page on the web.
                     if tab.isWeb {
                         button("slider.horizontal.3", help: "Site Settings") {

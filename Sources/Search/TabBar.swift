@@ -864,11 +864,38 @@ struct Helm: View {
                     }
                 }
                 }
+                // Spoof Mode for this website (Spoof.swift), beside reload as
+                // oasis had it in its toolbar: filled while on. Right-click
+                // for its settings.
+                if browser.canSpoof {
+                    SpoofDoor(browser: browser, tab: tab)
+                }
             }
             .animation(Motion.quick, value: back)
             .animation(Motion.quick, value: forward)
             .animation(Motion.quick, value: nav.loading)
         }
+    }
+}
+
+/// The theater masks beside reload: click turns Spoof Mode on or off for
+/// this website, right-click opens Settings › Spoof Mode.
+struct SpoofDoor: View {
+    let browser: Browser
+    @ObservedObject var tab: Tab
+    @ObservedObject private var store = SpoofStore.shared
+
+    var body: some View {
+        let on = store.applies(to: tab.pageAddress)
+        Door(icon: on ? "theatermasks.fill" : "theatermasks", on: on,
+             help: on ? "Spoof Mode is on for this website (right-click for settings)"
+                      : "Turn on Spoof Mode for this website (right-click for settings)",
+             shortcut: "view.spoof",
+             alternate: { browser.showSpoofSettings() }) {
+            browser.toggleSpoof()
+        }
+        .accessibilityLabel("Spoof Mode")
+        .accessibilityValue(on ? "On" : "Off")
     }
 }
 
