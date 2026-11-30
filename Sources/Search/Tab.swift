@@ -1524,6 +1524,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         // A picture opened on its own sits on grey, not white (ImageBackdrop.swift).
         add(ImageBackdrop.script, .atDocumentStart, mainFrameOnly: true, in: Web.world)
+        // An XML file or a feed drawn as a tree, and JSON set out (DataPages.swift).
+        add(DataPages.script, .atDocumentEnd, mainFrameOnly: true, in: Web.world)
         // YouTube's ads, while Shield is on for the site this tab is on
         // (see YouTubeAds.swift). Every frame; each script does nothing in a
         // frame that isn't YouTube's.
