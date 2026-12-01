@@ -5362,7 +5362,20 @@ final class Browser: NSObject, ObservableObject {
     /// show in — it is an ordinary new tab. From a private tab the field
     /// still comes up for one to be asked about: a private new tab never
     /// asks.
-    func launch() {
+    ///
+    /// With Settings › Tabs › New tabs are private, a new tab asked for by
+    /// hand is private: ⌘T and the + buttons come here, a double-click on
+    /// the row and the command list go to newTabByHand(), ⌘N to
+    /// Browsers.newWindow(). New Tab in Group passes `mayBePrivate: false`,
+    /// as a private tab can't be in a group. newTab() itself stays regular:
+    /// it also makes the blank left when a window's last tab closes.
+    func launch(mayBePrivate: Bool = true) {
+        // The floating field's Return would open a regular tab, so from a
+        // regular tab ⌘T opens a private one straight away.
+        if mayBePrivate, prefs.newTabsArePrivate, !launching, active?.shy != true {
+            launchPrivate()
+            return
+        }
         comeBackIfShut()
         // Again while it is up: put away, as the key that raised it, the way
         // Spotlight's does. What was typed waits for the next ⌘T (see
@@ -5392,6 +5405,26 @@ final class Browser: NSObject, ObservableObject {
         // After launching, so the list it works out is ⌘T's (see guess()).
         typed = words
         focusRequest += 1
+    }
+
+    /// ⌘T from a regular tab with New tabs are private: a private tab, in
+    /// this window or the private one.
+    private func launchPrivate() {
+        // Words typed into ⌘K or ⌘L move to the new tab, as they would into
+        // ⌘T's floating field.
+        let words = wordsToCarry ?? launchDraft
+        launchDraft = ""
+        if summoning || editing, active?.isBlank == false { putAway() }
+        // An empty regular tab in front is replaced, not kept beside the
+        // private one: ⌘T never leaves two empty tabs.
+        let emptyInFront = active.flatMap { isIdleBlank($0) ? $0 : nil }
+        let tab = newShyTab()
+        let holder = tabs.contains { $0.id == tab.id } ? self : Browsers.holding(tab)
+        if let emptyInFront, holder === self, emptyInFront.id != tab.id { close(emptyInFront) }
+        if !words.isEmpty, let holder {
+            holder.typed = words
+            tab.draft = words
+        }
     }
 
     /// What was typed into ⌘T's field when it was put away without opening
@@ -5601,7 +5634,8 @@ final class Browser: NSObject, ObservableObject {
                 extensionPage = Extensions.shared.newTabPage != nil || Extensions.shared.newTabUnaskedAsker != nil
             }
             if !extensionPage {
-                if !launching { launch() }
+                // Never private: a private tab is in no group.
+                if !launching { launch(mayBePrivate: false) }
                 if launching {
                     launchGroup = id
                     return
@@ -5776,6 +5810,22 @@ final class Browser: NSObject, ObservableObject {
     func putsAway(_ tab: Tab) -> Bool {
         prefs.usesTabGroups && group(of: tab) != nil && !tab.asleep && !tab.isBlank && !tab.bench
             && tab.address != nil && !(tab.putAwayAt.map { Browser.samePage($0, tab.address) } ?? false)
+    }
+
+    /// Whether Close Tab from a tab's menu would do anything. A loose or
+    /// grouped tab always closes; a pin is only put down (see `close(_:)`), so
+    /// once it — and its pinned split partner, if any — is already asleep and at
+    /// its resting address, there is nothing left to put down (#1914, #1050).
+    func canClose(_ tab: Tab) -> Bool {
+        guard tab.pin != nil else { return true }
+        let members = pinnedPair(of: tab)
+            .map { pair in tabs.filter { pair.contains($0.id) } }
+            ?? [tab]
+        return members.contains { each in
+            if !each.asleep { return true }
+            guard prefs.pinsGoHome || prefs.pinsPeek, let home = each.home else { return false }
+            return !Browser.samePage(home, each.address)
+        }
     }
 
     /// A grouped tab's page let go where it stands, as a pin is put down:
@@ -7860,6 +7910,20 @@ final class Browser: NSObject, ObservableObject {
         return id
     }
 
+    /// A new tab from a double-click on the row or the command list, where
+    /// ⌘T's floating field never comes up: private with New tabs are
+    /// private (see launch()).
+    @discardableResult
+    func newTabByHand() -> Tab {
+        prefs.newTabsArePrivate ? newShyTab() : newTab()
+    }
+
+    /// ⌘N's window with New tabs are private: a private tab in front, and
+    /// the empty regular tab it opened with gone.
+    func beginPrivate() {
+        dropIdleBlanks(besidesPrivate: addBlankPrivateTab().id)
+    }
+
     /// ⌘⇧N. A tab that keeps nothing — its own cookies, its own sign-ins, no
     /// history, and no place in tomorrow's session.
     @discardableResult
@@ -7919,9 +7983,15 @@ final class Browser: NSObject, ObservableObject {
     private func dropIdleBlanks(besidesPrivate id: Tab.ID?) {
         guard let id, tabs.contains(where: { $0.id == id && $0.shy }) else { return }
         let regular = tabs.filter { !$0.shy && !$0.bench }
-        let idle = regular.filter { $0.pin == nil && $0.isBlank && $0.draft.isEmpty && split(for: $0) == nil && group(of: $0) == nil }
+        let idle = regular.filter(isIdleBlank)
         guard !idle.isEmpty, idle.count == regular.filter({ $0.pin == nil }).count else { return }
         for tab in idle { close(tab) }
+    }
+
+    /// An empty tab nothing was done with: no pin, no words typed, not in a
+    /// split or a group. Closing it loses nothing.
+    private func isIdleBlank(_ tab: Tab) -> Bool {
+        tab.pin == nil && tab.isBlank && tab.draft.isEmpty && split(for: tab) == nil && group(of: tab) == nil
     }
 
     /// ⌘D. The same page, beside itself.
@@ -8311,10 +8381,21 @@ final class Browser: NSObject, ObservableObject {
     /// Another app in front: the video comes along, as in Arc (Settings ›
     /// General). Only one lifted this way goes home on its own when Search
     /// comes back.
-    private var liftedAway = false
+    private(set) var liftedAway = false
     /// Watching the window's occlusion while the app is left with the
     /// window still in view (appLeft).
     private var awayWatch: NSObjectProtocol?
+
+    /// Whether `window` is hidden on another macOS desktop (Space) or minimised
+    /// — not actually back in view when a multi-monitor focus shift briefly
+    /// activates Search (#1886). A hidden test/probe window has `isVisible == false`
+    /// and is never on a Space, so only an ordered-in window off the active Space
+    /// counts as away.
+    static func windowAway(_ window: NSWindow?) -> Bool {
+        guard let window else { return false }
+        if window.isMiniaturized { return true }
+        return window.isVisible && !window.isOnActiveSpace
+    }
 
     func appLeft() {
         // A watch from a leave not yet come back from goes: kept, a second
@@ -8325,7 +8406,10 @@ final class Browser: NSObject, ObservableObject {
         // Still in view on another screen — a TV, a second display — while
         // you work on the one under the pointer: nothing to get out of the
         // way of, and the video stays where you put it.
-        if let shown = window?.screen, let here = NSScreen.screens.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }), shown != here { return }
+        if let window, window.occlusionState.contains(.visible), !Self.windowAway(window),
+           let shown = window.screen,
+           let here = NSScreen.screens.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }),
+           shown != here { return }
         // Still in view on this screen too, beside the app you went to: the
         // video stays in its page until the window is out of sight, covered,
         // minimised or on another Space, as macOS says by its occlusion
@@ -8358,9 +8442,24 @@ final class Browser: NSObject, ObservableObject {
         awayWatch = nil
     }
 
-    /// Back, and still on the tab it came from: into the tab again.
+    /// Back, and still on the tab it came from: into the tab again, once this
+    /// window is actually on the active desktop and unminimised (#1886).
     func appBack() {
         stopAwayWatch()
+        guard !Self.windowAway(window) else { return }
+        returnLiftedAway()
+    }
+
+    /// This window came back onto the active desktop, became key, or left the
+    /// Dock while Search is active: return an auto-lifted video that `appBack()`
+    /// kept out while the window was away (#1886).
+    func windowReturned(appActive: Bool? = nil) {
+        let active = appActive ?? NSApp.isActive
+        guard liftedAway, active, !Self.windowAway(window) else { return }
+        returnLiftedAway()
+    }
+
+    private func returnLiftedAway() {
         defer { liftedAway = false }
         if liftedAway, let id = floating, id == activeID { land() }
         if liftedAway, let id = pictured, id == activeID { unpicture() }
@@ -8470,7 +8569,10 @@ final class Browser: NSObject, ObservableObject {
         tab.setPictureInPicture(hasVideo)
         // `pictured` stays Search's own: set only when its script answers
         // "in", so a PiP from the page's own button is never taken back.
-        if !hasVideo, pictured == tab.id { pictured = nil }
+        if !hasVideo, pictured == tab.id {
+            pictured = nil
+            if !floater.showing { liftedAway = false }
+        }
     }
 
     /// The button at the top right of macOS's picture in picture, back to the
@@ -8487,6 +8589,7 @@ final class Browser: NSObject, ObservableObject {
         }
         guard tabs.contains(where: { $0 === tab }) else { return }
         if pictured == tab.id { pictured = nil }
+        liftedAway = false
         select(tab, floatPrevious: false)
         Browsers.show(self)
         // The system PiP button can be clicked while another app is active.
@@ -8778,6 +8881,9 @@ final class Browser: NSObject, ObservableObject {
         // Go to a selected address: a new tab in front, as Search with
         // opens its search, private from a private tab.
         tab.onGoTo = { [weak self] tab, url in self?.open(url, foreground: true, from: tab) }
+        tab.onOpenHistory = { [weak self] tab, url, foreground in
+            _ = self?.openHistoryURL(url, from: tab, foreground: foreground)
+        }
         tab.onStoreAdd = { [weak self] tab in self?.addFromStore(tab) }
         // The middle button on a link opens it beside the tab you are on, as
         // it does in every other browser (see MiddleRelay).
@@ -9752,17 +9858,22 @@ final class Browser: NSObject, ObservableObject {
     /// is drawn (see Dusk.look). Light, and it is darkened now, and every
     /// page of the site after it from its first frame; dark, and it is left
     /// with nothing in it.
-    func duskLook(_ tab: Tab) {
+    /// `then` once it has its answer, and the page is darkened if it is going
+    /// to be; at once if there is nothing to look at.
+    func duskLook(_ tab: Tab, then: (() -> Void)? = nil) {
         guard let web = tab.built, let url = web.url, let host = Dusk.host(of: url),
-              Dusk.shared.unsure(host), !tab.dusked else { return }
+              Dusk.shared.unsure(host), !tab.dusked else { then?(); return }
         Dusk.look(at: web) { [weak self, weak tab] dark in
             MainActor.assumeIsolated {
-                guard let self, let tab, let dark, tab.built === web, web.url == url, Dusk.shared.unsure(host) else { return }
+                guard let self, let tab, let dark, tab.built === web, web.url == url, Dusk.shared.unsure(host) else {
+                    then?()
+                    return
+                }
                 tab.duskNative = dark
                 // A private tab remembers nothing, not even this.
                 if !tab.shy { Dusk.shared.saw(host, dark: dark) }
-                guard !dark, let script = Dusk.shared.script(for: host, light: true) else { return }
-                web.evaluateInSearch(script)
+                guard !dark, let script = Dusk.shared.script(for: host, light: true) else { then?(); return }
+                web.evaluateInSearch(script) { _ in then?() }
                 tab.arm(hiding: self.curtain.css(on: self.curtain.host(of: tab.address)))
             }
         }
@@ -9780,6 +9891,42 @@ final class Browser: NSObject, ObservableObject {
     func reload(fromOrigin: Bool = false) { ((peekInFront ? peekTab : nil) ?? active)?.reload(fromOrigin: fromOrigin) }
     func back() { active?.back() }
     func forward() { active?.forward() }
+
+    /// Back / Forward toolbar button click: ⌘-click opens the previous or next
+    /// page in a new tab (behind unless ⇧ is held, matching ⌘-clicked links);
+    /// a plain click navigates in place (#1924).
+    func backClick(from tab: Tab? = nil, modifiers: NSEvent.ModifierFlags? = nil) {
+        let flags = modifiers ?? NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags
+        if flags.contains(.command) {
+            _ = openHistoryStep(back: true, from: tab, foreground: flags.contains(.shift))
+        } else {
+            back()
+        }
+    }
+
+    func forwardClick(from tab: Tab? = nil, modifiers: NSEvent.ModifierFlags? = nil) {
+        let flags = modifiers ?? NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags
+        if flags.contains(.command) {
+            _ = openHistoryStep(back: false, from: tab, foreground: flags.contains(.shift))
+        } else {
+            forward()
+        }
+    }
+
+    /// Opens the previous or next history page in a new tab beside `tab` (#1924).
+    @discardableResult
+    func openHistoryStep(back: Bool, from tab: Tab? = nil, foreground: Bool = false) -> Tab? {
+        guard let tab = tab ?? active, let url = tab.stepURL(back: back) else { return nil }
+        return openHistoryURL(url, from: tab, foreground: foreground)
+    }
+
+    @discardableResult
+    func openHistoryURL(_ url: URL, from tab: Tab? = nil, foreground: Bool = false) -> Tab {
+        let source = tab ?? active
+        let opened = open(url, foreground: foreground, from: source, mayWait: !foreground, link: true)
+        sayOpenedBehind(foreground)
+        return opened
+    }
 }
 
 // MARK: - WebKit
@@ -11070,6 +11217,16 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             return
         }
         tab.didCommit()
+        // Dark pages: a view that has drawn before, now on a site not
+        // measured yet (a link followed from a results page), is held unseen
+        // again until its first frame has been looked at, as a new view is.
+        // Left showing, a light page stayed white until it had finished
+        // loading, half a second and more. No darkening came into this
+        // document, so it isn't darkened.
+        if Dusk.shared.unsure(Dusk.host(of: webView.url)), let page = webView as? PageView, !page.unpainted {
+            if tab.dusked { tab.dusked = false; Dusk.shared.heard() }
+            page.holdForFirstFrame()
+        }
         // A new document has a picker of its own, asleep: pointing ends with
         // the page it was in. Left on, the hint stayed up over a page that
         // took no picks, and the next ⇧⌘H put away what seemed not there.
@@ -11129,9 +11286,14 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     @objc(_webView:renderingProgressDidChange:)
     func webView(_ webView: WKWebView, renderingProgressDidChange events: UInt) {
         guard events & PageView.firstFrame != 0 else { return }
-        (webView as? PageView)?.showFirstFrame()
-        // Dark pages: a page's first frame is what it looks like.
-        if let tab = tab(for: webView) { duskLook(tab) }
+        // Dark pages: a page's first frame is what it looks like, and it is
+        // shown once it has been looked at (PageView.showFirstFrame(after:)).
+        let tab = tab(for: webView)
+        let look: (@escaping () -> Void) -> Void = { [weak self] done in
+            guard let self, let tab else { return done() }
+            self.duskLook(tab, then: done)
+        }
+        if let page = webView as? PageView { page.showFirstFrame(after: look) } else { look {} }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

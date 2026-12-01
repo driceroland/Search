@@ -126,6 +126,45 @@ struct CookiePolls: Equatable {
     }
 
     var idle: Bool { until.isEmpty }
+
+    /// A scroll is a stream of events, a hundred a second: it arms the
+    /// stores once a second at most. A feed scrolled for minutes fetches
+    /// all along, and what those fetches set (a sign-in a site renews as
+    /// you use it) is read every few seconds meanwhile, not only at quit
+    /// (idea 1518).
+    static let scrollEvery: TimeInterval = 1
+
+    static func scrollArms(last: Date?, now: Date) -> Bool {
+        guard let last else { return true }
+        return now.timeIntervalSince(last) >= scrollEvery || now < last
+    }
+}
+
+/// Writes of a store's file that failed in a row (a full disk), and how
+/// long to wait before the next try: 5 s, then twice as long each time,
+/// five minutes at most. A disk that stays full doesn't have the store read
+/// every few seconds for as long as Search runs; one write that works, or
+/// the store forgotten, starts over (idea 1518).
+struct CookieWriteRetries: Equatable {
+    static let first: TimeInterval = 5
+    static let most: TimeInterval = 300
+
+    private(set) var failures: [String: Int] = [:]
+
+    static func delay(after failures: Int) -> TimeInterval {
+        guard failures > 0 else { return 0 }
+        let doubled = first * pow(2, Double(min(failures - 1, 16)))
+        return min(doubled, most)
+    }
+
+    /// One more write failed: how long until the next try.
+    mutating func failed(_ key: String) -> TimeInterval {
+        let n = (failures[key] ?? 0) + 1
+        failures[key] = n
+        return Self.delay(after: n)
+    }
+
+    mutating func succeeded(_ key: String) { failures[key] = nil }
 }
 
 /// Stores whose session cookies are being set back after their network
@@ -156,6 +195,12 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     /// writes nothing.
     private var written: [String: SavedCookies] = [:]
 
+    /// The longest the read at quit holds the quit up. It takes a few ms;
+    /// a Mac short of memory, swapping onto a nearly full disk, took longer
+    /// than the one second it had, and the quit went ahead on the file as
+    /// it was, without what had changed since the last look (idea 1518).
+    nonisolated static let quitLimit: TimeInterval = 3
+
     /// A moment after the last change: sites set cookies in bursts.
     private static let quiet: Duration = .milliseconds(400)
 
@@ -165,6 +210,8 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     /// A click or a key anywhere in Search: a single-page app signs in on
     /// one with no page load after it.
     private var input: Any?
+    /// When a scroll last armed the stores (CookiePolls.scrollArms).
+    private var scrolled: Date?
     /// Raised by forget: a read begun before it writes nothing after it.
     private var generation: [String: Int] = [:]
     /// The last save at quit, begun or done.
@@ -174,6 +221,9 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     private var networkSeen: [String: Int32] = [:]
     /// Restores under way: nothing is saved for their stores meanwhile.
     private var restores = CookieRestores()
+    /// Failed writes in a row, and the one try waiting for each store.
+    private var retries = CookieWriteRetries()
+    private var retrying: [String: Task<Void, Never>] = [:]
 
     private static func key(_ store: WKWebsiteDataStore) -> String {
         store.identifier?.uuidString.lowercased() ?? "default"
@@ -216,9 +266,10 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     }
 
     /// Search is quitting: every store watched is read once more and what
-    /// changed written, `done` called once that is over or after a second
-    /// at most. False, and `done` never called, if there is nothing to read.
-    static func saveBeforeQuit(within limit: TimeInterval = 1, then done: @escaping @MainActor () -> Void) -> Bool {
+    /// changed written, `done` called once that is over or after
+    /// `quitLimit` at most. False, and `done` never called, if there is
+    /// nothing to read.
+    static func saveBeforeQuit(within limit: TimeInterval = quitLimit, then done: @escaping @MainActor () -> Void) -> Bool {
         shared.saveAll(within: limit, then: done)
     }
 
@@ -272,16 +323,21 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
 
     private func watchInput() {
         guard input == nil, NSApp != nil else { return }
-        input = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseUp, .keyUp]) { event in
-            MainActor.assumeIsolated { SessionCookies.shared.acted() }
+        input = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseUp, .keyUp, .scrollWheel]) { event in
+            let scroll = event.type == .scrollWheel
+            MainActor.assumeIsolated { SessionCookies.shared.acted(scroll: scroll) }
             return event
         }
     }
 
     /// A click or a key: every store watched is read for a minute. Only a
     /// date is changed here, on every key; the reading is the timer's.
-    private func acted() {
+    private func acted(scroll: Bool = false) {
         let now = Date()
+        if scroll {
+            guard CookiePolls.scrollArms(last: scrolled, now: now) else { return }
+            scrolled = now
+        }
         for key in watched.keys { polls.arm(key, at: now) }
         poll()
     }
@@ -312,6 +368,8 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         polling?.cancel(); polling = nil
         for task in waiting.values { task.cancel() }
         waiting.removeAll()
+        for task in retrying.values { task.cancel() }
+        retrying.removeAll()
         var answered = false
         let answer: @MainActor () -> Void = {
             guard !answered else { return }
@@ -338,6 +396,9 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         }
         waiting[key]?.cancel()
         waiting[key] = nil
+        retrying[key]?.cancel()
+        retrying[key] = nil
+        retries.succeeded(key)
         written[key] = nil
         polls.disarm(key)
         generation[key, default: 0] += 1
@@ -387,9 +448,35 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         }
         let now = SavedCookies.keeping(all)
         if let before = written[key], before.same(as: now) { return }
-        written[key] = now
-        if now.cookies.isEmpty { Self.remove(key); return }
-        Self.write(now, key)
+        if now.cookies.isEmpty {
+            Self.remove(key)
+            written[key] = now
+            return
+        }
+        // Only what reached the disk counts as written: a write that failed
+        // (a full disk) is tried again, rather than taken as done until the
+        // jar changes again; later and later while it keeps failing
+        // (CookieWriteRetries, idea 1518).
+        if Self.write(now, key) {
+            written[key] = now
+            retries.succeeded(key)
+            retrying[key]?.cancel()
+            retrying[key] = nil
+        } else if !quitSave {
+            retry(key, after: retries.failed(key))
+        }
+    }
+
+    /// One read and write of this store after `delay`, replacing any try
+    /// already waiting.
+    private func retry(_ key: String, after delay: TimeInterval) {
+        retrying[key]?.cancel()
+        retrying[key] = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            self.retrying[key] = nil
+            await self.save(key)
+        }
     }
 
     // MARK: - a network process started again
@@ -471,17 +558,32 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
 
     /// Written beside it, for this user alone from the first byte, and put in
     /// its place; never in a backup.
-    nonisolated private static func write(_ saved: SavedCookies, _ key: String) {
-        guard let data = try? JSONEncoder().encode(saved) else { return }
-        let target = file(key)
+    /// True once the file holds `saved`; false if it couldn't be written
+    /// (a full disk), the file left as it was and nothing beside it.
+    @discardableResult
+    nonisolated private static func write(_ saved: SavedCookies, _ key: String) -> Bool {
+        write(saved, to: file(key))
+    }
+
+    nonisolated static func write(_ saved: SavedCookies, to target: URL) -> Bool {
+        guard let data = try? JSONEncoder().encode(saved) else { return false }
         let folder = target.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let aside = folder.appendingPathComponent(".\(target.lastPathComponent).\(UUID().uuidString).writing")
-        guard FileManager.default.createFile(atPath: aside.path, contents: data, attributes: [.posixPermissions: 0o600]) else { return }
+        // createFile writes the bytes and closes; a short write on a full
+        // disk fails it, and leaves the half-written copy, which goes.
+        guard FileManager.default.createFile(atPath: aside.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+            try? FileManager.default.removeItem(at: aside)
+            return false
+        }
         var url = aside
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? url.setResourceValues(values)
-        if rename(aside.path, target.path) != 0 { try? FileManager.default.removeItem(at: aside) }
+        guard rename(aside.path, target.path) == 0 else {
+            try? FileManager.default.removeItem(at: aside)
+            return false
+        }
+        return true
     }
 }

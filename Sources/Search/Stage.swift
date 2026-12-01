@@ -194,6 +194,18 @@ private struct Disc: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Palette.ink.opacity(0.4 + 0.6 * grown))
         }
+        .overlay(alignment: .topTrailing) {
+            if pull.newTab, !pull.leaves {
+                Image(systemName: "plus")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(Palette.ground)
+                    .frame(width: 17, height: 17)
+                    .background(Palette.ink, in: Circle())
+                    .overlay(Circle().strokeBorder(Palette.ground, lineWidth: 1.5))
+                    .offset(x: 2, y: -2)
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
         .frame(width: 52, height: 52)
         .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
         .scaleEffect(scale)
@@ -234,6 +246,11 @@ private struct HistoryList: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 0)
+                    if pull.newTab, index == pull.picked {
+                        Image(systemName: "plus")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(Palette.ink.opacity(0.75))
+                    }
                 }
                 .padding(.horizontal, 9)
                 .frame(height: 28)

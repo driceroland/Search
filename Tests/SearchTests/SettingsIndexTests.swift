@@ -15,7 +15,7 @@ final class SettingsIndexTests: XCTestCase {
                            "pins.home", "pins.peek", "links.peek", "links.peekClick", "pages.120", "pages.120.mode",
                            "swipe.history", "tabs.address", "links.show", "float.flicks", "spaces", "pins.list",
                            "newtab.floating", "search.shift", "search.shiftCustom", "tabs.swipeBackCloses",
-                           "tabs.memory", "fold.loadingLine"]
+                           "tabs.memory", "fold.loadingLine", "pins.colours"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -100,6 +100,20 @@ final class SettingsIndexTests: XCTestCase {
             // Found by the words a person would type.
             for word in ["tab memory", "memory on hover", "ram"] {
                 XCTAssertTrue(SettingsIndex.find(word).contains { $0.id == "tabs.memory" }, word)
+            }
+        }
+    }
+
+    /// Pinned squares in colour: off by default with nothing written until
+    /// turned on, and found by the words a person would type.
+    func testPinColoursOffUnlessTurnedOn() {
+        fresh {
+            XCTAssertFalse(Preferences().pinColours)
+            XCTAssertNil(Store.settings.object(forKey: "pins.colours"), "nothing written for the default")
+            Store.settings.set(true, forKey: "pins.colours")
+            XCTAssertTrue(Preferences().pinColours, "turned on by hand, it stays on")
+            for word in ["arc", "border", "ring", "dim"] {
+                XCTAssertTrue(SettingsIndex.find(word).contains { $0.id == "pins.colours" }, word)
             }
         }
     }
@@ -216,6 +230,24 @@ final class SettingsIndexTests: XCTestCase {
                 XCTAssertTrue(SettingsIndex.items(in: group.id).allSatisfy { !$0.advanced && $0.within == nil })
             }
         }
+    }
+
+    /// A line found with its row is drawn once, under that row; found
+    /// alone, it is a row of the results.
+    func testALineFoundWithItsRowIsDrawnOnce() {
+        let both = SettingsIndex.drawnOnce(SettingsIndex.find("new tab"), Shared.prefs)
+        XCTAssertTrue(both.contains { $0.id == "tabs.newPlace" })
+        XCTAssertFalse(both.contains { $0.within == "tabs.newPlace" }, both.map(\.id).description)
+        let alone = SettingsIndex.drawnOnce(SettingsIndex.find("incognito"), Shared.prefs)
+        XCTAssertTrue(alone.contains { $0.id == "tabs.privateWindow" })
+        // A line its row leaves out, as things are set, is still found.
+        let prefs = Shared.prefs
+        let before = prefs.roomyTabs
+        defer { prefs.roomyTabs = before }
+        prefs.roomyTabs = false
+        let dimmed = SettingsIndex.drawnOnce(SettingsIndex.find("bigger pinned"), prefs)
+        XCTAssertTrue(dimmed.contains { $0.id == "sidebar.roomy" })
+        XCTAssertTrue(dimmed.contains { $0.id == "sidebar.roomy.squares" }, dimmed.map(\.id).description)
     }
 
     /// A line of a row that holds several: its row is real, drawn, wide, on

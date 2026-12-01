@@ -21,6 +21,34 @@ final class PinFoldersTests: XCTestCase {
 
     // MARK: - the files
 
+    /// pins.json and pin-folders.json exactly as 1.0.16 wrote them (idea
+    /// 1608, a person updating from 1.0.16 to 1.0.24): every pin keeps its
+    /// folder and every folder reads, nested and folded as it was.
+    func testFilesWrittenBy1016ReadWithEveryFolder() throws {
+        let space = "6B1F0A52-3C4D-4E5F-8A9B-0C1D2E3F4A5B"
+        let tech = "11111111-2222-3333-4444-555555555555", inner = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
+        let pins = """
+        {"\(space)":[{"id":"0E4B0E4B-0E4B-0E4B-0E4B-0E4B0E4B0E4B","letter":"I","home":"https://www.instagram.com/","title":"Instagram"},
+        {"id":"7A2D7A2D-7A2D-7A2D-7A2D-7A2D7A2D7A2D","letter":"G","home":"https://github.com/","title":"GitHub","listed":true,"folder":"\(tech)"},
+        {"id":"9C3E9C3E-9C3E-9C3E-9C3E-9C3E9C3E9C3E","letter":"V","home":"https://www.theverge.com/","title":"Verge","listed":true,"folder":"\(inner)"}]}
+        """
+        let folders = """
+        {"\(space)":[{"id":"\(tech)","name":"Tech","collapsed":false},{"id":"\(inner)","name":"Reads","parent":"\(tech)","collapsed":true}]}
+        """
+        let defs = try XCTUnwrap(Pins.decode(Data(pins.utf8))?.bySpace[UUID(uuidString: space)!])
+        XCTAssertEqual(defs.map(\.folder?.uuidString), [nil, tech, inner])
+        XCTAssertEqual(defs.map(\.listed), [nil, true, true])
+        let read = try XCTUnwrap(PinFolders.decode(Data(folders.utf8))[UUID(uuidString: space)!])
+        XCTAssertEqual(read.map(\.name), ["Tech", "Reads"])
+        XCTAssertEqual(read[1].parent?.uuidString, tech)
+        XCTAssertEqual(read[1].collapsed, true)
+        let lines = PinTree.lines(pins: defs.filter { $0.listed == true }.map { ($0.id, $0.folder) }, folders: read)
+        XCTAssertEqual(lines.count, 3, "Tech, Reads, and GitHub in Tech (Verge folded away in Reads)")
+        // Written again as 1.0.24 writes them: the same folders.
+        let again = try XCTUnwrap(PinFolders.encode([UUID(uuidString: space)!: read]))
+        XCTAssertEqual(PinFolders.decode(again)[UUID(uuidString: space)!], read)
+    }
+
     func testAPinInNoFolderIsWrittenAsItAlwaysWas() throws {
         let data = try JSONEncoder().encode(def("A"))
         let keys = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any]).keys

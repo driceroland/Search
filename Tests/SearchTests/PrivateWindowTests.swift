@@ -35,4 +35,24 @@ final class PrivateWindowTests: XCTestCase {
         XCTAssertTrue(Browsers.nextFront(in: [secret, first]) === first)
         XCTAssertNil(Browsers.nextFront(in: [secret]), "a private window alone is never picked")
     }
+
+    /// #1930: pins stayed out of a private window, but its home space's pin
+    /// folders were drawn there, empty.
+    func testAPrivateWindowShowsNoPinFolders() {
+        _ = NSApplication.shared
+        let regular = Browser(record: WindowRecord())
+        let secret = Browser(record: WindowRecord(), privateWindow: true)
+        let before = PinFolders.folders(regular.spaceID)
+        defer {
+            PinFolders.set(regular.spaceID, before, from: nil)
+            for browser in [regular, secret] { browser.closeAll() }
+        }
+        PinFolders.set(regular.spaceID, [PinFolder(id: UUID(), name: "Work")], from: nil)
+        XCTAssertEqual(secret.spaceID, regular.spaceID, "the private window sits in the same home space")
+        XCTAssertEqual(regular.pinFolders.map(\.name), ["Work"])
+        XCTAssertTrue(secret.pinFolders.isEmpty)
+        XCTAssertFalse(secret.showsPinFolderRows)
+        XCTAssertNil(secret.newPinFolder(rename: false), "no folder is made from a private window")
+        XCTAssertEqual(PinFolders.folders(regular.spaceID).map(\.name), ["Work"], "nor are the home space's folders written over")
+    }
 }

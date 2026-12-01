@@ -234,7 +234,7 @@ struct SideBar: View {
             // A right-click anywhere in the column with nothing of its own
             // there — under the tabs, between groups, the band at the top,
             // round the foot's buttons — brings up the column's menu.
-            DragStrip(reserved: 0, below: browser.makingSpace ? .greatestFiniteMagnitude : rowsEnd, onDoubleClick: { browser.newTab() },
+            DragStrip(reserved: 0, below: browser.makingSpace ? .greatestFiniteMagnitude : rowsEnd, onDoubleClick: { browser.newTabByHand() },
                       menu: browser.makingSpace ? nil : columnMenu)
 
             // The band the lights sit in is this mode's title bar: the window
@@ -2256,6 +2256,80 @@ extension EnvironmentValues {
     /// (SideBar.pages), out of sight until a space comes in: not the
     /// column's own rows, for what glides and what the bench counts.
     @Entry var inSpaceMap = false
+    /// False for a page the swipe keeps out of sight: the column's own rows
+    /// hidden while it moves (SwipeHides), a page of the map parked
+    /// (SwipeShift). What may start work only where seen, as a live
+    /// square's border.
+    @Entry var pageInSight = true
+}
+
+/// A live pinned square's border with Pinned squares in colour: its icon's
+/// mesh gradient (IconBackdrop.border), grey for a letter or a template
+/// symbol. The field fills the square under the window's ground, all of it
+/// but a 1.5 pt ring; hovered, the ground thins and the field shows
+/// through, as in Arc.
+struct PinBorder: View {
+    let icon: NSImage?
+    let scale: CGFloat
+    var hovering = false
+
+    var body: some View {
+        if let icon {
+            Colours(icon: icon, border: IconBackdrop.entry(for: icon), scale: scale, hovering: hovering)
+        } else {
+            Self.grey(scale, hovering)
+        }
+    }
+
+    static func grey(_ scale: CGFloat, _ hovering: Bool) -> some View {
+        veiled(RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous).fill(Palette.ink.opacity(0.35)),
+               scale, hovering)
+    }
+
+    /// Animated here: the square turns its own hover's animation off.
+    static func veiled(_ field: some View, _ scale: CGFloat, _ hovering: Bool) -> some View {
+        let line = scale * 1.5 / 34
+        return field.overlay {
+            RoundedRectangle(cornerRadius: max(0, scale * 9 / 34 - line), style: .continuous)
+                .fill(Palette.ground)
+                .padding(line)
+                .opacity(hovering ? 0.85 : 1)
+                .animation(Motion.quick, value: hovering)
+        }
+    }
+
+    /// Watches its own icon's border only. Made where it is seen
+    /// (pageInSight); nothing until then, rather than a grey that turns to
+    /// colour.
+    private struct Colours: View {
+        let icon: NSImage
+        @ObservedObject var border: IconBackdrop.Border
+        let scale: CGFloat
+        let hovering: Bool
+        @Environment(\.pageInSight) private var inSight
+
+        var body: some View {
+            switch border.state {
+            case .made(let picture?):
+                // Stretched to the square's shape; at full strength it reads
+                // too solid. Drawn here, cut to the square, rather than as a
+                // masked picture: that showed past the column's edge while a
+                // swipe carried the square out of it.
+                PinBorder.veiled(Canvas { context, size in
+                    let frame = CGRect(origin: .zero, size: size)
+                    context.clip(to: RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous).path(in: frame))
+                    context.opacity = 0.65
+                    context.draw(Image(decorative: picture, scale: 1).resizable(), in: frame)
+                }, scale, hovering)
+            case .made(nil):
+                PinBorder.grey(scale, hovering)
+            case .idle, .making:
+                if inSight {
+                    Color.clear.task(id: icon) { _ = await IconBackdrop.border(of: icon) }
+                }
+            }
+        }
+    }
 }
 
 /// A pinned tab as a cell in the block at the top of the column — as wide as
@@ -2314,9 +2388,17 @@ private struct PinSquare: View, Equatable {
     /// stretching to chase the width.
     private var scale: CGFloat { min(width, height) }
 
+    /// Pinned squares in colour, in the column with titles only (#1867):
+    /// the column of icons keeps its usual squares.
+    private var colours: Bool { prefs.pinColours && !prefs.iconColumn }
+
+    /// With Pinned squares in colour, the live square takes the window's
+    /// ground, as in Arc, so its icon and border stand out.
+    private var liveGround: Color { colours ? Palette.ground : greys.pinLive }
+
     /// The square's grey, as `background` paints it: the unread badge's ring.
     private var squareGround: Color {
-        live ? greys.pinLive : selected ? greys.wash : hovering ? greys.tileHover : greys.tile
+        live ? liveGround : selected ? greys.wash : hovering ? greys.tileHover : greys.tile
     }
 
     /// The pin's letter: full ink with High contrast text, otherwise the
@@ -2326,6 +2408,10 @@ private struct PinSquare: View, Equatable {
         if live || prefs.highContrastText { return Palette.ink }
         return hovering ? Palette.ink.opacity(0.7) : greys.muted
     }
+
+    /// Sleeping squares dim unless Pinned squares in colour keeps them at
+    /// full strength.
+    private var dimmed: Bool { tab.looksAsleep && !colours }
 
     var body: some View {
         Group {
@@ -2337,12 +2423,12 @@ private struct PinSquare: View, Equatable {
                 // Its page on the way, as a row's ring says.
                 Ring(size: scale * 11 / 34)
             } else if prefs.glyph == .icons, let icon = tab.icon {
-                Mark(icon: icon, letter: tab.pin ?? "", size: scale * 16 / 34, dim: tab.asleep,
+                Mark(icon: icon, letter: tab.pin ?? "", size: scale * 16 / 34, dim: dimmed,
                      contrast: prefs.highContrastText, backdrop: true)
             } else {
                 Text(tab.pin ?? "")
                     .font(.system(size: scale * 12 / 34, weight: .medium))
-                    .foregroundStyle(pinLetter.opacity(tab.asleep ? 0.45 : 1))
+                    .foregroundStyle(pinLetter.opacity(dimmed ? 0.45 : 1))
             }
         }
         .frame(width: scale * 16 / 34, height: scale * 16 / 34)
@@ -2358,7 +2444,14 @@ private struct PinSquare: View, Equatable {
                     // row is darker than the white it sits on (Drice: the live
                     // pin barely showed among the others).
                     RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous)
-                        .fill(greys.pinLive)
+                        .fill(liveGround)
+                        // The border under Increase contrast's edge, which marks the live square.
+                        .overlay {
+                            if colours {
+                                PinBorder(icon: prefs.glyph == .icons && tab.icon?.isTemplate == false ? tab.icon : nil,
+                                          scale: scale, hovering: hovering)
+                            }
+                        }
                         .overlay { LiveContrastEdge(radius: scale * 9 / 34) }
                         .modifier(LiveMatch(id: LivePill.id(browser), in: pill))
                 } else {
@@ -2552,7 +2645,7 @@ private struct SideRow: View, Equatable {
     private var putAway: Bool { grouped && tab.asleep && !live && !hovering }
     /// Any other tab asleep, with Settings › Tabs › Dim sleeping tabs on:
     /// faded until the pointer is on it.
-    private var dim: Bool { prefs.dimsSleepingTabs && tab.asleep && !live && !hovering && !putAway }
+    private var dim: Bool { prefs.dimsSleepingTabs && tab.looksAsleep && !live && !hovering && !putAway }
 
     var body: some View {
         let _ = Bench.count("row")
