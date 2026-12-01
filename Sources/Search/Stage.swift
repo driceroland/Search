@@ -63,24 +63,32 @@ struct Page: View {
                 InternalPageView(browser: browser, tab: tab, page: page, corner: corner, squareTop: squareTop)
             }
 
-            if let cover = tab.cover {
-                // The page as it was left, while it is rebuilt underneath —
-                // anchored where the page itself starts, and never in the
-                // way of a click meant for the page. Up at once, since what
-                // it covers is not fit to be seen (a page waking up, or one
-                // landing from the floating window); off with a fade.
-                Image(nsImage: cover)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    // No smaller than nothing: a picture taken in a window of
-                    // another shape would otherwise ask for its own size, and
-                    // push the column aside until the page woke (#664).
-                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
-                           alignment: .topLeading)
-                    .clipped()
-                    .allowsHitTesting(false)
-                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+            // In a stack of its own, so that going to another tab takes the
+            // picture off at once: the stage is one Page from tab to tab
+            // (App.swift), and the fade meant for a page coming in under its
+            // own picture played over the next tab, a ghost of the last
+            // one's page over a new tab (idea 1563).
+            ZStack {
+                if let cover = tab.cover {
+                    // The page as it was left, while it is rebuilt underneath —
+                    // anchored where the page itself starts, and never in the
+                    // way of a click meant for the page. Up at once, since what
+                    // it covers is not fit to be seen (a page waking up, or one
+                    // landing from the floating window); off with a fade.
+                    Image(nsImage: cover)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        // No smaller than nothing: a picture taken in a window of
+                        // another shape would otherwise ask for its own size, and
+                        // push the column aside until the page woke (#664).
+                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
+                               alignment: .topLeading)
+                        .clipped()
+                        .allowsHitTesting(false)
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                }
             }
+            .transaction(value: tab.id) { $0.animation = nil }
 
             if tab.reader, Shared.prefs.readerFollowsLook {
                 // One for each tab: the look it shows is the one the tab's
