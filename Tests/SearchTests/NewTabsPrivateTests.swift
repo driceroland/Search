@@ -52,6 +52,42 @@ final class NewTabsPrivateTests: XCTestCase {
         XCTAssertEqual(browser.active?.shy, true)
     }
 
+    func testCommandTOnARegularBlankLeavesOneBlank() throws {
+        let (browser, done) = try window()
+        defer { done() }
+        browser.newTab()
+        browser.launch()
+        let loose = browser.tabs.filter { $0.pin == nil }
+        XCTAssertEqual(loose.map(\.shy), [true])
+    }
+
+    func testCommandTTakesTheWordsTypedInCommandL() throws {
+        let (browser, done) = try window()
+        defer { done() }
+        browser.newTab()
+        browser.active?.go(to: URL(string: "about:blank")!)
+        browser.edit()
+        browser.typed = "weather berlin"
+        browser.launch()
+        XCTAssertEqual(browser.active?.shy, true)
+        XCTAssertEqual(browser.typed, "weather berlin")
+    }
+
+    func testNewTabInGroupStaysRegularAndSingle() throws {
+        let (browser, done) = try window(floating: true)
+        defer { done() }
+        let before = browser.prefs.usesTabGroups
+        defer { browser.prefs.usesTabGroups = before }
+        browser.prefs.usesTabGroups = true
+        let page = browser.newTab()
+        page.go(to: URL(string: "about:blank")!)
+        let group = browser.addTabGroup(containing: page)
+        let count = browser.tabs.count
+        browser.newTab(inGroup: group)
+        XCTAssertTrue(browser.launching, "the field comes up for the group, as with the setting off")
+        XCTAssertEqual(browser.tabs.count, count, "no private tab beside it")
+    }
+
     func testOffCommandTStaysRegular() throws {
         let (browser, done) = try window()
         defer { done() }

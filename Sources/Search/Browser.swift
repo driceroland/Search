@@ -5359,11 +5359,11 @@ final class Browser: NSObject, ObservableObject {
     /// show in — it is an ordinary new tab. From a private tab the field
     /// still comes up for one to be asked about: a private new tab never
     /// asks.
-    func launch() {
+    func launch(mayBePrivate: Bool = true) {
         // From a regular tab, a blank private one: the floating field's
         // Return would make a regular tab.
-        if prefs.newTabsArePrivate, !launching, active?.shy != true {
-            newShyTab()
+        if mayBePrivate, prefs.newTabsArePrivate, !launching, active?.shy != true {
+            launchPrivate()
             return
         }
         comeBackIfShut()
@@ -5395,6 +5395,25 @@ final class Browser: NSObject, ObservableObject {
         // After launching, so the list it works out is ⌘T's (see guess()).
         typed = words
         focusRequest += 1
+    }
+
+    /// ⌘T with Settings › Tabs › New tabs are private, from a regular tab.
+    /// The words ⌘K or ⌘L had come along, as into ⌘T's field; an idle
+    /// regular blank in front makes way, as ⌘T never leaves two blanks.
+    private func launchPrivate() {
+        let words = wordsToCarry ?? launchDraft
+        launchDraft = ""
+        if summoning || editing, active?.isBlank == false { putAway() }
+        let idle = active.flatMap { tab in
+            tab.isBlank && tab.pin == nil && tab.draft.isEmpty && split(for: tab) == nil && group(of: tab) == nil ? tab : nil
+        }
+        let tab = newShyTab()
+        let holder = tabs.contains { $0.id == tab.id } ? self : Browsers.all.first { $0.tabs.contains { $0.id == tab.id } }
+        if let idle, holder === self, idle.id != tab.id { close(idle) }
+        if !words.isEmpty, let holder {
+            holder.typed = words
+            tab.draft = words
+        }
     }
 
     /// What was typed into ⌘T's field when it was put away without opening
@@ -5604,7 +5623,8 @@ final class Browser: NSObject, ObservableObject {
                 extensionPage = Extensions.shared.newTabPage != nil || Extensions.shared.newTabUnaskedAsker != nil
             }
             if !extensionPage {
-                if !launching { launch() }
+                // Never private: a private tab is in no group.
+                if !launching { launch(mayBePrivate: false) }
                 if launching {
                     launchGroup = id
                     return

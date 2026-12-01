@@ -232,17 +232,22 @@ enum Browsers {
     /// app running — comes back first, as a window always did; otherwise a
     /// new one, with one empty tab, in the space of the window in front.
     static func newWindow() {
-        if bringBack() { return }
-        if let kept = all.first(where: { !$0.isOpen && !$0.tucked }) {
-            show(kept)
-            return
-        }
         // New tabs private and kept apart: ⌘N is the private window, as
         // Safari's New windows open with a private window.
         let prefs = Shared.prefs
         if prefs.newTabsArePrivate, prefs.privateTabsInSeparateWindow {
             let profile = front?.profileID ?? Spaces.profile(of: Spaces.current)
             Browsers.privateWindow(profile: profile) { $0.newShyTab() }
+            return
+        }
+        // A window brought back keeps its tabs, a private one in front.
+        if bringBack() {
+            if prefs.newTabsArePrivate { front?.beginPrivate() }
+            return
+        }
+        if let kept = all.first(where: { !$0.isOpen && !$0.tucked }) {
+            show(kept)
+            if prefs.newTabsArePrivate { kept.beginPrivate() }
             return
         }
         // Folded or not as the window it came from, as in Safari and Arc.

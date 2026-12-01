@@ -127,10 +127,14 @@ enum SettingsIndex {
     /// The lines of a row that holds several.
     static func lines(of row: String) -> [SettingsItem] { items.filter { $0.within == row } }
     /// Found rows as the find field draws them: a line whose row was found
-    /// too is already drawn under it.
-    static func drawnOnce(_ found: [SettingsItem]) -> [SettingsItem] {
+    /// too is already drawn under it, unless it doesn't count as things are
+    /// set, which its row leaves out.
+    @MainActor static func drawnOnce(_ found: [SettingsItem], _ prefs: Preferences) -> [SettingsItem] {
         let ids = Set(found.map(\.id))
-        return found.filter { $0.within.map { !ids.contains($0) } ?? true }
+        return found.filter { line in
+            guard let row = line.within, ids.contains(row) else { return true }
+            return !applies(line, prefs)
+        }
     }
     /// Every row a page draws, Advanced included: what the cut in half
     /// of 27 Nov 2026 counted.
@@ -407,7 +411,7 @@ enum SettingsIndex {
               keys: ["tabs.privateWindow"], words: ["private browsing", "incognito"], within: "tabs.newPlace"),
         .init(id: "tabs.newPrivate", group: "newtabs", icon: "eye.slash.circle",
               title: "New tabs are private", detail: "⌘T, the + button and ⌘N open a private tab",
-              more: "With private tabs in a separate window, they open there. Pinned tabs, the tabs brought back at launch and links from a regular tab stay as they are.",
+              more: "With private tabs in a separate window, they open there. Pinned tabs, the tabs brought back at launch, links from a regular tab and New Tab in Group stay as they are.",
               keys: ["tabs.newPrivate"], words: ["private browsing", "incognito", "always private", "private mode"], within: "tabs.newPlace"),
         .init(id: "tabs.frontBeside", group: "newtabs", icon: "arrow.turn.down.right",
               title: "Links opened in front go beside their page", detail: "A link that opens a new tab lands right after the tab it came from",

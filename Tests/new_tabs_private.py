@@ -50,6 +50,16 @@ try:
     t.ok("the blank left by closing the last tab is regular", shy(1) in ([False], []), shy(1))
     windows("close", n=2)
 
+    # ⌘N with the last window closed: it comes back with its tabs, a private one in front.
+    sv.cmd({"do": "go", "id": state()["activeID"], "url": f"{sv.BASE}/kept"})
+    windows("close", n=1)
+    windows("new")
+    now = state()
+    front = next(tab for tab in now["tabs"] if tab["id"] == now["activeID"])
+    t.ok("⌘N brings the closed window back, a private tab in front",
+         windows()[0]["open"] and front["shy"] and f"{sv.BASE}/kept" in windows()[0]["tabs"], (windows(), now["tabs"]))
+    sv.sp("closeTab", id=now["activeID"])
+
     # With private tabs in a separate window: there.
     sv.cmd({"do": "settings", "set": "tabs.privateWindow", "value": True})
     sv.cmd({"do": "go", "id": state()["activeID"], "url": f"{sv.BASE}/regular"})
