@@ -143,7 +143,7 @@ final class ICloudSyncTests: XCTestCase {
     private func joined(_ mac: FakeMac, _ engine: FakeEngine) async -> ICloudSync {
         let sync = make(mac, engine)
         sync.turnOn()
-        await sync.join()
+        await until { sync.joined }
         XCTAssertTrue(sync.joined)
         return sync
     }
@@ -1135,7 +1135,7 @@ final class ICloudSyncTests: XCTestCase {
             if let out = sa.outgoing(key) { eb.cloud.append((key, out.data, out.at)) }
         }
         ea.saved = []
-        await sb.join()
+        await until { sb.joined }
         XCTAssertTrue(sb.joined)
         return sb
     }
