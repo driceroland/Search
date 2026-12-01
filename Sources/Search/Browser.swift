@@ -4637,10 +4637,10 @@ final class Browser: NSObject, ObservableObject {
             }
             row.groups = groups
             parked[space] = row
-            if groups != (saved.groups ?? []) {
-                saved.groups = groups
-                writeRow(space, saved, now: true)
-            }
+            // The tabs with their groups, now: written with the groups
+            // alone, the pages lived only in memory until the space was
+            // gone to, and a quit before that lost them (idea 1633).
+            writeSession(now: true, space: space, row: row)
             return new.count
         }
         let new = fresh(saved.tabs.map(\.url))
@@ -4851,8 +4851,21 @@ final class Browser: NSObject, ObservableObject {
     /// The app is quitting. Whatever the debounce above was waiting out, it
     /// stops waiting: this writes straight to disk, on the thread asking to
     /// quit, before there is a process left to finish the wait on its behalf.
+    ///
+    /// Every space this window holds in memory too, not only the one on
+    /// screen (idea 1633): a row parked in memory can hold what its file
+    /// doesn't yet — open tabs an import put there (takeAsleep), pins that
+    /// came from another window — and the next launch reads the file. Never
+    /// an empty row over a file that has tabs: a row emptied by hand, or by
+    /// tabs closing themselves, was written then (closeParked), so an empty
+    /// one here is one that was never read, not tabs you closed.
     func flushSession() {
         writeSession(now: true)
+        guard regularWindow, !retired else { return }
+        for (space, row) in parked where space != spaceID {
+            if !row.tabs.contains(where: kept), !readRow(space).tabs.isEmpty { continue }
+            writeSession(now: true, space: space, row: row)
+        }
     }
 
     // MARK: - tabs
