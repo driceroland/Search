@@ -46,6 +46,20 @@ final class UserDataDirectoryTests: XCTestCase {
         )
     }
 
+    func testPersonalWebsiteStoreIsDefaultOnlyWithoutCustomRoot() {
+        let first = URL(fileURLWithPath: "/tmp/personal-one")
+        let second = URL(fileURLWithPath: "/tmp/personal-two")
+        XCTAssertNil(Store.personalWebsiteStoreIdentifier(root: nil))
+        XCTAssertEqual(
+            Store.personalWebsiteStoreIdentifier(root: first),
+            Store.personalWebsiteStoreIdentifier(root: first)
+        )
+        XCTAssertNotEqual(
+            Store.personalWebsiteStoreIdentifier(root: first),
+            Store.personalWebsiteStoreIdentifier(root: second)
+        )
+    }
+
     func testDefaultsKeepStandardSuiteWhenRootIsOmitted() throws {
         let defaults = try XCTUnwrap(Store.userDefaults(forDataRoot: nil))
         XCTAssertTrue(defaults === UserDefaults.standard)
