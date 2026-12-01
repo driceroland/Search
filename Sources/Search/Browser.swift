@@ -246,7 +246,7 @@ final class Browser: NSObject, ObservableObject {
     // MARK: - bookmarks
 
     /// This window's profile's (see Profiles.swift).
-    let bookmarks: Bookmarks
+    var bookmarks: Bookmarks
     /// The full list, for taking things out, in a tab.
     var bookmarking: Bool {
         get { pageTab(.bookmarks) != nil }

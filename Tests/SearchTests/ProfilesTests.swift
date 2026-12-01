@@ -32,6 +32,42 @@ final class ProfilesTests: XCTestCase {
         XCTAssertEqual(Pins.decode(data)?.bySpace.isEmpty, true)
     }
 
+    func testProfilesCanUseTheSameBookmarkCollectionAndSwitchBack() throws {
+        let owner = Profiles.shared.add(named: "Bookmark owner")
+        let reader = Profiles.shared.add(named: "Bookmark reader")
+        defer {
+            Profiles.shared.delete(reader.id)
+            Profiles.shared.delete(owner.id)
+        }
+
+        let privateList = Profiles.bookmarks(reader.id)
+        let sharedList = Profiles.bookmarks(owner.id)
+        let address = try XCTUnwrap(URL(string: "https://shared.example"))
+        sharedList.replace(with: [Bookmark.site("Shared", address)], from: "test")
+        Profiles.shared.useBookmarks(of: reader.id, collection: owner.id)
+        XCTAssertTrue(Profiles.bookmarks(reader.id) === sharedList)
+        XCTAssertEqual(Profiles.bookmarks(reader.id).roots.map(\.title), ["Shared"])
+
+        Profiles.shared.useBookmarks(of: reader.id, collection: nil)
+        XCTAssertTrue(Profiles.bookmarks(reader.id) === privateList)
+        XCTAssertNotEqual(Profiles.shared.profile(reader.id).bookmarksCollection, owner.id)
+    }
+
+    func testBookmarkCollectionChoiceSurvivesProfileEncoding() throws {
+        let profile = Profile(id: UUID(), name: "Work", home: UUID(), sharedBookmarks: Profile.personalID)
+        let data = try JSONEncoder().encode(profile)
+        let restored = try JSONDecoder().decode(Profile.self, from: data)
+        XCTAssertEqual(restored.bookmarksCollection, Profile.personalID)
+
+        let oldData = Data("{\"id\":\"\(profile.id.uuidString)\",\"name\":\"Work\",\"home\":\"\(profile.home.uuidString)\"}".utf8)
+        let old = try JSONDecoder().decode(Profile.self, from: oldData)
+        XCTAssertEqual(old.bookmarksCollection, profile.id)
+
+        let synced = try XCTUnwrap(SyncMerge.text(Profile.personalID))
+        XCTAssertTrue(SyncItems.understood(SyncItems.bookmarksCollection, synced))
+        XCTAssertFalse(SyncItems.understood(SyncItems.bookmarksCollection, "not-a-uuid"))
+    }
+
     func testSpacesFromBeforeProfilesAreAllPersonal() throws {
         let work = Space(id: UUID(), name: "Work", colour: 0, sharesSignIns: false)
         Spaces.write([Space(id: Space.firstID, name: "Personal", colour: 0), work])
