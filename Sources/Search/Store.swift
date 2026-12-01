@@ -278,9 +278,12 @@ enum Store {
     ) -> URL {
         let root = userDataDirectory ?? defaultFolder
         if !testing {
-            // The default lock sits beside Search so it does not create the
-            // new folder before the one-time move from Office Browser below.
-            coordinate(root, userDataDirectory ?? defaultLockDirectory)
+            // Keep every lock under the same per-user directory. A custom
+            // path can name Search's ordinary folder too, so choosing the
+            // lock location from the option would let those launches race.
+            // For the default root this also leaves the new folder absent
+            // until the one-time move from Office Browser below.
+            coordinate(root, defaultLockDirectory)
         }
         return root
     }
