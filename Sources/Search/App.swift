@@ -1279,6 +1279,19 @@ struct ContentView: View {
                         .transition(.opacity)
                 }
             }
+            // Every space's column side by side, from the button at the
+            // column's foot (SpacesSpread.swift): over the column and the
+            // page, which still shows past the last of them.
+            .overlay(alignment: sideOnRight ? .topTrailing : .topLeading) {
+                if browser.spacesSpread, sidebar, browser.showsSpaces {
+                    // From the window's edge: the column is one of the panels
+                    // while they are out, the tray in its place.
+                    SpacesSpread(browser: browser, onRight: sideOnRight, least: sideWidth)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(maxWidth: max(sideWidth, across - 160), alignment: sideOnRight ? .trailing : .leading)
+                        .transition(.move(edge: sideOnRight ? .trailing : .leading).combined(with: .opacity))
+                }
+            }
             .overlay { panels }
             // A new download's file on its way to the downloads button.
             // Only with Settings › Appearance › Animate downloads on: off, nothing

@@ -3299,6 +3299,9 @@ final class Browser: NSObject, ObservableObject {
         }
     }
     @Published var makingSpace = false
+    /// Every space's column laid out side by side beside this one
+    /// (SpacesSpread.swift), from the button at the foot.
+    @Published var spacesSpread = false
     /// A tab being sent into the Space being made from its context menu.
     var afterSpaceCreated: ((Space) -> Void)?
     /// A link's page, peeked at over this one (see Peek.swift).

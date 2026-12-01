@@ -382,6 +382,13 @@ struct SideBar: View {
                 }
             }
         }
+        // The doors gone up beside the lights: the button for every space
+        // side by side stays at the column's lower first corner on its own.
+        .overlay(alignment: onRight ? .bottomTrailing : .bottomLeading) {
+            if doorsTop, !icons {
+                SpreadDoor(browser: browser).padding([.horizontal, .bottom], 10)
+            }
+        }
         .onChange(of: width) { _, _ in settleDoors() }
         .onChange(of: live == nil) { _, _ in settleDoors() }
         // Bench "edgetime": the edge held at a width, or let go (nil).
@@ -2091,6 +2098,7 @@ private struct SideFoot: View {
                 SpaceButtons(browser: browser, vertical: true)
                 if browser.showsSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser) }
                 if prefs.showsProfileDoor { ProfileBadge(browser: browser) }
+                SpreadDoor(browser: browser)
             }
             .frame(maxWidth: .infinity)
             .padding(.bottom, 8)
@@ -2109,6 +2117,10 @@ private struct SideFoot: View {
             }
         } else {
             HStack(spacing: 2) {
+                // Every space side by side: pinned to the foot's first
+                // corner, before the rest and whether they are centred or not.
+                SpreadDoor(browser: browser)
+                HStack(spacing: 2) {
                 if prefs.showsProfileDoor { ProfileBadge(browser: browser) }
                 if browser.showsSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser) }
                 if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: !prefs.hidesExtensionsDoor, live: live) }
@@ -2120,6 +2132,8 @@ private struct SideFoot: View {
                 // column: at one side, a row of spaces read as a toolbar
                 // that had slid off. Otherwise at the side, as it always was.
                 if !prefs.showsSpaceButtons { Spacer(minLength: 0) }
+                }
+                .frame(maxWidth: .infinity)
             }
             // The column's width and never more: wider, with a button per
             // space, the column took the row's width, and centred slid its
@@ -2137,6 +2151,7 @@ private struct SideFoot: View {
         if prefs.footPuzzle { kept += 1 }  // the puzzle
         if !prefs.hidesBookmarksDoor { kept += 1 }
         if dot && prefs.usesSpaces && !prefs.showsSpaceButtons { kept += 1 }  // the dot
+        if dot && prefs.showsSpreadDoor { kept += 1 }  // every space side by side
         if prefs.showsProfileDoor { kept += 1 }
         if FetchDoor.shows(fetches, prefs, hanging: hanging) { kept += 1 }
         return kept
@@ -2161,6 +2176,7 @@ private struct SideFoot: View {
         if prefs.footPuzzle { kept += 1 }  // the puzzle
         if !prefs.hidesBookmarksDoor { kept += 1 }
         if browser.showsSpaces && !prefs.showsSpaceButtons { kept += 1 }  // the dot
+        if !up && browser.showsSpaces && prefs.showsSpreadDoor { kept += 1 }  // every space side by side
         if prefs.showsProfileDoor { kept += 1 }
         // Up, downloads keep their place whether running or not.
         if up || FetchDoor.shows(fetches, prefs, hanging: browser.downloadsHanging) { kept += 1 }

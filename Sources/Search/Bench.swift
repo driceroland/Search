@@ -5499,8 +5499,9 @@ final class Bench {
             // The column's corner — the lights, the pins, the first rows — is
             // what moves; the whole window would take longer to draw than a
             // frame lasts. Written out once the filming is over.
-            // With "bottom", the column's foot instead.
-            let corner = request["bottom"] as? Bool == true
+            // With "bottom", the column's foot instead; with "whole", all of it.
+            let corner = request["whole"] as? Bool == true ? frame.bounds
+                : request["bottom"] as? Bool == true
                 ? NSRect(x: 0, y: 0, width: min(380, frame.bounds.width), height: 200)
                 : NSRect(x: 0, y: frame.bounds.height - 460, width: min(380, frame.bounds.width), height: 460)
             // The pages under it take a third of a second each to draw into a
@@ -5542,6 +5543,16 @@ final class Bench {
             case "peek": browser.peek(true)
             case "unpeek": browser.peek(false)
             case "fold": browser.toggleFold()
+            // The foot's button that lays every space out (SpacesSpread.swift).
+            case "spread": browser.toggleSpacesSpread()
+            // A panel dragged onto another's place (SpreadDrop): "from" and
+            // "to", the spaces' places from 1.
+            case "spreadMove":
+                let spaces = browser.spaces
+                if let from = request["from"] as? Int, let to = request["to"] as? Int,
+                   spaces.indices.contains(from - 1), spaces.indices.contains(to - 1) {
+                    browser.moveSpaceInSpread(spaces[from - 1].id, onto: spaces[to - 1].id)
+                }
             // The column let go at a width, as its edge is (sidebar.doorsUp).
             case "width": browser.prefs.sideWidth = CGFloat(request["width"] as? Double ?? Double(Metrics.side))
             case "select": if let tab = find(request, in: browser) { browser.select(tab) }
