@@ -47,7 +47,7 @@ def main():
         sv.cmd({"do": "resize", "width": 1300, "height": 820, "steps": 1})
         time.sleep(1.5)
         for url in ["https://example.com/one", "https://example.org/two"]:
-            sv.cmd({"do": "open", "url": url})
+            sv.sp("open", url=url, foreground=False, atEnd=True)
         sv.cmd({"do": "space", "action": "colour", "colour": 3})
         for name, colour, urls in [("Reading", 5, ["https://example.net/a"]),
                                    ("Studio", 7, ["https://example.com/b", "https://example.org/c"])]:
@@ -55,7 +55,7 @@ def main():
             time.sleep(0.8)
             sv.cmd({"do": "space", "action": "colour", "colour": colour})
             for url in urls:
-                sv.cmd({"do": "open", "url": url})
+                sv.sp("open", url=url, foreground=False, atEnd=True)
             time.sleep(0.4)
         sv.cmd({"do": "space", "action": "go", "index": 1})
         time.sleep(1.2)
@@ -136,6 +136,55 @@ def main():
         diff = sum(1 for a, b in zip(named.crop(mark).getdata(), iconed.crop(mark).getdata())
                    if max(abs(x - y) for x, y in zip(a, b)) > 12)
         t.ok("and the panel wears it", diff > 20, diff)
+
+        # A tab carried from one panel to another's: out of the one space's
+        # row and into the other's, in both their session files. From a
+        # space off screen to another off screen, from the one on screen,
+        # and onto the one on screen.
+        ids = [x["id"] for x in json.load(open(f"{sv.SUPPORT}/spaces.json"))]
+        here = sv.sp("state")["spaceID"]
+        def urls(i):
+            space = ids[i - 1]
+            return [e["url"] for e in sv.session(None if space == here else space)["tabs"]]
+        def carry(src, dst, at):
+            sv.cmd({"do": "film", "action": "spreadTab", "from": src, "to": dst, "tab": at, "whole": True,
+                    "path": str(OUT / f"carried-{src}-{dst}"), "frames": 4, "every": 0.06})
+            time.sleep(0.8)
+        here_at = [i for i, s_id in enumerate(ids, 1) if s_id == here][0]
+        off = [i for i in (1, 2, 3) if i != here_at]
+        a, b = off
+        first = urls(a)[0]
+        carry(a, b, 1)
+        t.ok("a tab carried between two spaces off screen leaves the one", first not in urls(a), urls(a))
+        t.ok("and is the other's last tab", urls(b)[-1] == first, urls(b))
+        mine = [x for x in sv.cmd({"do": "tabs"})["tabs"] if x.get("url")]
+        two = next(i for i, x in enumerate(mine, 1) if "example.org/two" in x.get("url", ""))
+        carry(here_at, a, two)
+        t.ok("a tab carried from the space on screen goes as Move to Space takes it",
+             "https://example.org/two" not in urls(here_at) and urls(a)[-1] == "https://example.org/two",
+             (urls(here_at), urls(a)))
+        last = urls(b)[-1]
+        carry(b, here_at, len(urls(b)))
+        t.ok("and one carried onto the space on screen joins its row",
+             urls(here_at)[-1] == last and last not in urls(b), (urls(here_at), urls(b)))
+        t.ok("and the spaces stay side by side", sv.sp("state").get("spaceID") == here)
+
+        # A tab carried over another on its own panel takes its place: in a
+        # space off screen, in its file; on screen, in its row, as the column
+        # moves one dragged along it.
+        def order(src, at, to):
+            sv.cmd({"do": "film", "action": "spreadOrder", "space": src, "from": at, "to": to, "whole": True,
+                    "path": str(OUT / f"order-{src}"), "frames": 4, "every": 0.06})
+            time.sleep(0.8)
+        away = next(i for i in off if len(urls(i)) >= 2)
+        was = urls(away)
+        order(away, len(was), 1)
+        t.ok("a tab carried to the top of its own panel goes there, off screen", urls(away) == [was[-1]] + was[:-1],
+             (was, urls(away)))
+        shown = lambda: [x["url"] for x in sv.cmd({"do": "tabs"})["tabs"] if x.get("url")]
+        was = shown()
+        order(here_at, len(was), 1)
+        t.ok("and on screen", shown() == [was[-1]] + was[:-1], (was, shown()))
 
         closed = Image.open(spread("closed")).convert("RGB")
         back = sum(1 for a, b in zip(before.crop(band).getdata(), closed.crop(band).getdata())

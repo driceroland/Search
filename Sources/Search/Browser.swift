@@ -6532,6 +6532,70 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
+    /// A tab carried from one space's panel to another's (SpacesSpread.swift):
+    /// from the space on screen, Move to Space as it is; from any other, out
+    /// of that space's row and into the other's, or onto the screen's row,
+    /// reopening with the other's sign-ins where they differ, as Move to
+    /// Space reopens it, and asking first only when the page has unsaved
+    /// form entries. Not a pin: a pin is its space's, in its pins' list.
+    func move(_ tab: Tab, from source: UUID, toSpace target: UUID) {
+        guard prefs.usesSpaces, !privateWindow, source != target, tab.pin == nil, !tab.everywhere, !tab.bench,
+              spaces.contains(where: { $0.id == target }),
+              tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil
+        else { return }
+        if source == spaceID { return move(tab, toSpace: target) }
+        guard parked[source]?.tabs.contains(where: { $0.id == tab.id }) == true,
+              let destination = spaces.first(where: { $0.id == target }) else { return }
+        let complete: () -> Void = { [weak self, weak tab] in
+            guard let self, let tab, self.parked[source]?.tabs.contains(where: { $0.id == tab.id }) == true else { return }
+            self.finishParkedMove(tab, from: source, to: destination)
+        }
+        guard !tab.shy, tab.store !== Spaces.store(for: target) else { return complete() }
+        tab.unsaved { unsaved in
+            guard unsaved else { return complete() }
+            Ask.sure(
+                "Move Tab?",
+                detail: "This page has unsaved form entries. It will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
+                confirm: "Move",
+                then: complete
+            )
+        }
+    }
+
+    /// The move itself, for a tab in a space not on screen: its pair, group
+    /// and folder stay behind, as finishMove leaves them; the one in front
+    /// there, if it was that, passes to its neighbour.
+    private func finishParkedMove(_ tab: Tab, from source: UUID, to destination: Space) {
+        guard var from = parked[source], let index = from.tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        from.tabs.remove(at: index)
+        from.splits.removeAll { $0.contains(tab.id) }
+        if from.active == tab.id {
+            let after = from.tabs[index...].first { $0.pin == nil }
+            let before = from.tabs[..<index].last { $0.pin == nil }
+            from.active = (after ?? before ?? from.tabs.first)?.id
+        }
+        parked[source] = from
+        tab.groupID = nil
+        tab.pinFolder = nil
+        tab.rehome(in: destination.id)
+        if destination.id == spaceID {
+            // Onto the row on screen, last, and not brought to the front:
+            // the panels are what is being looked at.
+            prepare(tab)
+            tabs.append(tab)
+            if activeID == nil { activeID = tab.id }
+            writeSession(now: true)
+        } else {
+            var row = parked[destination.id] ?? loadRow(destination.id)
+            row.tabs.append(tab)
+            if row.active == nil { row.active = tab.id }
+            parked[destination.id] = row
+            writeSession(now: true, space: destination.id, row: row)
+        }
+        writeSession(now: true, space: source, row: from)
+        announce("Moved to \(destination.name)")
+    }
+
     @discardableResult
     private func finishMove(_ tab: Tab, toSpace id: UUID, group: TabGroup? = nil, quietly: Bool = false,
                             spacesOff: Bool = false) -> Bool {

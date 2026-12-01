@@ -5572,6 +5572,33 @@ final class Bench {
                 if let index = request["index"] as? Int, browser.spaces.indices.contains(index - 1) {
                     SpaceMenu.pickIcon(request["icon"] as? String ?? "", for: browser.spaces[index - 1], in: browser)
                 }
+            // A tab carried from one panel to another's (SpreadDrop): "from"
+            // and "to", the spaces' places from 1, and "tab", the tab's
+            // place on the "from" panel, from 1, blank tabs left out as the
+            // panel leaves them out.
+            case "spreadTab":
+                let spaces = browser.spaces
+                if let from = request["from"] as? Int, let to = request["to"] as? Int, let at = request["tab"] as? Int,
+                   spaces.indices.contains(from - 1), spaces.indices.contains(to - 1) {
+                    let source = spaces[from - 1].id
+                    let row = (source == browser.spaceID ? browser.tabs : browser.parked[source]?.tabs ?? []).filter { !$0.isBlank }
+                    if row.indices.contains(at - 1) {
+                        browser.moveFromSpread(row[at - 1].id, from: source, to: spaces[to - 1].id)
+                    }
+                }
+            // A tab carried over another on its own panel (SpreadDrop): "space",
+            // the space's place from 1, and "from" and "to", the two tabs'
+            // places on the panel, from 1, blank tabs left out.
+            case "spreadOrder":
+                let spaces = browser.spaces
+                if let index = request["space"] as? Int, spaces.indices.contains(index - 1),
+                   let from = request["from"] as? Int, let to = request["to"] as? Int {
+                    let space = spaces[index - 1].id
+                    let row = (space == browser.spaceID ? browser.tabs : browser.parked[space]?.tabs ?? []).filter { !$0.isBlank }
+                    if row.indices.contains(from - 1), row.indices.contains(to - 1) {
+                        browser.reorderInSpread(row[from - 1].id, onto: row[to - 1].id, in: space)
+                    }
+                }
             case "spreadMove":
                 let spaces = browser.spaces
                 if let from = request["from"] as? Int, let to = request["to"] as? Int,

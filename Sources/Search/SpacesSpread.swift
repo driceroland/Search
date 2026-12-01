@@ -51,6 +51,36 @@ extension Browser {
         moveSpace(id, to: to)
     }
 
+    /// Tab `id` carried over tab `target` on space `space`'s own panel, to
+    /// take its place: on screen as the column moves a tab dragged along it
+    /// (Browser.move(_:to:)), the tabs picked with it and its group's rules
+    /// and all; in a space off screen, in its row, written to its file.
+    /// Never past a pin, nor a pin moved.
+    func reorderInSpread(_ id: UUID, onto target: UUID, in space: UUID) {
+        guard id != target else { return }
+        if space == spaceID {
+            guard let tab = tabs.first(where: { $0.id == id }), let to = tabs.firstIndex(where: { $0.id == target }),
+                  tab.pin == nil, tabs[to].pin == nil else { return }
+            move(tab, to: to)
+            return
+        }
+        guard var row = parked[space], let from = row.tabs.firstIndex(where: { $0.id == id }),
+              let to = row.tabs.firstIndex(where: { $0.id == target }),
+              row.tabs[from].pin == nil, row.tabs[to].pin == nil else { return }
+        row.tabs.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        parked[space] = row
+        writeSession(now: true, space: space, row: row)
+    }
+
+    /// Tab `id`, carried from space `source`'s panel and let go on space
+    /// `target`'s: moved there as Move to Space moves it (see
+    /// Browser.move(_:from:toSpace:)), the panels staying out.
+    func moveFromSpread(_ id: UUID, from source: UUID, to target: UUID) {
+        let row = source == spaceID ? tabs : parked[source]?.tabs ?? []
+        guard let tab = row.first(where: { $0.id == id }) else { return }
+        move(tab, from: source, toSpace: target)
+    }
+
     /// A panel's name typed in its place (a double-click on it), kept as
     /// the space menu's Rename Space… keeps it: in spaces.json, for every
     /// window, and for sync and iCloud. Nothing, or only spaces, changes nothing.
@@ -75,6 +105,10 @@ struct SpacesSpread: View {
     @ObservedObject var browser: Browser
     /// The panel being dragged to another place, while it is.
     @State private var dragging: UUID?
+    /// A tab being carried to another space's panel, while it is.
+    @State private var carried: CarriedTab?
+    /// The panel a carried tab is over, outlined to say it goes there.
+    @State private var over: UUID?
     var onRight = false
     /// At least the column's width, so none of it shows past the panels.
     var least: CGFloat = 0
@@ -113,16 +147,27 @@ struct SpacesSpread: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .center, spacing: SpacesSpread.gap) {
                 ForEach(browser.spaces) { space in
-                    SpreadPanel(browser: browser, space: space)
+                    SpreadPanel(browser: browser, space: space, over: over == space.id && carried?.from != space.id,
+                                carriedTab: carried?.tab,
+                                carry: { tab in
+                                    dragging = nil
+                                    carried = CarriedTab(tab: tab, from: space.id)
+                                },
+                                dropOnTab: { tab in
+                                    SpreadDrop(browser: browser, target: space.id, onTab: tab, dragging: $dragging,
+                                               carried: $carried, over: $over)
+                                })
                         .frame(width: SpacesSpread.panelWidth)
                         .frame(maxHeight: .infinity)
                         // Where it was taken from, faint while it is carried.
                         .opacity(dragging == space.id ? 0.4 : 1)
                         .onDrag {
+                            carried = nil
                             dragging = space.id
                             return NSItemProvider(object: space.id.uuidString as NSString)
                         }
-                        .onDrop(of: [.text], delegate: SpreadDrop(browser: browser, target: space.id, dragging: $dragging))
+                        .onDrop(of: [.text], delegate: SpreadDrop(browser: browser, target: space.id, dragging: $dragging,
+                                                                  carried: $carried, over: $over))
                 }
             }
             .padding(.trailing, SpacesSpread.gap)
@@ -131,7 +176,8 @@ struct SpacesSpread: View {
         }
         .defaultScrollAnchor(onRight ? .trailing : .leading)
         // Let go anywhere else among them: nothing more moves.
-        .onDrop(of: [.text], delegate: SpreadDrop(browser: browser, target: nil, dragging: $dragging))
+        .onDrop(of: [.text], delegate: SpreadDrop(browser: browser, target: nil, dragging: $dragging,
+                                                  carried: $carried, over: $over))
     }
 }
 
@@ -139,25 +185,66 @@ struct SpacesSpread: View {
 /// the order stays where it is let go. Each step is a move of the space's
 /// own (Browser.moveSpace): written to spaces.json as the user's order, and
 /// so to sync and iCloud, as the space's Move Left and Move Right are.
+/// A tab picked up out of a space's panel, and the space it is in.
+private struct CarriedTab: Equatable {
+    let tab: UUID
+    let from: UUID
+}
+
+/// A panel carried over another moves its space there as it comes; a tab
+/// carried onto another space's panel goes into that space as it is let go
+/// (Browser.move(_:from:toSpace:)); a tab carried over the others of its own
+/// panel takes each one's place as it comes (Browser.reorderInSpread).
+/// Let go between the panels, a tab stays where it was.
 private struct SpreadDrop: DropDelegate {
     let browser: Browser
     /// The panel under the pointer; nil for the ground between them.
     let target: UUID?
+    /// The tab under the pointer on that panel, if it is over one.
+    var onTab: UUID? = nil
     @Binding var dragging: UUID?
+    @Binding var carried: CarriedTab?
+    @Binding var over: UUID?
 
     func dropEntered(info: DropInfo) {
+        if let carried {
+            if let onTab, carried.from == target {
+                withAnimation(Motion.settle) { browser.reorderInSpread(carried.tab, onto: onTab, in: carried.from) }
+            } else {
+                withAnimation(Motion.quick) { over = target }
+            }
+            return
+        }
         guard let dragging, let target else { return }
         withAnimation(Motion.settle) { browser.moveSpaceInSpread(dragging, onto: target) }
     }
 
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func dropExited(info: DropInfo) {
+        // Off a tab, the pointer is still on its panel, which keeps it.
+        if onTab == nil, over == target { withAnimation(Motion.quick) { over = nil } }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        guard let carried else { return DropProposal(operation: .move) }
+        let nowhere = target == nil || (target == carried.from && onTab == nil)
+        return DropProposal(operation: nowhere ? .forbidden : .move)
+    }
 
     func performDrop(info: DropInfo) -> Bool {
-        dragging = nil
+        defer {
+            dragging = nil
+            carried = nil
+            over = nil
+        }
+        guard let carried else { return dragging != nil }
+        // Over its own panel's tabs it has already taken its place.
+        if carried.from == target { return onTab != nil }
+        guard let target else { return false }
+        withAnimation(Motion.settle) { browser.moveFromSpread(carried.tab, from: carried.from, to: target) }
         return true
     }
 
-    func validateDrop(info: DropInfo) -> Bool { dragging != nil }
+    func validateDrop(info: DropInfo) -> Bool { dragging != nil || carried != nil }
 }
 
 /// The browser's own places, down the window's edge beside the panels, each
@@ -236,6 +323,14 @@ private struct TrayButton: View {
 private struct SpreadPanel: View {
     @ObservedObject var browser: Browser
     let space: Space
+    /// A tab carried from another panel is over this one.
+    var over = false
+    /// The tab being carried, faint where it is while it is.
+    var carriedTab: UUID? = nil
+    /// One of its tabs picked up, to be carried to another space.
+    var carry: (UUID) -> Void = { _ in }
+    /// What a tab of its own does with something carried over it.
+    var dropOnTab: (UUID) -> SpreadDrop? = { _ in nil }
     @State private var hoveringName = false
     /// The name being typed, after a double-click on it; nil otherwise.
     @State private var draft: String?
@@ -265,8 +360,20 @@ private struct SpreadPanel: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(tabs, id: \.id) { tab in
-                        SpreadRow(tab: tab, live: tab.id == row.active) {
+                        let row = SpreadRow(tab: tab, live: tab.id == row.active) {
                             browser.openFromSpread(tab.id, in: space.id)
+                        }
+                        // A pin stays its space's and where it is: only loose
+                        // tabs are carried, and land among loose tabs.
+                        if tab.pin == nil, !tab.everywhere, let drop = dropOnTab(tab.id) {
+                            row.opacity(carriedTab == tab.id ? 0.4 : 1)
+                                .onDrag {
+                                    carry(tab.id)
+                                    return NSItemProvider(object: "tab:\(tab.id.uuidString)" as NSString)
+                                }
+                                .onDrop(of: [.text], delegate: drop)
+                        } else {
+                            row
                         }
                     }
                     if tabs.isEmpty {
@@ -291,8 +398,9 @@ private struct SpreadPanel: View {
         }
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(space.id == browser.spaceID ? (space.tint ?? Palette.ink).opacity(0.35) : Palette.hairline,
-                              lineWidth: 1)
+                .strokeBorder(over ? (space.tint ?? Palette.ink).opacity(0.8)
+                              : space.id == browser.spaceID ? (space.tint ?? Palette.ink).opacity(0.35) : Palette.hairline,
+                              lineWidth: over ? 2 : 1)
         )
         .accessibilityElement(children: .contain)
         .accessibilityLabel(space.name)

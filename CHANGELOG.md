@@ -15,6 +15,8 @@ in [ROADMAP.md](ROADMAP.md).
 
 - Every space side by side: double-click a space's name on its panel to rename it there. Return or a click elsewhere keeps the new name, Escape leaves it as it was, and a blank one changes nothing. Kept as Rename Space… keeps it, so the column, the space's button, every window and your other Macs through sync and iCloud all have it. A single click on the name still goes to that space. `python3 Tests/spaces_spread.py`
 - Every space side by side: double-click a space's icon on its panel for the icons the space menu's Icon offers, its own ticked; the one picked is kept as the menu keeps it, in every window and on your other Macs. A single click on the icon goes to that space, as the name's does. `python3 Tests/spaces_spread.py`
+- Every space side by side: drag a tab from one space's panel onto another's to move it there; the panel it would go to is outlined. It goes as Move to Space takes it: into the other space's tabs, last, reopening with that space's sign-ins where they differ, and asking first if the page has unsaved form entries. From any space, not only the one on screen. Pinned tabs stay where they are. `python3 Tests/spaces_spread.py`
+- Every space side by side: drag a tab up or down its own space's panel to put it somewhere else among that space's tabs; the others make room as it passes. In the space on screen it moves as a tab dragged along the column does, tabs picked with it and groups included; in any other it is kept in that space's tabs for when you go there. Pinned tabs stay where they are. `python3 Tests/spaces_spread.py`
 
 ### Changed
 
