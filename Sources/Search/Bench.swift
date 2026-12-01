@@ -1878,6 +1878,18 @@ final class Bench {
             else { answer(["error": "resize needs a width and a height"]); return }
             let steps = max(1, request["steps"] as? Int ?? 12)
             let from = window.frame
+            // Animated, as AppKit animates it: a live resize, start to end,
+            // as a hand dragging the corner has (Glass tuning, GlassTune.swift).
+            if request["animate"] as? Bool == true {
+                var frame = from
+                frame.size = CGSize(width: width, height: height)
+                frame.origin.y = from.maxY - height
+                window.setFrame(frame, display: true, animate: true)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    answer(["size": [Int(window.frame.width), Int(window.frame.height)]])
+                }
+                return
+            }
             func step(_ n: Int) {
                 let t = CGFloat(n) / CGFloat(steps)
                 var frame = from
@@ -1954,6 +1966,12 @@ final class Bench {
         case "foldframes":
             guard Store.testing else { answer(["error": "foldframes is for test runs"]); return }
             FoldFrames.run(browser, request, answer)
+
+        case "glasstune":
+            // Glass tuning (GlassTune.swift): the window's glass panes, with
+            // each one's backdrop blur and saturation as it is drawn.
+            answer(["glass": GlassPanes.report(browser.window),
+                    "window": browser.window?.contentView?.superview.map { GlassTuner.report($0) } ?? []])
 
         case "scrollframes":
             // A page flung up and down, frame by frame, in the staged window

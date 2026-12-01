@@ -329,6 +329,11 @@ enum SettingsIndex {
         .init(id: "window.glass.grain", group: "window", icon: "circle.dotted",
               title: "Grain", detail: "A fine speckle over the glass",
               keys: ["window.glass.grain"], words: ["grain", "noise", "texture", "glass"], parent: "window.glass", advanced: true),
+        .init(id: "window.glass.tuning", group: "window", icon: "slider.horizontal.3",
+              title: "Glass tuning (Experimental)", detail: "Set the glass's own blur, saturation, brightness and colour. Not finished yet",
+              keys: [GlassTune.onKey],
+              words: ["glass", "liquid glass", "blur", "saturation", "brightness", "colour", "color", "tint", "customize", "experimental", "beta"],
+              parent: "window.glass"),
         .init(id: "tabs.liquid", group: "tablook", icon: "drop.halffull",
               title: "Liquid Glass tab", detail: "The tab you're on sits under a pane of glass that slides to the next tab",
               more: "It bends the tabs it passes over. Pinned tiles in the sidebar use the same glass. Split pages keep their usual highlight. Under Reduce Motion it goes straight to the tab you pick.",
@@ -992,6 +997,18 @@ enum SettingsIndex {
         SettingsItem(id: "sidebar.size.reset", group: "tablook", icon: "arrow.counterclockwise",
                      title: "Default sidebar sizes", detail: "", words: ["restore", "reset"],
                      within: "sidebar.sizing"),
+    ] + GlassKnob.allCases.map { knob in
+        SettingsItem(id: knob.id, group: "window", icon: "slider.horizontal.3",
+                     title: knob.title, detail: knob.detail, keys: [GlassTune.settingsKey], words: ["glass tuning", "glass"],
+                     within: "window.glass.tuning")
+    } + [
+        SettingsItem(id: GlassTune.tintID, group: "window", icon: "paintpalette",
+                     title: "Glass colour", detail: "The colour Colour strength lays over the glass",
+                     keys: [GlassTune.settingsKey], words: ["glass tuning", "glass", "tint", "color", "colour"],
+                     within: "window.glass.tuning"),
+        SettingsItem(id: GlassTune.resetID, group: "window", icon: "arrow.counterclockwise",
+                     title: "Default glass tuning", detail: "", words: ["restore", "reset", "glass tuning"],
+                     within: "window.glass.tuning"),
     ]).filter(offered)
 
     /// Rows for a feature this Mac's WebKit doesn't have aren't listed at
@@ -1073,6 +1090,7 @@ enum SettingsIndex {
         if item.id.hasPrefix(SidebarMeasure.idPrefix) || item.id == "sidebar.size.reset" {
             return prefs.sidebar && !prefs.sideIcons && prefs.sidebarSizing
         }
+        if item.id.hasPrefix(GlassTune.idPrefix) { return prefs.glass && prefs.glassTuning }
         switch item.id {
         // Shown while on whatever the look, so it can always be turned off.
         case "pages.dusk": return prefs.look != .light || prefs.darkensPages
@@ -1093,7 +1111,7 @@ enum SettingsIndex {
         // With spaces on they are in the space's Colour…, beside its colour.
         // In Settings with spaces on too, not only in a space's Colour…: it is
         // one setting for every space, and was hard to find there alone.
-        case "window.glass.clear", "window.glass.grain": return prefs.glass
+        case "window.glass.clear", "window.glass.grain", "window.glass.tuning": return prefs.glass
         case "pins.folders": return prefs.sidebar && prefs.listsPins
         case "pins.folderPeek": return prefs.sidebar && prefs.listsPins && prefs.pinFolders
         case "sidebar.foldIcons", "sidebar.foldStays": return prefs.sidebar && !prefs.sideHides
@@ -1130,6 +1148,8 @@ enum SettingsIndex {
         case "sidebar.roomy.squares": return "Only with Roomier tabs on and titles in the column"
         case "sidebar.size.reset": return "Only with Sidebar sizing on and titles in the column"
         case let id where id.hasPrefix(SidebarMeasure.idPrefix): return "Only with Sidebar sizing on and titles in the column"
+        case "window.glass.tuning": return "Only with Glass on"
+        case let id where id.hasPrefix(GlassTune.idPrefix): return "Only with Glass and Glass tuning on"
         case "extensions.atAddress": return "Only with the address in the column"
         case "tabs.liquid": return LiquidTab.available ? "Only with titles in the column, or the tabs across the top" : "Liquid Glass needs macOS 26"
         case "window.glass.style": return GlassStyle.liquidAvailable ? "Only with Glass on" : "Liquid Glass needs macOS 26"
@@ -1383,6 +1403,8 @@ extension SettingsIndex {
             "tabs.mirror": prefs.mirrorsTabs,
             "sidebar.slides": prefs.slidesColumn,
             "sidebar.sizing.on": prefs.sidebarSizing,
+            "window.glass.tuning.on": prefs.glassTuning,
+            "window.glass.tune": Dictionary(uniqueKeysWithValues: GlassKnob.allCases.map { ($0.rawValue, prefs.glassTune[$0] as Any) } + [("tint", prefs.glassTune.tint as Any)]),
             "sidebar.sizes": Dictionary(uniqueKeysWithValues: SidebarMeasure.allCases.map { ($0.rawValue, Double(prefs.sidebarSize($0))) }),
             "always": [
                 "splitView": prefs.splitView, "tabs.groups": prefs.usesTabGroups,
@@ -1401,10 +1423,21 @@ extension SettingsIndex {
             prefs.setSidebarSize(CGFloat(size), for: measure)
             return true
         }
+        if let knob = GlassKnob(settingsID: id), let amount = value as? Double, amount.isFinite {
+            prefs.glassTune[knob] = amount
+            return true
+        }
+        if id == GlassTune.tintID, let hex = value as? String, GlassTune.colour(hex: hex) != nil {
+            prefs.glassTune.tint = hex.uppercased()
+            return true
+        }
         switch id {
         case "sidebar.size.reset":
             guard value as? Bool == true else { return false }
             prefs.resetSidebarSizes()
+        case GlassTune.resetID:
+            guard value as? Bool == true else { return false }
+            prefs.glassTune = .standard
         case "tabs.layout":
             guard let layout = (value as? String).flatMap(TabsLayout.init) else { return false }
             prefs.tabsLayout = layout
