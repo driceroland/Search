@@ -41,7 +41,13 @@ final class ProfilesTests: XCTestCase {
         XCTAssertEqual(LaunchProfile.profileID, existing.id)
         XCTAssertEqual(Store.settings.object(forKey: "space.current") as? String, currentSpace as? String)
 
-        LaunchProfile.configure(arguments: ["Search", "--profile=Launch New"])
+        // The equals form also resolves an existing profile without regard
+        // to the capitalization used when it was created.
+        LaunchProfile.configure(arguments: ["Search", "--profile=LAUNCH EXISTING"])
+        XCTAssertEqual(LaunchProfile.profileID, existing.id)
+
+        // The separated form creates a profile that does not exist yet.
+        LaunchProfile.configure(arguments: ["Search", "--profile", "Launch New"])
         let selected = try? XCTUnwrap(LaunchProfile.profileID)
         XCTAssertNotNil(selected)
         XCTAssertEqual(Profiles.shared.list.filter { $0.name == "Launch New" }.count, 1)
@@ -49,6 +55,41 @@ final class ProfilesTests: XCTestCase {
             Profiles.shared.delete(selected)
         }
         XCTAssertEqual(Store.settings.object(forKey: "space.current") as? String, currentSpace as? String)
+    }
+
+    func testInvalidLaunchProfileDoesNotCreateOrSelectProfile() {
+        let names = Profiles.shared.list.map(\.name)
+        defer { LaunchProfile.clearForTesting() }
+
+        for arguments in [
+            ["Search", "--profile"],
+            ["Search", "--profile="],
+            ["Search", "--profile", "Temporary", "--profile=Other"],
+        ] {
+            LaunchProfile.configure(arguments: arguments)
+            XCTAssertNil(LaunchProfile.profileID, "\(arguments)")
+            XCTAssertNotNil(LaunchProfile.error, "\(arguments)")
+        }
+
+        XCTAssertEqual(Profiles.shared.list.map(\.name), names)
+    }
+
+    func testLaunchWithoutProfileClearsPreviousOverrideAndKeepsDefault() {
+        let selected = Profiles.shared.add(named: "One-time override")
+        defer {
+            LaunchProfile.clearForTesting()
+            Profiles.shared.delete(selected.id)
+        }
+
+        LaunchProfile.configure(arguments: ["Search", "--profile=One-time override"])
+        XCTAssertEqual(LaunchProfile.profileID, selected.id)
+
+        LaunchProfile.configure(arguments: ["Search"])
+        XCTAssertNil(LaunchProfile.profileID)
+        XCTAssertNil(LaunchProfile.error)
+        let ordinary = Browser(record: nil)
+        defer { ordinary.closeAll() }
+        XCTAssertEqual(ordinary.profileID, Profile.personalID)
     }
 
     func testOrdinaryLaunchAfterNamedLaunchReturnsToSavedDefaultProfile() {
