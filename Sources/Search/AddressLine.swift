@@ -95,7 +95,10 @@ struct AddressLine: View {
                 } else {
                     Text(site.isEmpty ? "Search or enter address" : site)
                         .font(.system(size: inSidebar ? browser.prefs.sidebarSize(.addressText) : 13, weight: .medium))
-                        .foregroundStyle(site.isEmpty ? Palette.faint : Palette.ink)
+                        // The column's own faint ink, as New tab's: see-through,
+                        // so it keeps its contrast on glass, where the opaque
+                        // grey all but vanished into what is behind.
+                        .foregroundStyle(site.isEmpty ? greys.faint : Palette.ink)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(address)
