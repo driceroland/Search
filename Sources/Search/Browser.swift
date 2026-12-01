@@ -10022,8 +10022,12 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // A window the page opens for a press of the middle button, as Google
         // Drive's folders do, goes behind too, as a middle-clicked link's tab
         // does and as Chrome puts it; ⇧ as well brings it forward (#1243).
+        // So does one for a click or key with ⌘ held, as a command palette's
+        // ⌘↵ opens its result, as Safari puts it (#1888). WebKit says no key
+        // was held for the page's own click, so the press itself says.
         let behind = (webView as? PageView)?.takeBehind() == true
             || (clicked && opener.popupGesture.middle && !action.modifierFlags.contains(.shift))
+            || (clicked && opener.popupGesture.behind)
         // Its Open Link in Split View, the same way.
         let beside = (webView as? PageView)?.takeBeside() == true
         // Its Open Link in Private Tab: not this configuration, which holds

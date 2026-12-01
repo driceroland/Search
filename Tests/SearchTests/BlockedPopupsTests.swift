@@ -108,6 +108,22 @@ final class BlockedPopupsTests: XCTestCase {
         XCTAssertTrue(gesture.middle)
     }
 
+    /// #1888: a press with ⌘ held says its window goes behind; with ⇧ as
+    /// well, or the next press without ⌘, it does not. The click after the
+    /// press keeps what the press said.
+    func testCommandPressSaysItsWindowGoesBehind() {
+        var gesture = PopupGesture()
+        gesture.record(origin: "https://a.com:443", kind: "input", command: true, now: 1)
+        XCTAssertTrue(gesture.behind)
+        gesture.record(origin: "https://a.com:443", kind: "click", now: 1.1)
+        XCTAssertTrue(gesture.behind)
+        XCTAssertTrue(gesture.take(origin: "https://a.com:443", mainFrame: true, now: 1.2))
+        gesture.record(origin: "https://a.com:443", kind: "input", command: true, shift: true, now: 2)
+        XCTAssertFalse(gesture.behind)
+        gesture.record(origin: "https://a.com:443", kind: "input", now: 3)
+        XCTAssertFalse(gesture.behind)
+    }
+
     func testAlwaysAllowIsSavedFromANormalTabAndClearsTheSign() {
         let page = tab("https://app.hark.com/chat")
         page.noteBlocked(URL(string: "https://app.hark.com/answer/1"))

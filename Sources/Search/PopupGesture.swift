@@ -18,12 +18,16 @@ struct PopupGesture {
     /// The interaction was the middle button: a window the page opens for
     /// it goes behind, as a middle-clicked link's tab does (#1243).
     private(set) var middle = false
+    /// ⌘ was held, without ⇧: a window the page opens for it goes behind,
+    /// as a ⌘-clicked link's tab does (#1888).
+    private(set) var behind = false
     /// Which interaction this is, kept across clear(), and the tab the
     /// page's own window for it became (see opened(_:) and claim()).
     private var serial = 0
     private var made: (serial: Int, tab: UUID)?
 
-    mutating func record(origin: String?, kind: String, mainFrame: Bool = false, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    mutating func record(origin: String?, kind: String, command: Bool = false, shift: Bool = false, mainFrame: Bool = false,
+                         now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         // A press of the middle button is an input like any other; it only
         // says where the window it grants goes.
         let pressedMiddle = kind == "middle"
@@ -45,6 +49,7 @@ struct PopupGesture {
         input = kind != "click"
         menu = kind == "menu"
         middle = pressedMiddle
+        behind = command && !shift
     }
 
     mutating func take(origin: String?, mainFrame: Bool = false, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
@@ -175,9 +180,10 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
         // Enter can produce trusted clicks while held; those clicks have no
         // repeat flag. The initial keydown already supplied their one grant.
         if (e.type === 'click' && e.detail === 0 && keys.size) return;
+        const kind = e.type === 'click' ? 'click' : e.type === 'contextmenu' ? 'menu'
+          : e.type === 'mousedown' && e.button === 1 ? 'middle' : 'input';
         window.webkit.messageHandlers.officePopupGesture.postMessage(
-          e.type === 'click' ? 'click' : e.type === 'contextmenu' ? 'menu'
-            : e.type === 'mousedown' && e.button === 1 ? 'middle' : 'input');
+          kind + (e.metaKey ? ' cmd' : '') + (e.shiftKey ? ' shift' : ''));
       }
       addEventListener('mousedown', note, true);
       addEventListener('keydown', note, true);
@@ -203,10 +209,13 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let kind = message.body as? String, ["input", "middle", "click", "menu"].contains(kind) else { return }
+        // The kind, then the keys held: "input cmd shift".
+        guard let words = (message.body as? String)?.split(separator: " ").map(String.init), let kind = words.first,
+              ["input", "middle", "click", "menu"].contains(kind) else { return }
         MainActor.assumeIsolated {
             guard let webView = message.webView, let tab = Self.tab(for: webView) else { return }
             tab.popupGesture.record(origin: PopupGesture.origin(message.frameInfo), kind: kind,
+                                     command: words.contains("cmd"), shift: words.contains("shift"),
                                      mainFrame: message.frameInfo.isMainFrame)
         }
     }
