@@ -19,8 +19,11 @@ take part.
 - CloudKit environment: **Production** on both, debug builds included, so
   every build sees the same data. (The schema is created in Development
   once, then deployed to Production in the CloudKit Console.)
-- On the Mac, only the **Personal** profile syncs. Other profiles stay on
-  that Mac.
+- On the Mac, **Personal's spaces and pins** sync, and all bookmark
+  collections used by profiles sync between Macs. Personal's collection
+  keeps the existing `bookmarks` records, which the iPhone reads. Other
+  collections use namespaced records that the iPhone keeps without applying.
+  Other profiles' spaces, pins and collection choices stay on that Mac.
 
 ## Records
 
@@ -32,6 +35,7 @@ One record type, `Item`. Its record name says what it holds:
 | `pins.<space-uuid>` | `[PinDef]`: one space's pins, in order | any device |
 | `bookmarks` | `[Bookmark]`: the whole tree, or its first part (see "Big bookmark lists") | any device |
 | `bookmarks.2`, `bookmarks.3`… | `[Bookmark]`: the next parts of a tree too big for one record | any device |
+| `bookmarks.collection.<collection-uuid>[.<part>]` | One non-Personal bookmark collection, in parts when needed; the Mac applies it, the iPhone keeps it as-is | any Mac |
 | `spaces` | `[Space]`: the Mac's spaces | the Mac |
 | `pinfolders.<space-uuid>` | `[{id, name, parent?, feed?}]`: one space's pin folders | the Mac; the iPhone keeps it as-is and doesn't apply it |
 | `settings` | `SharedSettings` | any device |
@@ -44,6 +48,19 @@ Fields of every `Item`:
 
 No other fields, ever: a field in production can't be taken back. New
 things get new record names, not new fields.
+
+Collection record names are `bookmarks.collection.<uuid>` for the first
+part and `bookmarks.collection.<uuid>.2`, `.3` and so on for later parts.
+They use the same `[Bookmark]` shape and splitting rules as `bookmarks`.
+They are unknown record names to Search on iPhone, which keeps and passes
+them through without showing or applying them. The Mac writes one record
+set per collection UUID used by any profile.
+
+The profile-to-collection choice is local to each Mac. A custom collection
+that arrived from iCloud appears in the profile's Bookmarks menu with its
+short UUID. Choose the same collection on each Mac where a profile should
+use it. The collection's bookmarks then stay in sync even when profile IDs
+or names differ between Macs.
 
 ## Shapes
 
@@ -122,6 +139,8 @@ additively:
   the tree it has equals the tree the records it holds say, however they
   were cut (so two devices that cut a little differently never answer each
   other forever).
+- Each namespaced collection record set uses the same part numbers and
+  splitting rules. The iPhone keeps those records without applying them.
 - Per-record rules (latest wins, no echo) are unchanged; unknown fields on a
   bookmark ride along as before, wherever in the parts it sits.
 

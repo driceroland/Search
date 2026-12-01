@@ -53,6 +53,23 @@ final class ProfilesTests: XCTestCase {
         XCTAssertNotEqual(Profiles.shared.profile(reader.id).bookmarksCollection, owner.id)
     }
 
+    func testSharedCollectionSurvivesItsOriginalProfilesDeletion() throws {
+        let owner = Profiles.shared.add(named: "Collection owner")
+        let reader = Profiles.shared.add(named: "Collection reader")
+        defer { Profiles.shared.delete(reader.id) }
+        let collection = owner.id
+        let bookmarks = Profiles.bookmarks(owner.id)
+        bookmarks.replace(with: [Bookmark.site("Kept", try XCTUnwrap(URL(string: "https://kept.example/")))], from: "test")
+        Profiles.shared.useBookmarks(of: reader.id, collection: collection)
+
+        Profiles.shared.delete(owner.id)
+
+        XCTAssertFalse(Profiles.shared.list.contains { $0.id == owner.id })
+        XCTAssertEqual(Profiles.shared.profile(reader.id).bookmarksCollection, collection)
+        XCTAssertEqual(Profiles.bookmarks(reader.id).roots.map(\.title), ["Kept"])
+        XCTAssertTrue(Profiles.bookmarks(reader.id) === bookmarks)
+    }
+
     func testBookmarkCollectionChoiceSurvivesProfileEncoding() throws {
         let profile = Profile(id: UUID(), name: "Work", home: UUID(), sharedBookmarks: Profile.personalID)
         let data = try JSONEncoder().encode(profile)
