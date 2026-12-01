@@ -8132,10 +8132,21 @@ final class Browser: NSObject, ObservableObject {
     /// Another app in front: the video comes along, as in Arc (Settings ›
     /// General). Only one lifted this way goes home on its own when Search
     /// comes back.
-    private var liftedAway = false
+    private(set) var liftedAway = false
     /// Watching the window's occlusion while the app is left with the
     /// window still in view (appLeft).
     private var awayWatch: NSObjectProtocol?
+
+    /// Whether `window` is hidden on another macOS desktop (Space) or minimised
+    /// — not actually back in view when a multi-monitor focus shift briefly
+    /// activates Search (#1886). A hidden test/probe window has `isVisible == false`
+    /// and is never on a Space, so only an ordered-in window off the active Space
+    /// counts as away.
+    static func windowAway(_ window: NSWindow?) -> Bool {
+        guard let window else { return false }
+        if window.isMiniaturized { return true }
+        return window.isVisible && !window.isOnActiveSpace
+    }
 
     func appLeft() {
         // A watch from a leave not yet come back from goes: kept, a second
@@ -8146,7 +8157,10 @@ final class Browser: NSObject, ObservableObject {
         // Still in view on another screen — a TV, a second display — while
         // you work on the one under the pointer: nothing to get out of the
         // way of, and the video stays where you put it.
-        if let shown = window?.screen, let here = NSScreen.screens.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }), shown != here { return }
+        if let window, window.occlusionState.contains(.visible), !Self.windowAway(window),
+           let shown = window.screen,
+           let here = NSScreen.screens.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }),
+           shown != here { return }
         // Still in view on this screen too, beside the app you went to: the
         // video stays in its page until the window is out of sight, covered,
         // minimised or on another Space, as macOS says by its occlusion
@@ -8179,9 +8193,24 @@ final class Browser: NSObject, ObservableObject {
         awayWatch = nil
     }
 
-    /// Back, and still on the tab it came from: into the tab again.
+    /// Back, and still on the tab it came from: into the tab again, once this
+    /// window is actually on the active desktop and unminimised (#1886).
     func appBack() {
         stopAwayWatch()
+        guard !Self.windowAway(window) else { return }
+        returnLiftedAway()
+    }
+
+    /// This window came back onto the active desktop, became key, or left the
+    /// Dock while Search is active: return an auto-lifted video that `appBack()`
+    /// kept out while the window was away (#1886).
+    func windowReturned(appActive: Bool? = nil) {
+        let active = appActive ?? NSApp.isActive
+        guard liftedAway, active, !Self.windowAway(window) else { return }
+        returnLiftedAway()
+    }
+
+    private func returnLiftedAway() {
         defer { liftedAway = false }
         if liftedAway, let id = floating, id == activeID { land() }
         if liftedAway, let id = pictured, id == activeID { unpicture() }
@@ -8291,7 +8320,10 @@ final class Browser: NSObject, ObservableObject {
         tab.setPictureInPicture(hasVideo)
         // `pictured` stays Search's own: set only when its script answers
         // "in", so a PiP from the page's own button is never taken back.
-        if !hasVideo, pictured == tab.id { pictured = nil }
+        if !hasVideo, pictured == tab.id {
+            pictured = nil
+            if !floater.showing { liftedAway = false }
+        }
     }
 
     /// The button at the top right of macOS's picture in picture, back to the
@@ -8308,6 +8340,7 @@ final class Browser: NSObject, ObservableObject {
         }
         guard tabs.contains(where: { $0 === tab }) else { return }
         if pictured == tab.id { pictured = nil }
+        liftedAway = false
         select(tab, floatPrevious: false)
         Browsers.show(self)
         // The system PiP button can be clicked while another app is active.

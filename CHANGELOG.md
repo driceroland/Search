@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+
+- Automatic Picture-in-Picture opened by switching away from Search's desktop no longer closes when clicking another window on a second display: Search now waits until its window is actually back on the active Space (and unminimised) before returning an auto-floated video to its tab. `swift test --filter NativePiPTests` ([#1886](https://github.com/driceroland/Search/issues/1886))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
