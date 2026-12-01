@@ -59,8 +59,9 @@ set per collection UUID used by any profile.
 The profile-to-collection choice is local to each Mac. A custom collection
 that arrived from iCloud appears in the profile's Bookmarks menu with its
 short UUID. Choose the same collection on each Mac where a profile should
-use it. The collection's bookmarks then stay in sync even when profile IDs
-or names differ between Macs.
+use it. With iCloud sync, the collection's bookmarks then stay in sync even
+when profile IDs or names differ. Folder sync keeps its existing rule: each
+profile's data syncs with the profile of the same ID on another Mac.
 
 ## Shapes
 
