@@ -199,11 +199,19 @@ extension Browser {
     /// Why a tab has to stay awake — nil when nothing keeps it. The clock is
     /// the caller's business; this is everything else.
     /// `onScreen` false asks for every other reason: what keeps the tab in
-    /// front awake once it is left (see sleepFront).
-    func awake(because tab: Tab, onScreen: Bool = true) -> String? {
+    /// front awake once it is left (see sleepFront). `byHand`, for Put to
+    /// Sleep: a pin in the space on screen goes to sleep too (#1900), in its
+    /// place in the row, as a pin in another space does; the clock still
+    /// leaves it alone.
+    func awake(because tab: Tab, onScreen: Bool = true, byHand: Bool = false) -> String? {
         // With the last window closed (`shut`) nothing is on screen.
         if onScreen, !shut, visibleTabIDs.contains(tab.id) { return "on screen" }
-        if tab.pin != nil, let kept = pinKept(tab) { return kept }
+        if tab.pin != nil, let kept = pinKept(tab) {
+            // By hand, a pin on screen's space goes as one elsewhere would:
+            // only a site that may notify keeps it.
+            if !(byHand && kept == "pinned") { return kept }
+            if mayNotify(tab) { return "pinned, and its site may send notifications" }
+        }
         if tab.bench { return "a bench tab" }
         if tab.isBlank { return "blank" }
         if tab.asleep { return "already asleep" }
@@ -273,12 +281,12 @@ extension Browser {
     /// the right-click menu's Put to Sleep, for the tab in front, which
     /// `sleep` leaves alone as on screen. It is left first, for the tab
     /// looked at before, as closing a pin leaves it, then let go. Whatever
-    /// else keeps it awake (sound, a call, something typed, a pin in the
-    /// space on screen) is said, and the tab stays in front. Not in Split
+    /// else keeps it awake (sound, a call, something typed, a pin whose
+    /// site may notify) is said, and the tab stays in front. Not in Split
     /// View, where leaving one page takes its pair off screen too.
     func sleepFront() {
         guard let tab = active, tab.isWeb, activeSplit == nil else { return }
-        if let reason = awake(because: tab, onScreen: false) {
+        if let reason = awake(because: tab, onScreen: false, byHand: true) {
             announce("Stays awake: \(reason)")
             return
         }
@@ -289,7 +297,7 @@ extension Browser {
                 return
             }
             self.leave(tab)
-            self.sleep(tab) { outcome in
+            self.sleep(tab, byHand: true) { outcome in
                 if outcome != "asleep" { self.announce("Stays awake: \(outcome)") }
             }
         }
@@ -298,8 +306,8 @@ extension Browser {
     /// Asks the page whether it holds anything typed, pictures it, then lets
     /// it go — looking again at each step, since each takes a moment and you
     /// may have gone back to the tab in the meantime.
-    func sleep(_ tab: Tab, done: ((String) -> Void)? = nil) {
-        if let reason = awake(because: tab) {
+    func sleep(_ tab: Tab, byHand: Bool = false, done: ((String) -> Void)? = nil) {
+        if let reason = awake(because: tab, byHand: byHand) {
             done?(reason)
             return
         }
@@ -310,13 +318,13 @@ extension Browser {
                 done?("holding something typed")
                 return
             }
-            if let reason = self.awake(because: tab) {
+            if let reason = self.awake(because: tab, byHand: byHand) {
                 done?(reason)
                 return
             }
             tab.snapshot { [weak self, weak tab] picture in
                 guard let self, let tab else { done?("gone"); return }
-                if let reason = self.awake(because: tab) { done?(reason); return }
+                if let reason = self.awake(because: tab, byHand: byHand) { done?(reason); return }
                 KeptSession.capture(tab) { storage in
                   KeptPlace.capture(tab) { place in
                     // A draft may have appeared while WebKit took the picture or read storage.
@@ -326,7 +334,7 @@ extension Browser {
                             return
                         }
                         if typed { done?("holding something typed"); return }
-                        if let reason = self.awake(because: tab) { done?(reason); return }
+                        if let reason = self.awake(because: tab, byHand: byHand) { done?(reason); return }
                         KeptSession.remember(storage, for: tab, in: self)
                         KeptPlace.remember(place, for: tab, in: self)
                         tab.sleep(picture: picture)

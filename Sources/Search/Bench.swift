@@ -536,7 +536,8 @@ final class Bench {
             // Now rather than after half an hour, but past every other check
             // a tab has to clear — the answer says which one kept it awake.
             guard let tab = find(request, in: browser) else { answer(missing(request)); return }
-            browser.sleep(tab) { said in answer(["said": said, "asleep": tab.asleep]) }
+            // With "hand", as Put to Sleep asks: a pin on screen's space too (#1900).
+            browser.sleep(tab, byHand: request["hand"] as? Bool == true) { said in answer(["said": said, "asleep": tab.asleep]) }
 
         case "reload":
             // Every tab the bench opened, reloaded at once, as a run of ⌘R

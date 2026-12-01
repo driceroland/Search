@@ -2042,9 +2042,9 @@ struct TabMenu: View {
             for each in picked where each.muted == muted { each.toggleMute() }
         }
         Button("Put \(count) Tabs to Sleep") {
-            for each in picked where browser.awake(because: each) == nil { browser.sleep(each) }
+            for each in picked where browser.awake(because: each, byHand: true) == nil { browser.sleep(each, byHand: true) }
         }
-        .disabled(picked.allSatisfy { browser.awake(because: $0) != nil })
+        .disabled(picked.allSatisfy { browser.awake(because: $0, byHand: true) != nil })
         Divider()
         Button("Close \(count) Tabs") { browser.closePickedTabs() }
         Button("Close Other Tabs") { browser.closeOthers(but: picked) }
@@ -2277,11 +2277,11 @@ struct TabMenu: View {
         // the row keeps its title and picture, and it loads again when gone
         // to. Not the tab on screen, nor one that has to stay awake (#310).
         Button("Put to Sleep") {
-            browser.sleep(tab) { outcome in
+            browser.sleep(tab, byHand: true) { outcome in
                 if outcome != "asleep" { browser.announce("Stays awake: \(outcome)") }
             }
         }
-        .disabled(browser.awake(because: tab) != nil)
+        .disabled(browser.awake(because: tab, byHand: true) != nil)
         Divider()
         if browser.putsAway(tab) {
             // A grouped tab's page: put away, as its minus does, or closed

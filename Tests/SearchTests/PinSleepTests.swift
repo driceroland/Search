@@ -54,6 +54,18 @@ final class PinSleepTests: XCTestCase {
         XCTAssertEqual(browser.awake(because: here), "pinned")
     }
 
+    /// Put to Sleep, by hand: a pin in the space on screen goes too (#1900),
+    /// unless its site may notify; the clock still leaves it alone.
+    func testPinInTheSpaceOnScreenSleepsByHand() {
+        let here = pin(site)
+        browser.prepare(here)
+        browser.insert(here, at: browser.tabs.count)
+        XCTAssertNil(browser.awake(because: here, byHand: true))
+        XCTAssertEqual(browser.awake(because: here), "pinned")
+        Store.settings.set(true, forKey: notifying)
+        XCTAssertEqual(browser.awake(because: here, byHand: true), "pinned, and its site may send notifications")
+    }
+
     func testPinInAnotherSpaceMaySleep() {
         let away = pin(site)
         park([away])
