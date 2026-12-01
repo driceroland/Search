@@ -171,6 +171,40 @@ enum GlassTuner {
         CATransaction.commit()
     }
 
+    /// Now, and once more on the next turn, after AppKit's own pass. A
+    /// pass already waiting isn't asked for twice.
+    static func retune<V: NSView>(_ view: V, _ tune: @escaping (V) -> GlassTune) {
+        apply(tune(view), under: view)
+        guard !waiting.contains(ObjectIdentifier(view)) else { return }
+        waiting.insert(ObjectIdentifier(view))
+        DispatchQueue.main.async { [weak view] in
+            MainActor.assumeIsolated {
+                guard let view else { return }
+                waiting.remove(ObjectIdentifier(view))
+                apply(tune(view), under: view)
+            }
+        }
+    }
+
+    private static var waiting = Set<ObjectIdentifier>()
+
+    /// For the bench: each backdrop's blur and saturation under a view.
+    static func report(_ view: NSView) -> [[String: Double]] {
+        guard let root = view.layer else { return [] }
+        var out: [[String: Double]] = []
+        walk(root) { layer in
+            guard String(describing: type(of: layer)) == "CABackdropLayer" else { return }
+            var row: [String: Double] = [:]
+            for (name, path) in [("blur", "filters.gaussianBlur.inputRadius"), ("saturation", "filters.colorSaturate.inputAmount"),
+                                 ("liquidBlur", "filters.glassBackground.inputBlurRadius"),
+                                 ("liquidSaturation", "filters.glassBackground.inputFaceColorMatrixSaturation")] {
+                if let value = (layer.value(forKeyPath: path) as? NSNumber)?.doubleValue { row[name] = value }
+            }
+            if !row.isEmpty { out.append(row) }
+        }
+        return out
+    }
+
     private static func walk(_ layer: CALayer, _ body: (CALayer) -> Void) {
         body(layer)
         for sub in layer.sublayers ?? [] { walk(sub, body) }
@@ -191,31 +225,36 @@ enum GlassTuner {
     }
 }
 
-/// The Mac's frosted pane, with Glass tuning laid on its backdrop whenever
-/// AppKit may have set it up again.
+/// The Mac's frosted pane, with Glass tuning laid on its backdrop each
+/// time AppKit may have set it up again. AppKit builds the backdrop and its
+/// filters in updateLayer, the first time the pane is drawn with a size:
+/// after layout, so a pane first given a size by a resize (GlassPanes cuts
+/// its hole only then) came up untuned until something else moved. Tuned
+/// after updateLayer as well as after layout, and once more a turn later.
 final class TunedEffectView: NSVisualEffectView {
     var tune = GlassTune.standard {
         didSet { if tune != oldValue { retune() } }
     }
 
-    func retune() {
+    func retune() { GlassTuner.retune(self) { $0.tune } }
+
+    override func updateLayer() {
+        super.updateLayer()
         GlassTuner.apply(tune, under: self)
-        // AppKit lays the backdrop out on its next pass: once more after it.
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                GlassTuner.apply(self.tune, under: self)
-            }
-        }
     }
 
     override func layout() {
         super.layout()
-        GlassTuner.apply(tune, under: self)
+        retune()
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        retune()
+    }
+
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
         retune()
     }
 
@@ -225,30 +264,28 @@ final class TunedEffectView: NSVisualEffectView {
     }
 }
 
-/// Liquid Glass, tuned the same way.
+/// Liquid Glass, tuned the same way. Its layers are drawn by a hosting
+/// view inside it, after its own layout: tuned again a turn later.
 @available(macOS 26, *)
 final class TunedGlassView: NSGlassEffectView {
     var tune = GlassTune.standard {
         didSet { if tune != oldValue { retune() } }
     }
 
-    func retune() {
-        GlassTuner.apply(tune, under: self)
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                GlassTuner.apply(self.tune, under: self)
-            }
-        }
-    }
+    func retune() { GlassTuner.retune(self) { $0.tune } }
 
     override func layout() {
         super.layout()
-        GlassTuner.apply(tune, under: self)
+        retune()
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        retune()
+    }
+
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
         retune()
     }
 

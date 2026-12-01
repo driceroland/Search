@@ -260,7 +260,9 @@ final class GlassPanes: NSView {
         all.allObjects.filter { $0.window === window }.map { glass in
             let box = { (r: CGRect) in [r.minX, r.minY, r.width, r.height].map { Double($0) } }
             return ["bounds": box(glass.bounds), "hole": glass.hole.map(box) ?? [], "why": why,
-                    "panes": glass.panes.map { box($0.frame) }]
+                    "panes": glass.panes.map { box($0.frame) },
+                    // Glass tuning: each pane's backdrop, as it is drawn.
+                    "tuned": glass.panes.map { GlassTuner.report($0) }]
         }
     }
 
