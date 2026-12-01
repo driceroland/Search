@@ -871,7 +871,7 @@ enum WhatsNew {
             headline: "Settings as a page, profiles, page translation, Apple Passwords and YouTube without ads.",
             new: [
                 "Settings, History, Downloads, Bookmarks and Passwords open as pages in tabs of their own; Settings is sorted into sections with ⌘F to find a setting.",
-                "Profiles: each keeps its own spaces, sign-ins, history and bookmarks, one per window.",
+                "Profiles: each keeps its own spaces, sign-ins and history, one per window. Bookmarks are separate by default.",
                 "Translate a page on your Mac, from its right-click menu; nothing is sent anywhere.",
                 "Your passwords from Apple's Passwords app, under the sign-in field.",
                 "Shield blocks YouTube's ads.",

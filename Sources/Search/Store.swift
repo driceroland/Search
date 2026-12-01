@@ -424,7 +424,7 @@ enum Backups {
         return bookmarkCopies(stem(fileName) + ".")
     }
 
-    /// A profile deleted: the copies of its bookmarks go with it.
+    /// A collection no profile uses: its copies go with the collection.
     static func forgetBookmarks(of fileName: String) {
         lock.lock()
         defer { lock.unlock() }

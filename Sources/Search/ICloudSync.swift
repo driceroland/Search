@@ -747,7 +747,8 @@ final class ICloudSync: ObservableObject {
 
     /// The line under the row about which profile goes to iCloud: only
     /// with more than one profile. `elsewhere`: the window in front is
-    /// another profile's, whose tabs, pins and bookmarks don't sync.
+    /// another profile's: its tabs and pins don't sync. Its bookmarks sync
+    /// only when it uses Personal's collection.
     nonisolated static func profileLine(several: Bool, name: String, elsewhere: Bool) -> String? {
         guard several else { return nil }
         return elsewhere ? "Syncs the \(name) profile · Switch to \(name) to sync" : "Syncs the \(name) profile"
@@ -1571,7 +1572,7 @@ final class ICloudSync: ObservableObject {
 
 // MARK: - this Mac
 
-/// The Personal profile's spaces, pins and bookmarks, the shared settings,
+/// The Personal profile's spaces and pins, its bookmark collection, the shared settings,
 /// and every ordinary window's open tabs.
 @MainActor
 final class MacSide: ICloudLocal {
