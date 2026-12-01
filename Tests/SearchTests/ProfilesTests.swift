@@ -68,6 +68,21 @@ final class ProfilesTests: XCTestCase {
         XCTAssertFalse(SyncItems.understood(SyncItems.bookmarksCollection, "not-a-uuid"))
     }
 
+    func testPersonalBookmarkCollectionChoiceSurvivesProfileReload() throws {
+        let collection = UUID()
+        let saved = [
+            Profile(id: Profile.personalID, name: "Personal", home: Space.firstID, sharedBookmarks: collection),
+            Profile(id: UUID(), name: "Work", home: UUID()),
+        ]
+        let data = try JSONEncoder().encode(saved)
+        let file = Store.file("profiles.json")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file, options: .atomic)
+
+        let reloaded = Profiles.read()
+        XCTAssertEqual(reloaded.first(where: \.isPersonal)?.bookmarksCollection, collection)
+    }
+
     func testSpacesFromBeforeProfilesAreAllPersonal() throws {
         let work = Space(id: UUID(), name: "Work", colour: 0, sharesSignIns: false)
         Spaces.write([Space(id: Space.firstID, name: "Personal", colour: 0), work])
