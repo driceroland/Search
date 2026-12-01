@@ -732,7 +732,7 @@ enum SettingsIndex {
               more: "As Arc and Zen place it, near where Spotlight comes: the column is dimmed with the page. Off, the field is centred on the page beside the column.",
               keys: ["field.window"], words: ["command bar", "cmd t", "cmd l", "spotlight", "centre", "center", "position", "arc", "zen"], advanced: true, within: "field.extras"),
         .init(id: "newtab.high", group: "opening", icon: "arrow.up.to.line",
-              title: "A new tab's field higher up", detail: "On an empty tab, the field near the top of the window rather than a little above the middle",
+              title: "A new tab's field higher up", detail: "On an empty tab, the field near the top of the window, not a little above the middle",
               more: "Where the field in the middle of the window puts ⌘L's, so a picture behind new tabs keeps its middle in sight. Off, the field stands a little above the middle, as before.",
               keys: ["newtab.high"], words: ["new tab", "empty tab", "field", "position", "higher", "top", "y axis", "theme", "background", "picture"], advanced: true, within: "field.extras"),
         .init(id: "newtab.recent", group: "opening", icon: "clock.arrow.circlepath",
