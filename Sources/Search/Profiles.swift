@@ -4,8 +4,8 @@ import WebKit
 
 // Profiles: whole separate browsers in one app, as in Chrome, Safari and
 // Arc. A profile holds its own spaces (and so their tabs, pins and groups),
-// its own cookies, sign-ins and site storage, its own history and its own
-// bookmarks. A window belongs to one profile for its whole life, as in
+// its own cookies, sign-ins and site storage, its own history, and its own
+// or a shared bookmark collection. A window belongs to one profile for its whole life, as in
 // Chrome and Safari: its column shows that profile's spaces and nothing of
 // any other's — not their dots, not ⌃1–⌃9, not ⌃Tab, not Move to Space,
 // not the history the field offers. With Settings › Profiles in one window
@@ -153,9 +153,13 @@ final class Profiles: ObservableObject {
     static func bookmarks(_ id: UUID) -> Bookmarks {
         let collection = shared.profile(id).bookmarksCollection
         if let made = bookmarkLists[collection] { return made }
-        let made = Bookmarks(file: collection == Profile.personalID ? "bookmarks.json" : "bookmarks-\(collection.uuidString).json")
+        let made = Bookmarks(file: bookmarksFile(collection))
         bookmarkLists[collection] = made
         return made
+    }
+
+    private static func bookmarksFile(_ collection: UUID) -> String {
+        collection == Profile.personalID ? "bookmarks.json" : "bookmarks-\(collection.uuidString).json"
     }
 
     /// Point a profile at its own bookmarks again (`nil`) or at another
@@ -223,7 +227,8 @@ final class Profiles: ObservableObject {
 
     /// A profile and all it holds, gone: its windows close, its spaces go
     /// with their tabs and pins, and its cookies, sign-ins, site data,
-    /// history and bookmarks are erased from this Mac. Personal stays.
+    /// and history are erased from this Mac. A bookmark collection shared
+    /// with another profile stays. Personal stays.
     func delete(_ id: UUID) {
         guard id != Profile.personalID, list.contains(where: { $0.id == id }) else { return }
         // Never left without a window: one of Personal's first, if no other
@@ -258,7 +263,7 @@ final class Profiles: ObservableObject {
         list.removeAll { $0.id == id }
         write()
         if !list.contains(where: { $0.bookmarksCollection == collection }) {
-            let file = collection == Profile.personalID ? "bookmarks.json" : "bookmarks-\(collection.uuidString).json"
+            let file = Profiles.bookmarksFile(collection)
             if let bookmarks = Profiles.bookmarkLists.removeValue(forKey: collection) {
                 bookmarks.retire()
             } else if collection != Profile.personalID {
@@ -397,8 +402,8 @@ enum ProfileMenu {
     /// Its name, then a window of its own.
     static func askNew() {
         Ask.name("New Profile", detail: OneWindow.on
-                    ? "A separate set of spaces with its own sign-ins, history and bookmarks."
-                    : "A separate set of spaces with its own sign-ins, history and bookmarks, in a window of its own.",
+                    ? "A separate set of spaces with its own sign-ins and history. Bookmarks can be shared."
+                    : "A separate set of spaces with its own sign-ins and history, in a window of its own. Bookmarks can be shared.",
                  placeholder: "Work", confirm: "Create") { name in
             let made = Profiles.shared.add(named: name)
             Browsers.open(profile: made.id)
