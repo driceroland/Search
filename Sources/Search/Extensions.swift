@@ -194,7 +194,7 @@ final class Extensions: NSObject, ObservableObject {
         // A test run keeps its extensions' storage apart, as it does its
         // cookies and passwords.
         let configuration: WKWebExtensionController.Configuration = Store.testing && !Store.ownContainer
-            ? .init(identifier: Store.probeStore(2))
+            ? .init(identifier: Store.websiteStoreIdentifier(Store.probeStore(2)))
             : .default()
         configuration.defaultWebsiteDataStore = Store.websites
         // Taken straight from Store, not through Profiles.store, so the proxy

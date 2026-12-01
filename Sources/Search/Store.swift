@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import WebKit
+import CryptoKit
 
 // Where everything this browser keeps is kept.
 //
@@ -46,6 +47,36 @@ enum Store {
         testing && getenv("SEARCH_MEASURE") != nil
     }
 
+    /// A caller-selected root for Search's own files. WebKit still owns its
+    /// website data location; its persistent stores are separated by the
+    /// identifiers derived below.
+    static let userDataDirectory: URL? = {
+        do {
+            guard let parsed = try UserDataDirectory.parse(
+                CommandLine.arguments,
+                workingDirectory: URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            ) else { return nil }
+            return try UserDataDirectory.prepare(parsed)
+        } catch {
+            fputs("Search: \(error)\n", stderr)
+            exit(EXIT_FAILURE)
+        }
+    }()
+
+    /// WebKit's identifiers have to differ when a user chooses another data
+    /// root, while the identifiers under the default root stay compatible.
+    static func websiteStoreIdentifier(_ identifier: UUID, root: URL? = userDataDirectory) -> UUID {
+        guard let root else { return identifier }
+        let input = Data("\(root.path)|\(identifier.uuidString.lowercased())".utf8)
+        var bytes = Array(SHA256.hash(data: input).prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
+    }
+
     /// Cookies, sign-ins, caches. WebKit keeps its default store per bundle,
     /// not per folder, so a test run got every site already signed in — and
     /// "sign out of everything" in a test run signed the real browser out.
@@ -54,7 +85,7 @@ enum Store {
     /// then as safe as wiping its folder.
     static var websites: WKWebsiteDataStore {
         guard testing, !ownContainer else { return .default() }
-        return WKWebsiteDataStore(forIdentifier: probeStore(1))
+        return WKWebsiteDataStore(forIdentifier: websiteStoreIdentifier(probeStore(1)))
     }
 
     /// Settings › Privacy › Prevent cross-site tracking, turned off. WebKit's
@@ -203,6 +234,7 @@ enum Store {
     /// — moves to the new name the first time the new name runs, and the
     /// settings are copied across. Nothing is left to be lost.
     static let folder: URL = {
+        if let userDataDirectory { return userDataDirectory }
         let support = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let home = support.appendingPathComponent(world.map { "Search (\($0))" } ?? "Search", isDirectory: true)
