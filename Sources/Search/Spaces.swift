@@ -237,7 +237,7 @@ enum Spaces {
     @MainActor static func store(for id: UUID) -> WKWebsiteDataStore {
         guard ownsStore(id) else { return Profiles.store(profile(of: id)) }
         if let made = stores[id] { return made }
-        let made = WKWebsiteDataStore(forIdentifier: id)
+        let made = WKWebsiteDataStore(forIdentifier: Store.websiteStoreIdentifier(id))
         if Store.keepsSignIns { Store.followSignIns(made) } else { Store.followCookies(made) }
         BrowserProxy.shared.attach(made)
         stores[id] = made

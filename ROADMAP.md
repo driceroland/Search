@@ -37,6 +37,7 @@ in it is stale. Whoever works on Search keeps it that way, with `./ideas`
 
 ## Being built now
 
+- [ ] **Custom data directory** Choose where Search keeps its own files with `--user-data-dir`; relative paths start at the launch directory. WebKit keeps website data under its own management, isolated by store identifier. *([#1920](https://github.com/driceroland/Search/issues/1920))*
 - [ ] **Window stutters between screens** Dragging the window from one screen to another stutters. Needs a trace recorded on two screens. *(X)*
 - [ ] **Figma and LinkedIn feel slow** Figma blurs for a moment as you zoom in; LinkedIn's feed and profiles scroll with lag. *(email)*
 
