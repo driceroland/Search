@@ -62,8 +62,9 @@ final class InstanceDirectoryLock {
 
     private static func ownerPID(_ descriptor: Int32) -> pid_t? {
         // The lock holder writes this immediately after taking the lock. A
-        // second launch can arrive in that short interval, so give it a beat.
-        for _ in 0..<20 {
+        // second launch can arrive before that write is visible, so wait long
+        // enough for a slow filesystem without taking over a held lock.
+        for _ in 0..<200 {
             var bytes = [UInt8](repeating: 0, count: 32)
             let count = pread(descriptor, &bytes, bytes.count, 0)
             if count > 0 {
@@ -98,7 +99,7 @@ enum InstanceCoordinator {
                 if let pid, let running = NSRunningApplication(processIdentifier: pid) {
                     _ = running.activate(options: [.activateAllWindows])
                 } else {
-                    fputs("Search: another instance owns this data directory\n", stderr)
+                    fputs("Search: another instance owns this data directory, but its process ID is unavailable. Exiting without opening it.\n", stderr)
                 }
                 exit(EXIT_SUCCESS)
             }
