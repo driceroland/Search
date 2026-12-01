@@ -140,6 +140,33 @@ struct CookiePolls: Equatable {
     }
 }
 
+/// Writes of a store's file that failed in a row (a full disk), and how
+/// long to wait before the next try: 5 s, then twice as long each time,
+/// five minutes at most. A disk that stays full doesn't have the store read
+/// every few seconds for as long as Search runs; one write that works, or
+/// the store forgotten, starts over (idea 1518).
+struct CookieWriteRetries: Equatable {
+    static let first: TimeInterval = 5
+    static let most: TimeInterval = 300
+
+    private(set) var failures: [String: Int] = [:]
+
+    static func delay(after failures: Int) -> TimeInterval {
+        guard failures > 0 else { return 0 }
+        let doubled = first * pow(2, Double(min(failures - 1, 16)))
+        return min(doubled, most)
+    }
+
+    /// One more write failed: how long until the next try.
+    mutating func failed(_ key: String) -> TimeInterval {
+        let n = (failures[key] ?? 0) + 1
+        failures[key] = n
+        return Self.delay(after: n)
+    }
+
+    mutating func succeeded(_ key: String) { failures[key] = nil }
+}
+
 /// Stores whose session cookies are being set back after their network
 /// process started again (idea 1518). Meanwhile a read of the jar finds it
 /// still empty, and saving that would write the sign-ins out of the file
@@ -194,6 +221,9 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     private var networkSeen: [String: Int32] = [:]
     /// Restores under way: nothing is saved for their stores meanwhile.
     private var restores = CookieRestores()
+    /// Failed writes in a row, and the one try waiting for each store.
+    private var retries = CookieWriteRetries()
+    private var retrying: [String: Task<Void, Never>] = [:]
 
     private static func key(_ store: WKWebsiteDataStore) -> String {
         store.identifier?.uuidString.lowercased() ?? "default"
@@ -338,6 +368,8 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         polling?.cancel(); polling = nil
         for task in waiting.values { task.cancel() }
         waiting.removeAll()
+        for task in retrying.values { task.cancel() }
+        retrying.removeAll()
         var answered = false
         let answer: @MainActor () -> Void = {
             guard !answered else { return }
@@ -364,6 +396,9 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         }
         waiting[key]?.cancel()
         waiting[key] = nil
+        retrying[key]?.cancel()
+        retrying[key] = nil
+        retries.succeeded(key)
         written[key] = nil
         polls.disarm(key)
         generation[key, default: 0] += 1
@@ -419,13 +454,28 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
             return
         }
         // Only what reached the disk counts as written: a write that failed
-        // (a full disk) is tried again at the next look, rather than taken
-        // as done until the jar changes again (idea 1518).
+        // (a full disk) is tried again, rather than taken as done until the
+        // jar changes again; later and later while it keeps failing
+        // (CookieWriteRetries, idea 1518).
         if Self.write(now, key) {
             written[key] = now
+            retries.succeeded(key)
+            retrying[key]?.cancel()
+            retrying[key] = nil
         } else if !quitSave {
-            polls.arm(key)
-            poll()
+            retry(key, after: retries.failed(key))
+        }
+    }
+
+    /// One read and write of this store after `delay`, replacing any try
+    /// already waiting.
+    private func retry(_ key: String, after delay: TimeInterval) {
+        retrying[key]?.cancel()
+        retrying[key] = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            self.retrying[key] = nil
+            await self.save(key)
         }
     }
 

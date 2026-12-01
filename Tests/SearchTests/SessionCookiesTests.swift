@@ -165,4 +165,24 @@ final class SessionCookiesTests: XCTestCase {
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         XCTAssertEqual(names, ["session-cookies-test.json"], "nothing half-written beside it")
     }
+
+    /// A write that keeps failing is tried later and later, five minutes
+    /// apart at most, not every 5 s for as long as Search runs; one that
+    /// works starts over, for that store alone (idea 1518).
+    func testFailedWritesBackOff() {
+        var retries = CookieWriteRetries()
+        let delays = (0..<10).map { _ in retries.failed("a") }
+        XCTAssertEqual(Array(delays.prefix(4)), [5, 10, 20, 40])
+        XCTAssertEqual(delays.last, CookieWriteRetries.most)
+        XCTAssertEqual(delays, delays.sorted(), "never sooner than the try before")
+        XCTAssertLessThanOrEqual(delays.max() ?? 0, 300)
+        XCTAssertEqual(CookieWriteRetries.delay(after: 10_000), CookieWriteRetries.most, "no overflow however long the disk stays full")
+
+        XCTAssertEqual(retries.failed("b"), 5, "another store starts at the first delay")
+        retries.succeeded("a")
+        XCTAssertEqual(retries.failed("a"), 5, "a write that worked starts over")
+        retries.succeeded("a")
+        retries.succeeded("b")
+        XCTAssertEqual(retries, CookieWriteRetries(), "nothing left behind")
+    }
 }
