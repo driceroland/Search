@@ -34,6 +34,11 @@ import WebKit
 //
 // When macOS says memory is short, the wait shrinks, whatever was chosen: to
 // five minutes on a warning, to nothing when it is critical.
+//
+// A page that played sound and was paused, a track on SoundCloud or a
+// podcast, waits at least Later's two hours from when it was last heard
+// (#1906): woken, its page starts again and the player is back at the start
+// of the track. Memory running short doesn't wait for it.
 
 /// How soon tabs sleep, as chosen in Settings. Three levels rather than
 /// numbers: what someone decides is how much a waking tab bothers them, not
@@ -121,7 +126,7 @@ extension Browser {
         let now = Date()
         // The rows of the other spaces too: parked is not the same as used.
         let idle = (tabs + parkedTabs)
-            .filter { now.timeIntervalSince($0.touched) >= wait && awake(because: $0) == nil }
+            .filter { leftLongEnough($0, wait, pressed: given != nil, now: now) && awake(because: $0) == nil }
             .sorted { $0.touched < $1.touched }
         // One after another, not all at once: each is pictured at the screen's
         // pixels first, and under memory pressure every idle tab pictured
@@ -132,7 +137,7 @@ extension Browser {
             guard let tab = rest.popFirst() else { return }
             // Looked at since the list was made, while the ones before it
             // slept: not idle any more.
-            guard Date().timeIntervalSince(tab.touched) >= wait else { return next() }
+            guard leftLongEnough(tab, wait, pressed: given != nil, now: Date()) else { return next() }
             var moved = false
             let onward = {
                 guard !moved else { return }
@@ -143,6 +148,17 @@ extension Browser {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { onward() }
         }
         next()
+    }
+
+    /// Whether a tab has been left long enough to sleep: `wait` since it
+    /// was last looked at, and, for a page whose sound played this visit,
+    /// at least Later's wait since it was last heard, so a track paused
+    /// mid-way is still where it was when you come back (#1906). Under
+    /// memory pressure (`pressed`) the look alone counts.
+    func leftLongEnough(_ tab: Tab, _ wait: TimeInterval, pressed: Bool = false, now: Date = Date()) -> Bool {
+        guard now.timeIntervalSince(tab.touched) >= wait else { return false }
+        guard !pressed, let heard = tab.lastHeard else { return true }
+        return now.timeIntervalSince(heard) >= max(wait, SleepPace.later.wait)
     }
 
     /// The last window closed with the app running (Browsers.closing):
