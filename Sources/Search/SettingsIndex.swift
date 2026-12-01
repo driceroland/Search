@@ -126,9 +126,10 @@ enum SettingsIndex {
     }
     /// The lines of a row that holds several.
     static func lines(of row: String) -> [SettingsItem] { items.filter { $0.within == row } }
-    /// Found rows as the find field draws them: a line whose row was found
-    /// too is already drawn under it, unless it doesn't count as things are
-    /// set, which its row leaves out.
+    /// The find field's results with no line drawn twice. A line whose row
+    /// was found too is left out, since the row shows it underneath. The
+    /// exception is a line that doesn't apply right now: its row hides it,
+    /// so it stays in the results on its own, dimmed.
     @MainActor static func drawnOnce(_ found: [SettingsItem], _ prefs: Preferences) -> [SettingsItem] {
         let ids = Set(found.map(\.id))
         return found.filter { line in

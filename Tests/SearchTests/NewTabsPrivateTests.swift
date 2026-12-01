@@ -38,7 +38,7 @@ final class NewTabsPrivateTests: XCTestCase {
         defer { done() }
         browser.launch()
         XCTAssertEqual(browser.active?.shy, true)
-        XCTAssertEqual(browser.askedNewTab().shy, true)
+        XCTAssertEqual(browser.newTabByHand().shy, true)
     }
 
     func testTheFloatingFieldGivesWayToAPrivateTab() throws {
