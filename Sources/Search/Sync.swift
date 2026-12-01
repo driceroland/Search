@@ -248,7 +248,7 @@ final class Sync: ObservableObject {
 
     private func begin() {
         let poke: (Notification) -> Void = { [weak self] _ in self?.schedule() }
-        for name in [Spaces.changed, Pins.changed, Bookmarks.saved, NSApplication.didBecomeActiveNotification] {
+        for name in [Spaces.changed, Pins.changed, Bookmarks.saved, Profiles.bookmarksChanged, NSApplication.didBecomeActiveNotification] {
             NotificationCenter.default.publisher(for: name).sink(receiveValue: poke).store(in: &bag)
         }
         Shared.prefs.objectWillChange.sink { [weak self] in self?.schedule() }.store(in: &bag)
@@ -483,6 +483,7 @@ final class Sync: ObservableObject {
         out.merge(SyncItems.pins(bySpace: bySpace, shared: Pins.shared(profile), base: base)) { a, _ in a }
         out.merge(SyncItems.pinFolders(folders)) { a, _ in a }
         out.merge(SyncItems.bookmarks(Profiles.bookmarks(profile).roots)) { a, _ in a }
+        out[SyncItems.bookmarksCollection] = SyncMerge.text(Profiles.shared.profile(profile).bookmarksCollection.uuidString)
         return out
     }
 
@@ -490,6 +491,9 @@ final class Sync: ObservableObject {
     /// then each space's folders, so pins land in theirs at once.
     static func apply(_ live: [String: String], to profile: Profile) {
         let id = profile.id
+        if let collection = live[SyncItems.bookmarksCollection].flatMap({ SyncMerge.value(UUID.self, $0) }) {
+            Profiles.shared.useBookmarks(of: id, collection: collection)
+        }
         let home = profile.home
         let local = Spaces.read(profile: id)
         let spaces = SyncItems.applySpaces(live, to: local, profile: id, home: home)

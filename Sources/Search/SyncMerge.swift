@@ -223,6 +223,10 @@ struct SyncedBookmark: Codable, Equatable {
 enum SyncItems {
     // MARK: spaces
 
+    /// The bookmark collection a profile uses, synced in that profile's
+    /// scope so the same sharing choice reaches its other Macs.
+    static let bookmarksCollection = "bookmarks.collection"
+
     static let spacesOrder = "order:spaces"
 
     static func spaceKey(_ id: UUID) -> String { "space:" + id.uuidString }
@@ -479,6 +483,7 @@ enum SyncItems {
     /// Whether this build can read an item: only those can be found missing
     /// here and so deleted everywhere.
     static func understood(_ key: String, _ text: String) -> Bool {
+        if key == bookmarksCollection { return SyncMerge.value(UUID.self, text) != nil }
         if key.hasPrefix("space:") { return SyncMerge.value(SyncedSpace.self, text) != nil }
         if key.hasPrefix("gradient:") { return SyncMerge.value(SpaceGradient.self, text)?.usable == true }
         if key.hasPrefix("strength:") { return strength(text) != nil }
