@@ -97,6 +97,7 @@ ordered out, never in, and after the steps that make a browser or bring one
 back, every window is checked to be off screen.
 """
 import plistlib
+import os
 import subprocess
 import sys
 import time
@@ -111,6 +112,7 @@ import split_view as sv  # noqa: E402
 sv.use("link-chooser")
 first = {}  # path -> the Cookie header its first request was sent
 hits = {}  # path -> how many times it was asked for
+last = {}  # path -> the Cookie header its latest request was sent
 
 
 class H(BaseHTTPRequestHandler):
@@ -118,6 +120,7 @@ class H(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         first.setdefault(path, self.headers.get("Cookie") or "")
         hits[path] = hits.get(path, 0) + 1
+        last[path] = self.headers.get("Cookie") or ""
         # A page that opens a window of its own as it loads (pop-ups are
         # allowed for 127.0.0.1, see seed), and pages with links to click,
         # each where the test knows to find it: on this site, or on
@@ -337,6 +340,34 @@ def test_window_a_page_opens_keeps_chosen_space(t, w):
     t.ok("Open in Search on that one moves it to Family",
          w.url("second") in window_in(ws, "Family").get("tabs", []), ws)
     little("close"); time.sleep(0.5)
+
+
+def test_open_in_names_space_and_moves(t, w):
+    # Family's small window: its pill names Family, and its menu the others.
+    link_in(w.url("moved"), w.family, True); time.sleep(1.5)
+    st = little()
+    t.ok("Open in names the space chosen", st.get("openIn") == "Open in Family", st.get("openIn"))
+    t.ok("and its menu lists every other space, not that one",
+         "Family" not in st.get("openInOthers", []) and {"Home", "Clients"} <= set(st.get("openInOthers", [])),
+         st.get("openInOthers"))
+    # The list under the chevron, in the window; Escape puts it away and
+    # leaves the window open.
+    c({"do": "little", "what": "spaces"})
+    t.ok("the chevron brings the list out", little().get("spacesOut") is True, little().get("spacesOut"))
+    if os.environ.get("LITTLE_PICTURE"):
+        c({"do": "little", "what": "picture", "path": os.environ["LITTLE_PICTURE"]})
+    c({"do": "little", "what": "escape"}); time.sleep(0.3)
+    st = little()
+    t.ok("Escape puts the list away, not the window",
+         st.get("spacesOut") is False and w.url("moved") in st.get("littles", []), (st.get("spacesOut"), st.get("littles")))
+    # Another space from the menu: into Clients' window, with its sign-ins.
+    c({"do": "little", "what": "keepIn", "space": w.clients}); time.sleep(1.5)
+    ws = windows()["windows"]
+    t.ok("picking Clients from the menu moves the page there",
+         w.url("moved") in window_in(ws, "Clients").get("tabs", []) and w.url("moved") not in window_in(ws, "Family").get("tabs", [])
+         and little()["littles"] == [], ws)
+    t.ok("reopened with Clients' sign-ins", hits.get(w.path("moved")) == 2 and last.get(w.path("moved")) == "who=clients",
+         (hits.get(w.path("moved")), last.get(w.path("moved"))))
 
 
 def test_new_tabs_from_small_window_keep_chosen_space(t, w):
@@ -743,6 +774,9 @@ def test_one_space_opens_as_today(t):
     link(url); time.sleep(1)
     t.ok("with one space in all: a link opens in its small window, unasked",
          little()["littles"] == [url] and chooser().get("shown") is False, (little()["littles"], chooser()))
+    st = little()
+    t.ok("and it says Open in Search, with no menu", st.get("openIn") == "Open in Search" and st.get("openInOthers") == [],
+         (st.get("openIn"), st.get("openInOthers")))
 
 
 MAILTO = "mailto:a@example.com?subject=Hi"
@@ -828,6 +862,7 @@ def run(t, tag, one_window):
     test_keep_keeps_chosen_space(t, w)
     test_link_in_tab_uses_chosen_space(t, w)
     test_window_a_page_opens_keeps_chosen_space(t, w)
+    test_open_in_names_space_and_moves(t, w)
     test_new_tabs_from_small_window_keep_chosen_space(t, w)
     test_keep_with_gone_space_asks_again(t, w)
     test_link_in_gone_space_opens_nothing(t, w)
