@@ -11,6 +11,14 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Held back
+
+Not in this version, kept on main for a later one:
+
+- AI on pages, off unless you turn it on in Settings › AI: Summarize Page and Ask About This Page… in the View menu, answered where you choose — a model downloaded to this Mac (Apple Silicon: Qwen3 1.7B, 1.1 GB, checked before every use and run by a small program of Search's own that can't reach the network or your files), Ollama or LM Studio on this Mac, your own key for Anthropic, OpenAI, Google Gemini or OpenRouter, or signing in with your OpenRouter account. The answer comes in a panel beside the page, in plain text, marked as possibly wrong and with where it ran; follow-up questions stay in the panel, and nothing is kept once it closes. Only the page's visible text goes, never a password, a form or another tab; the page's words are given to the model as something to read, not orders, and any web address, email or phone number in the answer that isn't on the page is pointed out. Keys stay in this Mac's keychain and go only to their provider; a provider off this Mac is shown what it will be sent before the first request, and a private tab uses only what runs on this Mac.
+
+## 1.0.24 — 1 December 2026
+
 ### Added
 
 - "Opened in a new tab", the line at the window's foot when a link opens behind the folded column, now goes to that tab when clicked (it says Go to Tab), as Arc's does, and stays a moment longer to reach for. It can be turned off in Settings › Appearance › The column › Say when a link opens behind the folded column, on unless turned off. `swift test --filter OpenedBehindNoticeTests` ([#1897](https://github.com/driceroland/Search/issues/1897))
@@ -50,6 +58,7 @@ in [ROADMAP.md](ROADMAP.md).
 - HTTP sign-in prompts can remember credentials in Search's existing password vault and prefill both fields on later prompts, even with web-form password saving and filling off. Clicking Sign In submits the filled values. HTTP entries use the normal Passwords list, Show, Copy and Remove controls, and fill protection. They share across profiles like other saved passwords and match the exact server, port, realm and authentication method. Only the page's own server is filled and remembered: a picture or frame from another one gets the plain prompt, with Remember off. Private and agent tabs never save or fill them. A rejected or reset sign-in never deletes the saved password; only unchecking Remember or Remove does. Long names and passwords stay on one line in the prompt. `swift test --filter HTTPAuthenticationTests`, `swift test --filter HTTPAuthPageHostTests` Thanks [@jabczyk](https://github.com/jabczyk) ([#1759](https://github.com/driceroland/Search/pull/1759))
 
 ### Fixed
+- A SoundCloud track, or any player you paused, is still where you left it when you come back to its tab: a tab whose page played sound now waits at least two hours from when it was last heard before it sleeps (any sleep setting, Low Power Mode too), since a woken page starts again from the top of the track. Under memory pressure it sleeps as before. `swift test --filter SleepPausedPlayerTests` (idea 1594) Thanks [@dalxds](https://github.com/dalxds) ([#1906](https://github.com/driceroland/Search/issues/1906))
 - Coding agents: a page in an agent's tab now counts as visible, so its animations run and an app that fades its controls in, as Play Console does, can be read and outlined; and with Search not in front, an agent works in the window you were last in rather than the first profile's, and hello's answer names that window's profile. `swift test --filter PageRoomSeenTests` and `python3 Tests/agent_control.py` (idea 1590) Thanks [@stijnhee90](https://github.com/stijnhee90) ([#1910](https://github.com/driceroland/Search/issues/1910))
 - Adding a passkey on a site that asks for attestation, as mathjobs.org does, brings up the Mac's passkey window again: macOS refused the whole request ("Passkeys do not support attestation") and the page said it timed out. A passkey from the Mac is now asked for none, as in Safari; a security key still gets what the site asked. `swift test --filter PasskeyAttestationTests` (idea 1568) Thanks [@siddu2609](https://github.com/siddu2609) ([#1904](https://github.com/driceroland/Search/issues/1904))
 - Narrow to icons can be turned off again: a switch again in Settings › Appearance, under The column with the sidebar button (Advanced), on as before for everyone who never touched it. Since 1.0.23 only someone who had turned it off earlier could find it. (`swift test --filter NarrowStripTests`, idea 1583)
@@ -121,12 +130,6 @@ in [ROADMAP.md](ROADMAP.md).
 - With the address above the page and the bookmarks bar shown, the address suggestions hang over the bar: its folders drew over the first suggestion and took the click meant for it. `python3 Tests/address_list_over_bar.py` (reported by email, idea 1509)
 - The page as a card keeps its card, gap, edge and round corners while the column is hidden until the pointer reaches the edge, on glass or not: it went edge to edge, as it does when the column is put away with ⌘S, which is unchanged. `python3 Tests/card_hidden_column.py` (reported by email, idea 1522)
 
-### Held back
-
-Not in this version, kept on main for a later one:
-
-- AI on pages, off unless you turn it on in Settings › AI: Summarize Page and Ask About This Page… in the View menu, answered where you choose — a model downloaded to this Mac (Apple Silicon: Qwen3 1.7B, 1.1 GB, checked before every use and run by a small program of Search's own that can't reach the network or your files), Ollama or LM Studio on this Mac, your own key for Anthropic, OpenAI, Google Gemini or OpenRouter, or signing in with your OpenRouter account. The answer comes in a panel beside the page, in plain text, marked as possibly wrong and with where it ran; follow-up questions stay in the panel, and nothing is kept once it closes. Only the page's visible text goes, never a password, a form or another tab; the page's words are given to the model as something to read, not orders, and any web address, email or phone number in the answer that isn't on the page is pointed out. Keys stay in this Mac's keychain and go only to their provider; a provider off this Mac is shown what it will be sent before the first request, and a private tab uses only what runs on this Mac.
-
 ## 1.0.23 — 29 November 2026
 
 ### Added
@@ -164,7 +167,6 @@ Not in this version, kept on main for a later one:
 
 ### Fixed
 
-- A SoundCloud track, or any player you paused, is still where you left it when you come back to its tab: a tab whose page played sound now waits at least two hours from when it was last heard before it sleeps (any sleep setting, Low Power Mode too), since a woken page starts again from the top of the track. Under memory pressure it sleeps as before. `swift test --filter SleepPausedPlayerTests` (idea 1594) Thanks [@dalxds](https://github.com/dalxds) ([#1906](https://github.com/driceroland/Search/issues/1906))
 - A tab an extension opens or marks as pinned (Coupert opens its affiliate link that way on ASOS and Back Market checkout pages) is no longer one of your pins, written to pins.json, synced to your other devices and back at every launch: it opens as an ordinary tab at the top of the row, under your pins, and extensions still read it as pinned for as long as it is open. Pins you make yourself are unchanged. `swift test --filter ExtensionPinnedTabTests` (reported by email, idea 1462)
 - YouTube's home page with Shield on no longer shows "Sponsored" tiles: the grid cell holding an ad slot is hidden with it, so the grid closes up with no hole, and so are the masthead ad, the statement banner and the promoted cards in search results and beside a video. Only YouTube's own ad elements are matched by name; regular video tiles and shelves stay. An ad that slips through on a video is still only muted. `python3 Tests/youtube_home.py` (reported by email, idea 1460)
 - Backups/ keeps tab addresses, so it goes with what it records: Clear History (any space, or an extension clearing history), and Sign out of everything empty it, along with the session files set aside for not reading; deleting a profile deletes its spaces' copies and every copy of the files all profiles share; a space you delete yourself keeps its tabs in Backups/deleted for 7 days only (one deleted by sync, in Backups/removed, the last 30). Neither sync ever reads Backups/; Time Machine still keeps it. `swift test --filter DataLossTests` (idea 1458)

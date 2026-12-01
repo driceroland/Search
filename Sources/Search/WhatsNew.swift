@@ -260,6 +260,29 @@ enum WhatsNew {
 
     /// Newest first. A release fills in its counts, settings and lines.
     static let releases: [Release] = [
+        Release(version: "1.0.24", changes: 35, fixes: 70,
+                settings: ["tabs.privateWindow", "spaces.spread", "tabs.closeWindowWithPage", "tabs.keysLeaveOutPins",
+                           "tabs.dropOnto", "extensions.atAddress", "sidebar.foldStays", "window.squareFolded",
+                           "bookmarks.fromMenu", "general.exportBookmarks", "sidebar.narrowIcons"],
+                lines: [
+                    "Go to a selected address from a page's right-click menu, and Share… for a tab.",
+                    "History › Clear… clears the last hour, today, or all of it.",
+                    "A small window names the space it opens in, and can send its page to another.",
+                    "A × on the ⌃Tab switcher's card, and a red mark on tabs in a call.",
+                    "Narrow to icons has its switch back, under Advanced.",
+                ],
+                highlights: [
+                    Highlight(symbol: "eye.slash", title: "Private tabs in their own window",
+                              text: "Turn it on in Settings › Tabs, and every private tab goes to one private window."),
+                    Highlight(symbol: "rectangle.split.3x1", title: "Every space side by side",
+                              text: "A button at the column's foot lays all your spaces out as panels."),
+                    Highlight(symbol: "music.note", title: "Music plays on",
+                              text: "A song in a tab behind another goes on to the next, and a paused one keeps its place."),
+                    Highlight(symbol: "video", title: "Calls keep going",
+                              text: "Google Meet no longer freezes when another app covers Search."),
+                    Highlight(symbol: "xmark.octagon", title: "No crash on ⌘W",
+                              text: "Closing tabs that are still loading is safe again."),
+                ]),
         Release(version: "1.0.23", changes: 27, fixes: 62,
                 settings: ["sidebar.roomy", "fold.loadingLine", "address.place", "pins.folderPeek", "pins.crossDeletes",
                            "tabs.doubleClickTitleBar", "sites.keep", "news.note"],
@@ -438,6 +461,35 @@ enum WhatsNew {
 
     /// Newest first.
     static let notes: [Notes] = [
+        Notes(
+            version: "1.0.24", date: "1 December 2026",
+            headline: "Private windows, every space side by side, and your fixes.",
+            new: [
+                "Private tabs in a window of their own, and New Private Tab in the Dock's menu.",
+                "Every space side by side, each a panel of its own.",
+                "Go to a selected address from the right-click menu, Share… for a tab, and History › Clear… for a time range.",
+                "File › Export Bookmarks…, folders of the sidebar's bookmarks opening in place, and Bookmark This Page in the right-click menu.",
+                "Pinned extensions in your own order, or at the address as in Arc.",
+                "⌘W closing the window with its last page, tab keys leaving out pinned tabs, a tab dropped onto another to split them, each off until you turn it on.",
+                "Your own filters and site exceptions for Shield, and switching profiles from AppleScript.",
+            ],
+            better: [
+                "A small window names the space it opens in, and can send its page to another.",
+                "The ⌃Tab switcher has a × on its card and marks tabs in a call.",
+                "Feeds and other XML files are drawn as a tree.",
+                "Narrow to icons has its switch back, under Advanced.",
+            ],
+            fixed: [
+                "A crash closing tabs still loading with ⌘W.",
+                "Music in a tab behind another stopping between songs, and a paused player losing its place.",
+                "Google Meet's mini window and calls freezing with the window covered.",
+                "A tab waking signed out, and sound going on after the last window closed.",
+                "Return sending a message while typing Chinese or Japanese on Threads.",
+                "A small window pulling you off a full-screen app, and frames round pinned icons.",
+                "Adding a passkey on sites that ask for attestation, and Bitwarden's popup cut short.",
+                "An update that wouldn't install being downloaded every hour.",
+            ]
+        ),
         Notes(
             version: "1.0.23", date: "29 November 2026",
             headline: "Signed in after a relaunch, your spaces and pins safer with iCloud, lighter scrolling and much faster agents.",
