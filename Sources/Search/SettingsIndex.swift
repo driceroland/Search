@@ -414,6 +414,10 @@ enum SettingsIndex {
               title: "New tabs are private", detail: "⌘T, the + button and ⌘N open a private tab",
               more: "With private tabs in a separate window, they open there. Pinned tabs, the tabs brought back at launch, links from a regular tab and New Tab in Group stay as they are.",
               keys: ["tabs.newPrivate"], words: ["private browsing", "incognito", "always private", "private mode"], within: "tabs.newPlace"),
+        .init(id: "tabs.newEveryTime", group: "newtabs", icon: "plus.square.on.square",
+              title: "⌘T always opens another tab", detail: "Even with an empty new tab open, as in Safari",
+              more: "Off, ⌘T goes to the empty new tab you already have, so no row of empty tabs builds up. Either way, a new tab you typed something in keeps it, and ⌘T opens another beside it.",
+              keys: ["tabs.newEveryTime"], words: ["cmd t", "new tab", "empty tab", "blank tab", "another tab", "safari", "reuse"], within: "tabs.newPlace"),
         .init(id: "tabs.frontBeside", group: "newtabs", icon: "arrow.turn.down.right",
               title: "Links opened in front go beside their page", detail: "A link that opens a new tab lands right after the tab it came from",
               more: "In the order you click them, as ⌘-clicks do, while you go back and forth between the page and the tabs it opened. Going to any other tab starts again right after the page.",
@@ -848,6 +852,10 @@ enum SettingsIndex {
               title: "Backspace goes back", detail: "⌫ goes back a page and ⇧⌫ forward, as older browsers did",
               more: "Only when you aren't typing in a field or editable text, and with no other key held. Off, as in Safari: ⌘[ goes back.",
               keys: ["keys.backspaceBack"], words: ["backspace", "delete key", "back", "previous page", "go back", "history", "keyboard"], advanced: true, within: "mouse.habits"),
+        .init(id: "keys.escapeStops", group: "mouse", icon: "escape",
+              title: "Escape stops a page that is loading", detail: "As the ✕ in place of reload does, or ⌘.",
+              more: "Only once nothing else is up for Escape to put away: the address field, find, a peek or a panel go first. A page that has finished loading keeps Escape for itself.",
+              keys: ["keys.escapeStops"], words: ["escape", "esc", "stop", "stop loading", "cancel", "loading", "safari", "keyboard"], advanced: true, within: "mouse.habits"),
         .init(id: "autoscroll", group: "mouse", icon: "arrow.up.and.down.circle",
               title: "Scroll with the middle button", detail: "Click the wheel, then move the mouse to scroll, as on Windows",
               keys: ["autoscroll"], words: ["middle click", "autoscroll", "wheel"], advanced: true, within: "mouse.habits"),
@@ -1355,6 +1363,8 @@ extension SettingsIndex {
             "pins.peek": prefs.pinsPeek,
             "pins.linksNewTab": prefs.pinLinksOpenTabs,
             "keys.backspaceBack": prefs.backspaceGoesBack,
+            "keys.escapeStops": prefs.escapeStopsLoading,
+            "tabs.newEveryTime": prefs.newTabEveryTime,
             "links.peek": prefs.peekChoice.rawValue,
             "pages.120": prefs.fastPages.rawValue,
             "swipe.history": prefs.holdsHistory,
@@ -1411,6 +1421,12 @@ extension SettingsIndex {
         case "keys.backspaceBack":
             guard let on = value as? Bool else { return false }
             prefs.backspaceGoesBack = on
+        case "keys.escapeStops":
+            guard let on = value as? Bool else { return false }
+            prefs.escapeStopsLoading = on
+        case "tabs.newEveryTime":
+            guard let on = value as? Bool else { return false }
+            prefs.newTabEveryTime = on
         case "sidebar.slides":
             guard let on = value as? Bool else { return false }
             prefs.slidesColumn = on

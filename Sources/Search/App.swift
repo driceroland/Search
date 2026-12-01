@@ -2199,7 +2199,7 @@ struct ContentView: View {
                 browser.close(blank)
                 return true
             }
-            guard browser.editing, browser.active?.isBlank == false else { return false }
+            guard browser.editing, browser.active?.isBlank == false else { return browser.escapeStops() }
             browser.dismiss()
             return true
         }

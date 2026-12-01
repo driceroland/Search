@@ -238,6 +238,11 @@ final class SettingsIndexTests: XCTestCase {
         let both = SettingsIndex.drawnOnce(SettingsIndex.find("new tab"), Shared.prefs)
         XCTAssertTrue(both.contains { $0.id == "tabs.newPlace" })
         XCTAssertFalse(both.contains { $0.within == "tabs.newPlace" }, both.map(\.id).description)
+        // "close" found Keep the window when its last tab closes, with Close
+        // the window with its last page under it, and that line again (#1942).
+        let closing = SettingsIndex.drawnOnce(SettingsIndex.find("close"), Shared.prefs)
+        XCTAssertTrue(closing.contains { $0.id == "tabs.keepWindow" })
+        XCTAssertFalse(closing.contains { $0.id == "tabs.closeWindowWithPage" }, closing.map(\.id).description)
         let alone = SettingsIndex.drawnOnce(SettingsIndex.find("incognito"), Shared.prefs)
         XCTAssertTrue(alone.contains { $0.id == "tabs.privateWindow" })
         // A line its row leaves out, as things are set, is still found.
