@@ -77,13 +77,25 @@ enum Store {
         ))
     }
 
+    /// Personal's persistent store on a custom root. The rootless install
+    /// keeps using WebKit's bundle-default store, as it always has.
+    static func personalWebsiteStoreIdentifier(root: URL? = userDataDirectory) -> UUID? {
+        guard let root else { return nil }
+        return websiteStoreIdentifier(probeStore(1), root: root)
+    }
+
     /// Cookies, sign-ins, caches. WebKit keeps its default store per bundle,
     /// not per folder, so a test run got every site already signed in — and
     /// "sign out of everything" in a test run signed the real browser out.
     /// A test run gets a store of its own, under a fixed name so it persists
     /// between probes the way the real one does. Wiping the test store is
-    /// then as safe as wiping its folder.
+    /// then as safe as wiping its folder. A custom root also gets its own
+    /// persistent store; with no custom root, production keeps WebKit's
+    /// bundle-default store.
     static var websites: WKWebsiteDataStore {
+        if let identifier = personalWebsiteStoreIdentifier() {
+            return WKWebsiteDataStore(forIdentifier: identifier)
+        }
         guard testing, !ownContainer else { return .default() }
         return WKWebsiteDataStore(forIdentifier: websiteStoreIdentifier(probeStore(1)))
     }
