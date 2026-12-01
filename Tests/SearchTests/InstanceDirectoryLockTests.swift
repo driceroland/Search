@@ -110,12 +110,13 @@ final class InstanceDirectoryLockTests: XCTestCase {
             .appendingPathComponent("Search-roots-\(UUID().uuidString)", isDirectory: true)
         let firstRoot = parent.appendingPathComponent("one", isDirectory: true)
         let secondRoot = parent.appendingPathComponent("two", isDirectory: true)
+        let sharedLockDirectory = parent.appendingPathComponent("Application Support", isDirectory: true)
         try FileManager.default.createDirectory(at: firstRoot, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: secondRoot, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: parent) }
 
-        guard case .owner(let first) = try InstanceDirectoryLock.claim(root: firstRoot, lockDirectory: firstRoot),
-              case .owner(let second) = try InstanceDirectoryLock.claim(root: secondRoot, lockDirectory: secondRoot) else {
+        guard case .owner(let first) = try InstanceDirectoryLock.claim(root: firstRoot, lockDirectory: sharedLockDirectory),
+              case .owner(let second) = try InstanceDirectoryLock.claim(root: secondRoot, lockDirectory: sharedLockDirectory) else {
             return XCTFail("Different roots should not contend")
         }
         withExtendedLifetime((first, second)) {}
