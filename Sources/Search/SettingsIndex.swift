@@ -126,6 +126,12 @@ enum SettingsIndex {
     }
     /// The lines of a row that holds several.
     static func lines(of row: String) -> [SettingsItem] { items.filter { $0.within == row } }
+    /// Found rows as the find field draws them: a line whose row was found
+    /// too is already drawn under it.
+    static func drawnOnce(_ found: [SettingsItem]) -> [SettingsItem] {
+        let ids = Set(found.map(\.id))
+        return found.filter { $0.within.map { !ids.contains($0) } ?? true }
+    }
     /// Every row a page draws, Advanced included: what the cut in half
     /// of 27 Nov 2026 counted.
     static var drawn: [SettingsItem] { items.filter { !$0.findOnly && $0.within == nil } }
