@@ -199,6 +199,10 @@ final class ApplePasswordsTests: XCTestCase {
         let numbered = try AppleMessages.readLoginNames(["STATUS": 0, "Entry_1": ["USR": "b", "sites": []],
                                                          "Entry_0": ["USR": "a", "sites": []]])
         XCTAssertEqual(numbered.map(\.user), ["a", "b"])
+        // Counted as numbers: Entry_10 comes after Entry_9, not after Entry_1.
+        var eleven: [String: Any] = ["STATUS": 0]
+        for n in 0...10 { eleven["Entry_\(n)"] = ["USR": "u\(n)", "sites": []] }
+        XCTAssertEqual(try AppleMessages.readLoginNames(eleven).map(\.user), (0...10).map { "u\($0)" })
         XCTAssertEqual(try AppleMessages.readLoginNames(["STATUS": 3]), [])
         XCTAssertThrowsError(try AppleMessages.readLoginNames(["STATUS": 9])) {
             XCTAssertEqual($0 as? ApplePasswordsError, .status(9))

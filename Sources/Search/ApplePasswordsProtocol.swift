@@ -579,10 +579,12 @@ enum AppleMessages {
         return answer
     }
 
-    /// The entries of an answer: under "Entries", or as Entry_0, Entry_1…
+    /// The entries of an answer: under "Entries", or as Entry_0, Entry_1…,
+    /// in the helper's order, counted as numbers (Entry_10 after Entry_9).
     private static func entries(_ answer: [String: Any]) -> [[String: Any]] {
         if let list = answer["Entries"] as? [[String: Any]] { return list }
-        return answer.keys.filter { $0.hasPrefix("Entry_") }.sorted().compactMap { answer[$0] as? [String: Any] }
+        return answer.keys.compactMap { key in key.hasPrefix("Entry_") ? Int(key.dropFirst(6)).map { ($0, key) } : nil }
+            .sorted { $0.0 < $1.0 }.compactMap { answer[$0.1] as? [String: Any] }
     }
 
     /// Names only. The helper's marker for a site you told never to save is
