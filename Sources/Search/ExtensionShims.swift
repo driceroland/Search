@@ -5082,16 +5082,21 @@ enum ExtensionShims {
         const extensionPages = (origins) => origins.some((o) => /^((chrome|webkit)-extension|file):/i.test(String(o)));
         // <all_urls> is reached as *://*/* once given (see Extensions.fence).
         const websites = (origins) => origins.map((o) => (o === "<all_urls>" ? "*://*/*" : o));
+        // A content-script site's permission remains granted while its
+        // native injection buffers are held only for pages actually open.
+        const nativeOrigins = (origins, retain = false) => origins.length ? native("permissions.nativeOrigins", [origins, retain]) : Promise.resolve([]);
         put(p, "contains", withCb(async ({ permissions = [], origins = [] }) => {
           origins = websites(origins);
           const { theirs, mine, unknown } = split(permissions);
           if (unknown.length || extensionPages(origins)) return false;
           if (mine.length) { const have = await granted(); if (!mine.every((m) => have.has(m))) return false; }
+          origins = await nativeOrigins(origins);
           return theirs.length || origins.length ? contains({ permissions: theirs, origins }) : true;
         }));
         put(p, "request", withCb(async ({ permissions = [], origins = [] }) => {
           const { theirs, mine, unknown } = split(permissions);
           if (unknown.length || extensionPages(origins)) return false;
+          origins = await nativeOrigins(origins, true);
           if (mine.length) {
             const have = await granted();
             const missing = mine.filter((m) => !have.has(m));
@@ -5118,12 +5123,31 @@ enum ExtensionShims {
         }));
         put(p, "getAll", (callback) => {
           const pr = (async () => {
-            const [all, have] = await Promise.all([getAll(), granted()]);
-            return { ...all, permissions: [...new Set([...(all.permissions || []), ...[...have].filter((m) => ours.has(m))])] };
+            const [all, have, content] = await Promise.all([getAll(), granted(), native("permissions.contentOrigins", [])]);
+            return { ...all, origins: [...new Set([...(all.origins || []), ...content])],
+              permissions: [...new Set([...(all.permissions || []), ...[...have].filter((m) => ours.has(m))])] };
           })();
           if (typeof callback !== "function") return pr;
           pr.then((v) => callback(v), (e) => withLastError(e, callback));
         });
+        for (const event of [p.onAdded, p.onRemoved]) {
+          if (!event || typeof event.addListener !== "function") continue;
+          const add = event.addListener.bind(event), remove = event.removeListener.bind(event);
+          const has = event.hasListener.bind(event), listeners = new Map();
+          put(event, "addListener", (listener) => {
+            if (listeners.has(listener)) return;
+            const wrapped = (change) => {
+              nativeOrigins(change.origins || []).then((origins) => {
+                if (origins.length || (change.permissions || []).length) listener({ ...change, origins });
+              }).catch(() => listener(change));
+            };
+            listeners.set(listener, wrapped); add(wrapped);
+          });
+          put(event, "removeListener", (listener) => {
+            remove(listeners.get(listener) || listener); listeners.delete(listener);
+          });
+          put(event, "hasListener", (listener) => has(listeners.get(listener) || listener));
+        }
         put(p, "remove", withCb(async ({ permissions = [], origins = [] }) => {
           const { theirs, mine } = split(permissions);
           if (mine.length) await native("permissions.remove", [mine]);
@@ -6873,6 +6897,19 @@ enum ExtensionShims {
             return nil
 
         // MARK: permissions Search grants itself
+        case "permissions.contentOrigins":
+            return ExtensionContentSites.logical(in: context).map(\.string).sorted()
+        case "permissions.nativeOrigins":
+            let retain = args.dropFirst().first as? Bool == true
+            return ((first as? [String]) ?? []).filter { text in
+                guard ExtensionContentSites.contains(text, in: context) else { return true }
+                if retain, let pattern = try? WKWebExtension.MatchPattern(string: text) {
+                    // Already logically granted at install: a later explicit
+                    // request takes ownership from frame-buffer maintenance.
+                    Extensions.grant(pattern, in: context)
+                }
+                return false
+            }
         case "permissions.granted":
             return Store.settings.stringArray(forKey: "extensions.granted.\(id)") ?? []
         case "permissions.request":

@@ -391,6 +391,7 @@ final class SidePanelPages: NSObject {
     func parkedCount(in browser: Browser) -> Int { parked[ObjectIdentifier(browser)]?.count ?? 0 }
 
     private func close(_ page: Page) {
+        if #available(macOS 15.4, *) { Extensions.shared.forgetContentSites(page.web) }
         page.web.stopLoading()
         page.web.navigationDelegate = nil
         page.web.uiDelegate = nil
@@ -408,6 +409,7 @@ final class SidePanelPages: NSObject {
         let configuration = Web.configuration(space: space, store: browser.panelStore(space))
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 380, height: 600), configuration: configuration)
+        if #available(macOS 15.4, *) { Extensions.shared.trackContentSites(web) }
         let delegate = SitePanelDelegate(browser: browser)
         delegate.watch(web)
         web.navigationDelegate = delegate
@@ -529,6 +531,7 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         arrived = webView.url
+        if #available(macOS 15.4, *) { Extensions.shared.contentDidCommit(webView) }
     }
 
     @objc(_webView:renderingProgressDidChange:)
@@ -551,10 +554,29 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if navigationAction.shouldPerformDownload { return decisionHandler(.cancel) }
-        guard navigationAction.targetFrame?.isMainFrame == true else { return decisionHandler(.allow) }
         let url = navigationAction.request.url
-        if PanelSites.allowed(url) || url?.scheme?.lowercased() == "about" { return decisionHandler(.allow) }
-        decisionHandler(.cancel)
+        let main = navigationAction.targetFrame?.isMainFrame == true
+        guard !main || PanelSites.allowed(url) || url?.scheme?.lowercased() == "about" else {
+            return decisionHandler(.cancel)
+        }
+        if #available(macOS 15.4, *), let frame = navigationAction.targetFrame {
+            Extensions.shared.contentWillNavigate(webView, to: url, frame: frame) {
+                decisionHandler(Extensions.shared.contentViewIsOpen(webView) ? .allow : .cancel)
+            }
+        } else { decisionHandler(.allow) }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if let http = response.response as? HTTPURLResponse, (300...399).contains(http.statusCode) {
+            return decisionHandler(.allow)
+        }
+        guard response.canShowMIMEType else { return decisionHandler(.cancel) }
+        if #available(macOS 15.4, *), let frame = ExtensionContentSites.responseFrame(response) {
+            Extensions.shared.contentWillNavigate(webView, to: response.response.url, frame: frame) {
+                decisionHandler(Extensions.shared.contentViewIsOpen(webView) ? .allow : .cancel)
+            }
+        } else { decisionHandler(.allow) }
     }
 
     /// A link to a new window: a tab, after a click in the panel.

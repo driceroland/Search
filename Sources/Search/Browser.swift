@@ -9645,7 +9645,12 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
                 PrivacySignal.apply(to: preferences, shy: shy)
                 HTTPSFirst.apply(to: preferences, for: url)
             }
-            decisionHandler(policy, preferences)
+            if #available(macOS 15.4, *), policy == .allow, let frame = action.targetFrame,
+               let tab = self?.popupTab(for: webView) {
+                Extensions.shared.contentWillNavigate(tab, to: action.request.url, frame: frame) {
+                    decisionHandler(tab.built === webView ? .allow : .cancel, preferences)
+                }
+            } else { decisionHandler(policy, preferences) }
         }
     }
 
@@ -10321,7 +10326,13 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             }
             return
         }
-        decisionHandler(response.canShowMIMEType ? .allow : .download)
+        if #available(macOS 15.4, *), response.canShowMIMEType,
+           let tab = popupTab(for: webView), let frame = ExtensionContentSites.responseFrame(response) {
+            // The final response may have crossed origins through redirects.
+            Extensions.shared.contentWillNavigate(tab, to: response.response.url, frame: frame) {
+                decisionHandler(tab.built === webView ? .allow : .cancel)
+            }
+        } else { decisionHandler(response.canShowMIMEType ? .allow : .download) }
     }
 
     func webView(
@@ -10864,6 +10875,9 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if #available(macOS 15.4, *), let tab = popupTab(for: webView) {
+            Extensions.shared.contentDidCommit(tab, to: webView.url)
+        }
         SessionCookies.activity(in: webView.configuration.websiteDataStore)
         // Another page now: what the one before was asked goes with it.
         // (Not at the start of a load: WebKit opens the connection before

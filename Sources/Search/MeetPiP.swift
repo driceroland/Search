@@ -354,8 +354,8 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
         self.auto = auto
         self.host = host
         self.browser = browser
-        // None of the opener's scripts or handlers: a page of the site's own
-        // to draw into, nothing of Search's in it.
+        // No opener scripts or handlers. This view gets only its own
+        // isolated content-site lifecycle relay below.
         configuration.userContentController = WKUserContentController()
         web = MeetPiPWebView(frame: .zero, configuration: configuration)
         let screen = (browser.window?.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
@@ -384,6 +384,7 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
         panel.delegate = self
         web.navigationDelegate = self
         web.uiDelegate = self
+        if #available(macOS 15.4, *) { Extensions.shared.trackContentSites(web) }
         web.autoresizingMask = [.width, .height]
         web.frame = panel.contentView?.bounds ?? .zero
         panel.contentView?.addSubview(web)
@@ -416,6 +417,7 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
     func close() {
         guard !closing else { return }
         closing = true
+        if #available(macOS 15.4, *) { Extensions.shared.forgetContentSites(web) }
         Self.all.removeAll { $0 === self }
         panel.delegate = nil
         panel.orderOut(nil)
@@ -436,9 +438,32 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         // Its own blank page only, and the frames the site puts in it.
-        guard action.targetFrame?.isMainFrame ?? true else { return decisionHandler(.allow) }
-        let target = action.request.url?.absoluteString ?? ""
-        decisionHandler(target.isEmpty || target == "about:blank" ? .allow : .cancel)
+        if action.targetFrame?.isMainFrame ?? true {
+            let target = action.request.url?.absoluteString ?? ""
+            guard target.isEmpty || target == "about:blank" else { return decisionHandler(.cancel) }
+        }
+        if #available(macOS 15.4, *), let frame = action.targetFrame {
+            Extensions.shared.contentWillNavigate(webView, to: action.request.url, frame: frame) {
+                decisionHandler(Extensions.shared.contentViewIsOpen(webView) ? .allow : .cancel)
+            }
+        } else { decisionHandler(.allow) }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if let http = response.response as? HTTPURLResponse, (300...399).contains(http.statusCode) {
+            return decisionHandler(.allow)
+        }
+        guard response.canShowMIMEType else { return decisionHandler(.cancel) }
+        if #available(macOS 15.4, *), let frame = ExtensionContentSites.responseFrame(response) {
+            Extensions.shared.contentWillNavigate(webView, to: response.response.url, frame: frame) {
+                decisionHandler(Extensions.shared.contentViewIsOpen(webView) ? .allow : .cancel)
+            }
+        } else { decisionHandler(.allow) }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if #available(macOS 15.4, *) { Extensions.shared.contentDidCommit(webView) }
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,

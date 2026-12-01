@@ -1258,6 +1258,27 @@ final class Bench {
             answer(["quitting": true])
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NSApp.terminate(nil) }
 
+        case "content-sites":
+            guard Store.testing else { answer(["error": "content-sites only works on a --test run"]); return }
+            if #available(macOS 15.4, *) {
+                let manager = Extensions.shared
+                if let missing = request["missingKey"] as? Bool { manager.contentForceMissingKey = missing }
+                if let id = request["grant"] as? String, let context = manager.contexts[id],
+                   let text = request["pattern"] as? String, let pattern = try? WKWebExtension.MatchPattern(string: text) {
+                    Extensions.grant(pattern, in: context)
+                }
+                let counts = manager.contentSiteCounts
+                answer(["turns": counts.turns, "refreshes": counts.refreshes,
+                        "writes": counts.writes, "scans": counts.scans,
+                        "owners": manager.contentSites.values.filter { $0.web != nil }.count,
+                        "auxiliary": manager.contentAuxiliaryViews.allObjects.count,
+                        "independent": manager.contentSiteIndependentGrants.values.reduce(0) { $0 + $1.count },
+                        "automatic": manager.contentSiteGrants.values.reduce(0) { $0 + $1.count },
+                        "frames": manager.contentSites.values.reduce(0) { $0 + $1.frames.count },
+                        "pending": manager.contentSites.values.reduce(0) { $0 + $1.pending.count }])
+                if request["reset"] as? Bool == true { manager.contentSiteCounts = .init() }
+            } else { answer(["error": "extensions unavailable"]) }
+
         case "alive":
             // What is still in memory: tabs, their page views, and the web
             // processes those views run in, against what the rows hold. A
@@ -4744,6 +4765,13 @@ final class Bench {
             let windows = MeetPiPWindow.all
             let n = request["n"] as? Int ?? 0
             switch request["action"] as? String ?? "state" {
+            case "fixture":
+                guard let tab = browser.active else { answer(["error":"no active tab"]); return }
+                let configuration = Web.configuration()
+                let fixture = MeetPiPWindow(opener: tab, browser: browser, configuration: configuration,
+                                            size: NSSize(width: 300, height: 300), host: "local fixture", auto: false)
+                fixture.web.loadHTMLString("<!doctype html><html><body>fixture</body></html>", baseURL: nil)
+                answer(["open": MeetPiPWindow.all.count])
             case "eval":
                 guard windows.indices.contains(n), let js = request["js"] as? String else { answer(["error": "no window \(n)"]); return }
                 windows[n].web.evaluateJavaScript(js) { value, error in
