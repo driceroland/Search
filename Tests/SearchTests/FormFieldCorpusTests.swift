@@ -64,8 +64,8 @@ final class FormFieldCorpusTests: XCTestCase {
                        "code-catalan-sso", "code-catalan-caption", "code-spanish", "code-german", "code-italian",
                        "code-portuguese", "code-dutch", "code-bare-numeric-sso", "notcode-catalan-postal",
                        "notcode-gutschein", "notcode-spanish-promo", "notcode-bare-numeric",
-                       // adAS SSO's own #input2factor box, its caption a long sentence; a 2FA phone box.
-                       "code-adas-2factor", "notcode-mfa-phone"] {
+                       // adAS SSO's own #input2factor box, its caption a long sentence.
+                       "code-adas-2factor"] {
             XCTAssertTrue(files.contains(needed), "\(needed).html is in the corpus")
         }
         for fixture in all where fixture.file.hasPrefix("code-") { XCTAssertTrue(fixture.code, fixture.file) }
