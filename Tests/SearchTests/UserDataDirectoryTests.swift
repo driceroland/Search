@@ -32,6 +32,34 @@ final class UserDataDirectoryTests: XCTestCase {
         XCTAssertThrowsError(try UserDataDirectory.parse(["Search", "--user-data-dir=/tmp/data"], workingDirectory: cwd))
     }
 
+    func testPrepareCreatesMissingNestedRootAndAcceptsExistingDirectory() throws {
+        let parent = FileManager.default.temporaryDirectory
+            .appendingPathComponent("search-user-data-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let root = parent.appendingPathComponent("nested/data", isDirectory: true)
+
+        let prepared = try UserDataDirectory.prepare(root)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: prepared.path, isDirectory: nil))
+        var isDirectory: ObjCBool = false
+        XCTAssertTrue(FileManager.default.fileExists(atPath: prepared.path, isDirectory: &isDirectory))
+        XCTAssertTrue(isDirectory.boolValue)
+        XCTAssertEqual(try UserDataDirectory.prepare(root).path, prepared.path)
+    }
+
+    func testPrepareRejectsExistingRegularFile() throws {
+        let parent = FileManager.default.temporaryDirectory
+            .appendingPathComponent("search-user-data-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        let file = parent.appendingPathComponent("not-a-directory")
+        try Data("file".utf8).write(to: file)
+
+        XCTAssertThrowsError(try UserDataDirectory.prepare(file)) { error in
+            XCTAssertEqual(error as? UserDataDirectory.ArgumentError, .notDirectory(file.path))
+        }
+    }
+
     func testWebKitStoreIdentifiersAreStableAndRootScoped() {
         let id = UUID(uuidString: "00000000-0000-0000-0000-000000000123")!
         let first = URL(fileURLWithPath: "/tmp/first")
