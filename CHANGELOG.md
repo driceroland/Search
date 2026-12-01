@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+
+- Close Tab in a pinned tab's right-click menu (and Close N Tabs for picked pins) is now disabled when the pin is already asleep and at its resting address, matching Put to Sleep and avoiding a dead menu item when only Delete removes the pin. `swift test --filter PinRowCrossTests` ([#1914](https://github.com/driceroland/Search/issues/1914))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
