@@ -198,7 +198,7 @@ additively:
   pins), the folder sync (it may be on beside this one: that Mac then
   carries pins, spaces, bookmarks and settings between the two), a space's
   downloads folder.
-- **History, passwords, site data, private tabs: never synced.**
+- **History, passwords, cookies, site data, private tabs: never synced.**
 
 ## Where this lives
 
