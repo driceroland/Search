@@ -209,6 +209,66 @@ final class PopupGestureTests: XCTestCase {
         XCTAssertFalse(permission.take(origin: "same", mainFrame: true, now: 20.1))
     }
 
+    /// #1888: a window a page opens for a press with ⌘ held — a
+    /// palette's ⌘↵, a row's ⌘-click — goes behind, as a ⌘-clicked link's
+    /// tab does; ⇧ as well brings it forward, for the middle button too.
+    func testCommandSendsTheWindowBehindUnlessShift() {
+        var gesture = PopupGesture()
+        gesture.record(origin: "a", kind: "input", now: 1)
+        XCTAssertFalse(gesture.behind)
+        gesture.record(origin: "a", kind: "input", command: true, now: 2)
+        XCTAssertTrue(gesture.behind)
+        // The click that follows the ⌘ press is the same interaction.
+        gesture.record(origin: "a", kind: "click", now: 2.1)
+        XCTAssertTrue(gesture.behind)
+        gesture.record(origin: "a", kind: "input", command: true, shift: true, now: 3)
+        XCTAssertFalse(gesture.behind)
+        gesture.record(origin: "a", kind: "middle", now: 4)
+        XCTAssertTrue(gesture.behind)
+        gesture.record(origin: "a", kind: "middle", shift: true, now: 5)
+        XCTAssertFalse(gesture.behind)
+        // An assistive click on its own, with ⌘: behind as well.
+        gesture.record(origin: "b", kind: "click", command: true, now: 9)
+        XCTAssertTrue(gesture.behind)
+    }
+
+    func testRelayReadsTheKeysHeldFromItsMessage() {
+        func read(_ body: String) -> String? {
+            PopupGestureRelay.read(body).map { "\($0.kind) \($0.command) \($0.shift)" }
+        }
+        XCTAssertEqual(read("input"), "input false false")
+        XCTAssertEqual(read("input+cmd"), "input true false")
+        XCTAssertEqual(read("middle+cmd+shift"), "middle true true")
+        XCTAssertEqual(read("click+shift"), "click false true")
+        XCTAssertNil(read("other+cmd"))
+        XCTAssertNil(read("input+opt"))
+    }
+
+    func testRelaySaysWhichKeysWereHeld() throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript("""
+        var sent = [], listeners = {};
+        var window = { webkit: { messageHandlers: { officePopupGesture: {
+          postMessage: function (kind) { sent.push(kind); }
+        } } } };
+        function addEventListener(type, callback) { listeners[type] = callback; }
+        """)
+        context.evaluateScript(PopupGestureRelay.script)
+        context.evaluateScript("""
+        listeners.keydown({ type: 'keydown', key: 'Meta', metaKey: true, isTrusted: true });
+        listeners.keydown({ type: 'keydown', key: 'Enter', metaKey: true, isTrusted: true });
+        listeners.keyup({ type: 'keyup', key: 'Enter', isTrusted: true });
+        listeners.keydown({ type: 'keydown', key: 'Enter', metaKey: true, shiftKey: true, isTrusted: true });
+        listeners.keyup({ type: 'keyup', key: 'Enter', isTrusted: true });
+        listeners.mousedown({ type: 'mousedown', button: 0, metaKey: true, isTrusted: true });
+        listeners.mousedown({ type: 'mousedown', button: 1, shiftKey: true, isTrusted: true });
+        listeners.mousedown({ type: 'mousedown', button: 0, metaKey: true, isTrusted: false });
+        """)
+        XCTAssertEqual(context.evaluateScript("JSON.stringify(sent)")?.toString(),
+                       #"["input+cmd","input+cmd+shift","input+cmd","middle+shift"]"#)
+        XCTAssertNil(context.exception)
+    }
+
     func testRelayIgnoresRepeatedKeysAndSyntheticEvents() throws {
         let context = try XCTUnwrap(JSContext())
         context.evaluateScript("""
