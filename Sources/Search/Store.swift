@@ -246,16 +246,16 @@ enum Store {
     /// — moves to the new name the first time the new name runs, and the
     /// settings are copied across. Nothing is left to be lost.
     static let folder: URL = {
-        if let userDataDirectory { return userDataDirectory }
         let support = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let home = support.appendingPathComponent(world.map { "Search (\($0))" } ?? "Search", isDirectory: true)
-        let root = userDataDirectory ?? home
-        if !testing {
-            // The default lock sits beside Search so it does not create the
-            // new folder before the one-time move from Office Browser below.
-            InstanceCoordinator.start(root: root, lockDirectory: userDataDirectory ?? support)
-        }
+        let root = coordinatedFolder(
+            userDataDirectory: userDataDirectory,
+            defaultFolder: home,
+            defaultLockDirectory: support,
+            testing: testing
+        )
+        if userDataDirectory != nil { return root }
         if !testing {
             let old = support.appendingPathComponent("Office Browser", isDirectory: true)
             let files = FileManager.default
@@ -263,8 +263,27 @@ enum Store {
                 try? files.moveItem(at: old, to: home)
             }
         }
-        return home
+        return root
     }()
+
+    /// Picks the active root and claims it before any caller reads or writes
+    /// its files. The coordination closure keeps the path testable without
+    /// starting or exiting a second app process in unit tests.
+    static func coordinatedFolder(
+        userDataDirectory: URL?,
+        defaultFolder: URL,
+        defaultLockDirectory: URL,
+        testing: Bool,
+        coordinate: (URL, URL) -> Void = InstanceCoordinator.start
+    ) -> URL {
+        let root = userDataDirectory ?? defaultFolder
+        if !testing {
+            // The default lock sits beside Search so it does not create the
+            // new folder before the one-time move from Office Browser below.
+            coordinate(root, userDataDirectory ?? defaultLockDirectory)
+        }
+        return root
+    }
 
     static func file(_ name: String) -> URL {
         folder.appendingPathComponent(name)
