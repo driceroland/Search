@@ -1,7 +1,8 @@
 import WebKit
 
-/// Only content-script hosts of live frames need native injection buffers.
-/// Explicit host permissions remain available to the worker from launch.
+/// Defer native injection buffers only for eligible content-only extensions.
+/// Background/API-capable extensions and declared extension UI retain eager
+/// host grants; their requests must work even without an open website.
 @available(macOS 15.4, *)
 @MainActor
 enum ExtensionContentSites {
@@ -26,17 +27,27 @@ enum ExtensionContentSites {
         var shy: Set<String> = []
     }
 
+    @MainActor
     final class Page {
+        let id: UUID
         weak var tab: Tab?
+        weak var web: WKWebView?
+        let shy: Bool
         var frames: [String: Frame] = [:]
         var pending: [String: Frame] = [:]
         var held: [String: Int] = [:]
+        var retireFallbacks: Set<String> = []
         var generation = 0
         var scanning = false
         var scanQueued = false
         var scanAgain = false
         var ready: [() -> Void] = []
-        init(_ tab: Tab) { self.tab = tab }
+        init(_ tab: Tab) {
+            id = tab.id; self.tab = tab; web = tab.built; shy = tab.shy
+        }
+        init(_ web: WKWebView) {
+            id = UUID(); self.web = web; shy = !web.configuration.websiteDataStore.isPersistent
+        }
         var hosts: Set<String> { Set((Array(frames.values) + Array(pending.values)).compactMap(\.host)) }
     }
 
@@ -66,9 +77,32 @@ enum ExtensionContentSites {
     private static let declarations = NSMapTable<WKWebExtensionContext, Patterns>(
         keyOptions: .weakMemory, valueOptions: .strongMemory)
 
+    /// Fetch has no separate permission. Any background script can use it;
+    /// cookies, request observers and DNR can also need hosts without a page.
+    /// Optional API permissions count before the extension asks for them.
+    static func requiresEagerSites(_ item: WKWebExtension) -> Bool {
+        if item.hasBackgroundContent { return true }
+        // Extension UI can make background requests too, without a worker.
+        let manifest = item.manifest
+        if ["options_page", "options_ui", "devtools_page", "side_panel", "chrome_url_overrides"]
+            .contains(where: { manifest[$0] != nil }) { return true }
+        for key in ["action", "browser_action", "page_action"] {
+            if let action = manifest[key] as? [String: Any],
+               let popup = action["default_popup"] as? String, !popup.isEmpty { return true }
+        }
+        let APIs: Set<String> = ["cookies", "webRequest", "webRequestBlocking", "webRequestAuthProvider",
+                                 "declarativeNetRequest", "declarativeNetRequestWithHostAccess",
+                                 "declarativeNetRequestFeedback"]
+        return !APIs.isDisjoint(with: Set(item.requestedPermissions.union(item.optionalPermissions).map(\.rawValue)))
+    }
+
     static func declared(in context: WKWebExtensionContext) -> Set<WKWebExtension.MatchPattern> {
         guard available else { return [] }
         if let cached = declarations.object(forKey: context) { return cached.value }
+        if requiresEagerSites(context.webExtension) {
+            declarations.setObject(Patterns([]), forKey: context)
+            return []
+        }
         let explicit = context.webExtension.requestedPermissionMatchPatterns
         let found = context.webExtension.allRequestedMatchPatterns.filter { pattern in
             !Extensions.withheld(pattern) && !explicit.contains { $0.matches(pattern, options: .ignorePaths) }
@@ -139,7 +173,9 @@ enum ExtensionContentSites {
                 var nodes = [root]
                 var result: [String: Frame] = [:]
                 while let node = nodes.popLast() {
-                    if let info = node.value(forKey: "info") as? WKFrameInfo, let id = key(info) {
+                    if let info = node.value(forKey: "info") as? WKFrameInfo {
+                        let missing = Store.testing && Extensions.shared.contentForceMissingKey
+                        let id = (missing ? nil : key(info)) ?? "snapshot:\(result.count)"
                         result[id] = Frame(host: host(info.request.url), main: info.isMainFrame)
                     }
                     nodes += (node.value(forKey: "childFrames") as? [AnyObject]) ?? []
@@ -174,9 +210,8 @@ enum ExtensionContentSites {
             // The isolated script supplies no hosts, IDs or permission data.
             // The fresh tree and every origin come from WebKit itself.
             guard message.body as? Int == 0, let web = message.webView,
-                  let browser = web.navigationDelegate as? Browser,
-                  let tab = browser.popupTab(for: web), Extensions.shared.contentSiteTracking else { return }
-            Extensions.shared.scanContentFrames(tab)
+                  Extensions.shared.contentSiteTracking else { return }
+            Extensions.shared.scanContentFrames(web)
         }
     }
 
@@ -228,15 +263,24 @@ extension Extensions {
         guard !contentSiteTracking else { return }
         contentSiteTracking = true
         // Also covers installing/enabling into documents already open.
-        for web in Web.pages.allObjects {
-            guard let browser = web.navigationDelegate as? Browser, let tab = browser.popupTab(for: web) else { continue }
+        for web in Web.pages.allObjects + contentAuxiliaryViews.allObjects {
+            let page: ExtensionContentSites.Page
+            if let browser = web.navigationDelegate as? Browser, let tab = browser.popupTab(for: web) {
+                page = contentPage(tab)
+            } else if contentAuxiliaryViews.contains(web) {
+                if let existing = contentSites.values.first(where: { $0.web === web }) { page = existing }
+                else {
+                    page = ExtensionContentSites.Page(web)
+                    contentSites[page.id] = page
+                }
+            } else { continue }
             let controller = web.configuration.userContentController
             if !controller.userScripts.contains(where: { $0.source == ExtensionContentSites.script }) {
                 controller.addUserScript(Armed.script(ExtensionContentSites.script, .atDocumentStart,
                                                        mainFrameOnly: false, in: Web.world))
             }
             await withCheckedContinuation { continuation in
-                scanContentFrames(tab) { continuation.resume() }
+                scanContentFrames(page) { continuation.resume() }
             }
             ExtensionContentSites.evaluate(ExtensionContentSites.script, in: web)
         }
@@ -246,9 +290,11 @@ extension Extensions {
         let id = context.uniqueIdentifier
         guard contentSiteStates[id]?.context === context else { return }
         contentSiteStates[id] = nil
+        contentSiteGrants[id] = nil
+        contentSiteIndependentGrants[id] = nil
         contentSiteTracking = contentSiteStates.values.contains { $0.context != nil && !$0.patterns.isEmpty }
         if !contentSiteTracking {
-            for web in Web.pages.allObjects {
+            for web in Web.pages.allObjects + contentAuxiliaryViews.allObjects {
                 let controller = web.configuration.userContentController
                 // Materialize the filtered array before mutating WebKit's
                 // live NSArray-backed userScripts collection.
@@ -259,19 +305,64 @@ extension Extensions {
                 }
                 ExtensionContentSites.evaluate(ExtensionContentSites.off, in: web)
             }
+            // The separate weak auxiliary registry is enough to rediscover
+            // panels on enable. In-flight reads must not repopulate the old
+            // ledger after the final deferred context is disabled.
             contentSites.removeAll()
             contentSiteLastHosts = nil
         }
     }
 
+    private func contentPage(_ tab: Tab) -> ExtensionContentSites.Page {
+        if let page = contentSites[tab.id], page.web === tab.built { return page }
+        let page = ExtensionContentSites.Page(tab)
+        contentSites[page.id] = page
+        return page
+    }
+
+    func contentViewIsOpen(_ web: WKWebView) -> Bool { contentAuxiliaryViews.contains(web) }
+
+    /// Website panels and document PiP have their own delegates and lifetimes.
+    /// Remember them even before a content-only extension is enabled.
+    func trackContentSites(_ web: WKWebView) {
+        contentAuxiliaryViews.add(web)
+        if contentSiteTracking, !contentSites.values.contains(where: { $0.web === web }) {
+            let page = ExtensionContentSites.Page(web)
+            contentSites[page.id] = page
+        }
+        let controller = web.configuration.userContentController
+        controller.removeScriptMessageHandler(forName: ExtensionContentSites.name, contentWorld: Web.world)
+        controller.add(ExtensionContentSites.Handler.shared, contentWorld: Web.world, name: ExtensionContentSites.name)
+        if contentSiteTracking, !controller.userScripts.contains(where: { $0.source == ExtensionContentSites.script }) {
+            controller.addUserScript(Armed.script(ExtensionContentSites.script, .atDocumentStart,
+                                                   mainFrameOnly: false, in: Web.world))
+        }
+    }
+
     /// Every navigation approval in this turn waits for the same refresh.
-    /// WebKit updates its injected content synchronously in the grant setter,
-    /// before we return any of these policy decisions to the page process.
+    /// WebKit updates injected content synchronously in the grant setter,
+    /// before the policy decisions reach the page process.
     func contentWillNavigate(_ tab: Tab, to url: URL?, frame: WKFrameInfo, then: @escaping () -> Void) {
-        guard contentSiteTracking, let id = ExtensionContentSites.key(frame) else { then(); return }
-        let page = contentSites[tab.id] ?? ExtensionContentSites.Page(tab)
-        contentSites[tab.id] = page
-        if page.frames[id] == nil {
+        guard contentSiteTracking else { then(); return }
+        contentWillNavigate(contentPage(tab), to: url, frame: frame, then: then)
+    }
+
+    func contentWillNavigate(_ web: WKWebView, to url: URL?, frame: WKFrameInfo, then: @escaping () -> Void) {
+        guard let page = contentSites.values.first(where: { $0.web === web }) else { then(); return }
+        contentWillNavigate(page, to: url, frame: frame, then: then)
+    }
+
+    private func contentWillNavigate(_ page: ExtensionContentSites.Page, to url: URL?, frame: WKFrameInfo,
+                                     then: @escaping () -> Void) {
+        guard contentSiteTracking else { then(); return }
+        // A transient frame snapshot can lack its handle. Grant before the
+        // approval anyway; the next native tree supplies the live owner.
+        // No wall-clock expiry: a slow response still needs document-start
+        // injection. Unconfirmed owners retire on the next main commit or
+        // when the view closes.
+        let missing = contentForceMissingKey && Store.testing
+        let id = (missing ? nil : ExtensionContentSites.key(frame)) ?? "pending:" + UUID().uuidString
+        if !id.hasPrefix("pending:"), page.frames[id] == nil {
             page.frames[id] = .init(host: ExtensionContentSites.host(frame.request.url), main: frame.isMainFrame)
         }
         page.pending[id] = .init(host: ExtensionContentSites.host(url), main: frame.isMainFrame)
@@ -279,46 +370,61 @@ extension Extensions {
         scheduleContentSiteRefresh {
             page.held[id, default: 1] -= 1
             if page.held[id] == 0 { page.held[id] = nil }
+            if id.hasPrefix("pending:"), page.held[id] == nil,
+               let entry = page.pending.removeValue(forKey: id) {
+                // Concurrent approvals keep distinct keys until granted;
+                // afterwards one provisional owner per host is enough.
+                let key = "pending:host:\(page.generation):\(entry.host ?? "")"
+                page.pending[key] = entry
+            }
             then()
-            self.scanContentFrames(tab)
+            self.scanContentFrames(page)
         }
     }
 
     func contentDidCommit(_ tab: Tab, to url: URL?) {
         guard contentSiteTracking else { return }
-        let page = contentSites[tab.id] ?? ExtensionContentSites.Page(tab)
-        contentSites[tab.id] = page
+        let page = contentPage(tab)
+        page.retireFallbacks.formUnion(page.pending.keys.filter { $0.hasPrefix("pending:") })
         page.generation += 1
-        scanContentFrames(tab)
+        scanContentFrames(page)
     }
 
-    func scanContentFrames(_ tab: Tab, then: (() -> Void)? = nil) {
-        guard contentSiteTracking, let web = tab.built else { then?(); return }
-        let page = contentSites[tab.id] ?? ExtensionContentSites.Page(tab)
-        contentSites[tab.id] = page
+    func contentDidCommit(_ web: WKWebView) {
+        guard let page = contentSites.values.first(where: { $0.web === web }) else { return }
+        page.retireFallbacks.formUnion(page.pending.keys.filter { $0.hasPrefix("pending:") })
+        page.generation += 1
+        scanContentFrames(page)
+    }
+
+    func scanContentFrames(_ web: WKWebView) {
+        guard let page = contentSites.values.first(where: { $0.web === web }) else { return }
+        scanContentFrames(page)
+    }
+
+    private func scanContentFrames(_ page: ExtensionContentSites.Page, then: (() -> Void)? = nil) {
+        guard contentSiteTracking, let web = page.web else { then?(); return }
         if let then { page.ready.append(then) }
         if page.scanning { page.scanAgain = true; return }
         guard !page.scanQueued else { return }
         page.scanQueued = true
-        DispatchQueue.main.async { [weak self, weak tab, weak web] in
-            guard let self, let tab, let web else {
-                let ready = page.ready; page.ready = []; ready.forEach { $0() }; return
-            }
+        DispatchQueue.main.async { [weak self, weak web] in
             page.scanQueued = false
-            guard tab.built === web, contentSites[tab.id] === page else {
+            guard let self, let web, contentSites[page.id] === page else {
                 let ready = page.ready; page.ready = []; ready.forEach { $0() }; return
             }
             page.scanning = true
             let generation = page.generation
             let pending = page.pending
+            let retire = page.retireFallbacks
             let ready = page.ready
             page.ready = []
             contentSiteCounts.scans += 1
-            ExtensionContentSites.readFrames(in: web) { [weak self, weak tab, weak web] frames in
-                guard let self, let tab, let web, tab.built === web, contentSites[tab.id] === page else {
+            ExtensionContentSites.readFrames(in: web) { [weak self, weak web] frames in
+                page.scanning = false
+                guard let self, web != nil, contentSites[page.id] === page else {
                     ready.forEach { $0() }; return
                 }
-                page.scanning = false
                 if generation != page.generation {
                     page.ready += ready
                     page.scanAgain = true
@@ -326,18 +432,21 @@ extension Extensions {
                     if let frames {
                         page.frames = frames
                         for (id, old) in pending where page.held[id] == nil {
-                            // Preserve a newer policy decision made while
-                            // this snapshot was in flight.
                             guard page.pending[id]?.host == old.host else { continue }
-                            if frames[id] == nil || frames[id]?.host == old.host { page.pending[id] = nil }
+                            if id.hasPrefix("pending:") {
+                                if retire.contains(id) || old.host == nil || frames.values.contains(where: { $0.host == old.host }) {
+                                    page.pending[id] = nil
+                                }
+                            } else if frames[id] == nil || frames[id]?.host == old.host { page.pending[id] = nil }
                         }
+                        page.retireFallbacks.subtract(retire)
                         scheduleContentSiteRefresh()
                     }
                     ready.forEach { $0() }
                 }
                 if page.scanAgain || !page.ready.isEmpty {
                     page.scanAgain = false
-                    scanContentFrames(tab)
+                    scanContentFrames(page)
                 }
             }
         }
@@ -370,12 +479,19 @@ extension Extensions {
         scheduleContentSiteRefresh()
     }
 
+    func forgetContentSites(_ web: WKWebView) {
+        contentAuxiliaryViews.remove(web)
+        for page in contentSites.values.filter({ $0.web === web }) { contentSites[page.id] = nil }
+        scheduleContentSiteRefresh()
+    }
+
     func collectedContentSites() -> ExtensionContentSites.Hosts {
         var hosts = ExtensionContentSites.Hosts()
         for page in contentSites.values {
-            guard let tab = page.tab, tab.built != nil,
-                  !tab.shy || tab.carriesExtensions else { continue }
-            if tab.shy { hosts.shy.formUnion(page.hosts) }
+            guard let web = page.web,
+                  web.configuration.webExtensionController != nil else { continue }
+            if let tab = page.tab, tab.built !== web { continue }
+            if page.shy { hosts.shy.formUnion(page.hosts) }
             else { hosts.regular.formUnion(page.hosts) }
         }
         return hosts
@@ -396,7 +512,14 @@ extension Extensions {
         let hosts = context.hasAccessToPrivateData ? all.regular.union(all.shy) : all.regular
         if let state = contentSiteStates[id], collected != nil, state.hosts == hosts { return }
         contentSiteStates[id]?.hosts = hosts
-        let previous = contentSiteGrants[id] ?? []
+        let heldNames = Set(context.grantedPermissionMatchPatterns.keys.map(\.string))
+        let independent = (contentSiteIndependentGrants[id] ?? []).intersection(heldNames)
+        contentSiteIndependentGrants[id] = independent
+        let clicked = Set((clickGrants[id] ?? [:]).values.flatMap(\.patterns))
+        // Ownership may move to a click or an explicit permission request
+        // even when WebKit already held the identical physical pattern.
+        let previous = (contentSiteGrants[id] ?? []).subtracting(independent.union(clicked))
+        contentSiteGrants[id] = previous
         let patterns = activeContentSitePatterns(in: context, collected: all)
         var held = context.grantedPermissionMatchPatterns
         let existing = Set(held.keys.map(\.string)).subtracting(previous)

@@ -11,16 +11,19 @@ final class ExtensionContentSitesTests: XCTestCase {
         super.setUp()
     }
 
-    private func fixture() async throws -> (URL, WKWebExtensionContext) {
+    private func fixture(extra: [String: Any] = [:]) async throws -> (URL, WKWebExtensionContext) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let matches = (0..<256).map { "https://site\($0).invalid/watch/*" }
             + ["https://*.example.com/watch/*", "http://localhost/allowed*", "file:///*"]
-        let manifest: [String: Any] = [
+        var manifest: [String: Any] = [
             "manifest_version": 3, "name": "Content sites", "version": "1",
             "host_permissions": ["https://backend.invalid/*"],
             "content_scripts": [["matches": matches, "js": ["content.js"], "run_at": "document_start"]],
         ]
+        manifest.merge(extra) { _, newer in newer }
+        try Data("void 0".utf8).write(to: folder.appendingPathComponent("worker.js"))
+        try Data("<!doctype html>".utf8).write(to: folder.appendingPathComponent("page.html"))
         try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appendingPathComponent("manifest.json"))
         try Data("void 0".utf8).write(to: folder.appendingPathComponent("content.js"))
         let ext = try await WKWebExtension(resourceBaseURL: folder)
@@ -52,6 +55,23 @@ final class ExtensionContentSitesTests: XCTestCase {
         for text in ["http://news.example.com/watch/1", "https://news.example.com/outside",
                      "https://other.example.com/watch/1", "https://news.example.com.evil.invalid/watch/1"] {
             XCTAssertFalse(pattern.matches(try XCTUnwrap(URL(string: text))), text)
+        }
+    }
+
+    func testBackgroundAndOptionalAPIsKeepUnvisitedSites() async throws {
+        let variants: [[String: Any]] = [
+            ["background": ["service_worker": "worker.js"]],
+            ["permissions": ["cookies"]],
+            ["optional_permissions": ["webRequest"]],
+            ["optional_permissions": ["declarativeNetRequestWithHostAccess"]],
+            ["action": ["default_popup": "page.html"]],
+        ]
+        for extra in variants {
+            let (folder, context) = try await fixture(extra: extra)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            XCTAssertTrue(ExtensionContentSites.requiresEagerSites(context.webExtension))
+            XCTAssertTrue(ExtensionContentSites.declared(in: context).isEmpty)
+            XCTAssertTrue(context.hasAccess(to: try XCTUnwrap(URL(string: "https://site123.invalid/watch/1"))))
         }
     }
 

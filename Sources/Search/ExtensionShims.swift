@@ -5077,7 +5077,7 @@ enum ExtensionShims {
         const websites = (origins) => origins.map((o) => (o === "<all_urls>" ? "*://*/*" : o));
         // A content-script site's permission remains granted while its
         // native injection buffers are held only for pages actually open.
-        const nativeOrigins = (origins) => origins.length ? native("permissions.nativeOrigins", [origins]) : Promise.resolve([]);
+        const nativeOrigins = (origins, retain = false) => origins.length ? native("permissions.nativeOrigins", [origins, retain]) : Promise.resolve([]);
         put(p, "contains", withCb(async ({ permissions = [], origins = [] }) => {
           origins = websites(origins);
           const { theirs, mine, unknown } = split(permissions);
@@ -5089,7 +5089,7 @@ enum ExtensionShims {
         put(p, "request", withCb(async ({ permissions = [], origins = [] }) => {
           const { theirs, mine, unknown } = split(permissions);
           if (unknown.length || extensionPages(origins)) return false;
-          origins = await nativeOrigins(origins);
+          origins = await nativeOrigins(origins, true);
           if (mine.length) {
             const have = await granted();
             const missing = mine.filter((m) => !have.has(m));
@@ -6893,7 +6893,16 @@ enum ExtensionShims {
         case "permissions.contentOrigins":
             return ExtensionContentSites.logical(in: context).map(\.string).sorted()
         case "permissions.nativeOrigins":
-            return ((first as? [String]) ?? []).filter { !ExtensionContentSites.contains($0, in: context) }
+            let retain = args.dropFirst().first as? Bool == true
+            return ((first as? [String]) ?? []).filter { text in
+                guard ExtensionContentSites.contains(text, in: context) else { return true }
+                if retain, let pattern = try? WKWebExtension.MatchPattern(string: text) {
+                    // Already logically granted at install: a later explicit
+                    // request takes ownership from frame-buffer maintenance.
+                    Extensions.grant(pattern, in: context)
+                }
+                return false
+            }
         case "permissions.granted":
             return Store.settings.stringArray(forKey: "extensions.granted.\(id)") ?? []
         case "permissions.request":

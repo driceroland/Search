@@ -76,6 +76,9 @@ final class Extensions: NSObject, ObservableObject {
     @Published private(set) var contexts: [String: WKWebExtensionContext] = [:]
     var contentSites: [Tab.ID: ExtensionContentSites.Page] = [:]
     var contentSiteGrants: [String: Set<String>] = [:]
+    var contentSiteIndependentGrants: [String: Set<String>] = [:]
+    var contentAuxiliaryViews = NSHashTable<WKWebView>.weakObjects()
+    var contentForceMissingKey = false
     var contentSiteStates: [String: ExtensionContentSites.State] = [:]
     var contentSiteTracking = false
     var contentSiteLastHosts: ExtensionContentSites.Hosts?
@@ -751,6 +754,7 @@ final class Extensions: NSObject, ObservableObject {
                 return false
             }
             contentSiteGrants[item.id] = nil
+            contentSiteIndependentGrants[item.id] = nil
             refreshContentSites(in: context)
             let undoRecovery = ExtensionWorkerRecovery.shared.register(context)
             do { try controller.load(context) }
@@ -868,7 +872,7 @@ final class Extensions: NSObject, ObservableObject {
         DispatchQueue.main.async { ExtensionNative.stopOrphans() }
         contexts[id] = nil
         if replacingContext || !unloaded { forgetContentState(context) }
-        if replacingContext { contentSiteGrants[id] = nil }
+        if replacingContext { contentSiteGrants[id] = nil; contentSiteIndependentGrants[id] = nil }
         actionsChanged += 1
         // Disable/remove must release resources even when WebKit refuses the
         // unload. Only revive uses this result to decide whether to reload.
@@ -1713,11 +1717,12 @@ final class Extensions: NSObject, ObservableObject {
         reachesExtensions(pattern) || reachesFiles(pattern)
     }
 
-    /// Host permissions stay available to the worker from launch. Sites
-    /// named only by content scripts are materialized for open documents
-    /// (ExtensionContentSites), rather than allocating every site's buffers.
+    /// Background/API-capable extensions and extension UI keep every host
+    /// available from launch. Only eligible content-only extensions defer
+    /// buffers until a matching document exists (ExtensionContentSites).
     static func grantSites(_ context: WKWebExtensionContext) {
-        let requested = ExtensionContentSites.available ? context.webExtension.requestedPermissionMatchPatterns
+        let deferred = ExtensionContentSites.available && !ExtensionContentSites.requiresEagerSites(context.webExtension)
+        let requested = deferred ? context.webExtension.requestedPermissionMatchPatterns
             : context.webExtension.allRequestedMatchPatterns
         let patterns = requested.filter { !withheld($0) }
         for pattern in patterns {
@@ -1785,7 +1790,11 @@ final class Extensions: NSObject, ObservableObject {
     /// scripts, which then run twice in every page it matches, and one for
     /// every website has them all run once more in every open page.
     static func grant(_ pattern: WKWebExtension.MatchPattern, in context: WKWebExtensionContext) {
-        shared.contentSiteGrants[context.uniqueIdentifier]?.remove(pattern.string)
+        // Stand-in contexts used to compute Runs on never own live grants.
+        if shared.contexts[context.uniqueIdentifier] === context {
+            shared.contentSiteIndependentGrants[context.uniqueIdentifier, default: []].insert(pattern.string)
+            shared.contentSiteGrants[context.uniqueIdentifier]?.remove(pattern.string)
+        }
         guard !holds(context.grantedPermissionMatchPatterns, pattern) else { return }
         context.setPermissionStatus(.grantedExplicitly, for: pattern)
     }
