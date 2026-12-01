@@ -6203,7 +6203,9 @@ final class Bench {
                 let parent = named("in")?.id
                 Task { @MainActor in
                     switch await Feed.load(url) {
-                    case .success(let read): answer(state(["made": browser.newLiveFolder(read, in: parent).uuidString]))
+                    case .success(let read):
+                        if let made = browser.newLiveFolder(read, in: parent) { answer(state(["made": made.uuidString])) }
+                        else { answer(state(["error": "a private window keeps no folders"])) }
                     case .failure(let problem): answer(state(["error": problem.said(url)]))
                     }
                 }
