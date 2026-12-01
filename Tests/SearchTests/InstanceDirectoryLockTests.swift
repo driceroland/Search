@@ -45,4 +45,35 @@ final class InstanceDirectoryLockTests: XCTestCase {
         }
         withExtendedLifetime((first, second)) {}
     }
+
+    func testUnlockedLockWithStalePIDCanBeClaimed() throws {
+        try assertUnlockedLockContentsCanBeClaimed("99999999\n")
+    }
+
+    func testUnlockedLockWithEmptyPIDCanBeClaimed() throws {
+        try assertUnlockedLockContentsCanBeClaimed("")
+    }
+
+    private func assertUnlockedLockContentsCanBeClaimed(_ contents: String) throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Search-instance-recovery-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        var initial: InstanceDirectoryLock?
+        guard case .owner(let lease) = try InstanceDirectoryLock.claim(root: root, lockDirectory: root) else {
+            return XCTFail("A new root should be claimable")
+        }
+        initial = lease
+        initial = nil
+
+        let lockFile = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+            .first { $0.lastPathComponent.hasSuffix(".lock") })
+        try Data(contents.utf8).write(to: lockFile)
+
+        guard case .owner(let recovered) = try InstanceDirectoryLock.claim(root: root, lockDirectory: root) else {
+            return XCTFail("An unlocked lock file should be claimable despite stale or empty PID text")
+        }
+        withExtendedLifetime(recovered) {}
+    }
 }
