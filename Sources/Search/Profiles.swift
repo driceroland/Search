@@ -82,7 +82,9 @@ final class Profiles: ObservableObject {
                 saved = kept.flatMap { try? JSONDecoder().decode([Profile].self, from: $0) } ?? []
             }
         }
-        let personal = saved.first(where: \.isPersonal).map { Profile(id: Profile.personalID, name: $0.name, home: $0.home) } ?? .personal
+        let personal = saved.first(where: \.isPersonal).map {
+            Profile(id: Profile.personalID, name: $0.name, home: $0.home, sharedBookmarks: $0.sharedBookmarks)
+        } ?? .personal
         let others = saved.filter { !$0.isPersonal }
         // Where Personal stands in the file is where it was moved to; a file
         // without it (only ever written by hand) has it first.
