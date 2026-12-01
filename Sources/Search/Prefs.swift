@@ -391,6 +391,12 @@ final class Preferences: ObservableObject {
     @Published var roomyTabs: Bool {
         didSet { store.set(roomyTabs, forKey: "sidebar.roomy") }
     }
+    /// Settings › Sidebar sizing, experimental: the column's own sizes
+    /// count only while it is on. Off, the column is drawn at its
+    /// defaults, and the sizes chosen are kept for when it is on again.
+    @Published var sidebarSizing: Bool {
+        didSet { store.set(sidebarSizing, forKey: SidebarMeasure.onKey) }
+    }
     /// With Roomier tabs, the pinned squares grow with the rows (idea 1383);
     /// turned off, roomy rows keep the usual squares, as in Arc, for a small
     /// screen (idea 1484). On unless turned off: no line reads as on.
@@ -513,7 +519,7 @@ final class Preferences: ObservableObject {
     }
 
     func pinMark(in tileSize: CGFloat) -> CGFloat {
-        if let custom = sidebarSizes[SidebarMeasure.pinIcon.rawValue] {
+        if let custom = chosenSizes[SidebarMeasure.pinIcon.rawValue] {
             return min(CGFloat(custom), tileSize)
         }
         return tileSize * 16 / 34
@@ -526,9 +532,14 @@ final class Preferences: ObservableObject {
         }
     }
 
+    /// The sizes chosen, while Sidebar sizing is on; none while it is off.
+    private var chosenSizes: [String: Double] { sidebarSizing ? sidebarSizes : [:] }
+
     func sidebarSize(_ measure: SidebarMeasure) -> CGFloat {
+        // The width is the column's own, dragged at its edge: it counts
+        // whether Sidebar sizing is on or not.
         if measure == .width { return max(sideWidth, sidebarRange(measure).lowerBound) }
-        return sidebarSizes[measure.rawValue].map { CGFloat($0) } ?? defaultSidebarSize(measure)
+        return chosenSizes[measure.rawValue].map { CGFloat($0) } ?? defaultSidebarSize(measure)
     }
 
     func sidebarRange(_ measure: SidebarMeasure) -> ClosedRange<CGFloat> {
@@ -1794,6 +1805,7 @@ final class Preferences: ObservableObject {
         sideHides = store.bool(forKey: "sidebar.hides")
         slidesColumn = store.bool(forKey: Motion.slidesKey)
         roomyTabs = store.bool(forKey: "sidebar.roomy")
+        sidebarSizing = store.bool(forKey: SidebarMeasure.onKey)
         roomySquares = store.object(forKey: "sidebar.roomy.squares") as? Bool ?? true
         doorsUp = store.bool(forKey: "sidebar.doorsUp")
         extensionsAtAddress = store.bool(forKey: "extensions.atAddress")
@@ -2167,6 +2179,7 @@ final class Preferences: ObservableObject {
         take(\.sideHides, store.bool(forKey: "sidebar.hides"))
         take(\.slidesColumn, store.bool(forKey: Motion.slidesKey))
         take(\.roomyTabs, store.bool(forKey: "sidebar.roomy"))
+        take(\.sidebarSizing, store.bool(forKey: SidebarMeasure.onKey))
         take(\.roomySquares, "sidebar.roomy.squares", store.object(forKey: "sidebar.roomy.squares") as? Bool, or: true)
         take(\.doorsUp, store.bool(forKey: "sidebar.doorsUp"))
         take(\.extensionsAtAddress, store.bool(forKey: "extensions.atAddress"))

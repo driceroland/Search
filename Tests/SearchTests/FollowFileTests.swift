@@ -62,6 +62,8 @@ final class FollowFileTests: XCTestCase {
             "extensionsAtAddress",
             // The sidebar's own sizes: rows, gaps and icons (savannah).
             "sidebarSizes",
+            // Sidebar sizing switched on or off (experimental).
+            "sidebarSizing",
             // Bigger pinned squares with Roomier tabs (idea 1484).
             "roomySquares",
         ])
