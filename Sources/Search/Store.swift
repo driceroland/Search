@@ -588,8 +588,17 @@ enum Backups {
 extension Store {
 
     /// Settings live apart too: a test that changes what the tabs wear or
-    /// where the tabs go must not change yours.
+    /// where the tabs go must not change yours. An explicit data root gets
+    /// its own persistent defaults suite; the normal install keeps its bundle
+    /// defaults exactly where they are today.
     static let settings: UserDefaults = {
+        if let userDataDirectory {
+            guard let isolated = userDefaults(forDataRoot: userDataDirectory) else {
+                fputs("Search: couldn't create preferences for the selected data directory.\n", stderr)
+                exit(EXIT_FAILURE)
+            }
+            return isolated
+        }
         guard testing else {
             carryOver(into: .standard)
             return .standard
@@ -597,6 +606,19 @@ extension Store {
         let suite = world == "test" ? "com.officecommun.search.test" : "com.officecommun.search.test.\(world ?? "")"
         return UserDefaults(suiteName: suite) ?? .standard
     }()
+
+    static func settingsSuiteName(for root: URL?) -> String? {
+        guard let root else { return nil }
+        let digest = SHA256.hash(data: Data(root.standardizedFileURL.path.utf8))
+        let suffix = digest.map { String(format: "%02x", $0) }.joined()
+        return "com.officecommun.search.data.\(suffix)"
+    }
+
+    static func userDefaults(forDataRoot root: URL?) -> UserDefaults? {
+        guard let root else { return .standard }
+        guard let suite = settingsSuiteName(for: root) else { return nil }
+        return UserDefaults(suiteName: suite)
+    }
 
     /// The old bundle's defaults, read once and written under the new one.
     private static func carryOver(into fresh: UserDefaults) {
