@@ -1459,12 +1459,17 @@ struct ContentView: View {
                 if browser.announcedFile != nil {
                     Text("Show in Finder")
                         .foregroundStyle(Palette.muted)
+                } else if browser.announcedTab != nil {
+                    // A link opened behind: the line goes to it (#1897).
+                    Text("Go to Tab")
+                        .foregroundStyle(Palette.muted)
                 }
             }
                 .font(.system(size: 12))
                 .contentShape(Capsule())
                 .onTapGesture {
                     if let file = browser.announcedFile { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                    else if browser.announcedTab != nil { browser.goToAnnouncedTab() }
                 }
                 .padding(.horizontal, 15)
                 .padding(.vertical, 9)

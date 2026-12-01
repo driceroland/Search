@@ -3011,6 +3011,11 @@ final class Browser: NSObject, ObservableObject {
     /// The file a "Saved …" line is about: clicked, the line shows it in
     /// the Finder, and it stays long enough to be clicked.
     @Published private(set) var announcedFile: URL?
+    /// The tab a line is about, which a click on the line goes to: a link
+    /// just opened behind the folded column (#1897).
+    @Published private(set) var announcedTab: Tab.ID?
+    /// The last link opened behind its page (see noteLink), for that line.
+    private var openedBehindLast: Tab.ID?
     /// Downloads while they happen (see Fetching.swift).
     let fetches = Shared.fetches
     /// Where and when the pointer last went down in this window, in the
@@ -3080,7 +3085,7 @@ final class Browser: NSObject, ObservableObject {
     /// a short fade, which moves nothing.
     static var lineMotion: Animation { Motion.settle ?? .easeOut(duration: 0.2) }
 
-    func announce(_ text: String, file: URL? = nil) {
+    func announce(_ text: String, file: URL? = nil, tab: Tab.ID? = nil) {
         // Its coming and going animated here, where it is put up and taken
         // away: an animation on the line itself began only once it was
         // there, so it came in half-animated, juddering, and went with none.
@@ -3088,16 +3093,19 @@ final class Browser: NSObject, ObservableObject {
         withAnimation(announcement == nil ? Browser.lineMotion : nil) {
             announcement = text
             announcedFile = file
+            announcedTab = tab
         }
         hush?.cancel()
         let work = DispatchWorkItem { [weak self] in
             withAnimation(Browser.lineMotion) {
                 self?.announcement = nil
                 self?.announcedFile = nil
+                self?.announcedTab = nil
             }
         }
         hush = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + (file == nil ? 1.7 : 4), execute: work)
+        // Long enough to reach for, with something to click.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (file != nil ? 4 : tab != nil ? 3 : 1.7), execute: work)
     }
 
     /// The names extensions asked their downloads to be saved under.
@@ -7401,6 +7409,7 @@ final class Browser: NSObject, ObservableObject {
         tabs.insert(tab, at: into.map { endOfGroup(tabGroups[$0].id, in: tabs) }
                     ?? (atEnd ? tabs.count : link ? placeForLink(from: source) : apart ? placeForFront() : placeForNew()))
         if link, !atEnd, !foreground || frontLinksBeside { noteLink(tab, from: source) }
+        if !foreground { openedBehindLast = tab.id }
         if mayWait, !foreground, prefs.lazyTabs, page == nil {
             tab.restore(url: url, title: "")
         } else {
@@ -8027,6 +8036,7 @@ final class Browser: NSObject, ObservableObject {
         // Open Link in New Tab — so ⌃Tab finds it here too. One opened in
         // front is on screen, and takes its place when it is left.
         tabSwitcher.openedBehind(tab.id)
+        openedBehindLast = tab.id
         guard let source, tabs.contains(where: { $0.id == source.id }) else { return }
         let earlier = linkRun.flatMap { $0.opener == source.id ? $0.opened : nil } ?? []
         linkRun = LinkRun(opener: source.id, last: tab.id, opened: earlier.union([tab.id]))
@@ -10226,9 +10236,22 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     /// done nothing (#1773): the window's line says so, as Arc's does. With
     /// the column or the strip out, its new row is the sign; in a small
     /// window the tab goes to another window, which says nothing here.
+    /// A click on the line goes to the tab, as Arc's does (#1897).
     private func sayOpenedBehind(_ foreground: Bool) {
-        guard !foreground, folded, !isPopup else { return }
-        announce("Opened in a new tab")
+        guard !foreground, folded, !isPopup, prefs.saysOpenedBehind else { return }
+        announce("Opened in a new tab", tab: openedBehindLast.flatMap { id in tabs.contains { $0.id == id } ? id : nil })
+    }
+
+    /// The line's tab, from a click on the line; the line goes with it.
+    func goToAnnouncedTab() {
+        guard let id = announcedTab, let tab = tabs.first(where: { $0.id == id }) else { return }
+        hush?.cancel()
+        withAnimation(Browser.lineMotion) {
+            announcement = nil
+            announcedFile = nil
+            announcedTab = nil
+        }
+        select(tab)
     }
 
     /// Anything the window can't show is something to keep instead.

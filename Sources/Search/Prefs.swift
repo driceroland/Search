@@ -467,6 +467,11 @@ final class Preferences: ObservableObject {
     @Published var foldStaysPut: Bool {
         didSet { store.set(foldStaysPut, forKey: "sidebar.foldStays") }
     }
+    /// "Opened in a new tab" on the window's line when a link opens behind
+    /// the folded column (#1773); on unless turned off (#1897).
+    @Published var saysOpenedBehind: Bool {
+        didSet { store.set(saysOpenedBehind, forKey: "fold.saysOpenedBehind") }
+    }
     /// Whether ⌘S does that as things are set: with the tabs down a side,
     /// and not with the column kept folded, where ⌘S is what brings it out
     /// to stay (see Fold.swift).
@@ -1747,6 +1752,7 @@ final class Preferences: ObservableObject {
         foldsToIcons = store.bool(forKey: "sidebar.foldIcons")
         iconsTurnedByFold = store.bool(forKey: "sidebar.foldTurned")
         foldStaysPut = store.bool(forKey: "sidebar.foldStays")
+        saysOpenedBehind = store.object(forKey: "fold.saysOpenedBehind") as? Bool ?? true
         narrowsToIcons = Retired.on("sidebar.narrowIcons", store)
         narrowed = store.bool(forKey: "sidebar.narrowed")
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
