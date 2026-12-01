@@ -1,4 +1,5 @@
 import XCTest
+import Combine
 @testable import Search
 
 /// Profiles (Profiles.swift): what each keeps apart in its files — its
@@ -51,6 +52,41 @@ final class ProfilesTests: XCTestCase {
         Profiles.shared.useBookmarks(of: reader.id, collection: nil)
         XCTAssertTrue(Profiles.bookmarks(reader.id) === privateList)
         XCTAssertNotEqual(Profiles.shared.profile(reader.id).bookmarksCollection, owner.id)
+    }
+
+    func testChangingAProfileBookmarkCollectionUpdatesEveryOpenWindow() throws {
+        let owner = Profiles.shared.add(named: "Window bookmark owner")
+        let reader = Profiles.shared.add(named: "Window bookmark reader")
+        defer {
+            Profiles.shared.delete(reader.id)
+            Profiles.shared.delete(owner.id)
+        }
+        let first = Browser(record: WindowRecord(space: reader.home))
+        let second = Browser(record: WindowRecord(space: reader.home))
+        Browsers.register(first)
+        Browsers.register(second)
+        defer {
+            Browsers.discard(first)
+            Browsers.discard(second)
+        }
+        XCTAssertEqual(first.profileID, reader.id)
+        XCTAssertEqual(second.profileID, reader.id)
+
+        var firstChanges = 0
+        var secondChanges = 0
+        let firstObserver = first.objectWillChange.sink { firstChanges += 1 }
+        let secondObserver = second.objectWillChange.sink { secondChanges += 1 }
+        defer {
+            firstObserver.cancel()
+            secondObserver.cancel()
+        }
+
+        Profiles.shared.useBookmarks(of: reader.id, collection: owner.id)
+
+        XCTAssertTrue(first.bookmarks === Profiles.bookmarks(owner.id))
+        XCTAssertTrue(second.bookmarks === Profiles.bookmarks(owner.id))
+        XCTAssertGreaterThan(firstChanges, 0, "the first open window redraws when its collection changes")
+        XCTAssertGreaterThan(secondChanges, 0, "the second open window redraws when its collection changes")
     }
 
     func testSharedCollectionSurvivesItsOriginalProfilesDeletion() throws {
