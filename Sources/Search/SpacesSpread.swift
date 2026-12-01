@@ -277,6 +277,10 @@ struct SpacesSpread: View {
                                     dragging = nil
                                     carried = CarriedTab(tab: tab, from: space.id)
                                 },
+                                carryGroup: { group in
+                                    dragging = nil
+                                    carried = CarriedTab(tab: group, from: space.id, group: true)
+                                },
                                 overGroup: overGroup,
                                 dropOnTab: { tab in
                                     SpreadDrop(browser: browser, target: space.id, onTab: tab, dragging: $dragging,
@@ -314,10 +318,12 @@ struct SpacesSpread: View {
 /// the order stays where it is let go. Each step is a move of the space's
 /// own (Browser.moveSpace): written to spaces.json as the user's order, and
 /// so to sync and iCloud, as the space's Move Left and Move Right are.
-/// A tab picked up out of a space's panel, and the space it is in.
+/// A tab picked up out of a space's panel, or a group by its heading
+/// (`group`, its id in `tab`), and the space it is in.
 private struct CarriedTab: Equatable {
     let tab: UUID
     let from: UUID
+    var group = false
 }
 
 /// A panel carried over another moves its space there as it comes; a tab
@@ -340,6 +346,11 @@ private struct SpreadDrop: DropDelegate {
 
     func dropEntered(info: DropInfo) {
         if let carried {
+            // A group goes to another panel as a whole, wherever on it.
+            if carried.group {
+                withAnimation(Motion.quick) { over = target == carried.from ? nil : target }
+                return
+            }
             if let onGroup {
                 withAnimation(Motion.quick) {
                     overGroup = onGroup
@@ -364,7 +375,7 @@ private struct SpreadDrop: DropDelegate {
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         guard let carried else { return DropProposal(operation: .move) }
-        let nowhere = target == nil || (target == carried.from && onTab == nil && onGroup == nil)
+        let nowhere = target == nil || (target == carried.from && (carried.group || (onTab == nil && onGroup == nil)))
         return DropProposal(operation: nowhere ? .forbidden : .move)
     }
 
@@ -377,6 +388,12 @@ private struct SpreadDrop: DropDelegate {
         }
         guard let carried else { return dragging != nil }
         guard let target else { return false }
+        // A group onto another space's panel: the whole of it there.
+        if carried.group {
+            guard target != carried.from else { return false }
+            withAnimation(Motion.settle) { browser.moveGroup(carried.tab, from: carried.from, toSpace: target) }
+            return true
+        }
         // Onto a group's heading, on any panel: into the group.
         if let onGroup {
             withAnimation(Motion.settle) { browser.groupFromSpread(carried.tab, from: carried.from, into: onGroup, in: target) }
@@ -480,6 +497,8 @@ private struct SpreadPanel: View {
     var carriedTab: UUID? = nil
     /// One of its tabs picked up, to be carried to another space.
     var carry: (UUID) -> Void = { _ in }
+    /// One of its groups picked up by its heading, to go to another space.
+    var carryGroup: (UUID) -> Void = { _ in }
     /// The group heading a carried tab is over, on any panel.
     var overGroup: UUID? = nil
     /// What a tab of its own does with something carried over it.
@@ -526,15 +545,24 @@ private struct SpreadPanel: View {
                     ForEach(tabs.filter { $0.pin != nil }, id: \.id) { tab in tabRow(tab, active: row.active) }
                     ForEach(groups) { group in
                         let members = tabs.filter { $0.pin == nil && $0.groupID == group.id }
+                        // Picked up by its heading, the group is carried whole,
+                        // faint where it is while it is.
+                        let away = carriedTab == group.id
                         SpreadGroupHeading(group: group, count: members.count, over: overGroup == group.id,
                                            renaming: $renamingGroup,
                                            toggle: { browser.toggleGroupInSpread(group.id, in: space.id) },
                                            rename: { browser.renameGroupInSpread(group.id, in: space.id, to: $0) })
+                            .opacity(away ? 0.4 : 1)
+                            .onDrag {
+                                carryGroup(group.id)
+                                return NSItemProvider(object: "group:\(group.id.uuidString)" as NSString)
+                            }
                             .modifier(GroupDrop(drop: dropOnGroup(group.id)))
                         // Folded, only the tab in front, if it is one of them.
                         ForEach(group.collapsed ? members.filter { $0.id == front } : members, id: \.id) { tab in
                             tabRow(tab, active: row.active)
                                 .padding(.leading, 12)
+                                .opacity(away ? 0.4 : 1)
                         }
                     }
                     ForEach(tabs.filter { $0.pin == nil && !($0.groupID.map(known.contains) ?? false) }, id: \.id) { tab in

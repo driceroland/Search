@@ -247,6 +247,43 @@ def main():
         t.ok("a tab from another panel goes into a group there", moved in grouped(here_at, gid) and moved not in urls(away),
              (moved, grouped(here_at, gid), urls(away)))
 
+        # A group carried by its heading to another panel: every tab of it,
+        # in its order, into that space, where it is the same group, its name
+        # kept. From the space on screen (Move Group to Space), between two
+        # off screen, and from off screen onto the one on screen.
+        other = next(i for i in off if i != away)
+        def find(i, gid): return next((g for g in groups(i) if g["id"] == gid), None)
+        trip = groups(here_at)[-1]
+        gid, inside = trip["id"], grouped(here_at, trip["id"])
+        def carry_group(src, dst):
+            at = next(n for n, g in enumerate(groups(src), 1) if g["id"] == gid)
+            grp(src, "carry", group=at, to=dst)
+        carry_group(here_at, away)
+        t.ok("a group carried from the panel on screen goes whole",
+             find(away, gid) and grouped(away, gid) == inside and not find(here_at, gid) and grouped(here_at, gid) == [],
+             (inside, grouped(away, gid), grouped(here_at, gid)))
+        carry_group(away, other)
+        t.ok("and between two spaces off screen, its name kept",
+             (find(other, gid) or {}).get("name") == "Trip" and grouped(other, gid) == inside and not find(away, gid),
+             (groups(other), grouped(other, gid)))
+        carry_group(other, here_at)
+        t.ok("and back onto the space on screen",
+             find(here_at, gid) and grouped(here_at, gid) == inside and not find(other, gid),
+             (grouped(here_at, gid), groups(other)))
+        grp(other, "add")
+        empty = groups(other)[-1]["id"]
+        sv.cmd({"do": "film", "action": "spreadGroup", "space": other, "op": "carry", "group": len(groups(other)),
+                "to": away, "whole": True, "path": str(OUT / "group-empty"), "frames": 3, "every": 0.05})
+        time.sleep(0.6)
+        t.ok("and an empty one goes as its heading alone",
+             any(g["id"] == empty for g in groups(away)) and not any(g["id"] == empty for g in groups(other)),
+             (groups(away), groups(other)))
+        # The group took the page in front with it, and a neighbour came
+        # forward, as Move Group to Space leaves it: that page back in
+        # front, for the window to be measured as it was.
+        sv.cmd({"do": "select", "id": front})
+        time.sleep(1)
+
         closed = Image.open(spread("closed")).convert("RGB")
         back = sum(1 for a, b in zip(before.crop(band).getdata(), closed.crop(band).getdata())
                    if max(abs(x - y) for x, y in zip(a, b)) > 12)
