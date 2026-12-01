@@ -30,6 +30,10 @@ in [ROADMAP.md](ROADMAP.md).
 - Restart, when an update is ready, opens Search again once the update is in: it used to quit and stay closed, because macOS still counted the old Search as running for a moment after it quit and refused to open the new one. Search now waits for macOS to let go of it, and tries again if the first open fails (`swift test --filter RelaunchTests`, `Tests/relaunch_probe.sh`)
 - A sign-in kept as a session cookie could still be gone after a relaunch on a Mac short of memory or disk space. The copy Search keeps of those cookies is now read every few seconds while you scroll a feed too (not only after a click, a key or a page load), the last read at quit has three seconds rather than one on a slow Mac, and a copy that couldn't be written (a full disk) is tried again instead of being taken as saved, later and later while the disk stays full (five minutes apart at most). `swift test --filter SessionCookiesTests`, `python3 Tests/restored_tab_signin.py` (idea 1518)
 
+### Added
+
+- Settings › Spaces & Pins › Advanced › The ⌘T field › A new tab's field higher up, off unless turned on: on an empty tab the address field stands near the top of the window, where The field in the middle of the window puts ⌘L's, rather than a little above the middle, so a picture behind new tabs (Settings › Themes) keeps its middle in sight. Over a page, and with Split View on, the field is where it was. ([#1442](https://github.com/driceroland/Search/issues/1442), idea 1003)
+
 ### Held back
 
 Not in this version, kept on main for a later one:
