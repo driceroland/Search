@@ -40,4 +40,25 @@ final class UserDataDirectoryTests: XCTestCase {
         XCTAssertEqual(Store.websiteStoreIdentifier(id, root: first), Store.websiteStoreIdentifier(id, root: first))
         XCTAssertNotEqual(Store.websiteStoreIdentifier(id, root: first), Store.websiteStoreIdentifier(id, root: second))
     }
+
+    func testDefaultsKeepStandardSuiteWhenRootIsOmitted() throws {
+        let defaults = try XCTUnwrap(Store.userDefaults(forDataRoot: nil))
+        XCTAssertTrue(defaults === UserDefaults.standard)
+        XCTAssertNil(Store.settingsSuiteName(for: nil))
+    }
+
+    func testCustomRootsGetStableIndependentDefaultsSuites() throws {
+        let first = URL(fileURLWithPath: "/tmp/search-data-\(UUID().uuidString)/one")
+        let second = URL(fileURLWithPath: "/tmp/search-data-\(UUID().uuidString)/two")
+        let firstSuite = try XCTUnwrap(Store.settingsSuiteName(for: first))
+        XCTAssertEqual(firstSuite, Store.settingsSuiteName(for: first))
+        XCTAssertNotEqual(firstSuite, Store.settingsSuiteName(for: second))
+
+        let one = try XCTUnwrap(Store.userDefaults(forDataRoot: first))
+        let two = try XCTUnwrap(Store.userDefaults(forDataRoot: second))
+        let key = "user-data-directory-test-\(UUID().uuidString)"
+        one.set("one", forKey: key)
+        defer { one.removeObject(forKey: key) }
+        XCTAssertNil(two.object(forKey: key))
+    }
 }
