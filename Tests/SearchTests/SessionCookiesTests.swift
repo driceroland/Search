@@ -103,4 +103,22 @@ final class SessionCookiesTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(CookiePolls.every, 5, "a store is read no more than every five seconds")
         XCTAssertLessThanOrEqual(CookiePolls.window, 60)
     }
+
+    /// Two restores of one store at once (a slept tab woken while a poll
+    /// noticed the new network process): saving stays off until both are
+    /// over, and another store is never held up (idea 1518).
+    func testARestoreHoldsSavesForItsStoreUntilItEnds() {
+        var restores = CookieRestores()
+        XCTAssertFalse(restores.busy("a"))
+        restores.begin("a")
+        restores.begin("a")
+        XCTAssertTrue(restores.busy("a"))
+        XCTAssertFalse(restores.busy("b"), "only the store being filled again")
+        restores.end("a")
+        XCTAssertTrue(restores.busy("a"), "the other restore is still setting cookies")
+        restores.end("a")
+        XCTAssertFalse(restores.busy("a"))
+        restores.end("a")
+        XCTAssertEqual(restores, CookieRestores(), "an extra end leaves nothing behind")
+    }
 }

@@ -666,7 +666,7 @@ struct HomeTiles: View {
 
     private func open(_ tile: Bookmark) {
         guard let url = tile.address, TileAddress.allowed(url) else { return }
-        browser.openBookmark(url)
+        browser.openTile(url)
     }
 
     private func begin(_ what: Editing) {

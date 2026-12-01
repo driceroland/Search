@@ -681,7 +681,7 @@ struct AddressField: NSViewRepresentable {
         guard browser.fieldShowing, let field = shown.object(forKey: browser), let window = field.window, window === pageWindow,
               let leftAt = field.leftAt, field.currentEditor() == nil else { return false }
         DispatchQueue.main.async { [weak field] in
-            guard let field, browser.editing, field.window === window, field.currentEditor() == nil else { return }
+            guard let field, browser.fieldShowing, field.window === window, field.currentEditor() == nil else { return }
             let attributes = (window.fieldEditor(false, for: field) as? NSTextView)?.selectedTextAttributes
             window.makeFirstResponder(field)
             guard let editor = field.currentEditor() as? NSTextView else { return }
@@ -712,12 +712,25 @@ struct AddressField: NSViewRepresentable {
         var wanted: (() -> Bool)?
         /// The field is being moved, in its own window, with the keys.
         private var movingWithKeys = false
+        /// Editing ended without a deliberate move by the user (no click,
+        /// Tab/Backtab, Return, Escape, or Home-tile handoff), as happens when
+        /// SwiftUI reparents or tears down an animating view on macOS 27 (#1841).
+        private var lostWithoutAsking = false
+        /// The coordinator explicitly handed focus off (e.g. Tab to Home tiles).
+        var handedOff = false
 
         override func textDidEndEditing(_ note: Notification) {
             if let editor = note.object as? NSTextView {
                 leftAt = editor.selectedRange()
                 leftLook = editor.selectedTextAttributes
             }
+            let movement = (note.userInfo?[NSText.movementUserInfoKey] as? Int).flatMap(NSTextMovement.init(rawValue:))
+            let event = NSApp.currentEvent
+            let clicked = event?.type == .leftMouseDown || event?.type == .rightMouseDown || event?.type == .otherMouseDown
+            let tabbed = event?.type == .keyDown && event?.keyCode == 48
+            let stepped = movement == .tab || movement == .backtab || movement == .return || movement == .cancel
+            lostWithoutAsking = !handedOff && !clicked && !tabbed && !stepped
+            handedOff = false
             super.textDidEndEditing(note)
             DispatchQueue.main.async { [weak self] in self?.takeKeysBack() }
         }
@@ -726,12 +739,12 @@ struct AddressField: NSViewRepresentable {
         // open animation runs, and when it ends it moves the field out of it,
         // within the same window (DisplayList.ViewUpdater, addSubview). On
         // macOS 27 that move ends the field's editing and leaves the keys
-        // with the window, about 0.35 s after ⌘T or ⌘L, with the open
-        // animation: what was typed from then on went nowhere until a click
-        // in the field (idea 1099). Moved with the keys, or let go of them
-        // with nobody taking them, the field takes them back, the caret
-        // where it was. A click, Tab or a page that takes the keys leaves
-        // them with what took them, and a field put away is not wanted.
+        // with the window or an enclosing host view, about 0.35–0.5 s after
+        // ⌘T or ⌘L: what was typed from then on went nowhere until a click
+        // in the field (idea 1099, #1841). Moved with the keys, or let go of
+        // them with nobody asking for them, the field takes them back, the
+        // caret where it was. A click, Tab, another text field, or a sheet
+        // leaves them with what took them, and a field put away is not wanted.
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             movingWithKeys = newWindow != nil && newWindow === window && currentEditor() != nil
             // A test run can have the move drop the keys, as macOS 27 does,
@@ -744,11 +757,25 @@ struct AddressField: NSViewRepresentable {
             Store.testing && Store.settings.bool(forKey: "test.fieldDropsKeysOnMove")
         }
 
-        /// The keys back, if the field lost them to nobody: the window holds
-        /// them itself, and the field is still the one wanted.
+        /// The keys back, if the field lost them unasked: to the window itself,
+        /// or to a non-text host/container view when SwiftUI tears down an
+        /// earlier view on macOS 27 (#1841).
         func takeKeysBack() {
-            guard let window, currentEditor() == nil, window.firstResponder === window,
-                  !isHiddenOrHasHiddenAncestor, let leftAt, wanted?() == true else { return }
+            let unasked = lostWithoutAsking
+            lostWithoutAsking = false
+            guard let window, currentEditor() == nil, !isHiddenOrHasHiddenAncestor,
+                  let leftAt, wanted?() == true else { return }
+            let responder = window.firstResponder
+            let stolenUnasked = unasked
+                && responder !== self
+                && !(responder is NSText)
+                && !(responder is NSTextField)
+                // A page given the keys on purpose (Split View's pane keys,
+                // a key handed on) keeps them: one taking them by itself on
+                // a plain new tab is refused in PageView.becomeFirstResponder.
+                && !(responder is PageView)
+                && window.attachedSheet == nil
+            guard responder === window || stolenUnasked else { return }
             window.makeFirstResponder(self)
             guard let editor = currentEditor() as? NSTextView else { return }
             if let leftLook { editor.selectedTextAttributes = leftLook }
@@ -796,7 +823,7 @@ struct AddressField: NSViewRepresentable {
         /// page in front, with no tab being renamed.
         @MainActor func wantsKeys(_ field: Field) -> Bool {
             takesKeys && (tab == nil || tab == browser.activeID) && browser.fieldShowing && browser.editingTab == nil
-                && AddressField.shown.object(forKey: browser) === field
+                && !browser.finding && AddressField.shown.object(forKey: browser) === field
         }
 
         /// The keys to the field, now if it is in a window, or the moment it is.
@@ -908,6 +935,7 @@ struct AddressField: NSViewRepresentable {
                 && HomeTiles.count(browser) > 0:
                 // Tab from a new tab's empty field: to its first site tile
                 // (HomeTiles.swift), the way down to them by keys.
+                (control as? Field)?.handedOff = true
                 NotificationCenter.default.post(name: HomeTiles.focusFirst, object: browser)
                 return true
             case #selector(NSResponder.deleteWordBackward(_:)),

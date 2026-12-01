@@ -18,12 +18,22 @@ struct PopupGesture {
     /// The interaction was the middle button: a window the page opens for
     /// it goes behind, as a middle-clicked link's tab does (#1243).
     private(set) var middle = false
+    // ⌘ or ⇧ was held for it (#1888). WebKit hands a window the
+    // page opens over with no modifier flags, so the press says.
+    private(set) var command = false
+    private(set) var shift = false
+    /// The window this interaction grants goes behind: for the middle
+    /// button or ⌘, as a link's tab would, unless ⇧ brings it forward.
+    var behind: Bool { (middle || command) && !shift }
+    /// A key was held: not a plain click.
+    var held: Bool { command || shift }
     /// Which interaction this is, kept across clear(), and the tab the
     /// page's own window for it became (see opened(_:) and claim()).
     private var serial = 0
     private var made: (serial: Int, tab: UUID)?
 
-    mutating func record(origin: String?, kind: String, mainFrame: Bool = false, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    mutating func record(origin: String?, kind: String, mainFrame: Bool = false, command: Bool = false, shift: Bool = false,
+                         now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         // A press of the middle button is an input like any other; it only
         // says where the window it grants goes.
         let pressedMiddle = kind == "middle"
@@ -45,6 +55,8 @@ struct PopupGesture {
         input = kind != "click"
         menu = kind == "menu"
         middle = pressedMiddle
+        self.command = command
+        self.shift = shift
     }
 
     mutating func take(origin: String?, mainFrame: Bool = false, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
@@ -175,9 +187,11 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
         // Enter can produce trusted clicks while held; those clicks have no
         // repeat flag. The initial keydown already supplied their one grant.
         if (e.type === 'click' && e.detail === 0 && keys.size) return;
+        // And the keys held for it, which say where its window goes (#1888).
         window.webkit.messageHandlers.officePopupGesture.postMessage(
-          e.type === 'click' ? 'click' : e.type === 'contextmenu' ? 'menu'
-            : e.type === 'mousedown' && e.button === 1 ? 'middle' : 'input');
+          (e.type === 'click' ? 'click' : e.type === 'contextmenu' ? 'menu'
+            : e.type === 'mousedown' && e.button === 1 ? 'middle' : 'input')
+          + (e.metaKey ? '+cmd' : '') + (e.shiftKey ? '+shift' : ''));
       }
       addEventListener('mousedown', note, true);
       addEventListener('keydown', note, true);
@@ -202,12 +216,21 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
         (webView.navigationDelegate as? Browser)?.popupTab(for: webView)
     }
 
+    /// "input", or "input+cmd+shift" with the keys held (#1888).
+    nonisolated static func read(_ body: String) -> (kind: String, command: Bool, shift: Bool)? {
+        let parts = body.split(separator: "+").map(String.init)
+        guard let kind = parts.first, ["input", "middle", "click", "menu"].contains(kind),
+              Set(parts.dropFirst()).isSubset(of: ["cmd", "shift"]) else { return nil }
+        return (kind, parts.contains("cmd"), parts.contains("shift"))
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let kind = message.body as? String, ["input", "middle", "click", "menu"].contains(kind) else { return }
+        guard let body = message.body as? String, let press = Self.read(body) else { return }
         MainActor.assumeIsolated {
             guard let webView = message.webView, let tab = Self.tab(for: webView) else { return }
-            tab.popupGesture.record(origin: PopupGesture.origin(message.frameInfo), kind: kind,
-                                     mainFrame: message.frameInfo.isMainFrame)
+            tab.popupGesture.record(origin: PopupGesture.origin(message.frameInfo), kind: press.kind,
+                                     mainFrame: message.frameInfo.isMainFrame,
+                                     command: press.command, shift: press.shift)
         }
     }
 }

@@ -63,24 +63,32 @@ struct Page: View {
                 InternalPageView(browser: browser, tab: tab, page: page, corner: corner, squareTop: squareTop)
             }
 
-            if let cover = tab.cover {
-                // The page as it was left, while it is rebuilt underneath —
-                // anchored where the page itself starts, and never in the
-                // way of a click meant for the page. Up at once, since what
-                // it covers is not fit to be seen (a page waking up, or one
-                // landing from the floating window); off with a fade.
-                Image(nsImage: cover)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    // No smaller than nothing: a picture taken in a window of
-                    // another shape would otherwise ask for its own size, and
-                    // push the column aside until the page woke (#664).
-                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
-                           alignment: .topLeading)
-                    .clipped()
-                    .allowsHitTesting(false)
-                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+            // In a stack of its own, so that going to another tab takes the
+            // picture off at once: the stage is one Page from tab to tab
+            // (App.swift), and the fade meant for a page coming in under its
+            // own picture played over the next tab, a ghost of the last
+            // one's page over a new tab (idea 1563).
+            ZStack {
+                if let cover = tab.cover {
+                    // The page as it was left, while it is rebuilt underneath —
+                    // anchored where the page itself starts, and never in the
+                    // way of a click meant for the page. Up at once, since what
+                    // it covers is not fit to be seen (a page waking up, or one
+                    // landing from the floating window); off with a fade.
+                    Image(nsImage: cover)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        // No smaller than nothing: a picture taken in a window of
+                        // another shape would otherwise ask for its own size, and
+                        // push the column aside until the page woke (#664).
+                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
+                               alignment: .topLeading)
+                        .clipped()
+                        .allowsHitTesting(false)
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                }
             }
+            .transaction(value: tab.id) { $0.animation = nil }
 
             if tab.reader, Shared.prefs.readerFollowsLook {
                 // One for each tab: the look it shows is the one the tab's
@@ -1541,13 +1549,51 @@ final class RestingLights: NSView {
     /// Set again each time the title bar is laid out — every change of
     /// screen, key window or size — and redrawn only when they moved.
     var spots: [CGRect] = [] {
-        didSet { if spots != oldValue { needsDisplay = true } }
+        didSet {
+            guard spots != oldValue else { return }
+            needsDisplay = true
+            updateTrackingAreas()
+        }
     }
 
+    private var tracking: NSTrackingArea?
+
+    /// The pointer over the buttons: macOS lights them up, colours and
+    /// signs, even with the app in the background, and these drawn on top
+    /// left grey circles over them, half covering what macOS drew (#1838,
+    /// seen on Sequoia in every layout). They step aside while it is there.
     override func draw(_ dirty: NSRect) {
+        let pointer = window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) }
+        guard RestingLights.drawn(spots: spots, pointer: pointer) else { return }
         Palette.NS.resting.setFill()
         for spot in spots { NSBezierPath(ovalIn: spot).fill() }
     }
+
+    /// Whether the circles are drawn with the pointer at `pointer`: not
+    /// while it is over the buttons, the gaps between them included, as
+    /// macOS lights all three at once.
+    static func drawn(spots: [CGRect], pointer: NSPoint?) -> Bool {
+        guard let pointer, let group = group(spots) else { return true }
+        return !group.contains(pointer)
+    }
+
+    private static func group(_ spots: [CGRect]) -> CGRect? {
+        guard let first = spots.first else { return nil }
+        return spots.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -2, dy: -2)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        tracking = nil
+        guard let group = RestingLights.group(spots) else { return }
+        let area = NSTrackingArea(rect: group, options: [.mouseEnteredAndExited, .activeAlways], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func mouseEntered(with event: NSEvent) { needsDisplay = true }
+    override func mouseExited(with event: NSEvent) { needsDisplay = true }
 
     /// Never in the way of a click: the real buttons are underneath, and they
     /// come back the moment the app does.

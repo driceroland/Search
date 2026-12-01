@@ -370,4 +370,115 @@ final class HostPipeTests: XCTestCase {
         pipe.stop()
         XCTAssertEqual(exits.count, 1)
     }
+
+    // (i) idea 1549: a host that hands its work to a child and exits at
+    // once. The child keeps the host's input and output and ignores both
+    // SIGTERM and its input's end; it is stopped with its host's group, and
+    // a moment later is no longer running. Before, it ran on as a child of
+    // launchd, one more at each connection.
+    private func handover(_ childFile: URL) -> String {
+        """
+        import signal
+        if os.fork() == 0:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            open(\(String(reflecting: childFile.path)), "w").write(str(os.getpid()))
+            while read() is not None: pass
+            while True: time.sleep(60)
+        time.sleep(0.05)
+        """
+    }
+
+    func testChildLeftByAnExitedHostIsStopped() throws {
+        let childFile = folder.appendingPathComponent("child.pid")
+        pids.append(childFile)
+        let (script, pidFile) = try host(handover(childFile))
+        let exits = Counter()
+        let pipe = pipe(script, exits: exits)
+        try pipe.start()
+        XCTAssertTrue(settle { self.alive(childFile) && !self.alive(pidFile) }, "the host handed over and exited")
+        // Exit grace, then kill grace.
+        XCTAssertTrue(settle(HostPipe.exitGrace + HostPipe.killGrace + 3) { !self.alive(childFile) }, "its child was left running")
+        XCTAssertEqual(exits.count, 1)
+    }
+
+    func testStoppingAfterTheHostExitedStopsWhatItLeft() throws {
+        let childFile = folder.appendingPathComponent("child.pid")
+        pids.append(childFile)
+        let (script, pidFile) = try host(handover(childFile))
+        let pipe = pipe(script, exits: Counter())
+        try pipe.start()
+        XCTAssertTrue(settle { self.alive(childFile) && !self.alive(pidFile) })
+        // The port goes before the exit grace is up.
+        pipe.stop()
+        XCTAssertTrue(settle(HostPipe.killGrace + 3) { !self.alive(childFile) }, "its child was left running")
+    }
+
+    // (j) idea 1549: Search quitting stops every host at once, one that
+    // ignores SIGTERM and its input's end included, and what a host left.
+    func testStopAllEndsEveryHostAtOnce() throws {
+        let (stubborn, stubbornPid) = try host("""
+        import signal
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        while read() is not None: pass
+        while True: time.sleep(60)
+        """)
+        let childFile = folder.appendingPathComponent("child.pid")
+        pids.append(childFile)
+        let (handing, _) = try host(handover(childFile))
+        let first = pipe(stubborn, exits: Counter()), second = pipe(handing, exits: Counter())
+        try first.start()
+        try second.start()
+        XCTAssertTrue(settle { self.alive(stubbornPid) && self.alive(childFile) })
+        let began = Date()
+        HostPipe.stopAll()
+        XCTAssertLessThan(Date().timeIntervalSince(began), 1)
+        XCTAssertTrue(settle(1) { !self.alive(stubbornPid) && !self.alive(childFile) }, "a host outlived the quit")
+    }
+}
+
+@available(macOS 15.4, *)
+extension HostPipeTests {
+    // (k) idea 1549 review: a quit never waits on a write stuck on a host
+    // that doesn't read. The write holds the input's lock until the host is
+    // signalled; stopAll took that lock before signalling, and Search hung
+    // in applicationWillTerminate.
+    func testStopAllIsNotHeldByAWriteStuckOnAHostThatDoesNotRead() throws {
+        let (deaf, deafPid) = try host("""
+        while True: time.sleep(60)
+        """)
+        let pipe = HostPipe(program: deaf, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/")
+        try pipe.start()
+        XCTAssertTrue(settle { self.alive(deafPid) })
+        let big = String(repeating: "x", count: 500_000)
+        DispatchQueue.global().async { try? pipe.write(big) }
+        Thread.sleep(forTimeInterval: 0.3)
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async { HostPipe.stopAll(); done.signal() }
+        XCTAssertEqual(done.wait(timeout: .now() + 2), .success, "the quit waited on a stuck write")
+        XCTAssertTrue(settle(2) { !self.alive(deafPid) })
+    }
+
+    // (l) idea 1549 review: runtime.sendNativeMessage hosts are stopped as
+    // in Chrome, by their pid only. One that starts a program for the user
+    // (a player, an editor) and answers leaves that program running.
+    func testOneShotHostLeavesWhatItStartedRunning() async throws {
+        let childFile = folder.appendingPathComponent("launched.pid")
+        pids.append(childFile)
+        let (script, _) = try host("""
+        if os.fork() == 0:
+            os.close(0); os.close(1)
+            open(\(String(reflecting: childFile.path)), "w").write(str(os.getpid()))
+            while True: time.sleep(60)
+        read()
+        send({"ok": True})
+        """)
+        let pipe = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
+        try pipe.start()
+        let reply = try await pipe.request(["go": 1])
+        pipe.stop()
+        XCTAssertEqual((reply as? [String: Any])?["ok"] as? Bool, true)
+        XCTAssertTrue(settle { self.alive(childFile) })
+        try await Task.sleep(for: .seconds(HostPipe.killGrace + 0.5))
+        XCTAssertTrue(alive(childFile), "what the host started was stopped with it")
+    }
 }

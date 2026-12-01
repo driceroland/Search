@@ -252,10 +252,10 @@ extension Browsers {
     /// the one in front instead (see OneWindow.swift).
     @discardableResult
     static func open(profile id: UUID) -> Browser {
-        if OneWindow.on, let here = front, here.isOpen, !here.isPopup, here.profileID != id {
+        if OneWindow.on, let here = front, here.isOpen, here.regularWindow, here.profileID != id {
             return join(profile: id, from: here)
         }
-        if let open = all.last(where: { $0.profileID == id && ($0.isOpen || $0.tucked) && !$0.isPopup }) {
+        if let open = all.last(where: { $0.profileID == id && ($0.isOpen || $0.tucked) && $0.regularWindow }) {
             show(open)
             return open
         }

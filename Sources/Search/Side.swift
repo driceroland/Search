@@ -32,8 +32,11 @@ struct SideBar: View {
     private var greys: Greys { onFrame ? .frame : .white }
 
     @Namespace private var pill
-    /// The live tab's glass, when it is glass (LiquidTab.swift).
-    @StateObject private var lens = LensMotion()
+    /// The live tab's glass, when it is glass (LiquidTab.swift). Kept, not
+    /// watched: only its panes read it, and they watch it themselves. As a
+    /// StateObject, each frame the glass moved (every frame of a scroll)
+    /// drew the whole column again, every space's page of the map with it.
+    @State private var lens = LensMotion()
 
     @State private var landing = false
     /// The width the column had when the edge was picked up.
@@ -115,7 +118,7 @@ struct SideBar: View {
     private var stripUp: Bool { strip && prefs.doorsUp }
     /// The foot's doors one above the other, and the margin under them.
     private var stackedDoors: CGFloat {
-        CGFloat(SideFoot.doors(prefs, browser.fetches, hanging: browser.downloadsHanging, spaces: SpaceButtons.count(prefs, browser.spaces))) * 28 + 8
+        CGFloat(SideFoot.doors(prefs, browser.fetches, hanging: browser.downloadsHanging, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces)) * 28 + 8
     }
     /// With icons only, the band the stacked lights take: gone in full
     /// screen, with them.
@@ -143,9 +146,11 @@ struct SideBar: View {
     /// there: how many pinned extensions show, not changing under the pointer.
     private var upRoom: CGFloat {
         max(SideBar.beyondHelm(prefs.columnWidth, fullScreen: browser.fullScreen,
-                               fold: SideBar.folds(prefs, width: prefs.columnWidth, fullScreen: browser.fullScreen), prefs: prefs), SideFoot.keptWidth(prefs, spaces: SpaceButtons.count(prefs, browser.spaces)))
+                               fold: SideBar.folds(prefs, width: prefs.columnWidth, fullScreen: browser.fullScreen), prefs: prefs), SideFoot.keptWidth(prefs, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces))
     }
-    private var doorsUp: Bool { SideBar.doorsUp(prefs, width: width, fullScreen: browser.fullScreen, spaces: SpaceButtons.count(prefs, browser.spaces)) }
+    private var doorsUp: Bool {
+        SideBar.doorsUp(prefs, width: width, fullScreen: browser.fullScreen, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces)
+    }
     /// Where the doors are: up in the lights' row or down at the foot. Not
     /// doorsUp itself: while the edge is held, the doors up there stay up as
     /// it pushes them under the helm, and only go once they are under it
@@ -215,9 +220,10 @@ struct SideBar: View {
     /// with titles, and only where the doors that always show fit there —
     /// downloads counted whether running or not, so a download starting
     /// doesn't send them all back down.
-    @MainActor static func doorsUp(_ prefs: Preferences, width: CGFloat, fullScreen: Bool, spaces: Int = 0) -> Bool {
+    @MainActor static func doorsUp(_ prefs: Preferences, width: CGFloat, fullScreen: Bool, spaces: Int = 0, dot: Bool = true) -> Bool {
         prefs.doorsUp && prefs.sidebar && !prefs.iconColumn
-            && beyondHelm(width, fullScreen: fullScreen, fold: folds(prefs, width: width, fullScreen: fullScreen), prefs: prefs) >= SideFoot.keptWidth(prefs, spaces: spaces)
+            && beyondHelm(width, fullScreen: fullScreen, fold: folds(prefs, width: width, fullScreen: fullScreen), prefs: prefs)
+                >= SideFoot.keptWidth(prefs, spaces: spaces, dot: dot)
     }
 
     var body: some View {
@@ -228,7 +234,7 @@ struct SideBar: View {
             // A right-click anywhere in the column with nothing of its own
             // there — under the tabs, between groups, the band at the top,
             // round the foot's buttons — brings up the column's menu.
-            DragStrip(reserved: 0, below: browser.makingSpace ? .greatestFiniteMagnitude : rowsEnd, onDoubleClick: browser.newTab,
+            DragStrip(reserved: 0, below: browser.makingSpace ? .greatestFiniteMagnitude : rowsEnd, onDoubleClick: { browser.newTab() },
                       menu: browser.makingSpace ? nil : columnMenu)
 
             // The band the lights sit in is this mode's title bar: the window
@@ -374,6 +380,13 @@ struct SideBar: View {
                         .allowsHitTesting(doorsFoot)
                         .accessibilityHidden(!doorsFoot)
                 }
+            }
+        }
+        // The doors gone up beside the lights: the button for every space
+        // side by side stays at the column's lower first corner on its own.
+        .overlay(alignment: onRight ? .bottomTrailing : .bottomLeading) {
+            if doorsTop, !icons {
+                SpreadDoor(browser: browser).padding([.horizontal, .bottom], 10)
             }
         }
         .onChange(of: width) { _, _ in settleDoors() }
@@ -985,11 +998,13 @@ struct SideBar: View {
         if keeps { add("keep", .keep, KeepLine.height) }
         for tab in rest { add(tab.id, .tab(tab), lines(tab) * rowHeight, front: tab.id == front) }
         // The row that makes another, with its gap above it (newTab).
-        if let last = out.last {
-            out[out.count - 1] = PreviewLine(id: last.id, kind: last.kind, y: last.y, height: last.height, after: 0, front: last.front)
-            y -= last.after
+        if !prefs.hidesNewTabRow {
+            if let last = out.last {
+                out[out.count - 1] = PreviewLine(id: last.id, kind: last.kind, y: last.y, height: last.height, after: 0, front: last.front)
+                y -= last.after
+            }
+            add("new-tab", .newTab, rowHeight + SideBar.gap, after: 0)
         }
-        add("new-tab", .newTab, rowHeight + SideBar.gap, after: 0)
         return (out, tints)
     }
 
@@ -1080,7 +1095,7 @@ struct SideBar: View {
         let headings = CGFloat(grouped.count) * (heading + SideBar.gap)
             + CGFloat(grouped.filter(\.isEmpty).count) * SideBar.gap
         let loose = CGFloat(rows.count) * (rowHeight + SideBar.gap) + CGFloat(pairs) * rowHeight + headings
-        return listBlock + loose + rowHeight + 8
+        return listBlock + loose + (prefs.hidesNewTabRow ? 0 : rowHeight) + 8
     }
 
     /// The pinned rows' height: each row, or with pin folders each line,
@@ -1988,7 +2003,7 @@ struct SideBar: View {
         VStack(alignment: .leading, spacing: 0) {
             listed
             loose
-            newTab
+            if !prefs.hidesNewTabRow { newTab }
         }
     }
 
@@ -2031,7 +2046,7 @@ struct SideBar: View {
         guard !icons else { return }
         guard prefs.doorsUp, prefs.sidebar else { drawnUp = nil; return }
         let up: Bool
-        let kept = SideFoot.keptWidth(prefs, spaces: SpaceButtons.count(prefs, browser.spaces))
+        let kept = SideFoot.keptWidth(prefs, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces)
         if doorsTop || live == nil {
             up = doorsUp
         } else {
@@ -2081,8 +2096,9 @@ private struct SideFoot: View {
                 if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: 0, puzzle: !prefs.hidesExtensionsDoor, live: live) }
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
                 SpaceButtons(browser: browser, vertical: true)
-                if prefs.usesSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser) }
+                if browser.showsSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser) }
                 if prefs.showsProfileDoor { ProfileBadge(browser: browser) }
+                SpreadDoor(browser: browser)
             }
             .frame(maxWidth: .infinity)
             .padding(.bottom, 8)
@@ -2093,7 +2109,7 @@ private struct SideFoot: View {
             // over the helm.
             HStack(spacing: 2) {
                 if prefs.showsProfileDoor { ProfileBadge(browser: browser) }
-                if prefs.usesSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser, names: false) }
+                if browser.showsSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser, names: false) }
                 FetchDoor(browser: browser, fetches: fetches, arrowEdge: .bottom, live: live)
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: .bottom) }
                 SpaceButtons(browser: browser)
@@ -2101,8 +2117,12 @@ private struct SideFoot: View {
             }
         } else {
             HStack(spacing: 2) {
+                // Every space side by side: pinned to the foot's first
+                // corner, before the rest and whether they are centred or not.
+                SpreadDoor(browser: browser)
+                HStack(spacing: 2) {
                 if prefs.showsProfileDoor { ProfileBadge(browser: browser) }
-                if prefs.usesSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser) }
+                if browser.showsSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser) }
                 if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: !prefs.hidesExtensionsDoor, live: live) }
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
                 SpaceButtons(browser: browser, squeezes: true)
@@ -2112,6 +2132,8 @@ private struct SideFoot: View {
                 // column: at one side, a row of spaces read as a toolbar
                 // that had slid off. Otherwise at the side, as it always was.
                 if !prefs.showsSpaceButtons { Spacer(minLength: 0) }
+                }
+                .frame(maxWidth: .infinity)
             }
             // The column's width and never more: wider, with a button per
             // space, the column took the row's width, and centred slid its
@@ -2123,11 +2145,13 @@ private struct SideFoot: View {
     }
 
     /// How many doors the foot has, stacked: what the rows stop short of.
-    @MainActor static func doors(_ prefs: Preferences, _ fetches: Fetches, hanging: Bool = false, spaces: Int = 0) -> Int {
+    /// `dot`: the window shows its spaces (Browser.showsSpaces).
+    @MainActor static func doors(_ prefs: Preferences, _ fetches: Fetches, hanging: Bool = false, spaces: Int = 0, dot: Bool = true) -> Int {
         var kept = spaces  // a button per space (SpaceButtons)
         if prefs.footPuzzle { kept += 1 }  // the puzzle
         if !prefs.hidesBookmarksDoor { kept += 1 }
-        if prefs.usesSpaces && !prefs.showsSpaceButtons { kept += 1 }  // the dot
+        if dot && prefs.usesSpaces && !prefs.showsSpaceButtons { kept += 1 }  // the dot
+        if dot && prefs.showsSpreadDoor { kept += 1 }  // every space side by side
         if prefs.showsProfileDoor { kept += 1 }
         if FetchDoor.shows(fetches, prefs, hanging: hanging) { kept += 1 }
         return kept
@@ -2135,11 +2159,11 @@ private struct SideFoot: View {
 
     /// The doors that always show, and downloads, side by side: what the
     /// lights' row must have to take them (SideBar.doorsUp).
-    @MainActor static func keptWidth(_ prefs: Preferences, spaces: Int = 0) -> CGFloat {
+    @MainActor static func keptWidth(_ prefs: Preferences, spaces: Int = 0, dot: Bool = true) -> CGFloat {
         var kept = 1 + spaces  // downloads and a button per space
         if prefs.footPuzzle { kept += 1 }  // the puzzle
         if !prefs.hidesBookmarksDoor { kept += 1 }
-        if prefs.usesSpaces && !prefs.showsSpaceButtons { kept += 1 }  // the dot
+        if dot && prefs.usesSpaces && !prefs.showsSpaceButtons { kept += 1 }  // the dot
         if prefs.showsProfileDoor { kept += 1 }
         return CGFloat(kept) * (26 + 2) - 2
     }
@@ -2148,10 +2172,11 @@ private struct SideFoot: View {
     /// is 26 points, with 2 between them.
     private var room: Int {
         let door: CGFloat = 26 + 2
-        var kept = SpaceButtons.count(prefs, browser.spaces)  // the spaces' buttons
+        var kept = SpaceButtons.count(for: browser)  // the spaces' buttons
         if prefs.footPuzzle { kept += 1 }  // the puzzle
         if !prefs.hidesBookmarksDoor { kept += 1 }
-        if prefs.usesSpaces && !prefs.showsSpaceButtons { kept += 1 }  // the dot
+        if browser.showsSpaces && !prefs.showsSpaceButtons { kept += 1 }  // the dot
+        if !up && browser.showsSpaces && prefs.showsSpreadDoor { kept += 1 }  // every space side by side
         if prefs.showsProfileDoor { kept += 1 }
         // Up, downloads keep their place whether running or not.
         if up || FetchDoor.shows(fetches, prefs, hanging: browser.downloadsHanging) { kept += 1 }
@@ -2690,6 +2715,8 @@ private struct SideRow: View, Equatable {
         .tabMemoryTitle(tab, enabled: prefs.showsTabMemory && interactive && !editing,
                         hovering: hovering, memory: $memory)
         .onHover(perform: hover)
+        // A pinned row's glance, as a square's (PinPreview.swift, #1834).
+        .modifier(SiteCardPanel.Square(id: tab.id, on: interactive && tab.pin != nil, row: true))
         .onAppear { if interactive { Bench.rowAppeared(tab.id, hover: hover) } }
         .onDisappear { if interactive { Bench.rowDisappeared(tab.id) } }
         // Another space's tab come into this row (Browser.rowKey).
@@ -2712,7 +2739,10 @@ private struct SideRow: View, Equatable {
         .transition(.scale(scale: 0.94, anchor: .leading).combined(with: .opacity))
     }
 
-    private func hover(_ over: Bool) { hovering = over }
+    private func hover(_ over: Bool) {
+        hovering = over
+        if interactive, tab.pin != nil, !editing { PinPreview.hover(over, tab: tab, in: browser) }
+    }
 
     @ViewBuilder
     private var ground: some View {

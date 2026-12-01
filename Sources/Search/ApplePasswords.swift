@@ -625,6 +625,25 @@ final class ApplePasswords: ObservableObject {
         }
     }
 
+    /// Whether a verification code kept for `domain` goes to a page on
+    /// `host`: the host itself, or, `wide`, a host under it (udg.edu's code
+    /// on adas.udg.edu), as a passkey's relying party reaches its subdomains
+    /// (Passkeys.fits). Never a sibling host: company.okta.com's code is not
+    /// for evil.okta.com, though both are okta.com's. A code signs you in on
+    /// the spot, so it gets a narrower scope than an account's name does.
+    /// Never above a public suffix, nor for an address; without the suffix
+    /// list, the host alone.
+    nonisolated static func codeBelongs(_ domain: String, to host: String, wide: Bool = true,
+                                        isSuffix: ((String) -> Bool)? = Passkeys.publicSuffix.map { test in { test($0 as CFString) } })
+        -> Bool {
+        let site = bare(Vault.host(of: domain).isEmpty ? domain : Vault.host(of: domain))
+        let page = bare(host)
+        if !site.isEmpty, site == page { return true }
+        let address = page.contains(":") || page.allSatisfy { $0.isNumber || $0 == "." }
+        guard wide, !address, site.contains("."), page.hasSuffix("." + site), let isSuffix else { return false }
+        return !isSuffix(site)
+    }
+
     /// The accounts kept for the host itself first, then the site's others
     /// (admin.example.com's own before admin-qa's).
     nonisolated static func exactFirst(_ logins: [AppleLogin], to host: String, wide: Bool = true,

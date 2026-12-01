@@ -21,6 +21,22 @@ final class LittleWindowFrameTests: XCTestCase {
         return (little, window)
     }
 
+    /// Over another app in full screen, and never full screen or in Split
+    /// View itself (idea 1557).
+    func testOpensOverFullScreenAppsAndStaysOutOfSplitView() throws {
+        let browser = Browser(record: WindowRecord())
+        let (little, window) = try preview(for: browser)
+        defer { little.close() }
+        XCTAssertTrue(window.collectionBehavior.contains(.fullScreenAuxiliary))
+        XCTAssertTrue(window.collectionBehavior.contains(.fullScreenDisallowsTiling))
+        XCTAssertFalse(window.collectionBehavior.contains(.fullScreenPrimary))
+        XCTAssertFalse(window.collectionBehavior.contains(.canJoinAllSpaces))
+        // Ordered in, it joins the desktop on screen, and keeps its own after.
+        let joining = OneWindow.joiningActiveSpace(LittleWindow.behavior)
+        XCTAssertTrue(joining.contains(.moveToActiveSpace))
+        XCTAssertTrue(joining.contains(.fullScreenAuxiliary))
+    }
+
     func testPreviewRemembersItsSizeAndPositionAfterClosing() throws {
         let saved = Store.settings.object(forKey: "little.frame")
         defer { Store.settings.set(saved, forKey: "little.frame") }

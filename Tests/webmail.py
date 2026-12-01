@@ -108,6 +108,24 @@ try:
          and q.get("su", [""])[0].startswith("Search feedback"), seen[-1])
     sv.quit()
 
+    # With private tabs in a window of their own: compose from a page there
+    # goes to the regular window, with its sign-ins, and the private
+    # window keeps only its own tab.
+    sv.setup(**{"links.little": False, "tabs.privateWindow": True}); webmail("gmail"); sv.launch()
+    sv.sp("private", url=PAGE)
+    private = sv.sp("state", window=2)["activeID"]
+    for _ in range(50):
+        if sv.cmd({"do": "eval", "window": 2, "id": private, "js": "!!document.querySelector('#m')"}).get("value"): break
+        time.sleep(0.2)
+    before = windows()["windows"]
+    sv.cmd({"do": "tap", "window": 2, "id": private, "selector": "#m"}); time.sleep(1.5)
+    ws = windows()["windows"]
+    t.ok("from the private window, compose opens", mail()["seen"][-1].startswith("page: "), mail()["seen"])
+    t.ok("in the regular window, in a new tab", len(ws) == 2 and len(ws[0]["ids"]) == len(before[0]["ids"]) + 1, ws)
+    t.ok("with the regular window's sign-ins", ws[0]["stores"][-1] == before[0]["stores"][0] != "default", ws)
+    t.ok("the private window keeps its page alone", ws[1]["ids"] == [private], ws)
+    sv.quit()
+
     # A small window for links from other apps: compose in one.
     sv.setup(**{"links.little": True}); webmail("outlook"); sv.launch()
     windows(action="link", url=LINK); time.sleep(1.5)

@@ -37,7 +37,7 @@ CALL = r"""<!doctype html><title>call</title>
 <div id=home><div id=tile><video id=v autoplay playsinline muted></video></div></div>
 <button id=pip>Picture in picture</button>
 <script>
-window.log = []; window.calls = {mute: 0, leave: 0}; window.closedPiP = 0; window.entered = 0;
+window.log = []; window.calls = {mute: 0, leave: 0, back: 0}; window.closedPiP = 0; window.entered = 0;
 window.has = {api: 'documentPictureInPicture' in window, chrome: / Chrome\/\d+/.test(navigator.userAgent)};
 var c = document.createElement('canvas'); c.width = 320; c.height = 180;
 var g = c.getContext('2d'), n = 0;
@@ -49,6 +49,8 @@ navigator.mediaDevices.getUserMedia({video: true, audio: true}).then(function (s
 }, function (e) { window.state = 'error ' + e.name; });
 function mute() { calls.mute++; if (window.stream) stream.getAudioTracks().forEach(function (t) { t.enabled = !t.enabled; }); }
 function leave() { calls.leave++; if (window.pipWindow) pipWindow.close(); }
+// Meet's back-to-tab: the call's page focused, as Chrome's is.
+function back() { calls.back++; window.focus(); }
 if (window.documentPictureInPicture) documentPictureInPicture.addEventListener('enter', function (e) { window.entered++; window.enterWindowOK = e.window === documentPictureInPicture.window; });
 async function openPiP(why) {
   log.push('open ' + why);
@@ -61,10 +63,11 @@ async function openPiP(why) {
     var cam = w.document.createElement('video'); cam.id = 'cam'; cam.autoplay = true; cam.muted = true; cam.playsInline = true;
     cam.srcObject = window.stream || null; w.document.body.appendChild(cam); cam.play();
     var bar = w.document.createElement('div'); bar.className = 'bar';
-    bar.innerHTML = '<button id=mute>Mute</button><button id=leave>Leave</button>';
+    bar.innerHTML = '<button id=mute>Mute</button><button id=leave>Leave</button><button id=back>Back</button>';
     w.document.body.appendChild(bar);
     w.document.getElementById('mute').addEventListener('click', mute);
     w.document.getElementById('leave').addEventListener('click', leave);
+    w.document.getElementById('back').addEventListener('click', back);
     w.addEventListener('pagehide', function (e) {
       closedPiP++; window.pipWindow = null; log.push('pagehide ' + (e.isTrusted ? 'trusted' : 'shim'));
       document.getElementById('home').appendChild(tile);
@@ -175,6 +178,11 @@ try:
     t.ok("it is a floating panel, for this tab, not opened by a switch",
          w.get("level") == 3 and not w.get("auto"), w)
     t.ok("it is never on screen in a test run", nothing_on_screen(), mp())
+    TITLED, FULL, NONACTIVATING = 1 << 0, 1 << 15, 1 << 7
+    t.ok("no title bar shows: see-through, the page under it, only its close button", w.get("style", 0) & FULL and w.get("style", 0) & TITLED
+         and w.get("titleShown") is False and w.get("buttonsShown") is False and w.get("closeShown") is True, w)
+    t.ok("a first click reaches the page, and makes it key without bringing Search forward",
+         w.get("firstMouse") is True and w.get("keyOnClick") is True and w.get("style", 0) & NONACTIVATING, w)
     t.ok("the page heard enter, with the window", until(lambda: sv.ev(call, "window.entered") == entered0 + 1 and sv.ev(call, "window.enterWindowOK")), sv.ev(call, "JSON.stringify([entered, enterWindowOK, log])"))
     t.ok("the page's tile moved into it", until(lambda: pev("!!document.querySelector('#tile video#v')")), pev("document.body.innerHTML.slice(0,300)"))
     t.ok("and left the page", sv.ev(call, "!document.getElementById('tile')"))
@@ -225,6 +233,18 @@ try:
     mp("tap", selector="#leave")
     t.ok("its Leave reaches the page, which closes it", until(lambda: sv.ev(call, "calls.leave") == 1 and mp()["windows"] == []), (sv.ev(call, "JSON.stringify(calls)"), mp()))
     sv.sp("select", id=call); time.sleep(1)
+    # Meet's back-to-tab: the call's page focuses itself on a click there.
+    sv.sp("select", id=other)
+    t.ok("away again: it opens again", until(lambda: len(mp()["windows"]) == 1), mp())
+    sv.ev(call, "setTimeout(function () { window.focus(); }, 0); 1"); time.sleep(1)
+    t.ok("the call's page focusing itself with no click in the window does nothing",
+         len(mp()["windows"]) == 1 and mp()["active"] == other, mp())
+    mp("tap", selector="#back")
+    t.ok("its back-to-tab closes it and brings the call's tab forward",
+         until(lambda: sv.ev(call, "calls.back") == 1 and mp()["windows"] == [] and mp()["active"] == call),
+         (sv.ev(call, "JSON.stringify(calls)"), mp(), call))
+    t.ok("and the page heard pagehide, its tile back home",
+         until(lambda: sv.ev(call, "!!document.querySelector('#home #tile')")), sv.ev(call, "JSON.stringify(log)"))
     sv.sp("select", id=other)
     t.ok("away again: it opens again", until(lambda: len(mp()["windows"]) == 1), mp())
     closed1 = sv.ev(call, "closedPiP")

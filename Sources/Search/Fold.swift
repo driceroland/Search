@@ -91,7 +91,7 @@ extension Browser {
             let ticket = turnTicket
             if !columnTurning { columnTurning = true }
             withAnimation(Motion.glide) {
-                if prefs.narrowStrip { prefs.narrowed = false } else { prefs.sideIcons.toggle() }
+                if prefs.narrowStrip { prefs.narrowed = false } else { prefs.turnIconsByFold() }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
                 guard let self, ticket == self.turnTicket else { return }
@@ -382,7 +382,7 @@ extension Browser {
         // (Fold.follow).
         if !prefs.sidebar { return point.y >= size.height - Fold.edge }
         if window.styleMask.contains(.fullScreen), size.height - point.y < Fold.fullScreenCorner { return false }
-        let zone = prefs.sideHides ? Fold.hiddenEdge : Fold.edge
+        let zone = prefs.sideHides ? Fold.hiddenZone(window, right: right) : Fold.edge
         guard right ? point.x >= size.width - zone : point.x < zone else { return false }
         // Off the very edge, over something the page has to press there
         // (Airtable's button 6 points in): the page's, hover and all
@@ -477,6 +477,24 @@ struct Fold: View {
     /// at the side (a user's report); a press in the band still reaches the
     /// page until the column is out (Browser.covers).
     static let hiddenEdge: CGFloat = 28
+    /// With the window's side on its screen's own edge, the pointer stops
+    /// there however fast it comes, so only the edge itself brings the
+    /// column: the 28-point band came out a few points short of it, over
+    /// the back button and whatever else sits near that side (#1901).
+    static let screenEdge: CGFloat = 2
+
+    /// The band that brings a column hidden for good out of `window`'s
+    /// `right` (or left) side: the edge itself where the screen stops the
+    /// pointer, the wider band where a hand can sail past it.
+    static func hiddenZone(_ window: NSWindow, right: Bool) -> CGFloat {
+        // On no screen at all (a probe's, off every one), nothing stops the
+        // pointer: the band.
+        hiddenZone(againstScreen: window.screen != nil && againstScreenEdge(window, right: right))
+    }
+
+    static func hiddenZone(againstScreen: Bool) -> CGFloat {
+        againstScreen ? screenEdge : hiddenEdge
+    }
     /// The window's very edge, inside that band. A page's own buttons lie
     /// in the band too, Airtable's collapsed sidebar 6–12 points in: there
     /// the pointer was kept from the page (no hover), and resting on the
@@ -877,7 +895,7 @@ struct Fold: View {
                 || (onWindow && inWindow && distance < reach)
             if over != inside { inside = over }
             peek(over)
-        } else if inWindow, distance < (prefs.sidebar && prefs.sideHides ? Fold.hiddenEdge : Fold.edge),
+        } else if inWindow, distance < (prefs.sidebar && prefs.sideHides ? Fold.hiddenZone(window, right: onRight) : Fold.edge),
                   // Not with the button held: a drag in the page, a text
                   // selection or Airtable's own sidebar edge pulled, came
                   // to the edge and the column slid out over it mid-drag.

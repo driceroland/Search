@@ -444,7 +444,7 @@ extension Browser {
     /// profile shown. None with spaces off, and while a new one is being
     /// made, as the dot has.
     var wash: SpaceLook? {
-        prefs.usesSpaces && !makingSpace ? washSpace.look : nil
+        showsSpaces && !makingSpace ? washSpace.look : nil
     }
 
     /// How strongly the wash is drawn: the space on screen's strength.
@@ -476,7 +476,7 @@ extension Browser {
     func switchSpace(to id: UUID) {
         // Here now, or somewhere else after all: the wash goes by spaceID again.
         if spaceHeading != nil { spaceHeading = nil }
-        guard prefs.usesSpaces else { return }
+        guard showsSpaces else { return }
         if merges, !spaces.contains(where: { $0.id == id }), Spaces.known[id] != nil {
             Browsers.join(space: id, from: self)
             return
@@ -485,7 +485,8 @@ extension Browser {
     }
 
     func enter(_ id: UUID) {
-        guard let to = spaces.firstIndex(where: { $0.id == id }) else { return }
+        // The private window has no spaces to go to (see showsSpaces).
+        guard !privateWindow, let to = spaces.firstIndex(where: { $0.id == id }) else { return }
         // Which way the icon at the foot turns over: the way the spaces lie.
         // The card for a new space lies past the last one.
         let here = makingSpace ? spaces.count : (spaces.firstIndex { $0.id == spaceID } ?? 0)
@@ -648,7 +649,7 @@ extension Browser {
     /// profile's with profiles in one window. Stops at the ends, as the
     /// swipe does (idea 761).
     func stepSpace(_ step: Int) {
-        guard prefs.usesSpaces else { return }
+        guard showsSpaces else { return }
         let list = everySpace
         let shown = spaceComing ?? spaceID
         guard let here = list.firstIndex(where: { $0.id == shown }) else { return }
@@ -663,7 +664,7 @@ extension Browser {
     /// frames are never drawn, so the bench's), the space at once.
     func goToSpace(_ id: UUID) {
         let shown = spaceComing ?? spaceID
-        guard prefs.usesSpaces, id != shown, !makingSpace, !Motion.reduced,
+        guard showsSpaces, id != shown, !makingSpace, !Motion.reduced,
               let to = spaces.firstIndex(where: { $0.id == id }),
               let here = spaces.firstIndex(where: { $0.id == shown }),
               !NSApp.isHidden || SpaceSwipe.glidesHidden
@@ -1035,8 +1036,13 @@ struct SpaceButtons: View {
         prefs.showsSpaceButtons ? spaces.count : 0
     }
 
+    /// The buttons a window draws: none in the private window.
+    @MainActor static func count(for browser: Browser) -> Int {
+        browser.privateWindow ? 0 : count(browser.prefs, browser.spaces)
+    }
+
     var body: some View {
-        if SpaceButtons.count(browser.prefs, browser.spaces) > 0 {
+        if SpaceButtons.count(for: browser) > 0 {
             let layout = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
             let numbers = browser.spaceShortcutNumbers
             layout {
@@ -1181,7 +1187,10 @@ enum SpaceMenu {
         let icons = NSMenu()
         for (symbol, name) in zip(Spaces.icons, Spaces.iconNames) {
             let choice = item(name, checked: here.symbol == symbol) { browser.setSpaceIcon(here.id, to: symbol) }
-            choice.image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)
+            // A size up from the menu's own, to tell the symbols apart
+            // before picking one (#1849).
+            choice.image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)?
+                .withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
             icons.addItem(choice)
         }
         let icon = NSMenuItem(title: "Icon", action: nil, keyEquivalent: "")

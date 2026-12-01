@@ -57,6 +57,10 @@ struct ArcSidebar: Equatable {
     /// Pins every space of this window's profile shows (Search's own, from
     /// a spaces file): shared again, or each space's own with spaces off.
     var everySpace: [Item] = []
+    /// Each space's name by the other browser's own id for it (Zen's
+    /// workspace), for the open tabs read from a file that doesn't name
+    /// the spaces (#1872).
+    var spaceNames: [String: String] = [:]
 
     var pinnedCount: Int { spaces.reduce(0) { $0 + Arc.count($1.pinned) + ($1.favorites?.count ?? 0) } }
 }

@@ -41,6 +41,25 @@ final class PinSplitTests: XCTestCase {
         try await super.tearDown()
     }
 
+    /// A pinned pair's line wears the mark every pinned row does, by the
+    /// setting (idea 1559): the minus puts the pair down, and with A pinned
+    /// row's cross deletes the pin, its cross takes both pages and pins away.
+    func testAPairsCrossDeletesBothPinsAsAnyPinnedRow() {
+        let browser = makeBrowser()
+        let tabs = made
+        browser.pair(tabs[1], with: tabs[0], onLeft: false)
+        browser.pin(tabs[0])
+        XCTAssertNotNil(browser.pinnedPair(of: tabs[0]))
+        XCTAssertEqual(RowCross.symbol(pinned: tabs[1].pin != nil, deletes: false), "minus")
+        XCTAssertEqual(RowCross.symbol(pinned: tabs[1].pin != nil, deletes: true), "xmark")
+
+        browser.select(tabs[2])
+        browser.deletePin(tabs[1])
+        XCTAssertFalse(browser.tabs.contains { $0.id == tabs[0].id || $0.id == tabs[1].id }, "both pages go")
+        XCTAssertFalse(browser.tabs.contains { $0.pin != nil }, "no pin left behind")
+        XCTAssertTrue(Pins.defs(browser.spaceID).isEmpty)
+    }
+
     func testAPairIsPinnedTogetherAndStaysTogether() {
         let browser = makeBrowser()
         let tabs = made

@@ -106,6 +106,17 @@ final class Bench {
         hoverRows[id] = hover
         hoverRowsShown[id, default: 0] += 1
     }
+    /// Each tab across the top's own answer to the pointer, as `hoverRows`
+    /// is the column's (TabBarCrossTests). Test runs only.
+    static var hoverPills: [Tab.ID: (Bool) -> Void] = [:]
+    static func pillAppeared(_ id: Tab.ID, hover: @escaping (Bool) -> Void) {
+        guard counting else { return }
+        hoverPills[id] = hover
+    }
+    static func pillDisappeared(_ id: Tab.ID) {
+        guard counting else { return }
+        hoverPills[id] = nil
+    }
     static func rowDisappeared(_ id: Tab.ID) {
         guard counting else { return }
         hoverRowsShown[id, default: 1] -= 1
@@ -536,7 +547,8 @@ final class Bench {
             // Now rather than after half an hour, but past every other check
             // a tab has to clear — the answer says which one kept it awake.
             guard let tab = find(request, in: browser) else { answer(missing(request)); return }
-            browser.sleep(tab) { said in answer(["said": said, "asleep": tab.asleep]) }
+            // With "hand", as Put to Sleep asks: a pin on screen's space too (#1900).
+            browser.sleep(tab, byHand: request["hand"] as? Bool == true) { said in answer(["said": said, "asleep": tab.asleep]) }
 
         case "reload":
             // Every tab the bench opened, reloaded at once, as a run of ⌘R
@@ -770,7 +782,7 @@ final class Bench {
             let reply: Reply = { active, registered, title, _, _, _ in
                 MainActor.assumeIsolated {
                     answer(["active": active.boolValue, "registered": registered.boolValue, "title": (title as String?) ?? "",
-                            "hushing": tab.hushing])
+                            "hushing": tab.hushing, "pacing": tab.pacing])
                 }
             }
             unsafeBitCast(imp, to: Ask.self)(tab.web, ask, reply)
@@ -2711,6 +2723,11 @@ final class Bench {
             let sw = browser.tabSwitcher
             // "keys": Settings › Tabs › Keys in the tab switcher, on or off.
             if let on = request["keys"] as? Bool { browser.prefs.switcherKeys = on }
+            // "clickAt": [x, y], a click in the window's top-left points, as
+            // the window's own monitor hands it on (Browser.clickTabSwitcher).
+            if let at = request["clickAt"] as? [Double], at.count == 2 {
+                _ = browser.clickTabSwitcher(at: CGPoint(x: at[0], y: at[1]))
+            }
             // A moon (a small window's tab) by its address.
             func short(_ id: Tab.ID?) -> String {
                 guard let id else { return "" }
@@ -2727,6 +2744,7 @@ final class Bench {
                 "muted": (browser.tabs + LittleWindow.all.map(\.tab)).filter(\.muted).map { short($0.id) },
                 "panel": box(sw.panelFrame),
                 "cards": Dictionary(sw.cardFrames.map { (short($0.key), box($0.value)) }, uniquingKeysWith: { a, _ in a }),
+                "closes": Dictionary(sw.closeFrames.map { (short($0.key), box($0.value)) }, uniquingKeysWith: { a, _ in a }),
                 "active": short(browser.activeID),
             ])
 
@@ -4153,6 +4171,16 @@ final class Bench {
                 answer(["pinch": Double(pinch), "peek": browser.peekTab?.address?.absoluteString ?? ""])
                 return
             }
+            // "focus": the peek's page has the keys, as a click on it leaves
+            // them (PageView.handedAsClick).
+            if request["focus"] as? Bool == true {
+                guard let page = browser.peekTab?.built else { answer(["error": "no peek"]); return }
+                PageView.handedAsClick = true
+                page.window?.makeFirstResponder(page)
+                PageView.handedAsClick = false
+                answer(["keys": page.window?.firstResponder === page])
+                return
+            }
             // "js": run in the peek's page, in front or hidden.
             if let js = request["js"] as? String {
                 guard let page = browser.peekTab?.built else { answer(["error": "no peek"]); return }
@@ -4775,7 +4803,7 @@ final class Bench {
                 let path = (request["path"] as? String) ?? NSTemporaryDirectory() + "search-bench-meetpip-\(n).png"
                 shoot(windows[n].web, to: URL(fileURLWithPath: path), width: request["width"] as? Double, answer)
             default:
-                answer(["on": MeetPiP.on, "windows": windows.map(\.state),
+                answer(["on": MeetPiP.on, "windows": windows.map(\.state), "active": browser.active.map { Bench.short($0) } ?? "",
                         "armed": (browser.tabs + browser.parkedTabs).filter(\.meetPiPArmed).map(\.id.uuidString),
                         "visibleOnScreen": windows.contains { $0.panel.isVisible }])
             }
@@ -5511,8 +5539,9 @@ final class Bench {
             // The column's corner — the lights, the pins, the first rows — is
             // what moves; the whole window would take longer to draw than a
             // frame lasts. Written out once the filming is over.
-            // With "bottom", the column's foot instead.
-            let corner = request["bottom"] as? Bool == true
+            // With "bottom", the column's foot instead; with "whole", all of it.
+            let corner = request["whole"] as? Bool == true ? frame.bounds
+                : request["bottom"] as? Bool == true
                 ? NSRect(x: 0, y: 0, width: min(380, frame.bounds.width), height: 200)
                 : NSRect(x: 0, y: frame.bounds.height - 460, width: min(380, frame.bounds.width), height: 460)
             // The pages under it take a third of a second each to draw into a
@@ -5554,6 +5583,16 @@ final class Bench {
             case "peek": browser.peek(true)
             case "unpeek": browser.peek(false)
             case "fold": browser.toggleFold()
+            // The foot's button that lays every space out (SpacesSpread.swift).
+            case "spread": browser.toggleSpacesSpread()
+            // A panel dragged onto another's place (SpreadDrop): "from" and
+            // "to", the spaces' places from 1.
+            case "spreadMove":
+                let spaces = browser.spaces
+                if let from = request["from"] as? Int, let to = request["to"] as? Int,
+                   spaces.indices.contains(from - 1), spaces.indices.contains(to - 1) {
+                    browser.moveSpaceInSpread(spaces[from - 1].id, onto: spaces[to - 1].id)
+                }
             // The column let go at a width, as its edge is (sidebar.doorsUp).
             case "width": browser.prefs.sideWidth = CGFloat(request["width"] as? Double ?? Double(Metrics.side))
             case "select": if let tab = find(request, in: browser) { browser.select(tab) }
@@ -5776,6 +5815,40 @@ final class Bench {
             // Little.swift); then kept into the row, or closed.
             switch request["what"] as? String ?? "" {
             case "keep": LittleWindow.all.last?.keep()
+            case "keepIn":
+                // A space picked from the menu beside Open in.
+                guard let text = request["space"] as? String, let id = UUID(uuidString: text) else {
+                    answer(["error": "little keepIn needs a space"]); return
+                }
+                LittleWindow.all.last?.keep(in: id)
+            case "spaces":
+                // The list under Open in's chevron, out or put away.
+                if request["open"] as? Bool == false { LittleWindow.all.last?.spaces.close() } else { LittleWindow.all.last?.spaces.open = true }
+            case "escape":
+                // Escape on the newest one, as its key monitor has it.
+                guard let little = LittleWindow.all.last,
+                      let event = NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: little.windowNumber,
+                        context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                        isARepeat: false, keyCode: 53)
+                else { answer(["error": "little escape needs a small window"]); return }
+                _ = LittleWindow.handle(event)
+            case "picture":
+                // The newest one's window drawn to a PNG at `path`: its line
+                // and the list, if out; the page itself may draw blank.
+                guard let little = LittleWindow.all.last, let path = request["path"] as? String,
+                      let view = little.contentView else { answer(["error": "little picture needs a small window and a path"]); return }
+                view.layoutSubtreeIfNeeded()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    guard let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { answer(["error": "nothing drawn"]); return }
+                    view.cacheDisplay(in: view.bounds, to: picture)
+                    do {
+                        try picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                        answer(["saved": path])
+                    } catch { answer(["error": error.localizedDescription]) }
+                }
+                return
             case "close": LittleWindow.all.last?.close()
             case "state": break
             case "look": break
@@ -5849,6 +5922,10 @@ final class Bench {
                 "pages": LittleWindow.all.map { $0.tab.built?.url?.absoluteString ?? "" },
                 // Each one's space chosen for it, "" for none (see Links.open).
                 "space": LittleWindow.all.map { $0.chosenSpace?.uuidString ?? "" },
+                // What the newest one's Open in says, and the spaces its menu lists.
+                "openIn": LittleWindow.all.last.map { OpenInPill.choices(home: $0.home).label } ?? "",
+                "spacesOut": LittleWindow.all.last?.spaces.open ?? false,
+                "openInOthers": LittleWindow.all.last.map { OpenInPill.choices(home: $0.home).others.map(\.name) } ?? [],
                 "said": LittleWindow.all.last?.said ?? "",
                 "zoom": LittleWindow.all.last?.tab.built.map { Double($0.pageZoom) } ?? 0,
                 "failures": LittleWindow.all.map { $0.tab.failure ?? "" },
@@ -6520,6 +6597,16 @@ final class Bench {
             if let on = request["hidden"] as? Bool { browser.reviewing = on }
             // Hide Elements, on or off, as ⇧⌘H turns it (Browser.toggleHiding).
             if let on = request["hiding"] as? Bool, on != browser.veiling { browser.toggleHiding() }
+            // Hidden on This Site's rows, as the pointer and the buttons use
+            // them: resting on a row (and leaving), Restore, Restore all.
+            if let selector = request["hiddenPeek"] as? String, let veil = browser.hereVeils.first(where: { $0.selector == selector }) {
+                browser.peek(veil)
+            }
+            if request["hiddenLeave"] as? Bool == true { browser.stopPeeking() }
+            if let selector = request["hiddenRestore"] as? String, let veil = browser.hereVeils.first(where: { $0.selector == selector }) {
+                browser.restore(veil)
+            }
+            if request["hiddenRestoreAll"] as? Bool == true { browser.restoreAll() }
             if let look = (request["look"] as? String).flatMap(Look.init) { browser.prefs.look = look }
             if let side = request["side"] as? String {
                 guard let position = SidebarPosition(rawValue: side) else {
@@ -6917,7 +7004,11 @@ final class Bench {
             reply(["resultID": Bench.short(page)])
 
         case "private":
-            browser.newShyTab()
+            if let url = (request["url"] as? String).flatMap(URL.init(string:)) {
+                browser.openShy(url)
+            } else {
+                browser.newShyTab()
+            }
             reply()
 
         case "bench":
@@ -6978,8 +7069,7 @@ final class Bench {
             reply()
 
         case "newTab":
-            browser.newTab()
-            reply()
+            reply(["resultID": Bench.short(browser.newTab())])
 
         case "reopen":
             browser.reopen()
@@ -7221,6 +7311,9 @@ final class Bench {
                     "inWindow": tab.built?.window != nil,
                     "heldForCall": tab.built.map { web in (web.superview as? StageView)?.holdsCall(web) == true } ?? false,
                     "onCall": tab.built.map { StageView.onCall($0) } ?? false,
+                    // Whether a covered window hides the page from WebKit
+                    // (Tab.settleAwake): off while on a call.
+                    "occlusionDetection": tab.built.map { NativePiP.occlusionDetectionEnabled($0) } ?? false,
                     "hasKeys": tab.built.map { web in
                         (web.window?.firstResponder as? NSView).map { $0 === web || $0.isDescendant(of: web) } ?? false
                     } ?? false,

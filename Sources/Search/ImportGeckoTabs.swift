@@ -88,6 +88,7 @@ extension Mozilla {
             if read.tabs == 0, let top = MozillaSession.store(in: folder) {
                 read = MozillaSession.read(top, leavingPins: source.keepsSpaces, salt: folder.lastPathComponent)
             }
+            if source.keepsSpaces { Zen.nameSpaces(of: &read, inProfile: folder) }
             all.windows += read.windows
             all.found += read.found
             all.groups.merge(read.groups) { first, _ in first }

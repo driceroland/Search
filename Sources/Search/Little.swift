@@ -42,6 +42,8 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     private var cascaded = false
     /// What it says for a moment at its foot: "Address copied".
     private let note = LittleNote()
+    /// The list of other spaces under Open in's chevron.
+    let spaces = LittleSpaces()
     /// No smaller than this, by hand or from a kept place.
     private static let smallest = NSSize(width: 420, height: 320)
 
@@ -81,7 +83,9 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         watch()
         // Never a test run's in front: a probe started hidden stays off every screen.
         guard front, !Store.testing else { return }
-        little.window.makeKeyAndOrderFront(nil)
+        // On the desktop you are on, another app's full screen too (see
+        // `behavior`), never a switch to the desktop Search last had.
+        OneWindow.onActiveSpace(little.window, after: nil) { little.window.makeKeyAndOrderFront(nil) }
         // Asked again if the app in front didn't hand the front over: the
         // address field from any app is a panel that never made Search the
         // app in front, so a plain activate() left the window behind (#1494).
@@ -93,6 +97,9 @@ final class LittleWindow: NSObject, NSWindowDelegate {
 
     /// Closed as its button closes it — for the bench.
     func close() { window.performClose(nil) }
+
+    /// What it draws, for the bench's picture of it.
+    var contentView: NSView? { window.contentView }
 
     /// Its window, for the bench to press keys on, and what its foot says.
     var windowNumber: Int { window.windowNumber }
@@ -167,9 +174,20 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     func front() {
         guard !Store.testing else { return LittleWindow.fronted = tab.id }
         if window.isMiniaturized { window.deminiaturize(nil) }
-        window.makeKeyAndOrderFront(nil)
+        OneWindow.onActiveSpace(window, after: nil) { window.makeKeyAndOrderFront(nil) }
         Links.comeForward()
     }
+
+    /// How it sits among the Mac's desktops (idea 1557): over whatever is
+    /// on screen, another app in full screen included, as the floating
+    /// video and the address field from any app do. A plain window could
+    /// only open on a desktop of its own: over an app in full screen, macOS
+    /// slid away to the desktop, and closed there, the app you were in
+    /// seemed gone until the Dock brought it back. Such a window can't go
+    /// full screen or into Split View itself, where it stopped answering;
+    /// the green button zooms it, and Open in Search (⌘O) is the way to a
+    /// whole window.
+    nonisolated static let behavior: NSWindow.CollectionBehavior = [.fullScreenAuxiliary, .fullScreenDisallowsTiling]
 
     /// The card the switcher is on, or the one clicked: a small window
     /// forward, or a tab in its browser window.
@@ -197,7 +215,9 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             // takes the click before any view does.
             guard let height = little.window.contentView?.bounds.height else { return event }
             let at = event.locationInWindow
-            return switcher.click(at: CGPoint(x: at.x, y: height - at.y)) { commit(picking: $0) } ? nil : event
+            return switcher.click(at: CGPoint(x: at.x, y: height - at.y), pick: { commit(picking: $0) }, close: { id in
+                if let card = holding(id) { card.act(.close, in: switcher) } else { planet?.act(.close, onCard: id, in: switcher) }
+            }) ? nil : event
         }) {
             watching.append(monitor)
         }
@@ -220,6 +240,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.minSize = Self.smallest
+        window.collectionBehavior = Self.behavior
         if let frame = Self.remembered {
             window.setFrame(frame, display: false)
         } else if let screen = Self.screen {
@@ -229,7 +250,10 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         }
         window.delegate = self
         let id = tab.id
-        window.contentView = NSHostingView(rootView: LittleView(tab: tab, note: note, keep: { [weak self] in self?.keep() })
+        window.contentView = NSHostingView(rootView: LittleView(tab: tab, note: note, keep: { [weak self] in self?.keep() },
+                                                             keepIn: { [weak self] in self?.keep(in: $0) },
+                                                             spaces: spaces,
+                                                             home: { [weak self] in self?.home })
             .overlay {
                 TabSwitcherOverlay(
                     switcher: LittleWindow.switcher,
@@ -313,6 +337,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// menus, they acted on the browser's tab, in a window behind this one
     /// or none, and said so there if anywhere. Everything else is the page's.
     func take(_ event: NSEvent) -> Bool {
+        if spaces.open, spacesKey(event) { return true }
         if let combo = KeyCombo(event: event) {
             let keys = ShortcutStore.shared
             if combo == keys.key(for: "tabs.copyAddress") { copy(markdown: false); return true }
@@ -393,6 +418,32 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         return false
     }
 
+    /// While the list of other spaces is out: Escape puts it away, the
+    /// arrows walk it, Return opens the page in the one marked. Anything
+    /// else puts it away and goes on as it would.
+    private func spacesKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        let ids = OpenInPill.choices(home: home).others.map(\.space)
+        guard flags.isEmpty, !ids.isEmpty else { spaces.close(); return false }
+        switch event.keyCode {
+        case 53:
+            spaces.close()
+        case 125, 126:
+            let step = event.keyCode == 125 ? 1 : -1
+            let here = spaces.marked.flatMap { ids.firstIndex(of: $0) }
+            let next = here.map { min(max($0 + step, 0), ids.count - 1) } ?? (step > 0 ? 0 : ids.count - 1)
+            spaces.marked = ids[next]
+        case 36, 76:
+            guard let marked = spaces.marked else { spaces.close(); return true }
+            spaces.close()
+            keep(in: marked)
+        default:
+            spaces.close()
+            return false
+        }
+        return true
+    }
+
     /// Previous and next tab, while this window has the keys: the other
     /// small windows. One window has nowhere to go, and the row behind
     /// stays where it is either way.
@@ -440,6 +491,35 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// With no window for that space, it isn't kept (see askAgain).
     func keep() {
         guard let browser = destination() else { return askAgain() }
+        keep(into: browser)
+    }
+
+    /// The space Open in names: the one chosen for it, or else the one
+    /// keep() puts it in, the space on screen in the window in front.
+    var home: UUID? { chosenSpace ?? Browsers.frontBrowser.spaceID }
+
+    /// Open in another space, from the menu beside Open in: into a window
+    /// showing that space, reopened there with its sign-ins when they
+    /// differ (see Browser.receive), as Move to Space does — asked first
+    /// when the page has form entries that would be lost.
+    func keep(in space: UUID) {
+        guard space != home else { return keep() }
+        guard Spaces.known[space] != nil else { return }
+        let go = { [weak self] in
+            guard let self, !self.kept, let browser = Browsers.window(showing: space) else { return }
+            self.keep(into: browser)
+        }
+        guard !tab.shy, tab.store !== Spaces.store(for: space) else { return go() }
+        let name = Spaces.known[space]?.name ?? "that Space"
+        tab.unsaved { unsaved in
+            guard unsaved else { return go() }
+            Ask.sure("Open in “\(name)”?",
+                     detail: "This page has unsaved form entries. It will reopen in “\(name)” with that Space’s sign-ins, so the entries may be lost.",
+                     confirm: "Open", then: go)
+        }
+    }
+
+    private func keep(into browser: Browser) {
         kept = true
         // In the row, back from the first page goes nowhere, as any tab's.
         tab.leave = nil
@@ -473,6 +553,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// Stepping away puts the switcher away, and makes this the one ⌃Tab
     /// comes back to first.
     func windowDidResignKey(_ notification: Notification) {
+        spaces.close()
         let switcher = LittleWindow.switcher
         if switcher.home == tab.id { switcher.cancel() }
         guard !kept else { return }
@@ -561,6 +642,12 @@ struct LittleView: View {
     /// Its window's line at the foot; an extension's popup has none.
     var note: LittleNote? = nil
     let keep: (() -> Void)?
+    /// Open in another space, from the menu beside Open in.
+    var keepIn: ((UUID) -> Void)? = nil
+    /// The list of other spaces under the chevron; none for a popup.
+    var spaces: LittleSpaces? = nil
+    /// The space Open in names (see LittleWindow.home).
+    var home: () -> UUID? = { nil }
     /// The browser whose window this is, for the accounts under a sign-in
     /// box and the code card, laid over the page (CardsOverPage); none for
     /// a window that has no such list.
@@ -580,7 +667,9 @@ struct LittleView: View {
                     // registrable domain, which a cut tail would lose.
                     .truncationMode(.head)
                 Spacer(minLength: 0)
-                if let keep {
+                if let keep, let spaces, keepIn != nil {
+                    OpenInPill(keep: keep, home: home(), spaces: spaces)
+                } else if let keep {
                     Pill("Open in Search", action: keep)
                         .help("Open in Search   ⌘O")
                 } else {
@@ -603,6 +692,7 @@ struct LittleView: View {
         }
         .background(Palette.ground)
         .overlay(alignment: .bottom) { if let note { LittleToast(note: note) } }
+        .overlay { if let spaces, let keepIn { LittleSpacesMenu(spaces: spaces, home: home(), pick: keepIn) } }
         .ignoresSafeArea()
     }
 
@@ -629,6 +719,206 @@ struct LittleView: View {
     private var opened: URL? {
         guard let id = tab.opener else { return nil }
         return Browsers.all.lazy.flatMap { $0.tabs }.first { $0.id == id }?.committed
+    }
+}
+
+/// Open in Search, named for the space it opens in when there is more
+/// than one, with a chevron beside it for the others: a page from a link
+/// can go to another space than the one picked for it, without closing it
+/// and opening the link again. One space, or spaces off: Open in Search.
+struct OpenInPill: View {
+    let keep: () -> Void
+    let home: UUID?
+    @ObservedObject var spaces: LittleSpaces
+    @ObservedObject private var prefs = Shared.prefs
+    @State private var hovering: Part?
+
+    private enum Part { case open, more }
+
+    /// What the pill says, and the spaces its menu lists: every space but
+    /// the one it names, each profile's in the Spaces menu's order. No
+    /// menu with one space, or spaces off: Open in Search.
+    @MainActor static func choices(home: UUID?) -> (label: String, others: [LinkChooser.Row]) {
+        let all = Shared.prefs.usesSpaces ? LinkChooserPanel.allRows : []
+        guard all.count > 1 else { return ("Open in Search", []) }
+        let here = all.first { $0.space == home }
+        return ("Open in \(here?.name ?? "Search")", all.filter { $0.space != here?.space })
+    }
+
+    static let font = Font.system(size: 11.5)
+
+    var body: some View {
+        let _ = prefs.usesSpaces
+        let (label, others) = Self.choices(home: home)
+        if !others.isEmpty {
+            HStack(spacing: 0) {
+                Button {
+                    spaces.open = false
+                    keep()
+                } label: {
+                    // As wide as the name, up to a point: past it, the end goes.
+                    Text(label)
+                        .font(Self.font)
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(width: min(LittleSpaces.width(of: label, size: 11.5), 180))
+                        .padding(.leading, 10)
+                        .padding(.trailing, 8)
+                        .padding(.vertical, 5)
+                        .background(hovering == .open ? Palette.hover : .clear)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering = $0 ? .open : (hovering == .open ? nil : hovering) }
+                .help("\(label)   ⌘O")
+                Rectangle().fill(Palette.hairline).frame(width: 1)
+                Button {
+                    spaces.toggle()
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(Palette.ink)
+                        .rotationEffect(.degrees(spaces.open ? 180 : 0))
+                        .padding(.horizontal, 7)
+                        .frame(maxHeight: .infinity)
+                        .background(hovering == .more || spaces.open ? Palette.hover : .clear)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering = $0 ? .more : (hovering == .more ? nil : hovering) }
+                .help("Open in Another Space")
+            }
+            .fixedSize()
+            .background(Palette.ground)
+            .clipShape(Capsule())
+            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+            .animation(Motion.quick, value: hovering)
+            .animation(Motion.quick, value: spaces.open)
+        } else {
+            Pill("Open in Search", action: keep)
+                .help("Open in Search   ⌘O")
+        }
+    }
+}
+
+/// Whether the small window's list of other spaces is out, and the row the
+/// arrows have marked: kept by the window, whose keys move through it and
+/// whose Escape puts it away before it would close the window.
+@MainActor
+final class LittleSpaces: ObservableObject {
+    @Published var open = false
+    @Published var marked: UUID?
+
+    func toggle() {
+        open.toggle()
+        marked = nil
+    }
+
+    func close() {
+        open = false
+        marked = nil
+    }
+
+    /// The width a line of the system font needs, for a list and a pill
+    /// only as wide as their longest name.
+    static func width(of text: String, size: CGFloat) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size)]).width) + 1
+    }
+
+    /// The longest a name in the list runs before its end goes.
+    static let longest: CGFloat = 200
+}
+
+/// The other spaces, in a list drawn in the small window under its chevron,
+/// as wide as the longest name (to 200 points, the rest cut), never past
+/// the window's foot. A click beside it puts it away.
+struct LittleSpacesMenu: View {
+    @ObservedObject var spaces: LittleSpaces
+    let home: UUID?
+    let pick: (UUID) -> Void
+    @State private var hovering: UUID?
+
+    private static let size: CGFloat = 13
+    private static let row: CGFloat = 26
+    private static let header: CGFloat = 22
+    private static let inset: CGFloat = 5
+
+    var body: some View {
+        let others = OpenInPill.choices(home: home).others
+        if spaces.open, !others.isEmpty {
+            let profiles = Set(others.map(\.profile)).count > 1
+            let text = min(others.map { LittleSpaces.width(of: $0.name, size: Self.size) }.max() ?? 0, LittleSpaces.longest)
+            // Icon, gap, name, and the row's own room either side.
+            let width = 16 + 8 + text + 10 * 2 + Self.inset * 2 + 2
+            let headers = profiles ? Set(others.map(\.profile)).count : 0
+            let tall = CGFloat(others.count) * Self.row + CGFloat(headers) * Self.header + Self.inset * 2
+            GeometryReader { room in
+                ZStack(alignment: .topTrailing) {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { spaces.close() }
+                    ScrollView(.vertical) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(others.enumerated()), id: \.element.space) { index, row in
+                                if profiles, index == 0 || others[index - 1].profile != row.profile {
+                                    Text(row.profile)
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(Palette.muted)
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 10)
+                                        .frame(height: Self.header, alignment: .bottomLeading)
+                                }
+                                line(row)
+                            }
+                        }
+                        .padding(Self.inset)
+                    }
+                    // No scroller's room taken from the names: it cut short ones.
+                    .scrollIndicators(.never)
+                    .scrollDisabled(tall <= room.size.height - 50)
+                    .frame(width: width, height: min(tall, max(room.size.height - 50, Self.row + Self.inset * 2)))
+                    .background(Palette.ground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
+                    .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
+                    // Just under the pill, its right edge on the chevron's.
+                    .padding(.top, 34 + 4)
+                    .padding(.trailing, 10)
+                    .transition(.opacity.combined(with: .offset(y: -4)))
+                }
+            }
+        }
+    }
+
+    private func line(_ row: LinkChooser.Row) -> some View {
+        let lit = hovering == row.space || spaces.marked == row.space
+        return Button {
+            spaces.close()
+            pick(row.space)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: row.symbol)
+                    .font(.system(size: 12))
+                    .foregroundStyle(row.tint ?? Palette.muted)
+                    .frame(width: 16)
+                Text(row.name)
+                    .font(.system(size: Self.size))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: LittleSpaces.longest, alignment: .leading)
+            }
+            // Left-aligned by its frame, not a Spacer: the stack's spacing
+            // before one took 8 points from the name and cut short ones.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .frame(height: Self.row)
+            .background(lit ? Palette.hover : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 ? row.space : (hovering == row.space ? nil : hovering) }
+        .help(row.name)
     }
 }
 

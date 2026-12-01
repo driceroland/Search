@@ -251,6 +251,11 @@ extension Browser {
     /// from other apps; this is one from here.
     func openCompose(_ compose: URL, beside source: Tab?) {
         if Store.testing { Mail.seen.append("page: " + compose.absoluteString) }
+        // Nor in the private window: in the regular window you were last in.
+        if privateWindow {
+            Browsers.regularWindow(profile: profileID, foreground: true).open(compose, foreground: true)
+            return
+        }
         if websitePopup {
             Browsers.ensureWindow().openCompose(compose, beside: nil)
             return

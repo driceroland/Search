@@ -15,12 +15,17 @@ import Foundation
 // addresses are kept, as the other imports do.
 
 enum BookmarksFile {
+    /// Links a read left out for not being web addresses (javascript:
+    /// bookmarklets, file: and the like), for Replace Bookmarks… to say.
+    final class Dropped { var count = 0 }
+
     /// A cancellable form used by the file importer. The progress closure gets
     /// stage names and work deltas, never bookmark contents.
     static func read(
         _ url: URL,
         control: ImportFile.Control,
-        progress: (String, Int, Int?) -> Void = { _, _, _ in }
+        progress: (String, Int, Int?) -> Void = { _, _, _ in },
+        dropped: Dropped? = nil
     ) throws -> [Bookmark]? {
         let data = try ImportFile.readData(url, control: control) { completed, total in
             progress("Reading bookmark file", completed, total)
@@ -29,7 +34,7 @@ enum BookmarksFile {
         guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1),
               text.range(of: "<DL", options: .caseInsensitive) != nil
         else { return nil }
-        return try parse(text, control: control, progress: progress)
+        return try parse(text, control: control, progress: progress, dropped: dropped)
     }
 
     static func parse(_ text: String) -> [Bookmark] {
@@ -41,7 +46,8 @@ enum BookmarksFile {
     static func parse(
         _ text: String,
         control: ImportFile.Control,
-        progress: (String, Int, Int?) -> Void = { _, _, _ in }
+        progress: (String, Int, Int?) -> Void = { _, _, _ in },
+        dropped: Dropped? = nil
     ) throws -> [Bookmark] {
         try control.checkCancellation()
         // One pass over the tags that matter. A folder's heading is kept
@@ -82,8 +88,12 @@ enum BookmarksFile {
                 if tag == "H3" {
                     heading = title
                     bar = attribute(toolbarExpression, in: attributes)?.lowercased() == "true"
-                } else if let href = attribute(hrefExpression, in: attributes), let url = webAddress(href) {
-                    append(.site(title.isEmpty ? (url.host() ?? href) : title, url))
+                } else if let href = attribute(hrefExpression, in: attributes) {
+                    if let url = webAddress(href) {
+                        append(.site(title.isEmpty ? (url.host() ?? href) : title, url))
+                    } else {
+                        dropped?.count += 1
+                    }
                 }
             } else if ns.substring(with: match.range(at: 4)).isEmpty {
                 // <DL>: the list of the folder just named — or, the first
@@ -170,5 +180,48 @@ enum BookmarksFile {
             }
         }
         return out.replacingOccurrences(of: "&amp;", with: "&", options: .caseInsensitive)
+    }
+
+    // MARK: - writing one
+
+    /// A profile's bookmarks as a bookmarks page, written as Chrome writes
+    /// its own (bookmark_html_writer.cc), the shape every browser and every
+    /// bookmark-tidying tool expects: the same header, and the top level
+    /// in a "Bookmarks bar" folder marked PERSONAL_TOOLBAR_FOLDER, which
+    /// `parse` lifts back to the top — so a file exported, tidied somewhere
+    /// else and brought back in replacing comes back as it went. No dates
+    /// (Search keeps none) and no icons (they would make a few thousand
+    /// bookmarks a file of megabytes).
+    static func html(_ roots: [Bookmark]) -> String {
+        var out = """
+        <!DOCTYPE NETSCAPE-Bookmark-file-1>
+        <!-- This is an automatically generated file.
+             It will be read and overwritten.
+             DO NOT EDIT! -->
+        <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+        <TITLE>Bookmarks</TITLE>
+        <H1>Bookmarks</H1>
+        <DL><p>
+
+        """
+        func line(_ depth: Int, _ text: String) { out += String(repeating: "    ", count: depth) + text + "\n" }
+        func write(_ nodes: [Bookmark], _ depth: Int) {
+            for node in nodes {
+                if let url = node.url {
+                    line(depth, "<DT><A HREF=\"\(SpacesExport.escape(url))\">\(SpacesExport.escape(node.title))</A>")
+                } else {
+                    line(depth, "<DT><H3>\(SpacesExport.escape(node.title))</H3>")
+                    line(depth, "<DL><p>")
+                    write(node.children ?? [], depth + 1)
+                    line(depth, "</DL><p>")
+                }
+            }
+        }
+        line(1, "<DT><H3 PERSONAL_TOOLBAR_FOLDER=\"true\">Bookmarks bar</H3>")
+        line(1, "<DL><p>")
+        write(roots, 2)
+        line(1, "</DL><p>")
+        out += "</DL><p>\n"
+        return out
     }
 }

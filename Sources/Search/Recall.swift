@@ -50,6 +50,9 @@ struct HistoryPanel: View {
     /// Which history Clear takes: nil for every space's, as Safari's All
     /// Profiles; shown only when a signed-out space keeps one of its own.
     @State private var clearsIn: UUID?
+    /// How far back Clear History reaches (the last hour, today, today and
+    /// yesterday, or all history — #1835).
+    @State private var clearsSpan: History.Span = .all
     private var clearing: Bool { browser.recallMode == .clearing }
 
     var body: some View {
@@ -147,8 +150,17 @@ struct HistoryPanel: View {
                         .pickerStyle(.menu)
                         .fixedSize()
                     }
+                    Picker("", selection: $clearsSpan) {
+                        ForEach(History.Span.allCases) { span in
+                            Text(span.title).tag(span)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
                     Pill("Clear") {
-                        browser.clearHistory(in: scopes.contains { $0.space == clearsIn } ? clearsIn : nil)
+                        browser.clearHistory(in: scopes.contains { $0.space == clearsIn } ? clearsIn : nil,
+                                             span: clearsSpan)
                         clearsIn = nil
                         refresh()
                         withAnimation(Motion.settle) { browser.recallMode = .history }
@@ -172,10 +184,19 @@ struct HistoryPanel: View {
     }
 
     private var historyDetail: String {
-        guard let clearsIn, let scope = browser.historyScopes.first(where: { $0.space == clearsIn }) else {
-            return "Everywhere you have been"
+        let scope = clearsIn.flatMap { id in browser.historyScopes.first(where: { $0.space == id })?.name }
+        switch (clearsSpan, scope) {
+        case (.all, nil): return "Everywhere you have been"
+        case (.all, let name?): return "Where you have been in \(name)"
+        // History keeps one record per page, with its last visit: a page
+        // visited before and again in the range goes whole.
+        case (.lastHour, nil): return "Pages visited in the last hour, and their earlier visits"
+        case (.lastHour, let name?): return "Pages visited in \(name) in the last hour, and their earlier visits"
+        case (.today, nil): return "Pages visited today, and their earlier visits"
+        case (.today, let name?): return "Pages visited in \(name) today, and their earlier visits"
+        case (.todayAndYesterday, nil): return "Pages visited today and yesterday, and their earlier visits"
+        case (.todayAndYesterday, let name?): return "Pages visited in \(name) today and yesterday, and their earlier visits"
         }
-        return "Where you have been in \(scope.name)"
     }
 
     private func refresh() {

@@ -73,6 +73,9 @@ final class TabSwitcher: ObservableObject {
     var panelFrame: CGRect = .zero
     var moonsFrame: CGRect = .zero
     var cardFrames: [Tab.ID: CGRect] = [:]
+    /// The × on the card picked, by its tab: a click there closes the card
+    /// as ⌃W would, whether or not the keys are on.
+    var closeFrames: [Tab.ID: CGRect] = [:]
     /// Where the pointer was when the panel first felt it, and whether it has
     /// gone anywhere since.
     private var rest: CGPoint?
@@ -100,10 +103,15 @@ final class TabSwitcher: ObservableObject {
     /// A click while the panel is up, at a point in the window's top-left
     /// coordinates: on a card, that card is picked; outside the panel, the
     /// switcher goes. True when the click was the switcher's.
-    func click(at point: CGPoint, pick: (Tab.ID) -> Void) -> Bool {
+    func click(at point: CGPoint, pick: (Tab.ID) -> Void, close: ((Tab.ID) -> Void)? = nil) -> Bool {
         guard visible else { return false }
         guard panelFrame.contains(point) || moonsFrame.contains(point) else {
             cancel()
+            return true
+        }
+        // The ×: the card closed, and the switcher stays up.
+        if let close, let id = closeFrames.first(where: { $0.value.contains(point) && ring.contains($0.key) })?.key {
+            close(id)
             return true
         }
         // Between two cards: the switcher's, and nothing happens.
@@ -277,6 +285,7 @@ final class TabSwitcher: ObservableObject {
         candidates.removeAll { $0 == id }
         moons.removeAll { $0 == id }
         cardFrames[id] = nil
+        closeFrames[id] = nil
         guard ring.count > 1 else { return cancel() }
         if selectedID == id { selectedID = before[(index + 1) % before.count] }
     }
@@ -306,6 +315,7 @@ final class TabSwitcher: ObservableObject {
         panelFrame = .zero
         moonsFrame = .zero
         cardFrames = [:]
+        closeFrames = [:]
         rest = nil
         moved = false
         prune { kept($0) }
@@ -449,6 +459,9 @@ struct TabSwitcherOverlay: View {
                     .onPreferenceChange(CardFrames.self) { frames in
                         MainActor.assumeIsolated { switcher.cardFrames = frames }
                     }
+                    .onPreferenceChange(CloseFrames.self) { frames in
+                        MainActor.assumeIsolated { switcher.closeFrames = frames }
+                    }
                     .onContinuousHover(coordinateSpace: .global) { phase in
                         if case .active(let point) = phase { switcher.hover(at: point) }
                     }
@@ -573,6 +586,34 @@ struct TabSwitcherOverlay: View {
         }
     }
 
+    private struct CloseFrames: PreferenceKey {
+        static let defaultValue: [Tab.ID: CGRect] = [:]
+        static func reduce(value: inout [Tab.ID: CGRect], nextValue: () -> [Tab.ID: CGRect]) {
+            value.merge(nextValue()) { $1 }
+        }
+    }
+
+    /// The × on the card picked, at its picture's top-left corner as on
+    /// Safari's tab overview. Drawn only: the click is taken before any view
+    /// sees it (TabSwitcher.click), so it reports where it is.
+    @ViewBuilder
+    private func closeMark(_ id: Tab.ID, size: CGFloat = 16) -> some View {
+        if id == switcher.selectedID {
+            Image(systemName: "xmark")
+                .font(.system(size: size * 0.5, weight: .bold))
+                .foregroundStyle(Palette.ink)
+                .frame(width: size, height: size)
+                .background(Palette.ground, in: Circle())
+                .overlay(Circle().strokeBorder(Palette.hairline))
+                .padding(3)
+                .background(GeometryReader { box in
+                    Color.clear.preference(key: CloseFrames.self, value: [id: box.frame(in: .global)])
+                })
+                .accessibilityLabel("Close")
+                .transition(.opacity)
+        }
+    }
+
     private func picture(_ tab: Tab, width: CGFloat, height: CGFloat, mark: CGFloat = 26) -> some View {
         ZStack {
             Palette.hover
@@ -597,6 +638,18 @@ struct TabSwitcherOverlay: View {
             .accessibilityLabel("Muted")
     }
 
+    /// A card whose page is using the camera, the microphone or the screen,
+    /// or an extension recording from it: the call to come back to.
+    @ViewBuilder private func recordingMark(_ tabs: Tab?...) -> some View {
+        if tabs.contains(where: { $0?.onCall == true || $0?.recording == true }) {
+            Image(systemName: "record.circle")
+                .font(.system(size: 10))
+                .foregroundStyle(.red)
+                .help("Using the camera, microphone or screen")
+                .accessibilityLabel("On a call or recording")
+        }
+    }
+
     private func card(_ tab: Tab, width: CGFloat, previewHeight: CGFloat, height: CGFloat) -> some View {
         let partner: Tab? = switcher.partners[tab.id].flatMap(self.tab)
         let caption: String = partner.map { tab.label + " · " + $0.label } ?? tab.label
@@ -612,6 +665,7 @@ struct TabSwitcherOverlay: View {
                 }
                 .frame(width: width - 16, height: previewHeight)
                 .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .overlay(alignment: .topLeading) { closeMark(tab.id) }
 
                 HStack(spacing: 6) {
                     if prefs.glyph == .icons, !tab.isBlank {
@@ -622,6 +676,7 @@ struct TabSwitcherOverlay: View {
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                     if tab.muted || partner?.muted == true { mutedMark }
+                    recordingMark(tab, partner)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -651,6 +706,7 @@ struct TabSwitcherOverlay: View {
                 .frame(width: width - 12, height: previewHeight)
                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Palette.hairline))
+                .overlay(alignment: .topLeading) { closeMark(tab.id, size: 14) }
 
                 HStack(spacing: 4) {
                     Text(tab.label)
@@ -658,6 +714,7 @@ struct TabSwitcherOverlay: View {
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                     if tab.muted { mutedMark }
+                    recordingMark(tab)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

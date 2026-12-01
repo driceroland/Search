@@ -247,7 +247,7 @@ final class SettingsIndexTests: XCTestCase {
     /// still says they are always there, or finds them in their menu.
     func testRetiredSwitchesAreFoundAsAlwaysOn() {
         for id in ["sidebar.player", "tabs.undoReopens", "meet.pip", "video.keys", "pins.keep", "commandbar",
-                   "updates.notice", "newtab.recent", "sidebar.narrowIcons"] {
+                   "updates.notice", "newtab.recent"] {
             let item = SettingsIndex.item(id)
             XCTAssertEqual(item?.kind, .note, id)
             XCTAssertEqual(item?.findOnly, true, id)

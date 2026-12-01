@@ -52,6 +52,10 @@ enum SessionImport {
         /// carries in `space`, for finding the space here of that name.
         var spaceNames: [String: String] = [:]
         var tabs: Int { windows.reduce(0) { $0 + $1.count } }
+        /// Whether a tab names a space that `spaceNames` doesn't.
+        var spacesUnnamed: Bool {
+            windows.joined().contains { $0.space.map { spaceNames[$0] == nil } ?? false }
+        }
 
         /// No more than `limit` tabs, window by window, and only the groups
         /// those still hold.

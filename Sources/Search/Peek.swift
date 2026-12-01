@@ -34,6 +34,7 @@ extension Browser {
     func followPeek() {
         guard let page = peekTab else { return }
         let shown = peekInFront
+        if #available(macOS 15.4, *) { Extensions.shared.peekChanged(in: self) }
         if let web = page.built {
             web.setAllMediaPlaybackSuspended(!shown) {}
             // A view out of its window goes on capturing (see Tab.close).
@@ -65,11 +66,15 @@ extension Browser {
                        configuration: tab.shy ? Web.configuration(shy: true) : Web.configuration(space: spaceID))
         prepare(page)
         page.go(to: url)
-        // Not in the row, so extensions are told of it here (see openedAside).
-        if #available(macOS 15.4, *) { Extensions.shared.openedAside(page) }
         withAnimation(Motion.settle) {
             peekTab = page
             peekFrom = tab.id
+        }
+        // Not in the row, so extensions are told of it here (see openedAside),
+        // once it is up: in front, it is its window's tab in front to them.
+        if #available(macOS 15.4, *) {
+            Extensions.shared.openedAside(page)
+            Extensions.shared.peekChanged(in: self)
         }
     }
 
@@ -126,10 +131,13 @@ extension Browser {
         page.opener = tab.id
         page.setAddressOptimistically(url)
         if let host = url.host()?.lowercased() { tab.peeked = (Vault.registrable(host), Date()) }
-        if #available(macOS 15.4, *) { Extensions.shared.openedAside(page) }
         withAnimation(Motion.settle) {
             peekTab = page
             peekFrom = tab.id
+        }
+        if #available(macOS 15.4, *) {
+            Extensions.shared.openedAside(page)
+            Extensions.shared.peekChanged(in: self)
         }
         return page
     }
@@ -168,6 +176,7 @@ extension Browser {
         settleCapture(for: page)
         if let web = page.built { cancelDisplay(for: web) }
         page.close()
+        if #available(macOS 15.4, *) { Extensions.shared.peekChanged(in: self) }
     }
 
     /// A pinch spread past the line: the panel grows to the page's size,
@@ -209,6 +218,7 @@ extension Browser {
             peekFrom = nil
             peekFill = false
         }
+        if #available(macOS 15.4, *) { Extensions.shared.peekChanged(in: self) }
         insert(page, at: place)
         if beside, prefs.splitView, let from, canJoin(page, beside: from) {
             pair(page, with: from, onLeft: false)

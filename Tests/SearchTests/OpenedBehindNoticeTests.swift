@@ -22,6 +22,33 @@ final class OpenedBehindNoticeTests: XCTestCase {
         }
     }
 
+    /// A click on the line goes to the tab it is about (#1897).
+    func testClickingTheLineGoesToTheTab() {
+        withBrowser { browser, tab in
+            browser.folded = true
+            tab.onMiddleClick?(tab, URL(string: "https://example.com/behind")!, false)
+            let opened = browser.tabs.first { $0.id != tab.id }
+            XCTAssertNotNil(opened)
+            XCTAssertEqual(browser.announcedTab, opened?.id)
+            browser.goToAnnouncedTab()
+            XCTAssertEqual(browser.activeID, opened?.id, "went to the tab")
+            XCTAssertNil(browser.announcement, "and the line went")
+        }
+    }
+
+    /// Settings › Appearance › The column: off, the line says nothing (#1897).
+    func testSwitchedOffSaysNothing() {
+        withBrowser { browser, tab in
+            let was = browser.prefs.saysOpenedBehind
+            defer { browser.prefs.saysOpenedBehind = was }
+            browser.prefs.saysOpenedBehind = false
+            browser.folded = true
+            tab.onMiddleClick?(tab, URL(string: "https://example.com/behind")!, false)
+            XCTAssertEqual(browser.tabs.count, 2)
+            XCTAssertNil(browser.announcement)
+        }
+    }
+
     func testColumnOutSaysNothing() {
         withBrowser { browser, tab in
             browser.folded = false
