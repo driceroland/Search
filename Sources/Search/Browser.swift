@@ -5360,6 +5360,12 @@ final class Browser: NSObject, ObservableObject {
     /// still comes up for one to be asked about: a private new tab never
     /// asks.
     func launch() {
+        // From a regular tab, a blank private one: the floating field's
+        // Return would make a regular tab.
+        if prefs.newTabsArePrivate, !launching, active?.shy != true {
+            newShyTab()
+            return
+        }
         comeBackIfShut()
         // Again while it is up: put away, as the key that raised it, the way
         // Spotlight's does. What was typed waits for the next ⌘T (see
@@ -7679,6 +7685,21 @@ final class Browser: NSObject, ObservableObject {
         editingGroupID = nil
         for tab in opened.dropFirst() { move(tab, toGroup: id) }
         return id
+    }
+
+    /// A new tab asked for by hand where ⌘T's field never comes up: a
+    /// double-click on the row, the command list. Not for the blank tab
+    /// left when the last one closes, which stays in its window.
+    @discardableResult
+    func askedNewTab() -> Tab {
+        prefs.newTabsArePrivate ? newShyTab() : newTab()
+    }
+
+    /// ⌘N's window with Settings › Tabs › New tabs are private and private
+    /// tabs kept in this window: a private tab in place of the empty one
+    /// it was made with.
+    func beginPrivate() {
+        dropIdleBlanks(besidesPrivate: addBlankPrivateTab().id)
     }
 
     /// ⌘⇧N. A tab that keeps nothing — its own cookies, its own sign-ins, no

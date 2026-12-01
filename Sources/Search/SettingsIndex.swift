@@ -405,6 +405,10 @@ enum SettingsIndex {
         .init(id: "tabs.privateWindow", group: "newtabs", icon: "macwindow",
               title: "Open private tabs in a separate window", detail: "⇧⌘N and Open in Private Tab use one private window for each profile",
               keys: ["tabs.privateWindow"], words: ["private browsing", "incognito"], within: "tabs.newPlace"),
+        .init(id: "tabs.newPrivate", group: "newtabs", icon: "eye.slash.circle",
+              title: "New tabs are private", detail: "⌘T, the + button and ⌘N open a private tab",
+              more: "With private tabs in a separate window, they open there. Pinned tabs, the tabs brought back at launch and links from a regular tab stay as they are.",
+              keys: ["tabs.newPrivate"], words: ["private browsing", "incognito", "always private", "private mode"], within: "tabs.newPlace"),
         .init(id: "tabs.frontBeside", group: "newtabs", icon: "arrow.turn.down.right",
               title: "Links opened in front go beside their page", detail: "A link that opens a new tab lands right after the tab it came from",
               more: "In the order you click them, as ⌘-clicks do, while you go back and forth between the page and the tabs it opened. Going to any other tab starts again right after the page.",
@@ -1345,6 +1349,7 @@ extension SettingsIndex {
             "arc": prefs.looksLikeArc,
             "profiles.oneWindow": prefs.profilesInOneWindow,
             "tabs.privateWindow": prefs.privateTabsInSeparateWindow,
+            "tabs.newPrivate": prefs.newTabsArePrivate,
             "tabs.mirror": prefs.mirrorsTabs,
             "sidebar.slides": prefs.slidesColumn,
             "always": [
@@ -1376,6 +1381,9 @@ extension SettingsIndex {
         case "tabs.privateWindow":
             guard let on = value as? Bool else { return false }
             prefs.privateTabsInSeparateWindow = on
+        case "tabs.newPrivate":
+            guard let on = value as? Bool else { return false }
+            prefs.newTabsArePrivate = on
         case "tabs.mirror":
             guard let on = value as? Bool else { return false }
             prefs.mirrorsTabs = on

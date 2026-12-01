@@ -237,12 +237,21 @@ enum Browsers {
             show(kept)
             return
         }
+        // New tabs private and kept apart: ⌘N is the private window, as
+        // Safari's New windows open with a private window.
+        let prefs = Shared.prefs
+        if prefs.newTabsArePrivate, prefs.privateTabsInSeparateWindow {
+            let profile = front?.profileID ?? Spaces.profile(of: Spaces.current)
+            Browsers.privateWindow(profile: profile) { $0.newShyTab() }
+            return
+        }
         // Folded or not as the window it came from, as in Safari and Arc.
         // From a private window, in the space you were last in.
         var fresh = WindowRecord(space: front.map { $0.privateWindow ? Spaces.current : $0.spaceID } ?? Space.firstID)
         if front?.isPopup == false, front?.folded == true { fresh.folded = true }
         let browser = Browser(record: fresh)
         open(browser, frame: nil)
+        if prefs.newTabsArePrivate { browser.beginPrivate() }
     }
 
     /// Brings a browser's window on screen, the scene's included.

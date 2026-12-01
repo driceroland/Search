@@ -1057,6 +1057,7 @@ struct SettingsPanel: View {
             .pickerStyle(.menu)
             .fixedSize()
         case "tabs.privateWindow": Switch(on: $prefs.privateTabsInSeparateWindow)
+        case "tabs.newPrivate": Switch(on: $prefs.newTabsArePrivate)
         case "tabs.keepWindow": Switch(on: $prefs.keepWindowAfterLast)
         case "tabs.closeWindowWithPage": Switch(on: $prefs.closesWindowWithLastPage)
         case "tabs.closeUnderField": Switch(on: $prefs.closeUnderField)
