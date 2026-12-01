@@ -5359,7 +5359,20 @@ final class Browser: NSObject, ObservableObject {
     /// show in — it is an ordinary new tab. From a private tab the field
     /// still comes up for one to be asked about: a private new tab never
     /// asks.
-    func launch() {
+    ///
+    /// With Settings › Tabs › New tabs are private, a new tab asked for by
+    /// hand is private: ⌘T and the + buttons come here, a double-click on
+    /// the row and the command list go to newTabByHand(), ⌘N to
+    /// Browsers.newWindow(). New Tab in Group passes `mayBePrivate: false`,
+    /// as a private tab can't be in a group. newTab() itself stays regular:
+    /// it also makes the blank left when a window's last tab closes.
+    func launch(mayBePrivate: Bool = true) {
+        // The floating field's Return would open a regular tab, so from a
+        // regular tab ⌘T opens a private one straight away.
+        if mayBePrivate, prefs.newTabsArePrivate, !launching, active?.shy != true {
+            launchPrivate()
+            return
+        }
         comeBackIfShut()
         // Again while it is up: put away, as the key that raised it, the way
         // Spotlight's does. What was typed waits for the next ⌘T (see
@@ -5389,6 +5402,26 @@ final class Browser: NSObject, ObservableObject {
         // After launching, so the list it works out is ⌘T's (see guess()).
         typed = words
         focusRequest += 1
+    }
+
+    /// ⌘T from a regular tab with New tabs are private: a private tab, in
+    /// this window or the private one.
+    private func launchPrivate() {
+        // Words typed into ⌘K or ⌘L move to the new tab, as they would into
+        // ⌘T's floating field.
+        let words = wordsToCarry ?? launchDraft
+        launchDraft = ""
+        if summoning || editing, active?.isBlank == false { putAway() }
+        // An empty regular tab in front is replaced, not kept beside the
+        // private one: ⌘T never leaves two empty tabs.
+        let emptyInFront = active.flatMap { isIdleBlank($0) ? $0 : nil }
+        let tab = newShyTab()
+        let holder = tabs.contains { $0.id == tab.id } ? self : Browsers.holding(tab)
+        if let emptyInFront, holder === self, emptyInFront.id != tab.id { close(emptyInFront) }
+        if !words.isEmpty, let holder {
+            holder.typed = words
+            tab.draft = words
+        }
     }
 
     /// What was typed into ⌘T's field when it was put away without opening
@@ -5598,7 +5631,8 @@ final class Browser: NSObject, ObservableObject {
                 extensionPage = Extensions.shared.newTabPage != nil || Extensions.shared.newTabUnaskedAsker != nil
             }
             if !extensionPage {
-                if !launching { launch() }
+                // Never private: a private tab is in no group.
+                if !launching { launch(mayBePrivate: false) }
                 if launching {
                     launchGroup = id
                     return
@@ -7697,6 +7731,20 @@ final class Browser: NSObject, ObservableObject {
         return id
     }
 
+    /// A new tab from a double-click on the row or the command list, where
+    /// ⌘T's floating field never comes up: private with New tabs are
+    /// private (see launch()).
+    @discardableResult
+    func newTabByHand() -> Tab {
+        prefs.newTabsArePrivate ? newShyTab() : newTab()
+    }
+
+    /// ⌘N's window with New tabs are private: a private tab in front, and
+    /// the empty regular tab it opened with gone.
+    func beginPrivate() {
+        dropIdleBlanks(besidesPrivate: addBlankPrivateTab().id)
+    }
+
     /// ⌘⇧N. A tab that keeps nothing — its own cookies, its own sign-ins, no
     /// history, and no place in tomorrow's session.
     @discardableResult
@@ -7756,9 +7804,15 @@ final class Browser: NSObject, ObservableObject {
     private func dropIdleBlanks(besidesPrivate id: Tab.ID?) {
         guard let id, tabs.contains(where: { $0.id == id && $0.shy }) else { return }
         let regular = tabs.filter { !$0.shy && !$0.bench }
-        let idle = regular.filter { $0.pin == nil && $0.isBlank && $0.draft.isEmpty && split(for: $0) == nil && group(of: $0) == nil }
+        let idle = regular.filter(isIdleBlank)
         guard !idle.isEmpty, idle.count == regular.filter({ $0.pin == nil }).count else { return }
         for tab in idle { close(tab) }
+    }
+
+    /// An empty tab nothing was done with: no pin, no words typed, not in a
+    /// split or a group. Closing it loses nothing.
+    private func isIdleBlank(_ tab: Tab) -> Bool {
+        tab.pin == nil && tab.isBlank && tab.draft.isEmpty && split(for: tab) == nil && group(of: tab) == nil
     }
 
     /// ⌘D. The same page, beside itself.

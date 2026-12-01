@@ -232,6 +232,24 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
+    /// A line found with its row is drawn once, under that row; found
+    /// alone, it is a row of the results.
+    func testALineFoundWithItsRowIsDrawnOnce() {
+        let both = SettingsIndex.drawnOnce(SettingsIndex.find("new tab"), Shared.prefs)
+        XCTAssertTrue(both.contains { $0.id == "tabs.newPlace" })
+        XCTAssertFalse(both.contains { $0.within == "tabs.newPlace" }, both.map(\.id).description)
+        let alone = SettingsIndex.drawnOnce(SettingsIndex.find("incognito"), Shared.prefs)
+        XCTAssertTrue(alone.contains { $0.id == "tabs.privateWindow" })
+        // A line its row leaves out, as things are set, is still found.
+        let prefs = Shared.prefs
+        let before = prefs.roomyTabs
+        defer { prefs.roomyTabs = before }
+        prefs.roomyTabs = false
+        let dimmed = SettingsIndex.drawnOnce(SettingsIndex.find("bigger pinned"), prefs)
+        XCTAssertTrue(dimmed.contains { $0.id == "sidebar.roomy" })
+        XCTAssertTrue(dimmed.contains { $0.id == "sidebar.roomy.squares" }, dimmed.map(\.id).description)
+    }
+
     /// A line of a row that holds several: its row is real, drawn, wide, on
     /// the same page and as advanced; and the find field still finds the line.
     func testLinesSitInARealRow() {

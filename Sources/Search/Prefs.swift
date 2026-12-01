@@ -766,6 +766,11 @@ final class Preferences: ObservableObject {
     @Published var privateTabsInSeparateWindow: Bool {
         didSet { store.set(privateTabsInSeparateWindow, forKey: "tabs.privateWindow") }
     }
+    /// ⌘T, the + button and ⌘N open private tabs, as Safari's New windows
+    /// open with a private window (#1889). Off unless asked for.
+    @Published var newTabsArePrivate: Bool {
+        didSet { store.set(newTabsArePrivate, forKey: "tabs.newPrivate") }
+    }
     /// Where a new tab goes in the row. Next unless asked for.
     @Published var newTabPlace: NewTabPlace {
         didSet { store.set(newTabPlace.rawValue, forKey: "tabs.newPlace") }
@@ -1823,6 +1828,7 @@ final class Preferences: ObservableObject {
         swipeBackCloses = Retired.on("tabs.swipeBackCloses", store)
         mirrorsTabs = store.bool(forKey: "tabs.mirror")
         privateTabsInSeparateWindow = store.bool(forKey: "tabs.privateWindow")
+        newTabsArePrivate = store.bool(forKey: "tabs.newPrivate")
         newTabPlace = store.string(forKey: "tabs.newPlace").flatMap(NewTabPlace.init(rawValue:)) ?? .next
         startsFresh = store.bool(forKey: Preferences.freshKey)
         confirmsQuit = store.bool(forKey: Preferences.confirmQuitKey)

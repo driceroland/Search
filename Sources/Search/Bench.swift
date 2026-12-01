@@ -7043,6 +7043,11 @@ final class Bench {
         case "newTab":
             reply(["resultID": Bench.short(browser.newTab())])
 
+        case "launch":
+            // ⌘T as the key asks for it, the floating field and all.
+            browser.launch()
+            reply()
+
         case "reopen":
             browser.reopen()
             reply()
