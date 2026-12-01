@@ -60,6 +60,31 @@ final class UserDataDirectoryTests: XCTestCase {
         )
     }
 
+    func testPersistentWebKitIdentifierMappingsShareTheSelectedRoot() {
+        let root = URL(fileURLWithPath: "/tmp/search-data-\(UUID().uuidString)")
+        let profileID = UUID(uuidString: "00000000-0000-0000-0000-0000000000B2")!
+        let spaceID = UUID(uuidString: "00000000-0000-0000-0000-000000000123")!
+
+        // Personal retains WebKit's default store without an override. With
+        // an override it gets a distinct deterministic store, as do profiles
+        // and spaces, while space cleanup uses that same mapping.
+        XCTAssertNil(Store.personalWebsiteStoreIdentifier(root: nil))
+        XCTAssertEqual(Store.personalWebsiteStoreIdentifier(root: root),
+                       Store.websiteStoreIdentifier(Store.probeStore(1), root: root))
+        XCTAssertNotEqual(Store.websiteStoreIdentifier(profileID, root: root), profileID)
+        XCTAssertNotEqual(Store.websiteStoreIdentifier(profileID, root: root),
+                          Store.websiteStoreIdentifier(profileID, root: URL(fileURLWithPath: root.path + "-other")))
+        XCTAssertEqual(Spaces.websiteStoreIdentifier(for: spaceID, root: root),
+                       Store.websiteStoreIdentifier(spaceID, root: root))
+
+        // Extensions own a separate configuration ID. Probe IDs are stable
+        // across launches and are also root-scoped for named test worlds.
+        XCTAssertNotEqual(Store.probeStore(1), Store.probeStore(2))
+        XCTAssertNotEqual(Store.websiteStoreIdentifier(Store.probeStore(2), root: root), Store.probeStore(2))
+        XCTAssertNotEqual(Store.websiteStoreIdentifier(Store.probeStore(1), root: root),
+                          Store.websiteStoreIdentifier(Store.probeStore(2), root: root))
+    }
+
     func testDefaultsKeepStandardSuiteWhenRootIsOmitted() throws {
         let defaults = try XCTUnwrap(Store.userDefaults(forDataRoot: nil))
         XCTAssertTrue(defaults === UserDefaults.standard)
