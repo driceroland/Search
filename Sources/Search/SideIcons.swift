@@ -139,7 +139,7 @@ struct IconTile: View {
             } else {
                 // The strip shows what the rows with titles would, letters
                 // or icons; icons only has always shown icons.
-                Mark(icon: prefs.narrowStrip && prefs.glyph == .letters ? nil : tab.icon, letter: tab.monogram, size: 16, dim: tab.asleep,
+                Mark(icon: prefs.narrowStrip && prefs.glyph == .letters ? nil : tab.icon, letter: tab.monogram, size: 16, dim: tab.looksAsleep,
                      backdrop: tab.pin != nil)
                     .opacity(live || hovering ? 1 : 0.85)
             }

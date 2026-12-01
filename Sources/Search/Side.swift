@@ -2411,7 +2411,7 @@ private struct PinSquare: View, Equatable {
 
     /// Sleeping squares dim unless Pinned squares in colour keeps them at
     /// full strength.
-    private var dimmed: Bool { tab.asleep && !colours }
+    private var dimmed: Bool { tab.looksAsleep && !colours }
 
     var body: some View {
         Group {
@@ -2645,7 +2645,7 @@ private struct SideRow: View, Equatable {
     private var putAway: Bool { grouped && tab.asleep && !live && !hovering }
     /// Any other tab asleep, with Settings › Tabs › Dim sleeping tabs on:
     /// faded until the pointer is on it.
-    private var dim: Bool { prefs.dimsSleepingTabs && tab.asleep && !live && !hovering && !putAway }
+    private var dim: Bool { prefs.dimsSleepingTabs && tab.looksAsleep && !live && !hovering && !putAway }
 
     var body: some View {
         let _ = Bench.count("row")

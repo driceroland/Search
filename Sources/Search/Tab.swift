@@ -1062,8 +1062,24 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// it — which is the difference between a browser that starts in half a
     /// second with twenty tabs and one that doesn't.
     private(set) var pending: URL? {
-        didSet { if pending == nil, oldValue != nil { TidyTitles.saw(self) } }
+        didSet {
+            if pending == nil, oldValue != nil { TidyTitles.saw(self) }
+            if pending == nil { restored = false }
+        }
     }
+
+    /// Holding no page only because it hasn't been opened since it came
+    /// back (from the last session, or reopened): not let go of, as a tab
+    /// put down with ⌘W or put to sleep is.
+    private(set) var restored = false
+
+    /// Shown faded, as a tab holding no page is: not a pin that is only
+    /// waiting to be opened since launch. Pins stay awake, and one that was
+    /// never let go looked asleep (faded with Dim sleeping tabs on, and its
+    /// square too) until first opened; a pin put down with ⌘W, put to sleep
+    /// by hand, or let go in another space or with every window closed still
+    /// looks it.
+    var looksAsleep: Bool { asleep && !(pin != nil && restored) }
 
     /// For a tab put to sleep for not being looked at: the page's own history
     /// — the back list, the page, where it was scrolled to — handed to the
@@ -1971,6 +1987,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         self.title = title
         self.name = name
         pending = url
+        restored = true
         memory = state
         adoptIcon()
     }
@@ -2009,6 +2026,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             title = home.host ?? ""
         }
         pending = url
+        restored = false
         memory = nil
         picture = nil
         reading = 0
@@ -2036,6 +2054,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // A private tab's stays in memory: nothing of one is written down.
         self.picture = picture.map { KeptPicture($0, inMemory: shy) }
         pending = url
+        restored = false
         stale = false
         pull = nil
         discard()
