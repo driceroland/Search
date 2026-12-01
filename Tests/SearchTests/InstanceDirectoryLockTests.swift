@@ -105,10 +105,11 @@ final class InstanceDirectoryLockTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
 
         var initial: InstanceDirectoryLock?
-        guard case .owner(let lease) = try InstanceDirectoryLock.claim(root: root, lockDirectory: root) else {
+        if case .owner(let lease) = try InstanceDirectoryLock.claim(root: root, lockDirectory: root) {
+            initial = lease
+        } else {
             return XCTFail("A new root should be claimable")
         }
-        initial = lease
         initial = nil
 
         let lockFile = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
