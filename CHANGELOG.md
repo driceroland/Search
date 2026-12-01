@@ -11,6 +11,15 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Every space side by side: double-click a space's name on its panel to rename it there. Return or a click elsewhere keeps the new name, Escape leaves it as it was, and a blank one changes nothing. Kept as Rename Space… keeps it, so the column, the space's button, every window and your other Macs through sync and iCloud all have it. A single click on the name still goes to that space. `python3 Tests/spaces_spread.py`
+- Every space side by side: double-click a space's icon on its panel for the icons the space menu's Icon offers, its own ticked; the one picked is kept as the menu keeps it, in every window and on your other Macs. A single click on the icon goes to that space, as the name's does. `python3 Tests/spaces_spread.py`
+
+### Changed
+
+- Every space side by side: the page no longer lies under the panels. It shrinks to the room left beside them, its far edge where it was, and has its whole width back when they are put away. However many spaces there are, at least 320 points of page stay; past that, the panels scroll. `python3 Tests/spaces_spread.py`
+
 ### Held back
 
 Not in this version, kept on main for a later one:

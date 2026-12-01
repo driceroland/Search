@@ -51,6 +51,15 @@ extension Browser {
         moveSpace(id, to: to)
     }
 
+    /// A panel's name typed in its place (a double-click on it), kept as
+    /// the space menu's Rename Space… keeps it: in spaces.json, for every
+    /// window, and for sync and iCloud. Nothing, or only spaces, changes nothing.
+    func renameFromSpread(_ id: UUID, to typed: String) {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, spaces.first(where: { $0.id == id })?.name != name else { return }
+        renameSpace(id, to: name)
+    }
+
     /// Space `space` on screen, as its button would take it, and the spaces
     /// put away.
     func goFromSpread(to space: UUID) {
@@ -72,6 +81,18 @@ struct SpacesSpread: View {
 
     static let panelWidth: CGFloat = 200
     static let gap: CGFloat = 10
+    /// The page kept beside them however many spaces there are: past it,
+    /// the panels scroll.
+    static let pageLeast: CGFloat = 320
+
+    /// How wide the tray and the panels are drawn, in a window `across`
+    /// wide: what the page gives up to them while they are out
+    /// (ContentView.columnRoom), and so shrinks to fit beside them.
+    static func width(_ count: Int, least: CGFloat, across: CGFloat) -> CGFloat {
+        let whole = SpreadTray.width + CGFloat(count) * (panelWidth + gap)
+        let most = across > 0 ? across - pageLeast : whole
+        return max(least, min(whole, most))
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -216,6 +237,12 @@ private struct SpreadPanel: View {
     @ObservedObject var browser: Browser
     let space: Space
     @State private var hoveringName = false
+    /// The name being typed, after a double-click on it; nil otherwise.
+    @State private var draft: String?
+    @FocusState private var typing: Bool
+    /// A single click's go to the space, held for the double-click's time,
+    /// so the second click of a double-click can take it back.
+    @State private var going: DispatchWorkItem?
 
     /// Its tabs: the column's own for the space on screen, as it was left
     /// for any other. Blank tabs are left out: there is nothing to go back to.
@@ -229,30 +256,11 @@ private struct SpreadPanel: View {
         let row = self.row
         let tabs = row.tabs.filter { !$0.isBlank }
         VStack(alignment: .leading, spacing: 6) {
-            Button { browser.goFromSpread(to: space.id) } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: space.symbol)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(space.tint ?? Palette.ink)
-                    Text(space.name)
-                        .font(.system(size: 12, weight: .semibold))
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    if space.id == browser.spaceID {
-                        Text("Here")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(Palette.muted)
-                    }
-                }
-                .padding(.horizontal, 8)
-                .frame(height: 26)
-                .background(hoveringName ? Palette.hover.opacity(0.6) : .clear,
-                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .contentShape(Rectangle())
+            if draft != nil {
+                nameField
+            } else {
+                nameButton
             }
-            .buttonStyle(.plain)
-            .onHover { hoveringName = $0 }
-            .help("Go to \(space.name)")
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -288,6 +296,113 @@ private struct SpreadPanel: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityLabel(space.name)
+    }
+}
+
+extension SpreadPanel {
+    /// The space's icon and name: a click on either goes there; a
+    /// double-click on the icon picks another, on the name renames it.
+    private var nameButton: some View {
+        HStack(spacing: 6) {
+            Button { click(double: pickIcon) } label: {
+                icon
+                    .frame(width: 18, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Double-click to pick another icon")
+            .accessibilityLabel("\(space.name)’s icon")
+            .accessibilityAction(named: "Pick Icon") { pickIcon() }
+            Button { click(double: rename) } label: {
+                HStack(spacing: 6) {
+                    Text(space.name)
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    here
+                }
+                .frame(height: 26)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Go to \(space.name) — double-click to rename it")
+            .accessibilityAction(named: "Rename") { rename() }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 26)
+        .background(hoveringName ? Palette.hover.opacity(0.6) : .clear,
+                    in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .onHover { hoveringName = $0 }
+    }
+
+    /// A click on the heading: a double-click does `double`; a single one
+    /// goes to the space, held for the double-click's time in case a second
+    /// click comes and takes it back.
+    private func click(double: () -> Void) {
+        going?.cancel()
+        going = nil
+        if (NSApp.currentEvent?.clickCount ?? 1) >= 2 {
+            double()
+        } else {
+            let go = DispatchWorkItem { [browser, id = space.id] in browser.goFromSpread(to: id) }
+            going = go
+            DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: go)
+        }
+    }
+
+    private func rename() {
+        draft = space.name
+        typing = true
+    }
+
+    /// The icons the space menu's Icon offers, under the pointer, this
+    /// space's own ticked: one picked is kept as the menu keeps it.
+    private func pickIcon() {
+        SpaceMenu.showIcons(for: space, in: browser)
+    }
+
+    /// The name as it is typed: Return or a click elsewhere keeps it,
+    /// Escape leaves the name as it was.
+    private var nameField: some View {
+        HStack(spacing: 6) {
+            icon
+            TextField("Name", text: Binding(get: { draft ?? "" }, set: { draft = $0 }))
+                .textFieldStyle(.plain)
+                .font(.system(size: 12, weight: .semibold))
+                .focused($typing)
+                .onSubmit(keep)
+                .onExitCommand { draft = nil }
+                .onChange(of: typing) { _, now in if !now { keep() } }
+                .accessibilityLabel("Space name")
+            here
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 26)
+        .background(Palette.ground, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .strokeBorder((space.tint ?? Palette.ink).opacity(0.45), lineWidth: 1))
+        .onAppear { typing = true }
+    }
+
+    private var icon: some View {
+        Image(systemName: space.symbol)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(space.tint ?? Palette.ink)
+    }
+
+    @ViewBuilder private var here: some View {
+        if space.id == browser.spaceID {
+            Text("Here")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(Palette.muted)
+        }
+    }
+
+    /// The name typed, kept once, as Rename Space… keeps it.
+    private func keep() {
+        guard let typed = draft else { return }
+        draft = nil
+        browser.renameFromSpread(space.id, to: typed)
     }
 }
 

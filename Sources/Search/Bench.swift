@@ -5559,6 +5559,19 @@ final class Bench {
             case "spread": browser.toggleSpacesSpread()
             // A panel dragged onto another's place (SpreadDrop): "from" and
             // "to", the spaces' places from 1.
+            // A panel's name double-clicked and typed over (SpreadPanel):
+            // "index", the space's place from 1, and "name".
+            case "spreadRename":
+                if let index = request["index"] as? Int, browser.spaces.indices.contains(index - 1) {
+                    browser.renameFromSpread(browser.spaces[index - 1].id, to: request["name"] as? String ?? "")
+                }
+            // A panel's icon double-clicked and one picked from its list
+            // (SpaceMenu.icons): "index", the space's place from 1, and
+            // "icon", the item's name as the list shows it.
+            case "spreadIcon":
+                if let index = request["index"] as? Int, browser.spaces.indices.contains(index - 1) {
+                    SpaceMenu.pickIcon(request["icon"] as? String ?? "", for: browser.spaces[index - 1], in: browser)
+                }
             case "spreadMove":
                 let spaces = browser.spaces
                 if let from = request["from"] as? Int, let to = request["to"] as? Int,
