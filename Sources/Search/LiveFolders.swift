@@ -110,6 +110,8 @@ extension Browser {
         let made = PinFolder(id: UUID(), name: String(read.title.prefix(200)), parent: parent,
                              feed: read.feed, items: read.items)
         folders.append(made)
+        // Not from a private window, which keeps no folders (#1930).
+        guard !privateWindow else { return made.id }
         objectWillChange.send()
         PinFolders.set(spaceID, folders, from: self)
         return made.id
