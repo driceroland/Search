@@ -14,6 +14,7 @@ in [ROADMAP.md](ROADMAP.md).
 ### Added
 
 - ⌘-click or middle-click Back or Forward, or ⌘-click a page in their held or right-click list, to open that page in a new tab and stay where you are, as in Safari and Chrome; a two-finger swipe with ⌘ held does the same, with a + on the arrow while it is held. Behind, or in front with ⇧⌘, as ⌘-clicked links. No setting. `swift test --filter TabNavigationTests` Thanks [@aaravmaloo](https://github.com/aaravmaloo) ([#1935](https://github.com/driceroland/Search/pull/1935))
+- Pinned squares in colour, as in Arc, off unless turned on in Settings › Tabs › Advanced › Sleeping tabs, numbers and memory: sleeping pinned squares at the top of the column keep their icons at full strength, and the one you are on turns solid (white in a light window, dark grey in a dark one) with a thin border in its icon's colours, red for YouTube, Gemini's colours running round it; pointed at, the colours show through a little. Pins across the top and the column of icons are unchanged. `swift test --filter 'SettingsIndexTests|IconBackdropTests|IncreasedContrastTests'` Thanks [@itzLan1126](https://github.com/itzLan1126) ([#1915](https://github.com/driceroland/Search/pull/1915))
 
 ### Fixed
 
