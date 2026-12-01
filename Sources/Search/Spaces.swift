@@ -224,6 +224,12 @@ enum Spaces {
     /// Each space's store, made once: WebKit shares processes between views
     /// that ask for the same store object.
     @MainActor private static var stores: [UUID: WKWebsiteDataStore] = [:]
+
+    /// The identifier shared by creation and cleanup for an owned space store.
+    nonisolated static func websiteStoreIdentifier(for id: UUID, root: URL? = Store.userDataDirectory) -> UUID {
+        Store.websiteStoreIdentifier(id, root: root)
+    }
+
     /// Every space of every profile by its id, as the file last had them:
     /// which profile each is in, and whether it shares that profile's store.
     @MainActor static var known: [UUID: Space] = Dictionary(read().map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -237,7 +243,7 @@ enum Spaces {
     @MainActor static func store(for id: UUID) -> WKWebsiteDataStore {
         guard ownsStore(id) else { return Profiles.store(profile(of: id)) }
         if let made = stores[id] { return made }
-        let made = WKWebsiteDataStore(forIdentifier: Store.websiteStoreIdentifier(id))
+        let made = WKWebsiteDataStore(forIdentifier: websiteStoreIdentifier(for: id))
         if Store.keepsSignIns { Store.followSignIns(made) } else { Store.followCookies(made) }
         BrowserProxy.shared.attach(made)
         stores[id] = made
@@ -370,12 +376,13 @@ enum Spaces {
         _ = WKWebsiteDataStore.nonPersistent()
         for text in pending {
             guard let id = UUID(uuidString: text) else { continue }
+            let websiteID = websiteStoreIdentifier(for: id)
             Task { @MainActor in
-                do { try await WKWebsiteDataStore.remove(forIdentifier: id) } catch {
+                do { try await WKWebsiteDataStore.remove(forIdentifier: websiteID) } catch {
                     // Gone already is as good as removed; anything else is
                     // tried again later.
                     let left = await WKWebsiteDataStore.allDataStoreIdentifiers
-                    guard !left.contains(id) else { return }
+                    guard !left.contains(websiteID) else { return }
                 }
                 let now = (Store.settings.stringArray(forKey: "spaces.erasing") ?? []).filter { $0 != text }
                 Store.settings.set(now, forKey: "spaces.erasing")
