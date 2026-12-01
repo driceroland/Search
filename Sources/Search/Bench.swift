@@ -6517,8 +6517,10 @@ final class Bench {
                         }
                         Task { @MainActor in
                             var left: [String: [String]] = [:]
-                            for id in erasing where ids.contains(id) {
-                                let records = await WKWebsiteDataStore(forIdentifier: id)
+                            for id in erasing {
+                                let storeID = Store.websiteStoreIdentifier(id)
+                                guard ids.contains(storeID) else { continue }
+                                let records = await WKWebsiteDataStore(forIdentifier: storeID)
                                     .dataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes())
                                 left[id.uuidString] = records.map { "\($0.displayName): \($0.dataTypes.sorted().joined(separator: ","))" }
                             }
