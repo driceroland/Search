@@ -68,14 +68,14 @@ final class Bookmarks {
     /// button, which fills in on a page that is kept.
     private var kept: Set<String> = []
 
-    /// Its file: bookmarks.json for Personal, one of its own for each other
-    /// profile (see Profiles.swift).
+    /// Its file: bookmarks.json for Personal's collection, one per other
+    /// collection (see Profiles.swift).
     private let fileName: String
     /// Its profile deleted: nothing more is written.
     private var retired = false
 
     /// The folders open in the column's bookmarks (Show the bookmarks bar
-    /// in the sidebar), kept between launches, each profile its own.
+    /// in the sidebar), kept between launches, each collection its own.
     private(set) var sideOpen: Set<Bookmark.ID> = []
     private var sideOpenKey: String { "bookmarks.sideOpen." + fileName }
 
@@ -258,7 +258,7 @@ final class Bookmarks {
 
     /// The folder last picked on a bookmark's card (BookmarkCard): the
     /// next page bookmarked goes there too, as in Safari and Chrome. One
-    /// for each profile, as its bookmarks are. Nil for the top level, and
+    /// for each collection, as its bookmarks are. Nil for the top level, and
     /// once that folder is gone.
     var lastFolder: Bookmark.ID? {
         get {

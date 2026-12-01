@@ -26,8 +26,10 @@ import SystemConfiguration
 // In the folder, "Search Sync/<scope>/<device>.json": one file per Mac per
 // scope, written only by that Mac, so two Macs never write the same file.
 // The scopes: "app" for the settings below, and "profile-<id>" for each
-// profile's spaces, pins and bookmarks — a profile's never mixes with
-// another's. Each file is the whole merged view as that Mac last had it,
+// profile's spaces, pins and bookmark collection. Spaces and pins stay in
+// their profile. Bookmark scopes carry the collection ID, so a shared
+// collection can be named by several profiles. Each file is the whole
+// merged view as that Mac last had it,
 // item by item with stamps and tombstones (see SyncMerge.swift for the
 // rules and the format).
 //
@@ -468,7 +470,7 @@ final class Sync: ObservableObject {
 
     // MARK: - a profile's things
 
-    /// A profile's spaces, pins and bookmarks as items.
+    /// A profile's spaces and pins, plus the bookmark collection it uses.
     static func items(of profile: UUID, base: [String: String]) -> [String: String] {
         let spaces = Spaces.read(profile: profile)
         var bySpace: [UUID: [PinDef]] = [:]
