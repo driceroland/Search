@@ -61,15 +61,137 @@ extension Browser {
         if space == spaceID {
             guard let tab = tabs.first(where: { $0.id == id }), let to = tabs.firstIndex(where: { $0.id == target }),
                   tab.pin == nil, tabs[to].pin == nil else { return }
-            move(tab, to: to)
-            return
+            // Over a tab of another group, or of none: into its group, or
+            // out of its own, as the column carries it.
+            let here = group(of: tab), there = group(of: tabs[to])
+            if here == there { return move(tab, to: to) }
+            if let there { return move(tab, toGroup: GroupDropTarget(group: there, member: target)) }
+            return move(tab, outOfGroupBefore: target)
         }
-        guard var row = parked[space], let from = row.tabs.firstIndex(where: { $0.id == id }),
+        guard let row = parked[space], let from = row.tabs.firstIndex(where: { $0.id == id }),
               let to = row.tabs.firstIndex(where: { $0.id == target }),
               row.tabs[from].pin == nil, row.tabs[to].pin == nil else { return }
-        row.tabs.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        changeParked(space) { row, groups in
+            let known = Set(groups.map(\.id))
+            let tab = row.tabs[from]
+            let previous = tab.groupID
+            let joined = row.tabs[to].groupID.flatMap { known.contains($0) ? $0 : nil }
+            tab.groupID = joined
+            row.tabs.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+            if let previous, previous != joined, !row.tabs.contains(where: { $0.groupID == previous }) {
+                groups.removeAll { $0.id == previous }
+            }
+        }
+    }
+
+    // MARK: groups on the panels
+
+    /// A space's groups as its panel draws them: the column's for the space
+    /// on screen, its row's, or its file's, for any other.
+    func spreadGroups(_ space: UUID) -> [TabGroup] {
+        guard prefs.usesTabGroups else { return [] }
+        if space == spaceID { return tabGroups }
+        return parked[space]?.groups ?? readRow(space).groups ?? []
+    }
+
+    /// The group tab `id` is drawn in on space `space`'s panel, if any.
+    func spreadGroupOf(_ id: UUID, in space: UUID) -> UUID? {
+        let row = space == spaceID ? tabs : parked[space]?.tabs ?? []
+        guard let tab = row.first(where: { $0.id == id }), tab.pin == nil, let group = tab.groupID,
+              spreadGroups(space).contains(where: { $0.id == group }) else { return nil }
+        return group
+    }
+
+    /// A change to the groups of a space off screen, kept in its row and
+    /// written to its file, as the column's own changes are written.
+    private func changeParked(_ space: UUID, _ change: (inout Parked, inout [TabGroup]) -> Void) {
+        var row = parked[space] ?? loadRow(space)
+        var groups = row.groups ?? readRow(space).groups ?? []
+        change(&row, &groups)
+        row.groups = groups
         parked[space] = row
         writeSession(now: true, space: space, row: row)
+    }
+
+    /// Add new Group, on a panel: an empty group after the space's others,
+    /// named as the column names a new one, for tabs to be carried into.
+    /// As any group, it lasts as long as its tabs: one still empty when
+    /// Search starts again isn't kept (see restoreSession).
+    @discardableResult
+    func addGroupInSpread(_ space: UUID) -> UUID? {
+        guard prefs.usesTabGroups, !privateWindow, spaces.contains(where: { $0.id == space }) else { return nil }
+        let id = UUID()
+        if space == spaceID {
+            tabGroups.append(TabGroup(id: id, name: "Group \(tabGroups.count + 1)", collapsed: false))
+            writeSession(now: true)
+        } else {
+            changeParked(space) { _, groups in
+                groups.append(TabGroup(id: id, name: "Group \(groups.count + 1)", collapsed: false))
+            }
+        }
+        return id
+    }
+
+    /// A group's name typed in its heading on a panel, as Rename Group keeps
+    /// it; blank changes nothing.
+    func renameGroupInSpread(_ id: UUID, in space: UUID, to typed: String) {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        if space == spaceID { return renameTabGroup(id, to: name) }
+        changeParked(space) { _, groups in
+            if let at = groups.firstIndex(where: { $0.id == id }) { groups[at].name = name }
+        }
+    }
+
+    /// A group's heading clicked on a panel: folded or opened, as in the column.
+    func toggleGroupInSpread(_ id: UUID, in space: UUID) {
+        if space == spaceID { return toggleTabGroup(id) }
+        changeParked(space) { _, groups in
+            if let at = groups.firstIndex(where: { $0.id == id }) { groups[at].collapsed.toggle() }
+        }
+    }
+
+    /// Tab `id` from space `source`'s panel into group `group` of space
+    /// `target`, ahead of its tab `member` or after its last: first into
+    /// that space, as a tab carried to its panel goes, then into the group.
+    /// On screen as the column carries a tab into a group (move(_:toGroup:)),
+    /// a pair whole and the tabs picked with it; off screen in its row. The
+    /// group opens to take it, and one it leaves empty goes.
+    func groupFromSpread(_ id: UUID, from source: UUID, into group: UUID, in target: UUID, before member: UUID? = nil) {
+        guard prefs.usesTabGroups else { return }
+        if source != target {
+            let row = source == spaceID ? tabs : parked[source]?.tabs ?? []
+            guard let tab = row.first(where: { $0.id == id }) else { return }
+            move(tab, from: source, toSpace: target) { [weak self] in
+                self?.groupFromSpread(id, from: target, into: group, in: target, before: member)
+            }
+            return
+        }
+        if target == spaceID {
+            guard let tab = tabs.first(where: { $0.id == id }), tabGroups.contains(where: { $0.id == group }) else { return }
+            let inside = member.flatMap { m in tabs.first { $0.id == m && $0.groupID == group } }
+            move(tab, toGroup: GroupDropTarget(group: group, member: inside?.id))
+            return
+        }
+        changeParked(target) { row, groups in
+            guard let at = groups.firstIndex(where: { $0.id == group }),
+                  let tab = row.tabs.first(where: { $0.id == id }), tab.pin == nil else { return }
+            let previous = tab.groupID
+            let pair = row.splits.first { $0.contains(id) }
+            let moving = row.tabs.filter { $0.id == id || (pair?.contains($0.id) ?? false) }
+            let ids = Set(moving.map(\.id))
+            for each in moving { each.groupID = group }
+            var rest = row.tabs.filter { !ids.contains($0.id) }
+            let place = member.flatMap { m in rest.firstIndex { $0.id == m && $0.groupID == group } }
+                ?? rest.lastIndex { $0.groupID == group }.map { $0 + 1 }
+                ?? rest.firstIndex { $0.pin == nil } ?? rest.count
+            rest.insert(contentsOf: moving, at: place)
+            row.tabs = rest
+            groups[at].collapsed = false
+            if let previous, previous != group, !rest.contains(where: { $0.groupID == previous }) {
+                groups.removeAll { $0.id == previous }
+            }
+        }
     }
 
     /// Tab `id`, carried from space `source`'s panel and let go on space
@@ -109,6 +231,8 @@ struct SpacesSpread: View {
     @State private var carried: CarriedTab?
     /// The panel a carried tab is over, outlined to say it goes there.
     @State private var over: UUID?
+    /// The group heading a carried tab is over, lit to say it goes in.
+    @State private var overGroup: UUID?
     var onRight = false
     /// At least the column's width, so none of it shows past the panels.
     var least: CGFloat = 0
@@ -153,9 +277,14 @@ struct SpacesSpread: View {
                                     dragging = nil
                                     carried = CarriedTab(tab: tab, from: space.id)
                                 },
+                                overGroup: overGroup,
                                 dropOnTab: { tab in
                                     SpreadDrop(browser: browser, target: space.id, onTab: tab, dragging: $dragging,
-                                               carried: $carried, over: $over)
+                                               carried: $carried, over: $over, overGroup: $overGroup)
+                                },
+                                dropOnGroup: { group in
+                                    SpreadDrop(browser: browser, target: space.id, onGroup: group, dragging: $dragging,
+                                               carried: $carried, over: $over, overGroup: $overGroup)
                                 })
                         .frame(width: SpacesSpread.panelWidth)
                         .frame(maxHeight: .infinity)
@@ -167,7 +296,7 @@ struct SpacesSpread: View {
                             return NSItemProvider(object: space.id.uuidString as NSString)
                         }
                         .onDrop(of: [.text], delegate: SpreadDrop(browser: browser, target: space.id, dragging: $dragging,
-                                                                  carried: $carried, over: $over))
+                                                                  carried: $carried, over: $over, overGroup: $overGroup))
                 }
             }
             .padding(.trailing, SpacesSpread.gap)
@@ -177,7 +306,7 @@ struct SpacesSpread: View {
         .defaultScrollAnchor(onRight ? .trailing : .leading)
         // Let go anywhere else among them: nothing more moves.
         .onDrop(of: [.text], delegate: SpreadDrop(browser: browser, target: nil, dragging: $dragging,
-                                                  carried: $carried, over: $over))
+                                                  carried: $carried, over: $over, overGroup: $overGroup))
     }
 }
 
@@ -202,13 +331,21 @@ private struct SpreadDrop: DropDelegate {
     let target: UUID?
     /// The tab under the pointer on that panel, if it is over one.
     var onTab: UUID? = nil
+    /// The group heading under the pointer on that panel, if it is over one.
+    var onGroup: UUID? = nil
     @Binding var dragging: UUID?
     @Binding var carried: CarriedTab?
     @Binding var over: UUID?
+    @Binding var overGroup: UUID?
 
     func dropEntered(info: DropInfo) {
         if let carried {
-            if let onTab, carried.from == target {
+            if let onGroup {
+                withAnimation(Motion.quick) {
+                    overGroup = onGroup
+                    over = carried.from == target ? nil : target
+                }
+            } else if let onTab, carried.from == target {
                 withAnimation(Motion.settle) { browser.reorderInSpread(carried.tab, onto: onTab, in: carried.from) }
             } else {
                 withAnimation(Motion.quick) { over = target }
@@ -220,13 +357,14 @@ private struct SpreadDrop: DropDelegate {
     }
 
     func dropExited(info: DropInfo) {
-        // Off a tab, the pointer is still on its panel, which keeps it.
-        if onTab == nil, over == target { withAnimation(Motion.quick) { over = nil } }
+        if let onGroup, overGroup == onGroup { withAnimation(Motion.quick) { overGroup = nil } }
+        // Off a tab or a heading, the pointer is still on its panel, which keeps it.
+        if onTab == nil, onGroup == nil, over == target { withAnimation(Motion.quick) { over = nil } }
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         guard let carried else { return DropProposal(operation: .move) }
-        let nowhere = target == nil || (target == carried.from && onTab == nil)
+        let nowhere = target == nil || (target == carried.from && onTab == nil && onGroup == nil)
         return DropProposal(operation: nowhere ? .forbidden : .move)
     }
 
@@ -235,11 +373,24 @@ private struct SpreadDrop: DropDelegate {
             dragging = nil
             carried = nil
             over = nil
+            overGroup = nil
         }
         guard let carried else { return dragging != nil }
+        guard let target else { return false }
+        // Onto a group's heading, on any panel: into the group.
+        if let onGroup {
+            withAnimation(Motion.settle) { browser.groupFromSpread(carried.tab, from: carried.from, into: onGroup, in: target) }
+            return true
+        }
         // Over its own panel's tabs it has already taken its place.
         if carried.from == target { return onTab != nil }
-        guard let target else { return false }
+        // Onto a tab in a group on another panel: into that group, there.
+        if let onTab, let group = browser.spreadGroupOf(onTab, in: target) {
+            withAnimation(Motion.settle) {
+                browser.groupFromSpread(carried.tab, from: carried.from, into: group, in: target, before: onTab)
+            }
+            return true
+        }
         withAnimation(Motion.settle) { browser.moveFromSpread(carried.tab, from: carried.from, to: target) }
         return true
     }
@@ -329,9 +480,17 @@ private struct SpreadPanel: View {
     var carriedTab: UUID? = nil
     /// One of its tabs picked up, to be carried to another space.
     var carry: (UUID) -> Void = { _ in }
+    /// The group heading a carried tab is over, on any panel.
+    var overGroup: UUID? = nil
     /// What a tab of its own does with something carried over it.
     var dropOnTab: (UUID) -> SpreadDrop? = { _ in nil }
+    /// What a group heading of its own does with something carried over it.
+    var dropOnGroup: (UUID) -> SpreadDrop? = { _ in nil }
     @State private var hoveringName = false
+    /// Under the pointer: Add new Group shows.
+    @State private var hoveringPanel = false
+    /// The group whose name is being typed, new or double-clicked.
+    @State private var renamingGroup: UUID?
     /// The name being typed, after a double-click on it; nil otherwise.
     @State private var draft: String?
     @FocusState private var typing: Bool
@@ -359,30 +518,37 @@ private struct SpreadPanel: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(tabs, id: \.id) { tab in
-                        let row = SpreadRow(tab: tab, live: tab.id == row.active,
-                                            close: tab.pin == nil ? { browser.closeFromSpread(tab.id, in: space.id) } : nil) {
-                            browser.openFromSpread(tab.id, in: space.id)
-                        }
-                        // A pin stays its space's and where it is: only loose
-                        // tabs are carried, and land among loose tabs.
-                        if tab.pin == nil, !tab.everywhere, let drop = dropOnTab(tab.id) {
-                            row.opacity(carriedTab == tab.id ? 0.4 : 1)
-                                .onDrag {
-                                    carry(tab.id)
-                                    return NSItemProvider(object: "tab:\(tab.id.uuidString)" as NSString)
-                                }
-                                .onDrop(of: [.text], delegate: drop)
-                        } else {
-                            row
+                    // As the column has them: pins, each group under its
+                    // heading, then the tabs in none.
+                    let groups = browser.spreadGroups(space.id)
+                    let known = Set(groups.map(\.id))
+                    let front = row.splits.first { pair in row.active.map(pair.contains) ?? false }?.left ?? row.active
+                    ForEach(tabs.filter { $0.pin != nil }, id: \.id) { tab in tabRow(tab, active: row.active) }
+                    ForEach(groups) { group in
+                        let members = tabs.filter { $0.pin == nil && $0.groupID == group.id }
+                        SpreadGroupHeading(group: group, count: members.count, over: overGroup == group.id,
+                                           renaming: $renamingGroup,
+                                           toggle: { browser.toggleGroupInSpread(group.id, in: space.id) },
+                                           rename: { browser.renameGroupInSpread(group.id, in: space.id, to: $0) })
+                            .modifier(GroupDrop(drop: dropOnGroup(group.id)))
+                        // Folded, only the tab in front, if it is one of them.
+                        ForEach(group.collapsed ? members.filter { $0.id == front } : members, id: \.id) { tab in
+                            tabRow(tab, active: row.active)
+                                .padding(.leading, 12)
                         }
                     }
-                    if tabs.isEmpty {
+                    ForEach(tabs.filter { $0.pin == nil && !($0.groupID.map(known.contains) ?? false) }, id: \.id) { tab in
+                        tabRow(tab, active: row.active)
+                    }
+                    if tabs.isEmpty && groups.isEmpty {
                         Text("No tabs")
                             .font(.system(size: 12))
                             .foregroundStyle(Palette.muted)
                             .padding(.horizontal, 8)
                             .padding(.top, 4)
+                    }
+                    if browser.prefs.usesTabGroups, !browser.privateWindow {
+                        addGroup
                     }
                 }
             }
@@ -403,12 +569,61 @@ private struct SpreadPanel: View {
                               : space.id == browser.spaceID ? (space.tint ?? Palette.ink).opacity(0.35) : Palette.hairline,
                               lineWidth: over ? 2 : 1)
         )
+        .onHover { hoveringPanel = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(space.name)
     }
 }
 
 extension SpreadPanel {
+    /// A tab's row on the panel: picked up and let go on as the panels
+    /// allow, but a pin, which stays its space's and where it is.
+    @ViewBuilder
+    func tabRow(_ tab: Tab, active: UUID?) -> some View {
+        let line = SpreadRow(tab: tab, live: tab.id == active,
+                             close: tab.pin == nil ? { browser.closeFromSpread(tab.id, in: space.id) } : nil) {
+            browser.openFromSpread(tab.id, in: space.id)
+        }
+        if tab.pin == nil, !tab.everywhere, let drop = dropOnTab(tab.id) {
+            line.opacity(carriedTab == tab.id ? 0.4 : 1)
+                .onDrag {
+                    carry(tab.id)
+                    return NSItemProvider(object: "tab:\(tab.id.uuidString)" as NSString)
+                }
+                .onDrop(of: [.text], delegate: drop)
+        } else {
+            line
+        }
+    }
+
+    /// Add new Group, after the last tab or group: there to be clicked
+    /// while the pointer is on the panel, its room kept when it isn't so
+    /// nothing moves as it comes. A new group's name is ready to be typed,
+    /// as the column's New Group's is.
+    var addGroup: some View {
+        Button {
+            if let id = browser.addGroupInSpread(space.id) { renamingGroup = id }
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "plus")
+                    .font(.system(size: 10, weight: .semibold))
+                    .frame(width: 15)
+                Text("Add new Group")
+                    .font(.system(size: 12))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Palette.muted)
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(hoveringPanel ? 1 : 0)
+        .allowsHitTesting(hoveringPanel)
+        .animation(Motion.quick, value: hoveringPanel)
+        .help("A new group, for tabs to be dragged into")
+    }
+
     /// The space's icon and name: a click on either goes there; a
     /// double-click on the icon picks another, on the name renames it.
     private var nameButton: some View {
@@ -512,6 +727,111 @@ extension SpreadPanel {
         guard let typed = draft else { return }
         draft = nil
         browser.renameFromSpread(space.id, to: typed)
+    }
+}
+
+/// A group's heading on a panel: a click folds or opens it, as in the column;
+/// a double-click names it, as a new one is named the moment it is made.
+/// Return or a click elsewhere keeps the name, Escape leaves it.
+private struct SpreadGroupHeading: View {
+    let group: TabGroup
+    let count: Int
+    /// A tab carried onto it, to go in.
+    var over = false
+    @Binding var renaming: UUID?
+    let toggle: () -> Void
+    let rename: (String) -> Void
+    @State private var draft = ""
+    @FocusState private var typing: Bool
+    @State private var hovering = false
+
+    private var tint: Color? {
+        group.colour.flatMap { Spaces.colours.indices.contains($0) && $0 > 0 ? Spaces.colours[$0] : nil }
+    }
+
+    var body: some View {
+        Group {
+            if renaming == group.id {
+                line {
+                    TextField("Group name", text: $draft)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11, weight: .semibold))
+                        .focused($typing)
+                        .onSubmit(keep)
+                        .onExitCommand { renaming = nil }
+                        .onChange(of: typing) { _, now in if !now { keep() } }
+                        .onAppear {
+                            draft = group.name
+                            typing = true
+                        }
+                        .accessibilityLabel("Group name")
+                }
+                .background(Palette.ground, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            } else {
+                Button {
+                    // The first click of a double-click folds it; the second
+                    // opens it again, as it was, and names it.
+                    toggle()
+                    if (NSApp.currentEvent?.clickCount ?? 1) >= 2 { renaming = group.id }
+                } label: {
+                    line {
+                        Text(group.name)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Palette.ink.opacity(0.8))
+                            .lineLimit(1)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(group.collapsed ? "Open \(group.name) — double-click to rename it" : "Fold \(group.name) — double-click to rename it")
+                .accessibilityLabel(group.name)
+                .accessibilityValue(group.collapsed ? "Folded" : "Open")
+                .accessibilityAction(named: "Rename") { renaming = group.id }
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(over ? (tint ?? Palette.ink).opacity(0.14) : hovering ? Palette.hover.opacity(0.6) : .clear)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder((tint ?? Palette.ink).opacity(over ? 0.6 : renaming == group.id ? 0.35 : 0), lineWidth: 1)
+        )
+        .onHover { hovering = $0 }
+        .animation(Motion.quick, value: group.collapsed)
+    }
+
+    private func line<Name: View>(@ViewBuilder _ name: () -> Name) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 9, weight: .semibold))
+                .rotationEffect(.degrees(group.collapsed ? 0 : 90))
+                .foregroundStyle(tint ?? Palette.muted)
+                .frame(width: 15)
+            name()
+            Spacer(minLength: 0)
+            if group.collapsed, count > 0 {
+                Text("\(count)")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Palette.muted)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 24)
+    }
+
+    private func keep() {
+        guard renaming == group.id else { return }
+        renaming = nil
+        rename(draft)
+    }
+}
+
+/// A heading's drop, where there is one to take.
+private struct GroupDrop: ViewModifier {
+    let drop: SpreadDrop?
+    func body(content: Content) -> some View {
+        if let drop { content.onDrop(of: [.text], delegate: drop) } else { content }
     }
 }
 

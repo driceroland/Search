@@ -6538,17 +6538,18 @@ final class Browser: NSObject, ObservableObject {
     /// reopening with the other's sign-ins where they differ, as Move to
     /// Space reopens it, and asking first only when the page has unsaved
     /// form entries. Not a pin: a pin is its space's, in its pins' list.
-    func move(_ tab: Tab, from source: UUID, toSpace target: UUID) {
+    func move(_ tab: Tab, from source: UUID, toSpace target: UUID, then: (() -> Void)? = nil) {
         guard prefs.usesSpaces, !privateWindow, source != target, tab.pin == nil, !tab.everywhere, !tab.bench,
               spaces.contains(where: { $0.id == target }),
               tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil
         else { return }
-        if source == spaceID { return move(tab, toSpace: target) }
+        if source == spaceID { return move(tab, toSpace: target, then: then) }
         guard parked[source]?.tabs.contains(where: { $0.id == tab.id }) == true,
               let destination = spaces.first(where: { $0.id == target }) else { return }
         let complete: () -> Void = { [weak self, weak tab] in
             guard let self, let tab, self.parked[source]?.tabs.contains(where: { $0.id == tab.id }) == true else { return }
             self.finishParkedMove(tab, from: source, to: destination)
+            then?()
         }
         guard !tab.shy, tab.store !== Spaces.store(for: target) else { return complete() }
         tab.unsaved { unsaved in
@@ -6600,6 +6601,10 @@ final class Browser: NSObject, ObservableObject {
             let after = from.tabs[index...].first { $0.pin == nil }
             let before = from.tabs[..<index].last { $0.pin == nil }
             from.active = (after ?? before ?? from.tabs.first)?.id
+        }
+        // A group lasts as long as its tabs: left empty there, it goes.
+        if let left = tab.groupID, !from.tabs.contains(where: { $0.groupID == left }) {
+            from.groups = (from.groups ?? readRow(source).groups)?.filter { $0.id != left }
         }
         parked[source] = from
         tab.groupID = nil

@@ -203,6 +203,50 @@ def main():
         close(here_at, 1)
         t.ok("and one on screen closes as the column's cross closes it", shown() == was[1:], (was, shown()))
 
+        # Groups on a panel, as in the column: Add new Group makes one,
+        # renamed and folded from its heading, and a tab carried onto its
+        # heading goes in, from its own panel or another's. Kept in each
+        # space's file: off screen in its own, on screen in session.json.
+        def grp(space, op, **f):
+            sv.cmd({"do": "film", "action": "spreadGroup", "space": space, "op": op, "whole": True,
+                    "path": str(OUT / f"group-{op}-{space}"), "frames": 3, "every": 0.05, **f})
+            time.sleep(0.6)
+        def shape(i):
+            space = ids[i - 1]
+            return sv.session(None if space == here else space)
+        # As the panel has them, an empty one too: a file holds a group only
+        # once a tab is in it, as the column's groups are kept.
+        def groups(i): return sv.cmd({"do": "spreadGroups", "space": i})["groups"]
+        def saved(i): return shape(i).get("groups") or []
+        def grouped(i, g):
+            return [e["url"] for e in shape(i)["tabs"] if e.get("groupID") == g]
+        for i in (away, here_at):
+            n = len(groups(i))
+            grp(i, "add")
+            t.ok(f"Add new Group adds one to space {i}", len(groups(i)) == n + 1, groups(i))
+            grp(i, "rename", group=n + 1, name="  Trip  ")
+            t.ok(f"and its name is kept, trimmed, in space {i}", groups(i)[-1]["name"] == "Trip", groups(i))
+            gid = groups(i)[-1]["id"]
+            # A tab of the same space onto its heading.
+            mine_urls = [u for u in (urls(i) if i != here_at else shown()) if u]
+            grp(i, "into", group=n + 1, **{"from": i, "tab": 1})
+            t.ok(f"a tab carried onto its heading goes in, space {i}", grouped(i, gid) == [mine_urls[0]],
+                 (gid, grouped(i, gid), mine_urls))
+            t.ok(f"and the group is saved with its name, space {i}",
+                 any(g["id"] == gid and g["name"] == "Trip" for g in saved(i)), saved(i))
+            grp(i, "toggle", group=n + 1)
+            t.ok(f"and the heading folds it, saved, space {i}",
+                 groups(i)[-1]["collapsed"] is True and saved(i)[-1]["collapsed"] is True, saved(i))
+            grp(i, "toggle", group=n + 1)
+            t.ok(f"and opens it again, saved, space {i}",
+                 groups(i)[-1]["collapsed"] is False and saved(i)[-1]["collapsed"] is False, saved(i))
+        # From another space's panel into the group on screen's.
+        gid = groups(here_at)[-1]["id"]
+        moved = urls(away)[-1]
+        grp(here_at, "into", group=len(groups(here_at)), **{"from": away, "tab": len(urls(away))})
+        t.ok("a tab from another panel goes into a group there", moved in grouped(here_at, gid) and moved not in urls(away),
+             (moved, grouped(here_at, gid), urls(away)))
+
         closed = Image.open(spread("closed")).convert("RGB")
         back = sum(1 for a, b in zip(before.crop(band).getdata(), closed.crop(band).getdata())
                    if max(abs(x - y) for x, y in zip(a, b)) > 12)
