@@ -3,6 +3,48 @@ import Darwin
 @testable import Search
 
 final class InstanceDirectoryLockTests: XCTestCase {
+    func testCustomDataFolderSelectionClaimsTheRootBeforeReturning() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Search-custom-instance-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        var leases: [InstanceDirectoryLock] = []
+        var joinedPID: pid_t?
+        let coordinate: (URL, URL) -> Void = { dataRoot, lockDirectory in
+            XCTAssertEqual(dataRoot, root)
+            XCTAssertEqual(lockDirectory, root)
+            do {
+                switch try InstanceDirectoryLock.claim(root: dataRoot, lockDirectory: lockDirectory) {
+                case .owner(let lease): leases.append(lease)
+                case .alreadyRunning(let pid): joinedPID = pid
+                }
+            } catch {
+                XCTFail("The selected custom data root should be claimable: \(error)")
+            }
+        }
+
+        let first = Store.coordinatedFolder(
+            userDataDirectory: root,
+            defaultFolder: root.appendingPathComponent("default"),
+            defaultLockDirectory: root.appendingPathComponent("support"),
+            testing: false,
+            coordinate: coordinate
+        )
+        let second = Store.coordinatedFolder(
+            userDataDirectory: root,
+            defaultFolder: root.appendingPathComponent("default"),
+            defaultLockDirectory: root.appendingPathComponent("support"),
+            testing: false,
+            coordinate: coordinate
+        )
+
+        XCTAssertEqual(first, root)
+        XCTAssertEqual(second, root)
+        XCTAssertEqual(leases.count, 1, "only one launch may own a custom data root")
+        XCTAssertEqual(joinedPID, getpid(), "a repeated launch joins the process that owns the custom root")
+    }
+
     func testSameRootHasOneOwnerUntilItsLeaseEnds() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("Search-instance-\(UUID().uuidString)", isDirectory: true)
