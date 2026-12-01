@@ -46,6 +46,9 @@ struct SearchApp: App {
     }
 
     init() {
+        // Claim the data root before any launch-time session recovery or
+        // first-launch housekeeping can read or write files there.
+        _ = Store.folder
         // AppKit's guess at password fields (#1458): every time a native
         // field takes the keyboard (the address field, ⌘L, ⌘T…), it walks
         // the window's key views back from it, and through SwiftUI that is

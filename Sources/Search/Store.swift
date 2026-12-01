@@ -250,6 +250,12 @@ enum Store {
         let support = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let home = support.appendingPathComponent(world.map { "Search (\($0))" } ?? "Search", isDirectory: true)
+        let root = userDataDirectory ?? home
+        if !testing {
+            // The default lock sits beside Search so it does not create the
+            // new folder before the one-time move from Office Browser below.
+            InstanceCoordinator.start(root: root, lockDirectory: userDataDirectory ?? support)
+        }
         if !testing {
             let old = support.appendingPathComponent("Office Browser", isDirectory: true)
             let files = FileManager.default
