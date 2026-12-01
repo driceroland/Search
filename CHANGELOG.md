@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+
+- Close Tab in a pinned tab's right-click menu (and Close N Tabs for picked pins) is greyed out once the pin is already asleep at its resting address: closing a pin only puts it to sleep, so there was nothing left for it to do and it seemed broken. Unpin or Delete still take the pin away. `swift test --filter PinRowCrossTests` Thanks [@aaravmaloo](https://github.com/aaravmaloo) ([#1933](https://github.com/driceroland/Search/pull/1933))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
