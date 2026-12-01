@@ -129,6 +129,7 @@ in it is stale. Whoever works on Search keeps it that way, with `./ideas`
 - [ ] **Translate into a language of your own** Translate Page into a chosen language instead of the Mac's, System Default unless changed. *([#747](https://github.com/driceroland/Search/issues/747))*
 - [ ] **Clear recently closed too** Clear Browsing Data could also empty Recently Closed and close open tabs. *([#749](https://github.com/driceroland/Search/issues/749))*
 - [ ] **search:// links from other apps** Link routers, Raycast or Shortcuts open a link in a space, a profile or a private tab. Never from a web page. *([#770](https://github.com/driceroland/Search/issues/770))*
+- [ ] **Choose a profile at launch** Open an existing profile, or make it if it is new, with `--profile Work` or `--profile=Work`, without changing the saved default. *([#1919](https://github.com/driceroland/Search/issues/1919))*
 - [ ] **Side panel site per space, kept loaded** Each space remembers its own panel site; closing the panel keeps the page. *([#769](https://github.com/driceroland/Search/issues/769))*
 - [ ] **Export and import settings** One file with settings, shortcuts, search sites, and optionally pins and spaces. *([#763](https://github.com/driceroland/Search/issues/763), [#845](https://github.com/driceroland/Search/pull/845))*
 - [ ] **Suggestions match anywhere, with typos** The address field finds words inside titles and addresses, and commands from part of their name. *([#762](https://github.com/driceroland/Search/issues/762))*

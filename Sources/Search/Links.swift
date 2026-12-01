@@ -152,6 +152,15 @@ final class Links: NSObject, NSApplicationDelegate {
     /// five of them meant five rebuilds of the content before the window
     /// had shown once.
     func applicationWillFinishLaunching(_ notification: Notification) {
+        if let error = MainActor.assumeIsolated({ LaunchProfile.error }) {
+            let alert = NSAlert()
+            alert.messageText = "Couldn’t open the requested profile"
+            alert.informativeText = error
+            alert.alertStyle = .warning
+            alert.runModal()
+            NSApp.terminate(nil)
+            return
+        }
         // The proxy, before anything can fetch. It is read when BrowserProxy
         // is first asked for, and until then Search's own requests would go
         // out directly: making a store happens to ask for it early on

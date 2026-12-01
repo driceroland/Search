@@ -16,6 +16,41 @@ final class ProfilesTests: XCTestCase {
         PinDef(id: UUID(), letter: letter, home: "https://\(letter.lowercased()).example/", title: letter)
     }
 
+    func testLaunchProfileAcceptsBothArgumentForms() {
+        XCTAssertEqual(try? ProfileLaunchArguments.parse(["Search", "--profile", "Work"]).get(), "Work")
+        XCTAssertEqual(try? ProfileLaunchArguments.parse(["Search", "--profile=Work"]).get(), "Work")
+        XCTAssertEqual(try? ProfileLaunchArguments.parse(["Search"]).get(), nil)
+    }
+
+    func testLaunchProfileRejectsMissingEmptyAndRepeatedArguments() {
+        XCTAssertEqual(ProfileLaunchArguments.parse(["Search", "--profile"]), .failure(.missingName))
+        XCTAssertEqual(ProfileLaunchArguments.parse(["Search", "--profile", "--other"]), .failure(.missingName))
+        XCTAssertEqual(ProfileLaunchArguments.parse(["Search", "--profile="]), .failure(.emptyName))
+        XCTAssertEqual(ProfileLaunchArguments.parse(["Search", "--profile", "Work", "--profile=Home"]), .failure(.repeated))
+    }
+
+    func testLaunchProfileSelectsOrCreatesWithoutChangingCurrentSpace() {
+        let currentSpace = Store.settings.object(forKey: "space.current")
+        let existing = Profiles.shared.add(named: "Launch Existing")
+        defer {
+            LaunchProfile.clearForTesting()
+            Profiles.shared.delete(existing.id)
+        }
+
+        LaunchProfile.configure(arguments: ["Search", "--profile", "launch existing"])
+        XCTAssertEqual(LaunchProfile.profileID, existing.id)
+        XCTAssertEqual(Store.settings.object(forKey: "space.current") as? String, currentSpace as? String)
+
+        LaunchProfile.configure(arguments: ["Search", "--profile=Launch New"])
+        let selected = try? XCTUnwrap(LaunchProfile.profileID)
+        XCTAssertNotNil(selected)
+        XCTAssertEqual(Profiles.shared.list.filter { $0.name == "Launch New" }.count, 1)
+        if let selected = try? XCTUnwrap(LaunchProfile.profileID) {
+            Profiles.shared.delete(selected)
+        }
+        XCTAssertEqual(Store.settings.object(forKey: "space.current") as? String, currentSpace as? String)
+    }
+
     func testSharedPinsKeepEachProfileApartAndPersonalWhereItWas() throws {
         let other = UUID()
         let mine = [def("A")], theirs = [def("B")]
