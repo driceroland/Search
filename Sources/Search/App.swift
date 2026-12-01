@@ -941,7 +941,7 @@ struct ContentView: View {
     private var laidFar: CGFloat { farRoom ?? farGap }
 
     /// The column's width: the setting, or where its edge is while held.
-    private var sideWidth: CGFloat { edges.side ?? browser.prefs.columnWidth }
+    private var sideWidth: CGFloat { edges.side ?? browser.prefs.laidColumnWidth }
 
     /// The page as a card on the window's ground: with the tabs down the
     /// side, the column out or folded away, the switch on, and neither the

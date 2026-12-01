@@ -420,8 +420,20 @@ final class Preferences: ObservableObject {
             // Chosen anywhere but ⌘S (Settings, Set Up, What's New): that
             // is the layout now, with nothing of ⌘S's left to undo.
             if !turningByFold, sideIcons != oldValue, iconsTurnedByFold { iconsTurnedByFold = false }
+            // Turned either way, by ⌘S included, the column is what it now
+            // is: no longer opened over the page.
+            if sideIcons != oldValue, iconsOpened { iconsOpened = false }
         }
     }
+    /// ⌘S's icons-only column opened with its titles over the page by the
+    /// pointer at the window's edge, as a column folded by ⌘S comes out
+    /// (idea 1604). The page beside it stays where the icons leave it
+    /// (laidColumnWidth). Never kept.
+    @Published var iconsOpened = false
+    /// Whether the pointer at the window's edge opens the column that way:
+    /// made icons only by ⌘S (not chosen in Settings), with Only ⌘S brings
+    /// the folded column back off.
+    var edgeOpensIcons: Bool { shrinks && sideIcons && iconsTurnedByFold && !foldStaysPut }
     /// ⌘S makes the column icons only, and gives it its titles back, rather
     /// than folding it away: the tabs stay in sight (idea 620). Off unless
     /// asked for; Settings › Appearance › Tabs.
@@ -492,13 +504,16 @@ final class Preferences: ObservableObject {
     var narrowStrip: Bool { sidebar && !sideIcons && narrowsToIcons && narrowed }
     /// Whether the column is showing as icons now: down a side, and asked
     /// for, or pulled narrow enough to become the strip.
-    var iconColumn: Bool { sidebar && sideIcons || narrowStrip }
+    var iconColumn: Bool { sidebar && sideIcons && !iconsOpened || narrowStrip }
     /// The column's width as drawn: fixed with icons only, pulled by its
     /// edge otherwise (the width pulled is kept for when titles come back),
     /// and never under the line while narrowing to the strip is on.
     var columnWidth: CGFloat {
         iconColumn ? Metrics.iconColumn : narrowsToIcons ? max(Metrics.narrowLine, sideWidth) : sideWidth
     }
+    /// The column's width as the page beside it is laid out: the icons'
+    /// while they are opened over the page (iconsOpened).
+    var laidColumnWidth: CGFloat { iconsOpened ? Metrics.iconColumn : columnWidth }
     /// A tab playing sound out of sight shows at the foot of the sidebar,
     /// with its pause (see Player.swift). On unless turned off.
     @Published var showsPlayer: Bool {

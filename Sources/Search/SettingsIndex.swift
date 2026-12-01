@@ -253,7 +253,7 @@ enum SettingsIndex {
               keys: [Motion.slidesKey], words: ["animation", "animate", "smooth", "slide", "sidebar", "arc"], advanced: true, within: "window.column"),
         .init(id: "sidebar.foldIcons", group: "window", icon: "arrow.down.right.and.arrow.up.left",
               title: "⌘S makes the column icons only", detail: "The tabs stay in sight as a narrow column of icons; ⌘S again brings the titles back",
-              more: "Off, ⌘S hides the column and the page takes the whole window.",
+              more: "Off, ⌘S hides the column and the page takes the whole window. On, the pointer pushed against the window's edge opens the icons with their titles over the page, unless Only ⌘S brings the folded column back is on.",
               keys: ["sidebar.foldIcons"], words: ["collapse", "collapsed", "compact", "narrow", "hide sidebar", "icons only", "favicons"], advanced: true, within: "window.column"),
         .init(id: "sidebar.foldStays", group: "window", icon: "hand.raised",
               title: "Only ⌘S brings the folded column back", detail: "The pointer at the window's edge leaves a column folded with ⌘S folded",
