@@ -152,6 +152,11 @@ final class Profiles: ObservableObject {
 
     static func bookmarks(_ id: UUID) -> Bookmarks {
         let collection = shared.profile(id).bookmarksCollection
+        return bookmarks(collection: collection)
+    }
+
+    /// The collection's file, whether or not a profile currently uses it.
+    static func bookmarks(collection: UUID) -> Bookmarks {
         if let made = bookmarkLists[collection] { return made }
         let made = Bookmarks(file: bookmarksFile(collection))
         bookmarkLists[collection] = made
@@ -480,6 +485,7 @@ struct ProfilesSettings: View {
         let spaces: [String]
         let index: Int
         let count: Int
+        @ObservedObject var icloud = ICloudSync.shared
 
         var body: some View {
             Line(profile.name + (current ? " — this window" : ""), spaces.joined(separator: ", ")) {
@@ -512,11 +518,19 @@ struct ProfilesSettings: View {
         private var bookmarksMenu: some View {
             let collection = profile.bookmarksCollection
             let source = Profiles.shared.list.first { $0.id == collection }
+            let used = Set(Profiles.shared.list.map(\.bookmarksCollection))
+            let cloudCollections = icloud.bookmarkCollectionIDs.filter { !used.contains($0) }
             return Menu {
                 Button {
                     Profiles.shared.useBookmarks(of: profile.id, collection: nil)
                 } label: {
                     bookmarkChoice(profile.name + "’s bookmarks", selected: collection == profile.id)
+                }
+                if source == nil, collection != profile.id {
+                    Button {} label: {
+                        bookmarkChoice("Shared collection \(collection.uuidString.prefix(8))", selected: true)
+                    }
+                    .disabled(true)
                 }
                 ForEach(Profiles.shared.list.filter { $0.id != profile.id }) { candidate in
                     Button {
@@ -525,8 +539,19 @@ struct ProfilesSettings: View {
                         bookmarkChoice(candidate.name + "’s bookmarks", selected: collection == candidate.bookmarksCollection)
                     }
                 }
+                if !cloudCollections.isEmpty {
+                    Divider()
+                    ForEach(cloudCollections, id: \.self) { cloudCollection in
+                        Button {
+                            Profiles.shared.useBookmarks(of: profile.id, collection: cloudCollection)
+                        } label: {
+                            bookmarkChoice("iCloud collection \(cloudCollection.uuidString.prefix(8))",
+                                           selected: collection == cloudCollection)
+                        }
+                    }
+                }
             } label: {
-                Text("Bookmarks: \(collection == profile.id ? "This profile" : (source?.name ?? "Shared"))")
+                Text("Bookmarks: \(collection == profile.id ? "This profile" : (source?.name ?? "Shared \(collection.uuidString.prefix(8))"))")
                     .font(.system(size: 11.5))
                     .foregroundStyle(Palette.ink)
                     .padding(.horizontal, 10)

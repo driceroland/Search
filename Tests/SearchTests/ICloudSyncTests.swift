@@ -69,6 +69,7 @@ final class ICloudSyncTests: XCTestCase {
         var pinList: [UUID: [PinDef]] = [:]
         var folderList: [UUID: [PinFolder]] = [:]
         var marks: [Bookmark] = []
+        var collections: [UUID: [Bookmark]] = [:]
         var shared = SharedSettings(engine: "google", custom: "", suggest: "", look: "system")
         var adopted: [String] = []
         var removedSpaces = false
@@ -87,6 +88,15 @@ final class ICloudSyncTests: XCTestCase {
         func showRows() { if rows == nil { rows = true } }
         func bookmarks() -> [Bookmark] { marks }
         func adopt(bookmarks: [Bookmark]) { marks = bookmarks; adopted.append("bookmarks") }
+        func bookmarkCollections() -> [UUID: [Bookmark]] { collections }
+        func bookmarks(collection: UUID) -> [Bookmark] {
+            collection == Profile.personalID ? marks : collections[collection] ?? []
+        }
+        func adopt(bookmarks: [Bookmark], collection: UUID) {
+            if collection == Profile.personalID { marks = bookmarks }
+            else { collections[collection] = bookmarks }
+            adopted.append("collection")
+        }
         func settings() -> SharedSettings { shared }
         func adopt(settings: SharedSettings) { shared = settings; adopted.append("settings") }
         var spacesOn = true
@@ -176,6 +186,19 @@ final class ICloudSyncTests: XCTestCase {
 
         let settings = try JSONDecoder().decode(SharedSettings.self, from: Data(#"{"look":"dark"}"#.utf8))
         XCTAssertEqual(settings, SharedSettings(engine: nil, custom: nil, look: "dark"), "missing optional keys are nil")
+    }
+
+    func testSharedBookmarkCollectionRecordNamesAreDistinctFromPersonalParts() throws {
+        let id = try XCTUnwrap(UUID(uuidString: "11223344-5566-7788-99AA-BBCCDDEEFF00"))
+        let first = ICloudMerge.collectionBookmarksKey(id, 1)
+        let second = ICloudMerge.collectionBookmarksKey(id, 2)
+        XCTAssertEqual(first, "bookmarks.collection.\(id.uuidString)")
+        XCTAssertEqual(ICloudMerge.collectionBookmarksPart(first)?.collection, id)
+        XCTAssertEqual(ICloudMerge.collectionBookmarksPart(first)?.part, 1)
+        XCTAssertEqual(ICloudMerge.collectionBookmarksPart(second)?.part, 2)
+        XCTAssertNil(ICloudMerge.bookmarksPart(first), "older iPhone builds leave the namespaced collection record alone")
+        XCTAssertNil(ICloudMerge.collectionBookmarksPart("bookmarks.collection.not-a-uuid"))
+        XCTAssertNil(ICloudMerge.collectionBookmarksPart("bookmarks.collection.\(id.uuidString).1"))
     }
 
     func testWhatTheMacWritesReadsOnTheIPhone() throws {
@@ -570,6 +593,55 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertFalse(engine.saved.contains("settings"))
         XCTAssertTrue(engine.saved.contains("spaces"), "nothing in iCloud yet: this Mac's go up")
         XCTAssertTrue(engine.saved.contains(sync.ledger.deviceKey))
+    }
+
+    func testOtherBookmarkCollectionsSyncBetweenMacsAndPersonalStaysInLegacyRecord() async throws {
+        let collection = UUID()
+        let personal = [Bookmark.site("Personal", try XCTUnwrap(URL(string: "https://personal.example/")))]
+        let shared = [Bookmark.folder("Work", [Bookmark.site("Plan", try XCTUnwrap(URL(string: "https://plan.example/")))])]
+        let mac = FakeMac(), engine = FakeEngine()
+        mac.marks = personal
+        mac.collections[collection] = shared
+        let sync = await joined(mac, engine)
+
+        let collectionKey = ICloudMerge.collectionBookmarksKey(collection, 1)
+        XCTAssertTrue(engine.saved.contains("bookmarks"), "Personal keeps the iPhone-compatible record")
+        XCTAssertTrue(engine.saved.contains(collectionKey), "a shared collection has its own record")
+
+        let personalRecord = try XCTUnwrap(sync.outgoing("bookmarks"))
+        let collectionRecord = try XCTUnwrap(sync.outgoing(collectionKey))
+        let otherMac = FakeMac(), otherEngine = FakeEngine()
+        otherEngine.cloud = [
+            ("bookmarks", personalRecord.data, personalRecord.at),
+            (collectionKey, collectionRecord.data, collectionRecord.at),
+        ]
+        let other = await joined(otherMac, otherEngine)
+        XCTAssertEqual(otherMac.marks, personal)
+        XCTAssertEqual(otherMac.bookmarks(collection: collection), shared)
+        XCTAssertFalse(otherEngine.saved.contains(collectionKey), "the collection record is not echoed")
+        XCTAssertEqual(other.bookmarkCollectionIDs, [collection])
+    }
+
+    func testLargeSharedBookmarkCollectionUsesNamespacedParts() async throws {
+        let collection = UUID()
+        let marks = bigImport(6000)
+        let mac = FakeMac(), engine = FakeEngine()
+        mac.collections[collection] = marks
+        let sync = await joined(mac, engine)
+        let keys = engine.saved.filter { ICloudMerge.collectionBookmarksPart($0)?.collection == collection }
+        XCTAssertTrue(keys.contains(ICloudMerge.collectionBookmarksKey(collection, 1)))
+        XCTAssertTrue(keys.contains(ICloudMerge.collectionBookmarksKey(collection, 2)))
+
+        let cloud = try keys.map { key -> (key: String, data: Data, at: Date) in
+            let record = try XCTUnwrap(sync.outgoing(key))
+            XCTAssertLessThanOrEqual(record.data.count, ICloudMerge.recordBudget)
+            return (key, record.data, record.at)
+        }
+        let otherMac = FakeMac(), otherEngine = FakeEngine()
+        otherEngine.cloud = cloud
+        _ = await joined(otherMac, otherEngine)
+        XCTAssertEqual(otherMac.bookmarks(collection: collection), marks)
+        XCTAssertFalse(otherEngine.saved.contains { ICloudMerge.collectionBookmarksPart($0)?.collection == collection })
     }
 
     func testJoiningKeepsOurSpacesAndAddsTheirs() async {
@@ -1806,9 +1878,10 @@ final class ICloudSyncTests: XCTestCase {
 
     func testTheRowSaysWhichProfileSyncs() {
         XCTAssertNil(ICloudSync.profileLine(several: false, name: "Personal", elsewhere: false), "one profile: nothing about profiles")
-        XCTAssertEqual(ICloudSync.profileLine(several: true, name: "Personal", elsewhere: false), "Syncs the Personal profile")
+        XCTAssertEqual(ICloudSync.profileLine(several: true, name: "Personal", elsewhere: false),
+                       "Syncs Personal's spaces, pins and all profiles' bookmarks.")
         XCTAssertEqual(ICloudSync.profileLine(several: true, name: "Me", elsewhere: true),
-                       "Syncs the Me profile · Switch to Me to sync")
+                       "Syncs Me's spaces and pins. All profiles' bookmarks sync by collection.")
     }
 
     // MARK: - a big import (idea 1423)
