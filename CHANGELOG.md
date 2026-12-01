@@ -15,6 +15,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 - Close Tab in a pinned tab's right-click menu (and Close N Tabs for picked pins) is greyed out once the pin is already asleep at its resting address: closing a pin only puts it to sleep, so there was nothing left for it to do and it seemed broken. Unpin or Delete still take the pin away. `swift test --filter PinRowCrossTests` Thanks [@aaravmaloo](https://github.com/aaravmaloo) ([#1933](https://github.com/driceroland/Search/pull/1933))
 
+### Added
+
+- Settings › Spaces & Pins › Advanced › The ⌘T field › A new tab's field higher up, off unless turned on: on an empty tab the address field stands near the top of the window, where The field in the middle of the window puts ⌘L's, rather than a little above the middle, so a picture behind new tabs (Settings › Themes) keeps its middle in sight. Over a page, and with Split View on, the field is where it was. ([#1442](https://github.com/driceroland/Search/issues/1442), idea 1003)
+
 ### Held back
 
 Not in this version, kept on main for a later one:

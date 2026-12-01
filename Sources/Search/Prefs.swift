@@ -1649,6 +1649,13 @@ final class Preferences: ObservableObject {
     @Published var fieldOnWindow: Bool {
         didSet { store.set(fieldOnWindow, forKey: "field.window") }
     }
+    /// An empty tab's field higher up the window, where The field in the
+    /// middle of the window puts ⌘L's, rather than a little above the
+    /// middle: a picture behind new tabs (Settings › Themes) keeps its
+    /// middle in sight, faces and all (#1442, idea 1003). Off unless asked for.
+    @Published var newTabFieldHigh: Bool {
+        didSet { store.set(newTabFieldHigh, forKey: "newtab.high") }
+    }
     /// The page behind ⌘T's and ⌘L's field covered whole, rather than
     /// dimmed and still showing through: for whoever finds it busy. A plain
     /// cover, nothing worked out from the page. Off unless asked for.
@@ -1926,6 +1933,7 @@ final class Preferences: ObservableObject {
         updateNote = store.object(forKey: Self.updateNoteKey) as? Bool ?? true
         floatingNewTab = store.bool(forKey: "newtab.floating")
         fieldOnWindow = store.bool(forKey: "field.window")
+        newTabFieldHigh = store.bool(forKey: "newtab.high")
         fieldHidesPage = Retired.off("field.hidesPage", store)
         launcher = store.bool(forKey: "launcher.on")
         launcherLittle = store.bool(forKey: "launcher.little")
