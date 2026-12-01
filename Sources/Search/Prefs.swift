@@ -572,6 +572,9 @@ final class Preferences: ObservableObject {
         case .tabSpacing: return 2
         case .pinSpacing: return 4
         case .topBar: return Metrics.fullStrip
+        // Where they always were: 16 in, down the top bar's middle (Lights.centre).
+        case .lightsLeft: return Lights.homeX
+        case .lightsTop: return Metrics.strip / 2
         case .navigationButton: return 26
         case .addressHeight, .tabHeight: return roomyTabs ? 36 : 28
         case .addressText: return 13

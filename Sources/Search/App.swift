@@ -1336,6 +1336,10 @@ struct ContentView: View {
             .onChange(of: browser.prefs.sidePosition) { _, _ in
                 DispatchQueue.main.async { Lights.refresh(window); measureLights() }
             }
+            // Set elsewhere with Sidebar sizing (experimental).
+            .onChange(of: Lights.centre) { _, _ in
+                DispatchQueue.main.async { Lights.refresh(window); measureLights() }
+            }
             .onChange(of: browser.prefs.columnWidth) { _, _ in
                 DispatchQueue.main.async { Lights.refresh(window); measureLights() }
             }

@@ -1,7 +1,7 @@
 import Foundation
 
 enum SidebarMeasure: String, CaseIterable, Identifiable {
-    case width, inset, topBar, navigationButton, addressHeight, addressText, addressButton
+    case width, inset, topBar, lightsLeft, lightsTop, navigationButton, addressHeight, addressText, addressButton
     case tabHeight, tabText, tabIcon, pinnedTabIcon, tabSpacing, pinHeight, pinIcon, pinSpacing
 
     static let settingsKey = "sidebar.sizes"
@@ -21,6 +21,8 @@ enum SidebarMeasure: String, CaseIterable, Identifiable {
         case .width: return "Sidebar width"
         case .inset: return "Side margins"
         case .topBar: return "Top bar height"
+        case .lightsLeft: return "Traffic lights from the left"
+        case .lightsTop: return "Traffic lights from the top"
         case .navigationButton: return "Navigation button width"
         case .addressHeight: return "Address bar height"
         case .addressText: return "Address text size"
@@ -41,6 +43,9 @@ enum SidebarMeasure: String, CaseIterable, Identifiable {
         case .width: return Metrics.sideMin...Metrics.sideMax
         case .inset: return 4...24
         case .topBar: return 32...72
+        // The close button's centre, from the column's top-left corner.
+        case .lightsLeft: return 8...60
+        case .lightsTop: return 8...40
         case .navigationButton: return 18...36
         case .addressHeight, .tabHeight: return 24...64
         case .addressText, .tabText: return 10...20

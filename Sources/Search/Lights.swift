@@ -20,7 +20,18 @@ final class Lights: NSObject {
     // [savannah]: where a window without a toolbar has them, 16 in from the
     // edge as in other apps, not a toolbar's 26 (the row's gaps below give
     // back the same 10, see Metrics.lights and sideLights).
-    static var centre: CGPoint { CGPoint(x: 16, y: Metrics.strip / 2) }
+    // With the titles in the column, Sidebar sizing (experimental) may set
+    // them elsewhere: their own two sliders, which are these while it is off.
+    static var centre: CGPoint {
+        let prefs = Shared.prefs
+        guard prefs.sidebar, !prefs.iconColumn else { return CGPoint(x: homeX, y: Metrics.strip / 2) }
+        return CGPoint(x: prefs.sidebarSize(.lightsLeft), y: prefs.sidebarSize(.lightsTop))
+    }
+    static let homeX: CGFloat = 16
+    /// How much further right than at home the lights are set, for the
+    /// column's first row to give the doors after them the same room
+    /// (SideBar.lights).
+    static var shift: CGFloat { centre.x - homeX }
     /// Stacked down the column of icons: its middle, as before.
     static let stackedX: CGFloat = 26
 
@@ -136,7 +147,8 @@ final class Lights: NSObject {
     /// stacked, as tall as they need, and as much again as the floating
     /// card carries them down (`drop`).
     private func band(_ window: NSWindow) -> CGFloat {
-        vertical(window) ? Metrics.iconLights + drop(window) : Metrics.strip
+        // Set lower than the strip holds (Sidebar sizing), as tall as they need.
+        vertical(window) ? Metrics.iconLights + drop(window) : max(Metrics.strip, Lights.centre.y + 12)
     }
 
     /// Where one button goes: along the row, or down the column, the
