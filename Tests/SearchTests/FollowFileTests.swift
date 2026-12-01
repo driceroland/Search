@@ -64,6 +64,8 @@ final class FollowFileTests: XCTestCase {
             "sidebarSizes",
             // Sidebar sizing switched on or off (experimental).
             "sidebarSizing",
+            // Glass tuning, switched on or off, and what it is tuned to (experimental).
+            "glassTuning", "glassTune",
             // Bigger pinned squares with Roomier tabs (idea 1484).
             "roomySquares",
         ])

@@ -123,6 +123,17 @@ struct GlassGround: View {
                 Palette.frame.opacity(backingOpacity)
             }
             tint.opacity(Self.tintOpacity(clear: prefs.glassClear, style: prefs.glassStyle))
+            // Glass tuning (experimental, GlassTune.swift): your colour,
+            // then lighter or darker, over the tint and under the grain.
+            let tune = prefs.activeGlassTune
+            if tune.tintAmount > 0 {
+                tune.tintColour.opacity(tune.tintAmount * GlassTune.mostTint)
+            }
+            if tune.brightness > 0 {
+                Color.white.opacity(tune.brightness * GlassTune.mostLight)
+            } else if tune.brightness < 0 {
+                Color.black.opacity(-tune.brightness * GlassTune.mostDark)
+            }
             if prefs.glassGrain > 0 {
                 Image(nsImage: Grain.tile)
                     .resizable(resizingMode: .tile)
@@ -135,11 +146,11 @@ struct GlassGround: View {
 
     @ViewBuilder private var material: some View {
         if !frosted, prefs.glassStyle == .liquid, #available(macOS 26, *) {
-            LiquidGlass()
+            LiquidGlass(tune: prefs.activeGlassTune)
         } else {
             // The window's own ground leaves the page's card out of its blur
             // (GlassPanes); the column's, out over the page, doesn't.
-            BehindWindow(holed: !frosted)
+            BehindWindow(holed: !frosted, tune: prefs.activeGlassTune)
         }
     }
 
@@ -168,13 +179,21 @@ struct GlassGround: View {
 /// another app came forward would be a different window each time.
 private struct BehindWindow: NSViewRepresentable {
     var holed = false
+    var tune = GlassTune.standard
 
     func makeNSView(context: Context) -> NSView {
-        holed ? GlassPanes() : GlassPanes.pane()
+        let view: NSView = holed ? GlassPanes() : GlassPanes.pane()
+        updateNSView(view, context: context)
+        return view
     }
 
     func updateNSView(_ view: NSView, context: Context) {
-        (view as? GlassPanes)?.unsettle()
+        if let panes = view as? GlassPanes {
+            panes.tune = tune
+            panes.unsettle()
+        } else {
+            (view as? TunedEffectView)?.tune = tune
+        }
     }
 }
 
@@ -206,13 +225,17 @@ final class GlassPanes: NSView {
     static let calm: TimeInterval = 0.3
 
     private let panes = (0..<4).map { _ in GlassPanes.pane() }
+    /// Glass tuning, for each pane (GlassTune.swift).
+    var tune = GlassTune.standard {
+        didSet { for pane in panes { pane.tune = tune } }
+    }
     private var settleTicket = 0
     /// The hole, in this view's coordinates; nil while the blur is whole.
     private(set) var hole: CGRect?
     private static let all = NSHashTable<GlassPanes>.weakObjects()
 
-    static func pane() -> NSVisualEffectView {
-        let view = NSVisualEffectView()
+    static func pane() -> TunedEffectView {
+        let view = TunedEffectView()
         view.material = .underWindowBackground
         view.blendingMode = .behindWindow
         view.state = .active
@@ -351,12 +374,15 @@ enum GlassStyle: String, CaseIterable, Identifiable {
 /// at its edges, which the window's own corners round.
 @available(macOS 26, *)
 private struct LiquidGlass: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSGlassEffectView {
-        let view = NSGlassEffectView()
+    var tune = GlassTune.standard
+
+    func makeNSView(context: Context) -> TunedGlassView {
+        let view = TunedGlassView()
         view.style = .regular
         view.cornerRadius = 0
+        view.tune = tune
         return view
     }
 
-    func updateNSView(_ view: NSGlassEffectView, context: Context) {}
+    func updateNSView(_ view: TunedGlassView, context: Context) { view.tune = tune }
 }

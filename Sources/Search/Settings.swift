@@ -828,6 +828,10 @@ struct SettingsPanel: View {
                 ExperimentalNote(text: "These sizes can make rows overlap, or make clicks and drags land on the wrong tab. Use Reset, or turn this off, if anything looks wrong.")
                     .padding(.bottom, 4)
             }
+            if row.id == "window.glass.tuning" {
+                ExperimentalNote(text: "This changes the Mac's own glass in ways it doesn't promise to keep. Text can get hard to read, and a macOS update can make it look different. Use Reset, or turn this off, if anything looks wrong.")
+                    .padding(.bottom, 4)
+            }
             ForEach(SettingsIndex.lines(of: row.id).filter(shown)) { line in
                 if line.kind == .wide {
                     VStack(alignment: .leading, spacing: 6) {
@@ -1016,6 +1020,36 @@ struct SettingsPanel: View {
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(Palette.muted)
                         .frame(width: 34, alignment: .trailing)
+                        .accessibilityHidden(true)
+                }
+            }
+        case "window.glass.tuning":
+            Switch(on: Binding(
+                get: { prefs.glassTuning },
+                set: { on in withAnimation(Motion.quick) { prefs.glassTuning = on } }
+            ))
+        case GlassTune.resetID:
+            Pill("Reset") { prefs.glassTune = .standard }
+        case GlassTune.tintID:
+            ColorPicker("Glass colour", selection: Binding(
+                get: { prefs.glassTune.tintColour },
+                set: { colour in if let hex = GlassTune.hex(NSColor(colour)) { prefs.glassTune.tint = hex } }
+            ), supportsOpacity: false)
+            .labelsHidden()
+        case let id where id.hasPrefix(GlassTune.idPrefix):
+            if let knob = GlassKnob(settingsID: id) {
+                HStack(spacing: 10) {
+                    Slider(value: Binding(get: { prefs.glassTune[knob] }, set: { prefs.glassTune[knob] = $0 }),
+                           in: knob.range) {
+                        Text(knob.title)
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(width: 145)
+                    Text(knob.label(prefs.glassTune[knob]))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: 40, alignment: .trailing)
                         .accessibilityHidden(true)
                 }
             }

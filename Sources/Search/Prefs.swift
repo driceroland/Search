@@ -655,6 +655,21 @@ final class Preferences: ObservableObject {
     @Published var glassStyle: GlassStyle {
         didSet { store.set(glassStyle.rawValue, forKey: "window.glass.style") }
     }
+    /// Settings › Glass tuning, experimental (GlassTune.swift): the glass's
+    /// own blur, saturation, brightness and colour count only while it is
+    /// on. Off, the glass is the Mac's, and what was chosen is kept.
+    @Published var glassTuning: Bool {
+        didSet { store.set(glassTuning, forKey: GlassTune.onKey) }
+    }
+    @Published var glassTune: GlassTune {
+        didSet {
+            let stored = glassTune.stored
+            if stored.isEmpty { store.removeObject(forKey: GlassTune.settingsKey) }
+            else { store.set(stored, forKey: GlassTune.settingsKey) }
+        }
+    }
+    /// The tuning the glass wears now: none while Glass tuning is off.
+    var activeGlassTune: GlassTune { glassTuning ? glassTune : .standard }
     @Published var glyph: Glyph {
         didSet { store.set(glyph.rawValue, forKey: "glyph") }
     }
@@ -1836,6 +1851,8 @@ final class Preferences: ObservableObject {
         glassGrain = (store.object(forKey: "window.glass.grain") as? Double).map { min(1, max(0, $0)) } ?? 0.2
         glassClear = (store.object(forKey: "window.glass.clear") as? Double).map { min(1, max(0, $0)) } ?? 0.5
         glassStyle = store.string(forKey: "window.glass.style").flatMap(GlassStyle.init) ?? .frosted
+        glassTuning = store.bool(forKey: GlassTune.onKey)
+        glassTune = GlassTune.read(store)
         liquidTabs = store.bool(forKey: "tabs.liquid")
         glyph = store.string(forKey: "glyph").flatMap(Glyph.init) ?? Glyph.standard
         engine = store.string(forKey: "search.engine").flatMap(Engine.init) ?? .standard
@@ -2208,6 +2225,8 @@ final class Preferences: ObservableObject {
         take(\.glassGrain, "window.glass.grain", (store.object(forKey: "window.glass.grain") as? Double).map { min(1, max(0, $0)) }, or: 0.2)
         take(\.glassClear, "window.glass.clear", (store.object(forKey: "window.glass.clear") as? Double).map { min(1, max(0, $0)) }, or: 0.5)
         take(\.glassStyle, "window.glass.style", store.string(forKey: "window.glass.style").flatMap(GlassStyle.init), or: .frosted)
+        take(\.glassTuning, store.bool(forKey: GlassTune.onKey))
+        take(\.glassTune, GlassTune.read(store))
         take(\.liquidTabs, store.bool(forKey: "tabs.liquid"))
         take(\.bounces, Retired.off("pages.bounce", store))
         Swipe.bounces = bounces
