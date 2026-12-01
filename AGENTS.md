@@ -32,5 +32,5 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - Leave a blank line between the message body and the trailer.
 - When more than one agent worked on a change, add one trailer per agent.
 - A commit a person wrote alone carries no trailer.
-- Pull request descriptions say the same thing in a last line, such as
-  `Made with Claude Code`, `Made with Antigravity` or `Made with ChatGPT`.
+- Only commits are marked. Pull request descriptions carry no agent
+  attribution: no "Made with …" or "Generated with …" line.
