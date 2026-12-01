@@ -40,7 +40,7 @@ struct SyncFile: Codable, Equatable {
     var device: String
     /// The Mac's name, for Settings to say who was last seen.
     var name: String?
-    /// "app", or "profile-<id>": a file in the wrong folder is not read.
+    /// "app", "profile-<id>", or "bookmarks-<collection-id>": a file in the wrong folder is not read.
     var scope: String
     var written: Double
     var items: [String: SyncEntry]
@@ -445,6 +445,12 @@ enum SyncItems {
         }
         walk(roots, in: rootFolder)
         return out
+    }
+
+    /// Bookmark items written by pre-collection folder-sync builds inside a
+    /// profile scope. Kept for the one-time collection migration only.
+    static func legacyBookmarkItems(_ items: [String: SyncEntry]) -> [String: SyncEntry] {
+        items.filter { $0.key.hasPrefix("bm:") || $0.key.hasPrefix("kids:") }
     }
 
     /// The tree the merged items say there is. A bookmark no folder lists

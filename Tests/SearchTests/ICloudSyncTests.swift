@@ -124,7 +124,7 @@ final class ICloudSyncTests: XCTestCase {
     }
 
     private func make(_ mac: FakeMac, _ engine: FakeEngine, available: Bool = true, defaults: UserDefaults? = nil) -> ICloudSync {
-        let preferences = defaults ?? self.defaults!
+        let preferences = defaults ?? self.defaults ?? UserDefaults.standard
         let sync = ICloudSync(local: mac, defaults: preferences, file: nil, available: available) { owner, _ in
             engine.sync = owner
             return engine
@@ -135,8 +135,8 @@ final class ICloudSyncTests: XCTestCase {
 
     /// On, and the first fetch done.
     private func joined(_ mac: FakeMac, _ engine: FakeEngine) async -> ICloudSync {
-        let name = "\(suite!)-join-\(UUID().uuidString)"
-        let preferences = UserDefaults(suiteName: name)!
+        let name = "\(suite ?? "icloud-tests")-join-\(UUID().uuidString)"
+        let preferences = defaultsForSuite(name)
         preferences.removePersistentDomain(forName: name)
         preferences.set(false, forKey: ICloudSync.onKey)
         addTeardownBlock { preferences.removePersistentDomain(forName: name) }
@@ -1037,6 +1037,14 @@ final class ICloudSyncTests: XCTestCase {
         for _ in 0..<200 where !condition() { try? await Task.sleep(nanoseconds: 10_000_000) }
     }
 
+    private func defaultsForSuite(_ name: String) -> UserDefaults {
+        guard let defaults = UserDefaults(suiteName: name) else {
+            XCTFail("Couldn't create isolated UserDefaults suite \(name)")
+            return UserDefaults.standard
+        }
+        return defaults
+    }
+
     /// CloudKit's crash on a real account ("Cannot await a call into
     /// CKSyncEngine from within a delegate callback"): every path that can
     /// start from a callback, or from a button, timer or menu while one
@@ -1125,8 +1133,8 @@ final class ICloudSyncTests: XCTestCase {
 
     /// The second Mac joins from what the first sent.
     private func join(_ b: FakeMac, _ eb: FakeEngine, from sa: ICloudSync, _ ea: FakeEngine) async -> ICloudSync {
-        let other = "\(suite!)-b"
-        let preferences = UserDefaults(suiteName: other)!
+        let other = "\(suite ?? "icloud-tests")-b"
+        let preferences = defaultsForSuite(other)
         preferences.removePersistentDomain(forName: other)
         preferences.set(false, forKey: ICloudSync.onKey)
         addTeardownBlock { preferences.removePersistentDomain(forName: other) }

@@ -60,8 +60,9 @@ The profile-to-collection choice is local to each Mac. A custom collection
 that arrived from iCloud appears in the profile's Bookmarks menu with its
 short UUID. Choose the same collection on each Mac where a profile should
 use it. With iCloud sync, the collection's bookmarks then stay in sync even
-when profile IDs or names differ. Folder sync keeps its existing rule: each
-profile's data syncs with the profile of the same ID on another Mac.
+when profile IDs or names differ. Folder sync syncs the collection choice by
+profile ID and the bookmark tree by collection ID, so profiles sharing a
+collection use one stream.
 
 ## Shapes
 
@@ -196,9 +197,11 @@ additively:
   Search's data was deleted), and its empty first space leaves `spaces`
   (idea 1457). Records and the iPhone are unchanged.
 - **Mac only, not in this contract:** pins shown in every space (shared
-  pins), the folder sync (it may be on beside this one: that Mac then
-  carries pins, spaces, bookmarks and settings between the two), a space's
-  downloads folder.
+  pins), the folder sync, and a space's downloads folder. Folder sync keeps
+  spaces, pins, and the bookmark-collection choice in each profile scope;
+  each collection's bookmark tree has one collection-ID scope, shared by
+  every profile that selects it. Older per-profile bookmark trees migrate
+  once from that collection's former owner profile scope.
 - **History, passwords, cookies, site data, private tabs: never synced.**
 
 ## Where this lives
