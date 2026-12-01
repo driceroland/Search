@@ -3311,6 +3311,9 @@ final class Browser: NSObject, ObservableObject {
     /// Every space's column laid out side by side beside this one
     /// (SpacesSpread.swift), from the button at the foot.
     @Published var spacesSpread = false
+    /// The panels going away (SpacesSpread.swift): back under the first,
+    /// then lifted off, before spacesSpread itself is let go.
+    @Published var spreadClosing = false
     /// A tab being sent into the Space being made from its context menu.
     var afterSpaceCreated: ((Space) -> Void)?
     /// A link's page, peeked at over this one (see Peek.swift).
@@ -6623,6 +6626,182 @@ final class Browser: NSObject, ObservableObject {
                 confirm: "Move",
                 then: complete
             )
+        }
+    }
+
+    /// A tab carried from one space's panel to another's (SpacesSpread.swift):
+    /// from the space on screen, Move to Space as it is; from any other, out
+    /// of that space's row and into the other's, or onto the screen's row,
+    /// reopening with the other's sign-ins where they differ, as Move to
+    /// Space reopens it, and asking first only when the page has unsaved
+    /// form entries. Not a pin: a pin is its space's, in its pins' list.
+    func move(_ tab: Tab, from source: UUID, toSpace target: UUID, then: (() -> Void)? = nil) {
+        guard prefs.usesSpaces, !privateWindow, source != target, tab.pin == nil, !tab.everywhere, !tab.bench,
+              spaces.contains(where: { $0.id == target }),
+              tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil
+        else { return }
+        if source == spaceID { return move(tab, toSpace: target, then: then) }
+        guard parked[source]?.tabs.contains(where: { $0.id == tab.id }) == true,
+              let destination = spaces.first(where: { $0.id == target }) else { return }
+        let complete: () -> Void = { [weak self, weak tab] in
+            guard let self, let tab, self.parked[source]?.tabs.contains(where: { $0.id == tab.id }) == true else { return }
+            self.finishParkedMove(tab, from: source, to: destination)
+            then?()
+        }
+        guard !tab.shy, tab.store !== Spaces.store(for: target) else { return complete() }
+        tab.unsaved { unsaved in
+            guard unsaved else { return complete() }
+            Ask.sure(
+                "Move Tab?",
+                detail: "This page has unsaved form entries. It will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
+                confirm: "Move",
+                then: complete
+            )
+        }
+    }
+
+    /// A tab's cross on a space's panel (SpacesSpread.swift): on screen,
+    /// closed as the column's cross closes it; in a space off screen, taken
+    /// out of that space's row, its neighbour in front there if it was, and
+    /// kept for ⇧⌘T as any tab closed is. Not a pin, which is put down rather
+    /// than closed, and only where it stands.
+    func closeFromSpread(_ id: UUID, in space: UUID) {
+        if space == spaceID {
+            guard let tab = tabs.first(where: { $0.id == id }), tab.pin == nil else { return }
+            return close(tab)
+        }
+        guard var row = parked[space], let index = row.tabs.firstIndex(where: { $0.id == id }),
+              row.tabs[index].pin == nil else { return }
+        let tab = row.tabs.remove(at: index)
+        let pair = row.splits.first { $0.contains(id) }
+        row.splits.removeAll { $0.contains(id) }
+        if row.active == id {
+            let partner = pair.flatMap { pair in row.tabs.first { $0.id == pair.partner(of: id) } }
+            let after = row.tabs[index...].first { $0.pin == nil }
+            let before = row.tabs[..<index].last { $0.pin == nil }
+            row.active = (partner ?? after ?? before ?? row.tabs.first)?.id
+        }
+        parked[space] = row
+        remember(tab, at: index)
+        tab.close()
+        writeSession(now: true, space: space, row: row)
+    }
+
+    /// The move itself, for a tab in a space not on screen: its pair, group
+    /// and folder stay behind, as finishMove leaves them; the one in front
+    /// there, if it was that, passes to its neighbour.
+    private func finishParkedMove(_ tab: Tab, from source: UUID, to destination: Space,
+                                  group: TabGroup? = nil, quietly: Bool = false) {
+        guard var from = parked[source], let index = from.tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        from.tabs.remove(at: index)
+        from.splits.removeAll { $0.contains(tab.id) }
+        if from.active == tab.id {
+            let after = from.tabs[index...].first { $0.pin == nil }
+            let before = from.tabs[..<index].last { $0.pin == nil }
+            from.active = (after ?? before ?? from.tabs.first)?.id
+        }
+        // A group lasts as long as its tabs: left empty there, it goes.
+        if let left = tab.groupID, !from.tabs.contains(where: { $0.groupID == left }) {
+            from.groups = (from.groups ?? readRow(source).groups)?.filter { $0.id != left }
+        }
+        parked[source] = from
+        // Its group stays behind, unless the whole group is going, which
+        // goes along as it is (moveGroup(_:from:toSpace:)).
+        tab.groupID = group?.id
+        tab.pinFolder = nil
+        tab.rehome(in: destination.id)
+        if destination.id == spaceID {
+            // Onto the row on screen, last, and not brought to the front:
+            // the panels are what is being looked at.
+            if let group, !tabGroups.contains(where: { $0.id == group.id }) { tabGroups.append(group) }
+            prepare(tab)
+            tabs.append(tab)
+            if activeID == nil { activeID = tab.id }
+            if !quietly { writeSession(now: true) }
+        } else {
+            var row = parked[destination.id] ?? loadRow(destination.id)
+            if let group {
+                var groups = row.groups ?? readRow(destination.id).groups ?? []
+                if !groups.contains(where: { $0.id == group.id }) { groups.append(group) }
+                row.groups = groups
+            }
+            row.tabs.append(tab)
+            if row.active == nil { row.active = tab.id }
+            parked[destination.id] = row
+            if !quietly { writeSession(now: true, space: destination.id, row: row) }
+        }
+        guard !quietly else { return }
+        writeSession(now: true, space: source, row: from)
+        announce("Moved to \(destination.name)")
+    }
+
+    /// A group carried from one space's panel to another's (SpacesSpread.swift):
+    /// every tab of it, in its order, into the other space, where it is the
+    /// same group, its name, colour and fold kept, after that space's own.
+    /// From the space on screen, Move Group to Space as it is; from any other,
+    /// each tab as a tab carried from there goes, asked once over unsaved form
+    /// entries. One with no tabs yet (Add new Group) goes as its heading alone.
+    func moveGroup(_ id: UUID, from source: UUID, toSpace target: UUID) {
+        guard prefs.usesSpaces, prefs.usesTabGroups, !privateWindow, source != target,
+              let destination = spaces.first(where: { $0.id == target }) else { return }
+        let sourceGroups = source == spaceID ? tabGroups : parked[source]?.groups ?? readRow(source).groups ?? []
+        guard let group = sourceGroups.first(where: { $0.id == id }) else { return }
+        let row = source == spaceID ? tabs : parked[source]?.tabs ?? []
+        let members = row.filter { $0.groupID == id && $0.pin == nil && !$0.bench && !$0.everywhere
+            && $0.address.flatMap({ Browser.extensionHost(of: $0) }) == nil }
+        guard !members.isEmpty else { return moveEmptyGroup(group, from: source, to: target) }
+        if source == spaceID { return move(group: id, toSpace: target) }
+        let complete: () -> Void = { [weak self] in
+            guard let self else { return }
+            let going = members.filter { tab in self.parked[source]?.tabs.contains { $0.id == tab.id } == true }
+            guard !going.isEmpty else { return }
+            for tab in going { self.finishParkedMove(tab, from: source, to: destination, group: group, quietly: true) }
+            if let from = self.parked[source] { self.writeSession(now: true, space: source, row: from) }
+            if target == self.spaceID {
+                self.writeSession(now: true)
+            } else if let to = self.parked[target] {
+                self.writeSession(now: true, space: target, row: to)
+            }
+            self.announce("Moved \(group.name) to \(destination.name)")
+        }
+        let store = Spaces.store(for: target)
+        guard members.contains(where: { !$0.shy && $0.store !== store }) else { return complete() }
+        var unsaved = false
+        let asked = DispatchGroup()
+        for tab in members where !tab.shy && tab.store !== store {
+            asked.enter()
+            tab.unsaved { if $0 { unsaved = true }; asked.leave() }
+        }
+        asked.notify(queue: .main) {
+            guard unsaved else { return complete() }
+            Ask.sure(
+                "Move Group?",
+                detail: "A page in this group has unsaved form entries. The group will reopen in “\(destination.name)” with that Space’s sign-ins, so the entries may be lost.",
+                confirm: "Move",
+                then: complete
+            )
+        }
+    }
+
+    /// A group with no tabs yet carried to another space: its heading
+    /// alone, out of the one and after the other's groups. Kept, as any
+    /// empty group, until a tab is in it or Search starts again.
+    private func moveEmptyGroup(_ group: TabGroup, from source: UUID, to target: UUID) {
+        if source == spaceID {
+            tabGroups.removeAll { $0.id == group.id }
+        } else {
+            var row = parked[source] ?? loadRow(source)
+            row.groups = (row.groups ?? readRow(source).groups ?? []).filter { $0.id != group.id }
+            parked[source] = row
+        }
+        if target == spaceID {
+            if !tabGroups.contains(where: { $0.id == group.id }) { tabGroups.append(group) }
+        } else {
+            var row = parked[target] ?? loadRow(target)
+            var groups = row.groups ?? readRow(target).groups ?? []
+            if !groups.contains(where: { $0.id == group.id }) { groups.append(group) }
+            row.groups = groups
+            parked[target] = row
         }
     }
 

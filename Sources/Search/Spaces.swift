@@ -1131,6 +1131,36 @@ enum SpaceMenu {
         return item
     }
 
+    /// The icons a space can wear, its own ticked: the menu's Icon, and a
+    /// space's panel's icon double-clicked (SpacesSpread.swift).
+    static func icons(for space: Space, in browser: Browser) -> NSMenu {
+        let icons = NSMenu()
+        for (symbol, name) in zip(Spaces.icons, Spaces.iconNames) {
+            let choice = item(name, checked: space.symbol == symbol) { browser.setSpaceIcon(space.id, to: symbol) }
+            // A size up from the menu's own, to tell the symbols apart
+            // before picking one (#1849).
+            choice.image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)?
+                .withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
+            icons.addItem(choice)
+        }
+        return icons
+    }
+
+    /// Those icons on their own, under the pointer, for space `space`.
+    static func showIcons(for space: Space, in browser: Browser) {
+        actions = []
+        icons(for: space, in: browser).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    /// The icons' menu for space `space`, its item `name` picked as a click
+    /// would pick it: for the bench, which shows no menu.
+    static func pickIcon(_ name: String, for space: Space, in browser: Browser) {
+        actions = []
+        let menu = icons(for: space, in: browser)
+        guard let at = menu.items.firstIndex(where: { $0.title == name }) else { return }
+        menu.performActionForItem(at: at)
+    }
+
     /// A space's icon for the menu, in its colour if it has one.
     private static func image(_ symbol: String, tint: Color?) -> NSImage? {
         let plain = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
@@ -1184,17 +1214,8 @@ enum SpaceMenu {
         menu.addItem(item("Rename “\(here.name)”…") {
             Ask.name("Rename Space", placeholder: here.name, initial: here.name, confirm: "Rename") { browser.renameSpace(here.id, to: $0) }
         })
-        let icons = NSMenu()
-        for (symbol, name) in zip(Spaces.icons, Spaces.iconNames) {
-            let choice = item(name, checked: here.symbol == symbol) { browser.setSpaceIcon(here.id, to: symbol) }
-            // A size up from the menu's own, to tell the symbols apart
-            // before picking one (#1849).
-            choice.image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)?
-                .withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
-            icons.addItem(choice)
-        }
         let icon = NSMenuItem(title: "Icon", action: nil, keyEquivalent: "")
-        icon.submenu = icons
+        icon.submenu = icons(for: here, in: browser)
         menu.addItem(icon)
         // Everything the space can wear, in one popover (see SpaceLookPicker).
         menu.addItem(item("Colour…") {

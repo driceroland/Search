@@ -907,10 +907,10 @@ struct ContentView: View {
         if cards {
             // Folded away, edge to edge (see `edgeToEdge`).
             let gap = edgeToEdge ? 0 : Metrics.cardGap
-            return CGSize(width: sidebar ? sideWidth : gap,
+            return CGSize(width: sidebar ? columnRoom : gap,
                           height: rowsInCard ? gap + top : top > 0 ? top : gap)
         }
-        return CGSize(width: sidebar ? sideWidth : 0, height: band + top)
+        return CGSize(width: sidebar ? columnRoom : 0, height: band + top)
     }
 
     /// The column's width folded away: the room ⌘S gives the page before
@@ -942,6 +942,14 @@ struct ContentView: View {
 
     /// The column's width: the setting, or where its edge is while held.
     private var sideWidth: CGFloat { edges.side ?? browser.prefs.laidColumnWidth }
+
+    /// What the page leaves the column: its width, or with every space side
+    /// by side (SpacesSpread.swift), the tray's and the panels', so the page
+    /// shrinks to what is left beside them rather than lying under them.
+    private var spreads: Bool { browser.spacesSpread && sidebar && browser.showsSpaces }
+    private var columnRoom: CGFloat {
+        spreads ? SpacesSpread.width(browser.spaces.count, least: sideWidth, across: across) : sideWidth
+    }
 
     /// The page as a card on the window's ground: with the tabs down the
     /// side, the column out or folded away, the switch on, and neither the
@@ -1149,8 +1157,8 @@ struct ContentView: View {
             // Centred on the page, not on the window. The column of tabs
             // is not what the field is standing over, and dimming it along
             // with the page says otherwise.
-            .padding(.leading, sidebar && !sideOnRight ? sideWidth : 0)
-            .padding(.trailing, sidebar && sideOnRight ? sideWidth : 0)
+            .padding(.leading, sidebar && !sideOnRight ? columnRoom : 0)
+            .padding(.trailing, sidebar && sideOnRight ? columnRoom : 0)
         }
     }
 
@@ -1283,16 +1291,18 @@ struct ContentView: View {
                 }
             }
             // Every space's column side by side, from the button at the
-            // column's foot (SpacesSpread.swift): over the column and the
-            // page, which still shows past the last of them.
+            // column's foot (SpacesSpread.swift): over the column, in the
+            // room the page gives up to them (columnRoom), the page beside.
             .overlay(alignment: sideOnRight ? .topTrailing : .topLeading) {
-                if browser.spacesSpread, sidebar, browser.showsSpaces {
+                if spreads {
                     // From the window's edge: the column is one of the panels
                     // while they are out, the tray in its place.
                     SpacesSpread(browser: browser, onRight: sideOnRight, least: sideWidth)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .frame(maxWidth: max(sideWidth, across - 160), alignment: sideOnRight ? .trailing : .leading)
-                        .transition(.move(edge: sideOnRight ? .trailing : .leading).combined(with: .opacity))
+                        .frame(width: columnRoom, alignment: sideOnRight ? .trailing : .leading)
+                        // Faded in and out: the panels themselves drop into
+                        // place and fan out, and go back the same way
+                        // (SpacesSpread.Phase).
+                        .transition(.opacity)
                 }
             }
             .overlay { panels }
