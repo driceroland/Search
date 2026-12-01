@@ -168,7 +168,7 @@ final class Updater: ObservableObject {
         }
         guard !checking else { return }
         say?("Checking for updates…")
-        check { [weak self] found in
+        check(byHand: true) { [weak self] found in
             guard let self else { return }
             if found == nil { self.say?("Search is up to date"); return }
             // The waiting branch or `take` announces the next state afterward.
@@ -178,7 +178,7 @@ final class Updater: ObservableObject {
     /// Now, because somebody asked. `done` gets the newer build the feed
     /// names, or nil when this is the latest; what becomes of it after that
     /// is said through the line handed to `checkIfDue`.
-    func check(then done: @escaping (Release?) -> Void) {
+    func check(byHand: Bool = false, then done: @escaping (Release?) -> Void) {
         guard !checking else { return }
         checking = true
         Task { [weak self] in
@@ -193,7 +193,21 @@ final class Updater: ObservableObject {
                 return
             }
             done(found)
-            guard !installsOnItsOwn else { take(found); return }
+            guard !installsOnItsOwn else {
+                // An update that failed to go in after its download isn't
+                // fetched again at every hourly look: once a day at most,
+                // or by hand. 1.0.23 fetched the whole ZIP again every hour
+                // on a Mac where it never went in.
+                if byHand || Updater.retries(found, failed: failedInstall, now: Date()) {
+                    take(found)
+                } else {
+                    switch stage {
+                    case .fetching, .ready: break
+                    case .none, .offered, .waiting: stage = .offered(found)
+                    }
+                }
+                return
+            }
             switch stage {
             case .fetching, .ready: break
             case .waiting(let known) where known == found: break
@@ -202,6 +216,33 @@ final class Updater: ObservableObject {
                 say?("Search \(found.version) is out — choose Install Update in the Search menu")
             }
         }
+    }
+
+    /// The build that last failed to go in after its download, and when.
+    static let failedBuildKey = "update.failedBuild"
+    static let failedAtKey = "update.failedAt"
+    static let failedShaKey = "update.failedSha"
+    static let failedCountKey = "update.failedCount"
+
+    typealias Failure = (build: Int, sha: String?, at: Date, count: Int)
+
+    private var failedInstall: Failure? {
+        guard let build = Store.settings.object(forKey: Updater.failedBuildKey) as? Int,
+              let at = Store.settings.object(forKey: Updater.failedAtKey) as? Date else { return nil }
+        let sha = (Store.settings.string(forKey: Updater.failedShaKey)).flatMap { $0.isEmpty ? nil : $0 }
+        return (build, sha, at, max(1, Store.settings.integer(forKey: Updater.failedCountKey)))
+    }
+
+    /// Whether an hourly look fetches this update on its own: always,
+    /// unless this very file already failed to go in lately — then after a
+    /// day, two, four, and a week at most, the more times it failed. A
+    /// clock set back past the failure, a new file under the same build, or
+    /// Check for Updates… tries at once.
+    nonisolated static func retries(_ release: Release, failed: Failure?, now: Date) -> Bool {
+        guard let failed, failed.build == release.build, failed.sha == release.sha256 else { return true }
+        let age = now.timeIntervalSince(failed.at)
+        let wait = Double(min(7, 1 << min(failed.count - 1, 3))) * 24 * 60 * 60
+        return age < 0 || age >= wait
     }
 
     /// What a check that found nothing newer, or couldn't read the feed,
@@ -277,6 +318,18 @@ final class Updater: ObservableObject {
 
     private func landed(_ release: Release, worked: Bool) {
         guard case .fetching(let fetching) = stage, fetching == release else { return }
+        if worked {
+            for key in [Updater.failedBuildKey, Updater.failedAtKey, Updater.failedShaKey, Updater.failedCountKey] {
+                Store.settings.removeObject(forKey: key)
+            }
+        } else {
+            let same = failedInstall.map { $0.build == release.build && $0.sha == release.sha256 } ?? false
+            let count = same ? (failedInstall?.count ?? 0) + 1 : 1
+            Store.settings.set(release.build, forKey: Updater.failedBuildKey)
+            Store.settings.set(release.sha256 ?? "", forKey: Updater.failedShaKey)
+            Store.settings.set(Date(), forKey: Updater.failedAtKey)
+            Store.settings.set(count, forKey: Updater.failedCountKey)
+        }
         stage = worked ? .ready(release) : .offered(release)
         say?(worked
             ? "Search \(release.version) is ready — it's there the next time you open it"
