@@ -4,16 +4,18 @@ import Darwin
 
 final class InstanceDirectoryLockTests: XCTestCase {
     func testCustomDataFolderSelectionClaimsTheRootBeforeReturning() throws {
-        let root = FileManager.default.temporaryDirectory
+        let parent = FileManager.default.temporaryDirectory
             .appendingPathComponent("Search-custom-instance-\(UUID().uuidString)", isDirectory: true)
+        let root = parent.appendingPathComponent("Search", isDirectory: true)
+        let support = parent.appendingPathComponent("Application Support", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        defer { try? FileManager.default.removeItem(at: parent) }
 
         var leases: [InstanceDirectoryLock] = []
         var joinedPID: pid_t?
         let coordinate: (URL, URL) -> Void = { dataRoot, lockDirectory in
             XCTAssertEqual(dataRoot, root)
-            XCTAssertEqual(lockDirectory, root)
+            XCTAssertEqual(lockDirectory, support)
             do {
                 switch try InstanceDirectoryLock.claim(root: dataRoot, lockDirectory: lockDirectory) {
                 case .owner(let lease): leases.append(lease)
@@ -25,16 +27,16 @@ final class InstanceDirectoryLockTests: XCTestCase {
         }
 
         let first = Store.coordinatedFolder(
-            userDataDirectory: root,
-            defaultFolder: root.appendingPathComponent("default"),
-            defaultLockDirectory: root.appendingPathComponent("support"),
+            userDataDirectory: nil,
+            defaultFolder: root,
+            defaultLockDirectory: support,
             testing: false,
             coordinate: coordinate
         )
         let second = Store.coordinatedFolder(
             userDataDirectory: root,
             defaultFolder: root.appendingPathComponent("default"),
-            defaultLockDirectory: root.appendingPathComponent("support"),
+            defaultLockDirectory: support,
             testing: false,
             coordinate: coordinate
         )
