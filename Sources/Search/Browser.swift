@@ -1258,7 +1258,8 @@ final class Browser: NSObject, ObservableObject {
     /// Passwords app keeps a code for hang from it, when it is turned on.
     /// Nothing of Search's own goes in such a box, and the offer to turn it
     /// on stays with sign-in boxes. `wide`: the box says it takes a code, so
-    /// the site's other hosts' codes may come, and not paired yet a row offers
+    /// codes kept for a domain above this host may come (udg.edu's on
+    /// adas.udg.edu, ApplePasswords.codeBelongs), and not paired yet a row offers
     /// to connect. Otherwise it is a guess: this host's codes alone, and no
     /// row of its own for a box that may be something else.
     private func hangCodes(from tab: Tab, _ spot: CGRect, host: String, wide: Bool) {
@@ -1295,7 +1296,7 @@ final class Browser: NSObject, ObservableObject {
             guard let self, ask == appleAsk, let field, field.tab == tab.id, field.code, tab.id == activeID,
                   ApplePasswords.offers(on: tab.pageAddress, privateTab: tab.shy) == appleHost
             else { return }
-            let codes = Array(found.filter { ApplePasswords.belongs([$0.domain], to: appleHost, wide: wide) }.prefix(5))
+            let codes = Array(found.filter { ApplePasswords.codeBelongs($0.domain, to: appleHost, wide: wide) }.prefix(5))
             guard !codes.isEmpty else { return }
             suggesting = Suggesting(tab: tab.id, spot: field.spot, logins: [], host: host, clear: false,
                                     codes: codes, appleHost: appleHost, wide: wide)
@@ -1401,7 +1402,7 @@ final class Browser: NSObject, ObservableObject {
         guard Date().timeIntervalSince(list.shown) > 0.5 else { return }
         suggesting = nil
         guard ApplePasswords.offers(on: tab.pageAddress, privateTab: tab.shy) == appleHost,
-              ApplePasswords.belongs([code.domain], to: appleHost, wide: list.wide)
+              ApplePasswords.codeBelongs(code.domain, to: appleHost, wide: list.wide)
         else { return }
         pickedInto = tab.id
         Task { [weak self] in

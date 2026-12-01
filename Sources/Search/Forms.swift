@@ -611,8 +611,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // whose words say so. A wrong guess costs little, since nothing comes
       // up on a site with no code kept for it; the words that rule a box out
       // still keep a discount, a card's or a postal code from asking at all.
-      // Only a box that says so gets the codes of the site's other hosts: a
-      // guess gets this host's alone. A box marked for passkeys stays theirs.
+      // Only a box that says so gets the codes kept for a domain above this
+      // host (ApplePasswords.codeBelongs): a guess gets this host's alone. A box marked for passkeys stays theirs.
       //
       // The box's row: the nearest few boxes around it, all of one character.
       function cells(el) {
@@ -647,7 +647,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           || /\\\\d|0-9/.test(el.getAttribute('pattern') || '') || (el.maxLength >= 4 && el.maxLength <= 10);
       }
       function saysCode(el) { return tokens(el).indexOf('one-time-code') >= 0; }
-      // Sure enough for the site's other hosts' codes: the box says it takes
+      // Sure enough for codes kept above this host: the box says it takes
       // one, or its words do on a page that is plainly a sign-in's (an SSO
       // on adas.example.edu, the code kept for example.edu: idea 1346).
       function sureCode(el) {
