@@ -51,6 +51,30 @@ final class ProfilesTests: XCTestCase {
         XCTAssertEqual(Store.settings.object(forKey: "space.current") as? String, currentSpace as? String)
     }
 
+    func testOrdinaryLaunchAfterNamedLaunchReturnsToSavedDefaultProfile() {
+        let savedSpace = Store.settings.object(forKey: "space.current")
+        Store.settings.set(Space.firstID.uuidString, forKey: "space.current")
+        let selected = Profiles.shared.add(named: "One-time launch")
+        defer {
+            LaunchProfile.clearForTesting()
+            Profiles.shared.delete(selected.id)
+            if let savedSpace {
+                Store.settings.set(savedSpace, forKey: "space.current")
+            } else {
+                Store.settings.removeObject(forKey: "space.current")
+            }
+        }
+
+        LaunchProfile.configure(arguments: ["Search", "--profile", selected.name])
+        XCTAssertEqual(LaunchProfile.profileID, selected.id)
+        LaunchProfile.clearForTesting() // The next process has no --profile override.
+
+        let ordinary = Browser(record: nil)
+        defer { ordinary.closeAll() }
+        XCTAssertEqual(ordinary.profileID, Profile.personalID)
+        XCTAssertEqual(Store.settings.string(forKey: "space.current"), Space.firstID.uuidString)
+    }
+
     func testSharedPinsKeepEachProfileApartAndPersonalWhereItWas() throws {
         let other = UUID()
         let mine = [def("A")], theirs = [def("B")]
