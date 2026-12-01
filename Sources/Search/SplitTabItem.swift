@@ -412,15 +412,22 @@ private struct SplitTabHalf: View {
         }
     }
 
+    /// A pinned pair's line wears the mark every pinned row does (RowCross):
+    /// the minus that puts the pair down, or with Settings › Spaces & Pins ›
+    /// A pinned row's cross deletes the pin, the cross that deletes it. It
+    /// had the cross, which only put the pair down, whatever the setting
+    /// said (idea 1559).
     private var closeButton: some View {
-        Image(systemName: "xmark")
+        let pinned = tab.pin != nil, deletes = pinned && prefs.pinCrossDeletes
+        let shows = hovering && RowCross.shows(pinned: pinned, asleep: tab.asleep, deletes: prefs.pinCrossDeletes)
+        return Image(systemName: RowCross.symbol(pinned: pinned, deletes: prefs.pinCrossDeletes))
             .font(.system(size: 8, weight: .semibold))
             .foregroundStyle(Palette.muted)
             .frame(width: 15, height: 15)
-            .background(hovering ? Palette.ink.opacity(0.07) : .clear, in: Circle())
-            .opacity(hovering ? 1 : 0)
+            .background(shows ? Palette.ink.opacity(0.07) : .clear, in: Circle())
+            .opacity(shows ? 1 : 0)
             .overlay {
-                CloseClick(armed: hovering) { browser.close(tab) }
+                CloseClick(armed: shows) { deletes ? browser.deletePin(tab) : browser.close(tab) }
                     .frame(width: 26, height: height)
             }
     }
