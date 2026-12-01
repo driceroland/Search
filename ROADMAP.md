@@ -57,7 +57,6 @@ in it is stale. Whoever works on Search keeps it that way, with `./ideas`
 
 ## Next — small additions people asked for
 
-- [ ] **Shared bookmarks across profiles** Let profiles use their own bookmark collection or share an existing one; edits show in every profile using it and sync across Macs, while history, cookies and site data stay profile-specific. *([#1918](https://github.com/driceroland/Search/issues/1918), related: [#1203](https://github.com/driceroland/Search/issues/1203), [#459](https://github.com/driceroland/Search/issues/459))*
 - [ ] **Box Tools** Let app.box.com reach its local helper on this Mac, as Chrome does. The person who asked offered to test a build. *(email)*
 - [ ] **1Password desktop app, in the FAQ** 1Password with its desktop app. Say in the FAQ that Search is added in 1Password › Settings › Browser › Add Browser.
 - [ ] **A user agent per tab** Presets and a string of your own, per tab, as in Safari's Develop menu; shares its plumbing with Responsive Design Mode. *([#460](https://github.com/driceroland/Search/issues/460))*
