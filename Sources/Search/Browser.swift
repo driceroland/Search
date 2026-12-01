@@ -9928,7 +9928,8 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
            action.targetFrame?.isMainFrame == true,
            action.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty,
            let from = tab(for: webView), from.pin != nil,
-           Browser.leavesPin(url, from: webView.url) {
+           Browser.pinWay(url, from: webView.url, newWindow: false,
+                          pinsPeek: prefs.pinsPeek, linksNewTab: true) == .tab {
             decisionHandler(.cancel)
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.sendToSpace(url, from: from) else { return }
@@ -10250,11 +10251,15 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // pop-ups, takes the tab path as before. A window sized by the page,
         // "Sign in with…", is left alone, as is a modified click, and so is
         // anything that isn't a web page (about:blank, data:, blob:).
-        if clicked, !behind, !beside, !popup, prefs.pinsPeek, !peekInFront, opener.pin != nil,
+        // With Links from pinned tabs open in a new tab on, never: it goes
+        // on to the tab below, as X's links out of a pin now do (pinWay).
+        if clicked, !behind, !beside, !popup, !peekInFront, opener.pin != nil,
            [.linkActivated, .other].contains(action.navigationType),
            action.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty,
            !opener.popupGesture.held, // a ⌘ or ⇧ press, whose flags WebKit drops (#1888)
-           let url = action.request.url, Browser.peekable(url) {
+           let url = action.request.url,
+           Browser.pinWay(url, from: nil, newWindow: true,
+                          pinsPeek: prefs.pinsPeek, linksNewTab: prefs.pinLinksOpenTabs) == .peek {
             let page = peekWindow(configuration, from: opener, going: url)
             opener.popupGesture.opened(page.id)
             return page.web

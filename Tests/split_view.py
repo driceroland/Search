@@ -43,6 +43,11 @@ use("split-tests")
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
         port = self.server.server_port
+        if self.path.startswith("/go?to="):
+            # A link shortener, as X's t.co: 302 to wherever ?to= says.
+            from urllib.parse import unquote
+            self.send_response(302); self.send_header("Location", unquote(self.path[len("/go?to="):])); self.send_header("Content-Length", "0"); self.end_headers()
+            return
         if self.path == "/asker":
             body = f"<!doctype html><title>asker</title><iframe src='http://localhost:{port}/frame'></iframe>".encode()
         elif self.path == "/long":
