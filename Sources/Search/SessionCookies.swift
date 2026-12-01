@@ -126,6 +126,18 @@ struct CookiePolls: Equatable {
     }
 
     var idle: Bool { until.isEmpty }
+
+    /// A scroll is a stream of events, a hundred a second: it arms the
+    /// stores once a second at most. A feed scrolled for minutes fetches
+    /// all along, and what those fetches set (a sign-in a site renews as
+    /// you use it) is read every few seconds meanwhile, not only at quit
+    /// (idea 1518).
+    static let scrollEvery: TimeInterval = 1
+
+    static func scrollArms(last: Date?, now: Date) -> Bool {
+        guard let last else { return true }
+        return now.timeIntervalSince(last) >= scrollEvery || now < last
+    }
 }
 
 /// Stores whose session cookies are being set back after their network
@@ -156,6 +168,12 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     /// writes nothing.
     private var written: [String: SavedCookies] = [:]
 
+    /// The longest the read at quit holds the quit up. It takes a few ms;
+    /// a Mac short of memory, swapping onto a nearly full disk, took longer
+    /// than the one second it had, and the quit went ahead on the file as
+    /// it was, without what had changed since the last look (idea 1518).
+    nonisolated static let quitLimit: TimeInterval = 3
+
     /// A moment after the last change: sites set cookies in bursts.
     private static let quiet: Duration = .milliseconds(400)
 
@@ -165,6 +183,8 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     /// A click or a key anywhere in Search: a single-page app signs in on
     /// one with no page load after it.
     private var input: Any?
+    /// When a scroll last armed the stores (CookiePolls.scrollArms).
+    private var scrolled: Date?
     /// Raised by forget: a read begun before it writes nothing after it.
     private var generation: [String: Int] = [:]
     /// The last save at quit, begun or done.
@@ -216,9 +236,10 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     }
 
     /// Search is quitting: every store watched is read once more and what
-    /// changed written, `done` called once that is over or after a second
-    /// at most. False, and `done` never called, if there is nothing to read.
-    static func saveBeforeQuit(within limit: TimeInterval = 1, then done: @escaping @MainActor () -> Void) -> Bool {
+    /// changed written, `done` called once that is over or after
+    /// `quitLimit` at most. False, and `done` never called, if there is
+    /// nothing to read.
+    static func saveBeforeQuit(within limit: TimeInterval = quitLimit, then done: @escaping @MainActor () -> Void) -> Bool {
         shared.saveAll(within: limit, then: done)
     }
 
@@ -272,16 +293,21 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
 
     private func watchInput() {
         guard input == nil, NSApp != nil else { return }
-        input = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseUp, .keyUp]) { event in
-            MainActor.assumeIsolated { SessionCookies.shared.acted() }
+        input = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseUp, .keyUp, .scrollWheel]) { event in
+            let scroll = event.type == .scrollWheel
+            MainActor.assumeIsolated { SessionCookies.shared.acted(scroll: scroll) }
             return event
         }
     }
 
     /// A click or a key: every store watched is read for a minute. Only a
     /// date is changed here, on every key; the reading is the timer's.
-    private func acted() {
+    private func acted(scroll: Bool = false) {
         let now = Date()
+        if scroll {
+            guard CookiePolls.scrollArms(last: scrolled, now: now) else { return }
+            scrolled = now
+        }
         for key in watched.keys { polls.arm(key, at: now) }
         poll()
     }
@@ -387,9 +413,20 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         }
         let now = SavedCookies.keeping(all)
         if let before = written[key], before.same(as: now) { return }
-        written[key] = now
-        if now.cookies.isEmpty { Self.remove(key); return }
-        Self.write(now, key)
+        if now.cookies.isEmpty {
+            Self.remove(key)
+            written[key] = now
+            return
+        }
+        // Only what reached the disk counts as written: a write that failed
+        // (a full disk) is tried again at the next look, rather than taken
+        // as done until the jar changes again (idea 1518).
+        if Self.write(now, key) {
+            written[key] = now
+        } else if !quitSave {
+            polls.arm(key)
+            poll()
+        }
     }
 
     // MARK: - a network process started again
@@ -471,17 +508,32 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
 
     /// Written beside it, for this user alone from the first byte, and put in
     /// its place; never in a backup.
-    nonisolated private static func write(_ saved: SavedCookies, _ key: String) {
-        guard let data = try? JSONEncoder().encode(saved) else { return }
-        let target = file(key)
+    /// True once the file holds `saved`; false if it couldn't be written
+    /// (a full disk), the file left as it was and nothing beside it.
+    @discardableResult
+    nonisolated private static func write(_ saved: SavedCookies, _ key: String) -> Bool {
+        write(saved, to: file(key))
+    }
+
+    nonisolated static func write(_ saved: SavedCookies, to target: URL) -> Bool {
+        guard let data = try? JSONEncoder().encode(saved) else { return false }
         let folder = target.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let aside = folder.appendingPathComponent(".\(target.lastPathComponent).\(UUID().uuidString).writing")
-        guard FileManager.default.createFile(atPath: aside.path, contents: data, attributes: [.posixPermissions: 0o600]) else { return }
+        // createFile writes the bytes and closes; a short write on a full
+        // disk fails it, and leaves the half-written copy, which goes.
+        guard FileManager.default.createFile(atPath: aside.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+            try? FileManager.default.removeItem(at: aside)
+            return false
+        }
         var url = aside
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? url.setResourceValues(values)
-        if rename(aside.path, target.path) != 0 { try? FileManager.default.removeItem(at: aside) }
+        guard rename(aside.path, target.path) == 0 else {
+            try? FileManager.default.removeItem(at: aside)
+            return false
+        }
+        return true
     }
 }
