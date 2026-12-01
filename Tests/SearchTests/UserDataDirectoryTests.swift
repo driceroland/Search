@@ -39,6 +39,11 @@ final class UserDataDirectoryTests: XCTestCase {
         XCTAssertEqual(Store.websiteStoreIdentifier(id, root: nil), id)
         XCTAssertEqual(Store.websiteStoreIdentifier(id, root: first), Store.websiteStoreIdentifier(id, root: first))
         XCTAssertNotEqual(Store.websiteStoreIdentifier(id, root: first), Store.websiteStoreIdentifier(id, root: second))
+        XCTAssertEqual(
+            Spaces.websiteStoreIdentifier(for: id, root: first),
+            Store.websiteStoreIdentifier(id, root: first),
+            "Space cleanup must address the same WebKit store that creation uses."
+        )
     }
 
     func testDefaultsKeepStandardSuiteWhenRootIsOmitted() throws {
