@@ -74,6 +74,37 @@ final class InstanceDirectoryLockTests: XCTestCase {
         }
     }
 
+    func testContendedLockWaitsForOwnerPIDToBecomeReadable() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Search-instance-delayed-pid-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        guard case .owner(let lease) = try InstanceDirectoryLock.claim(root: root, lockDirectory: root) else {
+            return XCTFail("A new root should be claimable")
+        }
+        let lockFile = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+            .first { $0.lastPathComponent.hasSuffix(".lock") })
+        let descriptor = open(lockFile.path, O_RDWR)
+        XCTAssertGreaterThanOrEqual(descriptor, 0)
+        defer { close(descriptor) }
+        XCTAssertEqual(ftruncate(descriptor, 0), 0)
+
+        let written = DispatchSemaphore(value: 0)
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(300)) {
+            let process = "\(getpid())\n"
+            _ = process.withCString { pwrite(descriptor, $0, process.utf8.count, 0) }
+            written.signal()
+        }
+
+        guard case .alreadyRunning(let pid) = try InstanceDirectoryLock.claim(root: root, lockDirectory: root) else {
+            return XCTFail("A held lock must remain owned while its PID becomes readable")
+        }
+        XCTAssertEqual(written.wait(timeout: .now() + 1), .success)
+        XCTAssertEqual(pid, getpid())
+        withExtendedLifetime(lease) {}
+    }
+
     func testDifferentRootsCanBeOwnedAtTheSameTime() throws {
         let parent = FileManager.default.temporaryDirectory
             .appendingPathComponent("Search-roots-\(UUID().uuidString)", isDirectory: true)
