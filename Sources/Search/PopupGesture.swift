@@ -18,7 +18,7 @@ struct PopupGesture {
     /// The interaction was the middle button: a window the page opens for
     /// it goes behind, as a middle-clicked link's tab does (#1243).
     private(set) var middle = false
-    // Rove: ⌘ or ⇧ was held for it (Search #1888, LAT-129). WebKit hands a window the
+    // ⌘ or ⇧ was held for it (#1888). WebKit hands a window the
     // page opens over with no modifier flags, so the press says.
     private(set) var command = false
     private(set) var shift = false
@@ -187,7 +187,7 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
         // Enter can produce trusted clicks while held; those clicks have no
         // repeat flag. The initial keydown already supplied their one grant.
         if (e.type === 'click' && e.detail === 0 && keys.size) return;
-        // Rove: and the keys held for it, which say where its window goes (#1888).
+        // And the keys held for it, which say where its window goes (#1888).
         window.webkit.messageHandlers.officePopupGesture.postMessage(
           (e.type === 'click' ? 'click' : e.type === 'contextmenu' ? 'menu'
             : e.type === 'mousedown' && e.button === 1 ? 'middle' : 'input')
@@ -216,7 +216,7 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
         (webView.navigationDelegate as? Browser)?.popupTab(for: webView)
     }
 
-    /// Rove: "input", or "input+cmd+shift" with the keys held (#1888).
+    /// "input", or "input+cmd+shift" with the keys held (#1888).
     nonisolated static func read(_ body: String) -> (kind: String, command: Bool, shift: Bool)? {
         let parts = body.split(separator: "+").map(String.init)
         guard let kind = parts.first, ["input", "middle", "click", "menu"].contains(kind),

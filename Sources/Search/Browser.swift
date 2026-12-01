@@ -10022,8 +10022,8 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // A window the page opens for a press of the middle button, as Google
         // Drive's folders do, goes behind too, as a middle-clicked link's tab
         // does and as Chrome puts it; ⇧ as well brings it forward (#1243).
-        // Rove: so does one for a press with ⌘ held — a palette's ⌘↵, a
-        // row's ⌘-click — as a ⌘-clicked link's does (Search #1888, LAT-129).
+        // So does one for a press with ⌘ held — a palette's ⌘↵, a
+        // row's ⌘-click — as a ⌘-clicked link's does (#1888).
         // WebKit hands these over with no modifier flags; the press said.
         let behind = (webView as? PageView)?.takeBehind() == true
             || (clicked && opener.popupGesture.behind && !action.modifierFlags.contains(.shift))
@@ -10092,7 +10092,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         if clicked, !behind, !beside, !popup, prefs.pinsPeek, !peekInFront, opener.pin != nil,
            [.linkActivated, .other].contains(action.navigationType),
            action.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty,
-           !opener.popupGesture.held, // Rove: a ⌘ or ⇧ press, whose flags WebKit drops (#1888)
+           !opener.popupGesture.held, // a ⌘ or ⇧ press, whose flags WebKit drops (#1888)
            let url = action.request.url, Browser.peekable(url) {
             let page = peekWindow(configuration, from: opener, going: url)
             opener.popupGesture.opened(page.id)
