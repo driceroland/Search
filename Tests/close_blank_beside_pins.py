@@ -1,14 +1,9 @@
 #!/usr/bin/env python3
-"""⌘W on the new tab left after putting a pin down (#1480), in a hidden probe.
+"""Putting down the last open pin (#1480), in a hidden probe.
 
 Build first (`./build.sh`), then `python3 Tests/close_blank_beside_pins.py`
-from a worktree. With nothing but pins in the space, ⌘W on a pin puts it
-down and leaves a new tab; ⌘W on that new tab used to wake the pin just put
-down, so ⌘W went pin, new tab, pin, new tab for ever. Now it closes the
-window, as it does with Leave a new tab when the last tab closes on (a
-hidden probe has no key window, so the new tab is simply still there). With
-a pin still open, ⌘T then ⌘W goes back to that pin, as before, switch on
-(as it comes, #1577) or off.
+from a worktree. Putting down the last open pin clears the selection.
+With a pin still open, ⌘T then ⌘W returns to that pin.
 """
 import sys
 from pathlib import Path
@@ -40,12 +35,7 @@ def main():
         t.ok("one pin, on screen, nothing else", st["pins"] == [a] and loose(st) == [] and st["activeID"] == a, st)
 
         st = sv.sp("closeTab", id=a)
-        now = active(st)
-        t.ok("⌘W on the pin puts it down and leaves a new tab", now is not None and now["blank"] and now["id"] not in st["pins"], st)
-        blank = st["activeID"]
-
-        st = sv.sp("closeTab", id=blank)
-        t.ok("⌘W on that new tab doesn't wake the pin just put down", st["activeID"] != a, st)
+        t.ok("⌘W on the last pin leaves no selected tab", active(st) is None and not loose(st), st)
         a_now = next((x for x in st["tabs"] if x["id"] == a), {})
         t.ok("the pin stays down", a_now.get("asleep") is True, a_now)
 
@@ -54,9 +44,6 @@ def main():
         st = sv.sp("state"); fresh = st["activeID"]
         t.ok("⌘T over an open pin gives a new tab", fresh != a and active(st)["blank"], st)
         st = sv.sp("closeTab", id=fresh)
-        # With Leave a new tab when the last tab closes on, as it comes since
-        # 26 Nov 2026 (#1577), too: an empty tab isn't a page, and the window
-        # isn't closed under the open pin.
         t.ok("⌘W on it goes back to the open pin", st["activeID"] == a, st)
         t.ok("and the empty tab is gone", fresh not in [x["id"] for x in st["tabs"]], st["tabs"])
     finally:

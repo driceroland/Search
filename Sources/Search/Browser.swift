@@ -4154,9 +4154,9 @@ final class Browser: NSObject, ObservableObject {
             objectWillChange.send()
             let row = reconcilePins(tabs, space: space)
             if row.map(\.id) != tabs.map(\.id) { tabs = row }
-            if !tabs.contains(where: { $0.id == activeID }) {
+            // A pin update leaves an empty window without a selection.
+            if let current = activeID, !tabs.contains(where: { $0.id == current }) {
                 activeID = tabs.first { $0.pin == nil }?.id ?? tabs.first?.id
-                if activeID == nil { newTab() }
             }
             splits.removeAll { pair in
                 !pair.tabs.allSatisfy { id in tabs.contains { $0.id == id } }
@@ -5733,6 +5733,7 @@ final class Browser: NSObject, ObservableObject {
         else if closePanel() { return }
         else if !pickedTabs.isEmpty { closePickedTabs() }
         else if let tab = active { closeTab(tab) }
+        else if !prefs.keepWindowAfterLast { closeWindow() }
     }
 
     /// Close Tab as the keys ask for it: ⌘W and the Tab menu's Close Tab. The
@@ -5811,8 +5812,18 @@ final class Browser: NSObject, ObservableObject {
         if let back = (loose.isEmpty ? others : loose).max(by: { $0.touched < $1.touched }) {
             select(back)
         } else {
-            newTab()
+            showNothing()
         }
+    }
+
+    /// Leave the window open with no selection when its last page goes away.
+    private func showNothing() {
+        activeID = nil
+        summoning = false
+        cycling = false
+        typed = ""
+        editing = false
+        rememberSession()
     }
 
     /// ⇧⌘W: the whole window, its tabs with it, as the red button closes it.
@@ -5831,8 +5842,6 @@ final class Browser: NSObject, ObservableObject {
         return true
     }
 
-    /// ⌘W, or the cross on the tab. Closing the last one leaves a blank tab
-    /// behind; closing that blank tab closes the window.
     /// Settings › Tabs › Swipe back closes a tab a link opened: on a tab a
     /// page opened (a target="_blank" link, window.open), back from the page
     /// it opened on is back to before it existed, so a swipe there closes it
@@ -5924,24 +5933,17 @@ final class Browser: NSObject, ObservableObject {
                 // any window closed is.
                 window?.performClose(nil)
             } else {
-                let fresh = Tab(configuration: Web.configuration(space: spaceID))
                 remember(tab, at: 0)
                 tab.close()
-                adopt(fresh)
-                tabs = [fresh]
-                activeID = fresh.id
-                typed = ""
+                tabs = []
                 removeEmptyGroup(tab.groupID)
+                showNothing()
             }
             return
         }
 
-        // The last tab that isn't a pin, on screen, with only pins left
-        // beside it: with Settings › Tabs › Leave a new tab when the last
-        // tab closes, the same as the only tab. Landing on its neighbour
-        // takes you into a pin you had not asked for, and wakes it if it was
-        // asleep. The pins stay where they are; a new tab takes this one's
-        // place. Off, the neighbour is picked as before (#537).
+        // Closing the last regular tab selects a pin when only pins are
+        // left. An earlier choice to leave a new tab still applies (#1577).
         //
         // Tabs in groups are kept as pins are, as Arc keeps its folders: the
         // last loose tab closed beside them leaves a new tab too, switch or
@@ -5952,14 +5954,8 @@ final class Browser: NSObject, ObservableObject {
         // the window, holding the groups, stays open.
         let kept: (Tab) -> Bool = { $0.pin != nil || self.group(of: $0) != nil }
         let besideGroups = tabs.contains { $0.id != tab.id && $0.pin == nil && self.group(of: $0) != nil }
-        // An empty tab closed beside a pin still open (⌘T over the pin, then
-        // ⌘W) goes back to that pin, as before, rather than closing the window:
-        // it isn't a page, and the pin is where you were (#1577). Closing the
-        // last real page still leaves a new tab, and with only pins put down
-        // beside it, it closes the window below (#1480). With Settings › Tabs
-        // › Closing a tab goes back to the one before, a page closed goes
-        // back to the pin still open that was viewed before it, as any
-        // other tab closed goes back (#1767).
+        // An open pin takes priority after ⌘T followed by ⌘W, or if it
+        // was viewed before this tab and the user opted to go back (#1767).
         let onlyPinsBeside = !tabs.contains { $0.id != tab.id && $0.pin == nil }
         let cameFromPin = prefs.closeGoesBack && tabBefore(tab, awake: true)?.pin != nil
         let backToPin = (tab.isBlank || cameFromPin) && !besideGroups && onlyPinsBeside
@@ -5984,17 +5980,6 @@ final class Browser: NSObject, ObservableObject {
             typed = ""
             removeEmptyGroup(tab.groupID)
             rememberSession()
-            return
-        }
-
-        // The new tab left by putting the last pin down (see leave), closed
-        // with nothing beside it but pins already put down: landing on one
-        // woke the pin just put down, and ⌘W went pin, new tab, pin, new tab
-        // for ever (#1480). It closes the window, as the only tab does.
-        // A pin still open is gone back to, as before: ⌘T then ⌘W over it.
-        if activeID == tab.id, tab.isBlank, !besideGroups,
-           !tabs.contains(where: { $0.id != tab.id && ($0.pin == nil || !$0.asleep) }) {
-            closeEmptyWindow(tab)
             return
         }
 
@@ -6025,7 +6010,9 @@ final class Browser: NSObject, ObservableObject {
             let openPin = backToPin
                 ? (back.flatMap { $0.pin != nil && !$0.asleep ? $0 : nil } ?? tabs.first { $0.pin != nil && !$0.asleep })
                 : nil
-            select(partner ?? openPin ?? before ?? tabs[min(index, tabs.count - 1)])
+            // With only pins left, select the last viewed one and wake it if needed.
+            let lastPin = onlyPinsBeside ? tabs.max(by: { $0.touched < $1.touched }) : nil
+            select(partner ?? openPin ?? before ?? lastPin ?? tabs[min(index, tabs.count - 1)])
         }
         rememberSession()
     }
@@ -7752,7 +7739,7 @@ final class Browser: NSObject, ObservableObject {
             refusals += 1
             return
         }
-        (active ?? tabs.first)?.go(to: url)
+        if let tab = active { tab.go(to: url) } else { open(url, foreground: true) }
         editing = false
         typed = ""
     }
@@ -9372,11 +9359,11 @@ final class Browser: NSObject, ObservableObject {
         summoning = false
         siteChip = nil
         picked = nil
-        if launching {
-            // The floating new tab, as Return: a tab of its own.
+        if launching || active == nil {
+            // The floating field and an empty window open a tab on Return.
             open(url, foreground: true, from: active, loose: true)
         } else {
-            (active ?? tabs.first)?.go(to: url)
+            active?.go(to: url)
         }
         editing = false
         typed = ""
@@ -9495,9 +9482,11 @@ final class Browser: NSObject, ObservableObject {
             going = open(url, foreground: front, from: active, mayWait: true)
         } else if editingPeek, peekInFront, let peek = peekTab {
             peek.go(to: url)
+        } else if let tab = active {
+            going = tab
+            tab.go(to: url)
         } else {
-            going = active ?? tabs.first
-            going?.go(to: url)
+            going = open(url, foreground: true, loose: true)
         }
         if typedAddress, let going { typedTo[going.id] = (url, Date()) }
         if guessed, let going { going.dnsRetry.typedGuess(url) }

@@ -205,7 +205,7 @@ enum Retired {
         .init(key: "sidebar.player", icon: "play.circle", title: "What's playing in other tabs", builtIn: true),
         .init(key: "sidebar.narrowIcons", icon: "rectangle.leftthird.inset.filled", title: "Narrow to icons", builtIn: true),
         .init(key: "tabs.pinCounts", icon: "app.badge", title: "Show counts on pins", builtIn: true),
-        .init(key: "tabs.newAfterLast", icon: "plus.rectangle.on.rectangle", title: "Leave a new tab when the last tab closes", builtIn: true),
+        .init(key: "tabs.newAfterLast", icon: "plus.rectangle.on.rectangle", title: "Leave a new tab when the last tab closes", builtIn: false),
         .init(key: "meet.pip", icon: "person.2.crop.square.stack", title: "Google Meet's own mini window", builtIn: true),
         .init(key: "swipe.history", icon: "hand.draw", title: "Hold a swipe to pick from history", builtIn: true),
         .init(key: "update.notice", icon: "arrow.down.circle", title: "Show when an update is ready", builtIn: true),
@@ -1880,8 +1880,8 @@ final class Preferences: ObservableObject {
         sleepPace = SleepPace.chosen
         showsLoadingLine = store.bool(forKey: "fold.loadingLine")
         lazyTabs = store.bool(forKey: "tabs.lazy")
-        // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
-        newTabAfterLast = Retired.on("tabs.newAfterLast", store)
+        // Savannah returns to a pin by default. An earlier choice still stands.
+        newTabAfterLast = Retired.off("tabs.newAfterLast", store)
         keepWindowAfterLast = store.bool(forKey: "tabs.keepWindow")
         closesWindowWithLastPage = store.bool(forKey: "tabs.closeWindowWithPage") && !store.bool(forKey: "tabs.keepWindow")
         closeUnderField = store.bool(forKey: "tabs.closeUnderField")
