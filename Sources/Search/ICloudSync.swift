@@ -461,8 +461,21 @@ enum ICloudMerge {
 
     /// Joining: iCloud's pins, then each of ours not already there by id or
     /// by address.
+    /// A pin both have keeps the folder and the row it has here where
+    /// iCloud's says none (idea 1608): a copy written by a device that
+    /// doesn't know them, or one that had them flat, never takes a pin out
+    /// of its folder on a Mac joining.
     static func union(pins theirs: [PinDef], _ ours: [PinDef]) -> [PinDef] {
-        theirs + ours.filter { mine in !theirs.contains { $0.id == mine.id || $0.home == mine.home } }
+        let kept = theirs.map { def -> PinDef in
+            guard def.folder == nil || def.listed == nil,
+                  let mine = ours.first(where: { $0.id == def.id }) ?? ours.first(where: { $0.home == def.home })
+            else { return def }
+            var def = def
+            if def.listed == nil, mine.listed == true { def.listed = true }
+            if def.folder == nil, def.listed == true, let folder = mine.folder { def.folder = folder }
+            return def
+        }
+        return kept + ours.filter { mine in !theirs.contains { $0.id == mine.id || $0.home == mine.home } }
     }
 
     /// Joining: iCloud's bookmarks, then ours that aren't there by id or by
@@ -522,6 +535,25 @@ enum ICloudMerge {
     /// it is here, and a live folder's posts kept while its feed is the
     /// same. `joining`: ours iCloud doesn't have yet come after, so a Mac
     /// joining loses none of its own.
+    /// Whether another device's folders list takes every one of a space's
+    /// folders here, or two or more at once (idea 1608): far likelier a
+    /// Mac whose own list didn't read or hadn't come yet than folders
+    /// deleted one after another elsewhere. Taken, the pins here would be
+    /// left flat. Refused as an empty pins list is (#1764): ours stay and
+    /// go back up. One folder deleted elsewhere still carries.
+    static func dropsFolders(theirs: [PinFolder], mine: [PinFolder]) -> Bool {
+        let kept = Set(theirs.map(\.id))
+        let gone = mine.filter { !kept.contains($0.id) }.count
+        return gone > 0 && (theirs.isEmpty || gone >= 2)
+    }
+
+    /// Whether pins that came are rows (idea 1457): on a Mac whose pinned
+    /// rows were never switched either way, they show as rows, in their
+    /// folders, as on the Mac that sent them, rather than as squares.
+    static func bringsRows(_ defs: [PinDef]) -> Bool {
+        defs.contains { $0.listed == true }
+    }
+
     static func adopt(folders theirs: [PinFolder], local: [PinFolder], joining: Bool) -> [PinFolder] {
         var out = theirs.map { folder -> PinFolder in
             var folder = folder
@@ -656,6 +688,9 @@ protocol ICloudLocal: AnyObject {
     /// switch, as the folders this Mac made itself do.
     func pinFolders(_ space: UUID) -> [PinFolder]
     func adopt(pinFolders: [PinFolder], space: UUID)
+    /// Pins came that are rows (ICloudMerge.bringsRows): pinned rows shown
+    /// here, unless they were ever switched here, either way.
+    func showRows()
     func bookmarks() -> [Bookmark]
     func adopt(bookmarks: [Bookmark])
     func settings() -> SharedSettings
@@ -674,6 +709,7 @@ protocol ICloudLocal: AnyObject {
 extension ICloudLocal {
     /// None, for a stand-in that has no groups.
     func openGroups(for pages: [DeviceTabs.Page]) -> [DeviceTabs.Group]? { nil }
+    func showRows() {}
 }
 
 // MARK: - sync
@@ -1265,10 +1301,17 @@ final class ICloudSync: ObservableObject {
             // here yet (its record still to come, or never): it is drawn
             // at the top of the rows until the folder comes, then in it.
             if defs != mine { local.adopt(pins: defs, space: space) }
+            if ICloudMerge.bringsRows(defs) { local.showRows() }
         } else if key.hasPrefix("pinfolders."), let space = UUID(uuidString: String(key.dropFirst("pinfolders.".count))) {
             guard local.spaces().contains(where: { $0.id == space }),
                   let theirs = ICloudMerge.decode([PinFolder].self, data) else { return }
             let mine = local.pinFolders(space)
+            // Every folder here, or several at once, taken away by another
+            // device's list (idea 1608): kept, and put back in iCloud.
+            if !joining, ICloudMerge.dropsFolders(theirs: theirs, mine: mine) {
+                refuseEmpty([key: ICloudMerge.outgoing(mine.map(ICloudMerge.forCloud), over: nil, shape: .folders)])
+                return
+            }
             let folders = ICloudMerge.adopt(folders: theirs, local: mine, joining: joining)
             if folders != mine { local.adopt(pinFolders: folders, space: space) }
         } else if key == "spaces" {
@@ -1643,6 +1686,13 @@ final class MacSide: ICloudLocal {
 
     /// Kept, and every window told, which files its rows in them.
     func adopt(pinFolders folders: [PinFolder], space: UUID) { PinFolders.set(space, folders, from: nil) }
+
+    /// Only where the switch was never touched: a choice made here stands.
+    func showRows() {
+        let prefs = Shared.prefs
+        guard !prefs.listsPins, Store.settings.object(forKey: "pins.list") == nil else { return }
+        prefs.listsPins = true
+    }
 
     func bookmarks() -> [Bookmark] { Profiles.bookmarks(Profile.personalID).roots }
 
