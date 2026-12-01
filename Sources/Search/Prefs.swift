@@ -1527,6 +1527,12 @@ final class Preferences: ObservableObject {
     @Published var pinCrossDeletes: Bool {
         didSet { store.set(pinCrossDeletes, forKey: "pins.crossDeletes") }
     }
+    /// The column's pinned squares don't dim while asleep, and the one you're
+    /// on takes `Palette.ground` with a border in its icon's colours, as in Arc
+    /// (see PinSquare). Off unless turned on.
+    @Published var pinColours: Bool {
+        didSet { store.set(pinColours, forKey: "pins.colours") }
+    }
     /// A pin's ⌘ number pressed again, on that pin, goes back to the tab
     /// you were on before it.
     /// Always on since the Settings rework (Drice, 24 Oct 2026): it only
@@ -1914,6 +1920,7 @@ final class Preferences: ObservableObject {
         pinCommandOpensTab = store.bool(forKey: "pins.commandNewTab")
         pinLinksOpenTabs = store.bool(forKey: "pins.linksNewTab")
         pinCrossDeletes = store.bool(forKey: "pins.crossDeletes")
+        pinColours = store.bool(forKey: "pins.colours")
         // "Pins keep their site": built in, with no switch since 27 Nov 2026
         // (see Retired). Its two keys are read as the switch read them (see
         // Retired.chosen). Nothing is written here.
