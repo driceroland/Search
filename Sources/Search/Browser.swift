@@ -9573,17 +9573,22 @@ final class Browser: NSObject, ObservableObject {
     /// is drawn (see Dusk.look). Light, and it is darkened now, and every
     /// page of the site after it from its first frame; dark, and it is left
     /// with nothing in it.
-    func duskLook(_ tab: Tab) {
+    /// `then` once it has its answer, and the page is darkened if it is going
+    /// to be; at once if there is nothing to look at.
+    func duskLook(_ tab: Tab, then: (() -> Void)? = nil) {
         guard let web = tab.built, let url = web.url, let host = Dusk.host(of: url),
-              Dusk.shared.unsure(host), !tab.dusked else { return }
+              Dusk.shared.unsure(host), !tab.dusked else { then?(); return }
         Dusk.look(at: web) { [weak self, weak tab] dark in
             MainActor.assumeIsolated {
-                guard let self, let tab, let dark, tab.built === web, web.url == url, Dusk.shared.unsure(host) else { return }
+                guard let self, let tab, let dark, tab.built === web, web.url == url, Dusk.shared.unsure(host) else {
+                    then?()
+                    return
+                }
                 tab.duskNative = dark
                 // A private tab remembers nothing, not even this.
                 if !tab.shy { Dusk.shared.saw(host, dark: dark) }
-                guard !dark, let script = Dusk.shared.script(for: host, light: true) else { return }
-                web.evaluateInSearch(script)
+                guard !dark, let script = Dusk.shared.script(for: host, light: true) else { then?(); return }
+                web.evaluateInSearch(script) { _ in then?() }
                 tab.arm(hiding: self.curtain.css(on: self.curtain.host(of: tab.address)))
             }
         }
@@ -10891,6 +10896,16 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             return
         }
         tab.didCommit()
+        // Dark pages: a view that has drawn before, now on a site not
+        // measured yet (a link followed from a results page), is held unseen
+        // again until its first frame has been looked at, as a new view is.
+        // Left showing, a light page stayed white until it had finished
+        // loading, half a second and more. No darkening came into this
+        // document, so it isn't darkened.
+        if Dusk.shared.unsure(Dusk.host(of: webView.url)), let page = webView as? PageView, !page.unpainted {
+            if tab.dusked { tab.dusked = false; Dusk.shared.heard() }
+            page.holdForFirstFrame()
+        }
         // A new document has a picker of its own, asleep: pointing ends with
         // the page it was in. Left on, the hint stayed up over a page that
         // took no picks, and the next ⇧⌘H put away what seemed not there.
@@ -10950,9 +10965,14 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     @objc(_webView:renderingProgressDidChange:)
     func webView(_ webView: WKWebView, renderingProgressDidChange events: UInt) {
         guard events & PageView.firstFrame != 0 else { return }
-        (webView as? PageView)?.showFirstFrame()
-        // Dark pages: a page's first frame is what it looks like.
-        if let tab = tab(for: webView) { duskLook(tab) }
+        // Dark pages: a page's first frame is what it looks like, and it is
+        // shown once it has been looked at (PageView.showFirstFrame(after:)).
+        let tab = tab(for: webView)
+        let look: (@escaping () -> Void) -> Void = { [weak self] done in
+            guard let self, let tab else { return done() }
+            self.duskLook(tab, then: done)
+        }
+        if let page = webView as? PageView { page.showFirstFrame(after: look) } else { look {} }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
