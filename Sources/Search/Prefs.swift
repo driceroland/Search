@@ -203,7 +203,6 @@ enum Retired {
         .init(key: "commandbar", icon: "chevron.right.square", title: "Address bar commands", builtIn: true),
         .init(key: "newtab.recent", icon: "clock.arrow.circlepath", title: "Recent places in the new tab", builtIn: true),
         .init(key: "sidebar.player", icon: "play.circle", title: "What's playing in other tabs", builtIn: true),
-        .init(key: "sidebar.narrowIcons", icon: "rectangle.leftthird.inset.filled", title: "Narrow to icons", builtIn: true),
         .init(key: "tabs.pinCounts", icon: "app.badge", title: "Show counts on pins", builtIn: true),
         .init(key: "tabs.newAfterLast", icon: "plus.rectangle.on.rectangle", title: "Leave a new tab when the last tab closes", builtIn: true),
         .init(key: "meet.pip", icon: "person.2.crop.square.stack", title: "Google Meet's own mini window", builtIn: true),
@@ -273,7 +272,6 @@ extension Preferences {
         case "commandbar": return \.commandBar
         case "newtab.recent": return \.recentInNewTab
         case "sidebar.player": return \.showsPlayer
-        case "sidebar.narrowIcons": return \.narrowsToIcons
         case "tabs.pinCounts": return \.showsPinCounts
         case "tabs.newAfterLast": return \.newTabAfterLast
         case "meet.pip": return \.meetPiP
@@ -1753,7 +1751,7 @@ final class Preferences: ObservableObject {
         iconsTurnedByFold = store.bool(forKey: "sidebar.foldTurned")
         foldStaysPut = store.bool(forKey: "sidebar.foldStays")
         saysOpenedBehind = store.object(forKey: "fold.saysOpenedBehind") as? Bool ?? true
-        narrowsToIcons = Retired.on("sidebar.narrowIcons", store)
+        narrowsToIcons = store.object(forKey: "sidebar.narrowIcons") as? Bool ?? true
         narrowed = store.bool(forKey: "sidebar.narrowed")
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         showsPlayer = Retired.on("sidebar.player", store)
@@ -2125,7 +2123,7 @@ final class Preferences: ObservableObject {
         take(\.iconsTurnedByFold, foldTurned)
         take(\.foldsToIcons, store.bool(forKey: "sidebar.foldIcons"))
         take(\.foldStaysPut, store.bool(forKey: "sidebar.foldStays"))
-        take(\.narrowsToIcons, Retired.on("sidebar.narrowIcons", store))
+        take(\.narrowsToIcons, store.object(forKey: "sidebar.narrowIcons") as? Bool ?? true)
         take(\.narrowed, store.bool(forKey: "sidebar.narrowed"))
         take(\.sideWidth, "sidebar.width", (store.object(forKey: "sidebar.width") as? Double).map { CGFloat($0) }
             .flatMap { (Metrics.sideMin...Metrics.sideMax).contains($0) ? $0 : nil }, or: Metrics.side)
