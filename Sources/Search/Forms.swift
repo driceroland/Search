@@ -647,11 +647,20 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           || /\\\\d|0-9/.test(el.getAttribute('pattern') || '') || (el.maxLength >= 4 && el.maxLength <= 10);
       }
       function saysCode(el) { return tokens(el).indexOf('one-time-code') >= 0; }
+      // A box whose own name, label or placeholder says it is a second
+      // factor's: adAS SSO's #input2factor (idea 1346, its caption a long
+      // sentence), a "2fa", "mfa", "totp" or authenticator box. A code there
+      // is always a sign-in's, whatever the page's address and buttons say.
+      var secondFactor = /2[\\s_\\-]?fa(ctor)?([^a-z]|$)|(^|[^a-z0-9])[tm]fa([^a-z]|$)|(two|multi|second|double|doble|dos)[\\s_\\-]?(factor|facteur|faktor)|zwei[\\s_\\-]?faktor|authenticator|(^|[^a-z])t?otp([^a-z]|$)/;
+      // Not the phone or the address a second factor is sent to ("mfa_phone").
+      function factorBox(said) { return secondFactor.test(said) && !who.test(said) && !otherCode.test(said); }
       // Sure enough for codes kept above this host: the box says it takes
-      // one, or its words do on a page that is plainly a sign-in's (an SSO
-      // on adas.example.edu, the code kept for example.edu: idea 1346).
+      // one, says it is a second factor's, or its words say code on a page
+      // that is plainly a sign-in's (an SSO on adas.example.edu, the code
+      // kept for example.edu: idea 1346).
       function sureCode(el) {
         if (saysCode(el)) return true;
+        if (factorBox(words(el))) return true;
         var said = words(el), above = caption(el);
         if (!(codeWords.test(said) || saysCodeAbroad(said) || codeWords.test(above) || saysCodeAbroad(above))) return false;
         return looksLikeSignIn(el, el.form || (el.closest && el.closest('form')) || document);
@@ -670,6 +679,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         // a line over a bare box (idea 1346).
         var above = caption(el);
         if (above && otherCode.test(above)) return false;
+        if (factorBox(said)) return true;
         if (codeWords.test(said) || saysCodeAbroad(said) || codeWords.test(above) || saysCodeAbroad(above)) return true;
         if (!plainCode.test(said) && !plainCode.test(above)) return bareCode(el, said, scope);
         // Only "code": the one thing its form asks for, and for digits or a sign-in.

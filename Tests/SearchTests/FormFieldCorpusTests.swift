@@ -63,7 +63,9 @@ final class FormFieldCorpusTests: XCTestCase {
                        // Idea 1346: a Catalan SSO's code box, other languages, a bare box after a password.
                        "code-catalan-sso", "code-catalan-caption", "code-spanish", "code-german", "code-italian",
                        "code-portuguese", "code-dutch", "code-bare-numeric-sso", "notcode-catalan-postal",
-                       "notcode-gutschein", "notcode-spanish-promo", "notcode-bare-numeric"] {
+                       "notcode-gutschein", "notcode-spanish-promo", "notcode-bare-numeric",
+                       // adAS SSO's own #input2factor box, its caption a long sentence; a 2FA phone box.
+                       "code-adas-2factor", "notcode-mfa-phone"] {
             XCTAssertTrue(files.contains(needed), "\(needed).html is in the corpus")
         }
         for fixture in all where fixture.file.hasPrefix("code-") { XCTAssertTrue(fixture.code, fixture.file) }
@@ -105,6 +107,11 @@ final class FormFieldCorpusTests: XCTestCase {
         let bare = try await said("code-bare-numeric-sso")
         XCTAssertEqual(bare?["code"] as? Bool, true)
         XCTAssertEqual(bare?["wide"] as? Bool, false, "a bare box stays a guess")
+        // adAS SSO's box says it is a second factor's by its own id, on a
+        // page whose address and "Acceptar" don't look like a sign-in's.
+        let adas = try await said("code-adas-2factor")
+        XCTAssertEqual(adas?["code"] as? Bool, true)
+        XCTAssertEqual(adas?["wide"] as? Bool, true, "a second factor's box: codes kept above this host too")
         let french = try await said("code-french")
         XCTAssertEqual(french?["wide"] as? Bool, false, "words on a page that isn't a sign-in's: a guess")
         let promo = try await said("notcode-promo")
