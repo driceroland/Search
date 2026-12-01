@@ -334,8 +334,9 @@ enum SettingsIndex {
               more: "It bends the tabs it passes over. Pinned tiles in the sidebar use the same glass. Split pages keep their usual highlight. Under Reduce Motion it goes straight to the tab you pick.",
               keys: ["tabs.liquid"], words: ["liquid glass", "liquid", "glass", "active tab", "selected tab", "animation", "wobble"], advanced: true),
         .init(id: "sidebar.sizing", group: "tablook", icon: "slider.horizontal.3",
-              title: "Sidebar sizing", detail: "Adjust the sidebar's dimensions in points",
-              words: ["size", "width", "height", "spacing", "density", "customize"], kind: .wide),
+              title: "Sidebar sizing (Experimental)", detail: "Set the sidebar's own sizes in points. Not finished yet",
+              keys: [SidebarMeasure.onKey],
+              words: ["size", "width", "height", "spacing", "density", "customize", "experimental", "beta"]),
         .init(id: "sidebar.roomy", group: "tablook", icon: "textformat.size.larger",
               title: "Roomier tabs", detail: "Taller rows, larger titles and bigger pinned squares in the column",
               keys: ["sidebar.roomy"], words: ["bigger", "larger", "text size", "accessibility"], parent: "tabs.layout"),
@@ -1069,12 +1070,14 @@ enum SettingsIndex {
         if item.within == nil, item.keys.isEmpty, case let lines = lines(of: item.id), !lines.isEmpty {
             return lines.contains { applies($0, prefs) }
         }
-        if item.id.hasPrefix(SidebarMeasure.idPrefix) { return prefs.sidebar && !prefs.sideIcons }
+        if item.id.hasPrefix(SidebarMeasure.idPrefix) || item.id == "sidebar.size.reset" {
+            return prefs.sidebar && !prefs.sideIcons && prefs.sidebarSizing
+        }
         switch item.id {
         // Shown while on whatever the look, so it can always be turned off.
         case "pages.dusk": return prefs.look != .light || prefs.darkensPages
         case "inspector.dark": return prefs.look != .dark
-        case "sidebar.roomy", "sidebar.player", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons": return prefs.sidebar && !prefs.sideIcons
+        case "sidebar.roomy", "sidebar.player", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons", "sidebar.sizing": return prefs.sidebar && !prefs.sideIcons
         case "sidebar.roomy.squares": return prefs.sidebar && !prefs.sideIcons && prefs.roomyTabs
         case "sidebar.hides", "sidebar.slides", "layout.cards", "pins.list": return prefs.sidebar
         case "extensions.atAddress": return prefs.sidebar && !prefs.iconColumn && prefs.addressLine && !prefs.toolbar
@@ -1123,8 +1126,10 @@ enum SettingsIndex {
         case "toolbar.left", "tabs.compact", "address.width", "window.top": return "Only with the tabs across the top"
         case "bookmarks.extras": return "Only with the bookmarks bar shown"
         case "tabs.click": return "Only with titles in the column or tabs across the top"
-        case "sidebar.roomy", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons": return "Only with titles in the column"
+        case "sidebar.roomy", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons", "sidebar.sizing": return "Only with titles in the column"
         case "sidebar.roomy.squares": return "Only with Roomier tabs on and titles in the column"
+        case "sidebar.size.reset": return "Only with Sidebar sizing on and titles in the column"
+        case let id where id.hasPrefix(SidebarMeasure.idPrefix): return "Only with Sidebar sizing on and titles in the column"
         case "extensions.atAddress": return "Only with the address in the column"
         case "tabs.liquid": return LiquidTab.available ? "Only with titles in the column, or the tabs across the top" : "Liquid Glass needs macOS 26"
         case "window.glass.style": return GlassStyle.liquidAvailable ? "Only with Glass on" : "Liquid Glass needs macOS 26"
@@ -1377,6 +1382,7 @@ extension SettingsIndex {
             "tabs.privateWindow": prefs.privateTabsInSeparateWindow,
             "tabs.mirror": prefs.mirrorsTabs,
             "sidebar.slides": prefs.slidesColumn,
+            "sidebar.sizing.on": prefs.sidebarSizing,
             "sidebar.sizes": Dictionary(uniqueKeysWithValues: SidebarMeasure.allCases.map { ($0.rawValue, Double(prefs.sidebarSize($0))) }),
             "always": [
                 "splitView": prefs.splitView, "tabs.groups": prefs.usesTabGroups,

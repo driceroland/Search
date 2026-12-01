@@ -5,6 +5,8 @@ enum SidebarMeasure: String, CaseIterable, Identifiable {
     case tabHeight, tabText, tabIcon, pinnedTabIcon, tabSpacing, pinHeight, pinIcon, pinSpacing
 
     static let settingsKey = "sidebar.sizes"
+    /// The switch that makes the sizes count (experimental).
+    static let onKey = "sidebar.sizing.on"
     static let idPrefix = "sidebar.size."
     var id: String { Self.idPrefix + rawValue }
 

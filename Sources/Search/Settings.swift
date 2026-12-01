@@ -823,6 +823,11 @@ struct SettingsPanel: View {
     /// as things are set.
     private func lines(of row: SettingsItem) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            // Sidebar sizing is experimental: said so over its sliders.
+            if row.id == "sidebar.sizing" {
+                ExperimentalNote(text: "These sizes can make rows overlap, or make clicks and drags land on the wrong tab. Use Reset, or turn this off, if anything looks wrong.")
+                    .padding(.bottom, 4)
+            }
             ForEach(SettingsIndex.lines(of: row.id).filter(shown)) { line in
                 if line.kind == .wide {
                     VStack(alignment: .leading, spacing: 6) {
@@ -1014,6 +1019,11 @@ struct SettingsPanel: View {
                         .accessibilityHidden(true)
                 }
             }
+        case "sidebar.sizing":
+            Switch(on: Binding(
+                get: { prefs.sidebarSizing },
+                set: { on in withAnimation(Motion.glide) { prefs.sidebarSizing = on } }
+            ))
         case "sidebar.roomy":
             Switch(on: Binding(
                 get: { prefs.roomyTabs },
@@ -1787,6 +1797,33 @@ struct SettingRow<Control: View>: View {
 }
 
 /// For a feature that is simply there: no switch, a quiet word.
+/// A short warning over a setting that isn't finished: a red sign and a
+/// line on what can go wrong, on a faint red ground.
+struct ExperimentalNote: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 11))
+                .foregroundStyle(.red)
+            (Text("Experimental. ").fontWeight(.semibold).foregroundColor(.red)
+                + Text(text).foregroundColor(Palette.muted))
+                .font(.system(size: 11.5))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.red.opacity(0.25), lineWidth: 1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct Always: View {
     var text = "Always on"
     var body: some View {
