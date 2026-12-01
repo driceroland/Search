@@ -207,7 +207,7 @@ struct SideBar: View {
     @MainActor private static func navigationButton(_ width: CGFloat, fold: Bool, prefs: Preferences) -> CGFloat {
         let count = CGFloat(prefs.rowHelmDoors)
         guard count > 0 else { return prefs.sidebarSize(.navigationButton) }
-        let room = width - 20 - Metrics.sideLightsLeast - foldDoor(fold) - (count - 1) * 4
+        let room = width - 20 - (Metrics.sideLightsLeast + Lights.shift) - foldDoor(fold) - (count - 1) * 4
         return max(14, min(prefs.sidebarSize(.navigationButton), floor(room / count)))
     }
 
@@ -220,14 +220,14 @@ struct SideBar: View {
     /// column's end once narrowed, and the column, centred, slid its rows
     /// off the left and the door under the zoom button (idea 1010).
     @MainActor static func lights(_ width: CGFloat, fullScreen: Bool, fold: Bool, prefs: Preferences) -> CGFloat {
-        fullScreen ? 0 : max(0, min(Metrics.sideLights, width - 20 - helmWidth(width, fold: fold, prefs: prefs) - foldDoor(fold)))
+        fullScreen ? 0 : max(0, min(Metrics.sideLights + Lights.shift, width - 20 - helmWidth(width, fold: fold, prefs: prefs) - foldDoor(fold)))
     }
     /// The fold door, when asked for, only where it fits clear of the zoom
     /// button (Metrics.sideLightsLeast): narrower, it goes, as Safari's does,
     /// and ⌘S and the column's menu still fold the column.
     @MainActor static func folds(_ prefs: Preferences, width: CGFloat, fullScreen: Bool) -> Bool {
         let count = CGFloat(prefs.rowHelmDoors)
-        return prefs.foldButton && (fullScreen || width - 20 - foldDoor(true) - Metrics.sideLightsLeast
+        return prefs.foldButton && (fullScreen || width - 20 - foldDoor(true) - (Metrics.sideLightsLeast + Lights.shift)
             >= count * 18 + max(0, count - 1) * 4)
     }
     /// The door that folds the column away, between the lights and back
