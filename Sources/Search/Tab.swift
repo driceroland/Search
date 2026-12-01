@@ -3054,6 +3054,9 @@ final class PageView: WKWebView {
 
     var draftFrames: [WKFrameInfo] = []
 
+    /// In the room off every screen (PageRoom), and seen there.
+    private var inRoom = false
+
     /// True while a video in this view is out in macOS's picture in picture
     /// (or entering it), so StageView keeps the view in its window unseen.
     var inPictureInPicture = false
@@ -3664,6 +3667,16 @@ final class PageView: WKWebView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         gateTrackingAreas()
+        // In the room off every screen (PageRoom), an agent's or a script's
+        // page counts as seen: WebKit took that window for covered, so the
+        // page said `hidden`, stopped its animation frames and left a UI
+        // that fades in invisible to read and outline (#1910). Out of it,
+        // as any page again.
+        let roomed = window != nil && window === PageRoom.shared.window
+        if roomed != inRoom {
+            inRoom = roomed
+            PageRoom.seen(self, always: roomed)
+        }
         // In sight now: a load waiting its turn starts (LoadTurns), and so
         // does a try at a site that couldn't be found (DNSRetry).
         if LoadTurns.inSight(self) {
