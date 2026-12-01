@@ -81,7 +81,9 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         watch()
         // Never a test run's in front: a probe started hidden stays off every screen.
         guard front, !Store.testing else { return }
-        little.window.makeKeyAndOrderFront(nil)
+        // On the desktop you are on, another app's full screen too (see
+        // `behavior`), never a switch to the desktop Search last had.
+        OneWindow.onActiveSpace(little.window, after: nil) { little.window.makeKeyAndOrderFront(nil) }
         // Asked again if the app in front didn't hand the front over: the
         // address field from any app is a panel that never made Search the
         // app in front, so a plain activate() left the window behind (#1494).
@@ -167,9 +169,20 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     func front() {
         guard !Store.testing else { return LittleWindow.fronted = tab.id }
         if window.isMiniaturized { window.deminiaturize(nil) }
-        window.makeKeyAndOrderFront(nil)
+        OneWindow.onActiveSpace(window, after: nil) { window.makeKeyAndOrderFront(nil) }
         Links.comeForward()
     }
+
+    /// How it sits among the Mac's desktops (idea 1557): over whatever is
+    /// on screen, another app in full screen included, as the floating
+    /// video and the address field from any app do. A plain window could
+    /// only open on a desktop of its own: over an app in full screen, macOS
+    /// slid away to the desktop, and closed there, the app you were in
+    /// seemed gone until the Dock brought it back. Such a window can't go
+    /// full screen or into Split View itself, where it stopped answering;
+    /// the green button zooms it, and Open in Search (⌘O) is the way to a
+    /// whole window.
+    nonisolated static let behavior: NSWindow.CollectionBehavior = [.fullScreenAuxiliary, .fullScreenDisallowsTiling]
 
     /// The card the switcher is on, or the one clicked: a small window
     /// forward, or a tab in its browser window.
@@ -222,6 +235,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.minSize = Self.smallest
+        window.collectionBehavior = Self.behavior
         if let frame = Self.remembered {
             window.setFrame(frame, display: false)
         } else if let screen = Self.screen {
