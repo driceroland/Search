@@ -30,7 +30,7 @@ enum Web {
     @MainActor static func release(_ controller: WKUserContentController) {
         for name in [ScrollRelay.name, VeilRelay.name, FormRelay.name, ImageRelay.name, MediaKeys.name,
                      StoreRelay.name, PasskeyRelay.name, MiddleRelay.name, IconRelay.name, PopupGestureRelay.name, DuskRelay.name,
-                     TranslateRelay.name, PageDrafts.name, MeetPiPRelay.name, SelectionRelay.name] {
+                     TranslateRelay.name, PageDrafts.name, MeetPiPRelay.name, SelectionRelay.name, YouTubeAmbient.name] {
             controller.removeScriptMessageHandler(forName: name, contentWorld: world)
             controller.removeScriptMessageHandler(forName: name, contentWorld: .page)
         }
@@ -1278,6 +1278,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         controller.add(iconChanges, contentWorld: Web.world, name: IconRelay.name)
         controller.add(forms, contentWorld: Web.world, name: FormRelay.name)
         controller.add(PageDrafts.shared, contentWorld: Web.world, name: PageDrafts.name)
+        controller.add(YouTubeAmbient.shared, contentWorld: Web.world, name: YouTubeAmbient.name)
         controller.addScriptMessageHandler(passkeyRelay, contentWorld: Web.world, name: PasskeyRelay.name)
         hovered.tab = self
         controller.add(hovered, contentWorld: .defaultClient, name: HoveredLink.name)
@@ -1562,6 +1563,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // page on (YouTubeMenus, idea 1492). Shield on or off; every frame,
         // for players embedded elsewhere; nothing in a frame not YouTube's.
         add(YouTubeMenus.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
+        // Shorts use the Ambient mode choice from regular videos when they
+        // have none of their own (YouTubeAmbient). Shield on or off. The
+        // cookie is site-wide, so only the main frame asks for it.
+        add(YouTubeAmbient.script, .atDocumentStart, mainFrameOnly: true, in: Web.world)
         // The few sites whose ad-blocker test Shield answers (AdWalls.swift).
         scripts += AdWalls.scripts(for: Dusk.host(of: url ?? pageAddress))
         if !css.isEmpty {
