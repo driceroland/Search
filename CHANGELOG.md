@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- ⌘-click or middle-click Back or Forward, or ⌘-click a page in their held or right-click list, to open that page in a new tab and stay where you are, as in Safari and Chrome; a two-finger swipe with ⌘ held does the same, with a + on the arrow while it is held. Behind, or in front with ⇧⌘, as ⌘-clicked links. No setting. `swift test --filter TabNavigationTests` Thanks [@aaravmaloo](https://github.com/aaravmaloo) ([#1935](https://github.com/driceroland/Search/pull/1935))
+
 ### Fixed
 
 - Close Tab in a pinned tab's right-click menu (and Close N Tabs for picked pins) is greyed out once the pin is already asleep at its resting address: closing a pin only puts it to sleep, so there was nothing left for it to do and it seemed broken. Unpin or Delete still take the pin away. `swift test --filter PinRowCrossTests` Thanks [@aaravmaloo](https://github.com/aaravmaloo) ([#1933](https://github.com/driceroland/Search/pull/1933))
