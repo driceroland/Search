@@ -106,6 +106,17 @@ final class Bench {
         hoverRows[id] = hover
         hoverRowsShown[id, default: 0] += 1
     }
+    /// Each tab across the top's own answer to the pointer, as `hoverRows`
+    /// is the column's (TabBarCrossTests). Test runs only.
+    static var hoverPills: [Tab.ID: (Bool) -> Void] = [:]
+    static func pillAppeared(_ id: Tab.ID, hover: @escaping (Bool) -> Void) {
+        guard counting else { return }
+        hoverPills[id] = hover
+    }
+    static func pillDisappeared(_ id: Tab.ID) {
+        guard counting else { return }
+        hoverPills[id] = nil
+    }
     static func rowDisappeared(_ id: Tab.ID) {
         guard counting else { return }
         hoverRowsShown[id, default: 1] -= 1

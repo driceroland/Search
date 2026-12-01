@@ -968,6 +968,9 @@ private struct TabPill: View, Equatable {
     }
 
     @State private var hovering = false
+    /// The pointer has stayed on the tab you're on long enough for a
+    /// narrow one's cross (IconTile.crossDwell).
+    @State private var dwelled = false
     @State private var shake: CGFloat = 0
     @State private var pressed = false
     /// The page process's memory, in the title's place once the pointer has
@@ -984,6 +987,13 @@ private struct TabPill: View, Equatable {
     /// three letters or so: past that the title was a lone "…" beside the
     /// mark, which said nothing the mark alone doesn't.
     private var compact: Bool { !editing && !pinned && titleRoom < Metrics.tabTitleRoom }
+    /// A narrow tab's cross, in its mark's place: only on the tab you're
+    /// on, and only once the pointer has stayed there a moment, as the
+    /// icons-only column's (idea 1312). A tab picked by a click was under
+    /// the pointer already, and its cross came at once where the click had
+    /// been: the second click of a double-click closed the tab just picked
+    /// (idea 1584).
+    private var compactCross: Bool { live && hovering && dwelled }
     /// What the title gets: the tab, less its own parts (Metrics.tabFixed),
     /// less the signs before the title that stay while the page does. The
     /// shortcut numbers and the cross under the pointer come and go, and
@@ -1109,6 +1119,15 @@ private struct TabPill: View, Equatable {
         .modifier(OptionClick { if !editing { browser.optionClick(tab) } })
         .overlay { MiddleClick(act: close) }
         .onHover { hovering = $0 }
+        // The dwell starts again each time the tab becomes the one you're
+        // on: picked by a click, the pointer is on it already.
+        .task(id: compact && live && hovering) {
+            guard compact && live && hovering else { dwelled = false; return }
+            try? await Task.sleep(for: IconTile.crossDwell)
+            if !Task.isCancelled { dwelled = true }
+        }
+        .onAppear { Bench.pillAppeared(tab.id) { hovering = $0 } }
+        .onDisappear { Bench.pillDisappeared(tab.id) }
         .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
         .help(pinned || compact ? tab.label : "")
         // A pinned or compact pill has no title to give the line to, so
@@ -1132,7 +1151,7 @@ private struct TabPill: View, Equatable {
     private var loose: some View {
         if compact {
             ZStack {
-                if live && hovering {
+                if compactCross {
                     Image(systemName: crossSymbol)
                         .font(.system(size: 8, weight: .semibold))
                         .foregroundStyle(Palette.muted)
@@ -1154,7 +1173,7 @@ private struct TabPill: View, Equatable {
             // The cross alone; the rest of the tab still edits its address.
             .overlay {
                 if live {
-                    CloseClick(armed: hovering, tab: tab.id, act: close)
+                    CloseClick(armed: compactCross, tab: tab.id, act: close)
                         .frame(width: 22, height: 22)
                 }
             }
