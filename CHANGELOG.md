@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- ⌘-clicking or middle-clicking Back or Forward (or ⌘-clicking an entry in their held/right-click history list), as well as holding ⌘ during a two-finger trackpad swipe, opens the previous or next page in a new tab without leaving the current one (behind by default, or in front with ⇧⌘, matching ⌘-clicked links). `swift test --filter TabNavigationTests` ([#1924](https://github.com/driceroland/Search/issues/1924))
+
 ### Held back
 
 Not in this version, kept on main for a later one:

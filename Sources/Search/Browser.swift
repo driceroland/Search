@@ -8599,6 +8599,9 @@ final class Browser: NSObject, ObservableObject {
         // Go to a selected address: a new tab in front, as Search with
         // opens its search, private from a private tab.
         tab.onGoTo = { [weak self] tab, url in self?.open(url, foreground: true, from: tab) }
+        tab.onOpenHistory = { [weak self] tab, url, foreground in
+            _ = self?.openHistoryURL(url, from: tab, foreground: foreground)
+        }
         tab.onStoreAdd = { [weak self] tab in self?.addFromStore(tab) }
         // The middle button on a link opens it beside the tab you are on, as
         // it does in every other browser (see MiddleRelay).
@@ -9601,6 +9604,42 @@ final class Browser: NSObject, ObservableObject {
     func reload(fromOrigin: Bool = false) { ((peekInFront ? peekTab : nil) ?? active)?.reload(fromOrigin: fromOrigin) }
     func back() { active?.back() }
     func forward() { active?.forward() }
+
+    /// Back / Forward toolbar button click: ⌘-click opens the previous or next
+    /// page in a new tab (behind unless ⇧ is held, matching ⌘-clicked links);
+    /// a plain click navigates in place (#1924).
+    func backClick(from tab: Tab? = nil, modifiers: NSEvent.ModifierFlags? = nil) {
+        let flags = modifiers ?? NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags
+        if flags.contains(.command) {
+            _ = openHistoryStep(back: true, from: tab, foreground: flags.contains(.shift))
+        } else {
+            back()
+        }
+    }
+
+    func forwardClick(from tab: Tab? = nil, modifiers: NSEvent.ModifierFlags? = nil) {
+        let flags = modifiers ?? NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags
+        if flags.contains(.command) {
+            _ = openHistoryStep(back: false, from: tab, foreground: flags.contains(.shift))
+        } else {
+            forward()
+        }
+    }
+
+    /// Opens the previous or next history page in a new tab beside `tab` (#1924).
+    @discardableResult
+    func openHistoryStep(back: Bool, from tab: Tab? = nil, foreground: Bool = false) -> Tab? {
+        guard let tab = tab ?? active, let url = tab.stepURL(back: back) else { return nil }
+        return openHistoryURL(url, from: tab, foreground: foreground)
+    }
+
+    @discardableResult
+    func openHistoryURL(_ url: URL, from tab: Tab? = nil, foreground: Bool = false) -> Tab {
+        let source = tab ?? active
+        let opened = open(url, foreground: foreground, from: source, mayWait: !foreground, link: true)
+        sayOpenedBehind(foreground)
+        return opened
+    }
 }
 
 // MARK: - WebKit
