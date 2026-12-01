@@ -615,6 +615,31 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertEqual(other.bookmarkCollectionIDs, [collection])
     }
 
+    func testEverySharedBookmarkCollectionInUseSyncsToAnotherMac() async throws {
+        let work = UUID(), family = UUID()
+        let workMarks = [Bookmark.folder("Work", [Bookmark.site("Plan", try XCTUnwrap(URL(string: "https://plan.example/")))])]
+        let familyMarks = [Bookmark.site("Photos", try XCTUnwrap(URL(string: "https://photos.example/")))]
+        let mac = FakeMac(), engine = FakeEngine()
+        mac.collections = [work: workMarks, family: familyMarks]
+        let sync = await joined(mac, engine)
+
+        for id in [work, family] {
+            let key = ICloudMerge.collectionBookmarksKey(id, 1)
+            XCTAssertTrue(engine.saved.contains(key), "collection \(id) is published")
+        }
+
+        let otherMac = FakeMac(), otherEngine = FakeEngine()
+        otherEngine.cloud = try [work, family].map { id in
+            let key = ICloudMerge.collectionBookmarksKey(id, 1)
+            let record = try XCTUnwrap(sync.outgoing(key))
+            return (key, record.data, record.at)
+        }
+        let other = await joined(otherMac, otherEngine)
+        XCTAssertEqual(otherMac.bookmarks(collection: work), workMarks)
+        XCTAssertEqual(otherMac.bookmarks(collection: family), familyMarks)
+        XCTAssertEqual(Set(other.bookmarkCollectionIDs), Set([work, family]))
+    }
+
     func testLargeSharedBookmarkCollectionUsesNamespacedParts() async throws {
         let collection = UUID()
         let marks = bigImport(6000)
