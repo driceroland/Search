@@ -28,15 +28,42 @@ struct SpreadDoor: View {
 }
 
 extension Browser {
+    /// The button at the foot, Escape, and the tray's own button. Out, the
+    /// panels drop into place and fan out (SpacesSpread.Phase); put away,
+    /// the same backwards. Pressed again while they go, they come back.
     func toggleSpacesSpread() {
-        withAnimation(Motion.glide) { spacesSpread.toggle() }
+        if !spacesSpread {
+            spreadClosing = false
+            withAnimation(Motion.glide) { spacesSpread = true }
+        } else if spreadClosing {
+            spreadClosing = false
+        } else {
+            closeSpacesSpread()
+        }
+    }
+
+    /// The panels put away: slid back under the first and lifted off, the
+    /// page given its room as they go (finishClosingSpread). At once with
+    /// Reduce Motion.
+    func closeSpacesSpread() {
+        guard spacesSpread, !spreadClosing else { return }
+        if Motion.reduced { return finishClosingSpread() }
+        spreadClosing = true
+    }
+
+    /// The panels gone: the page has its room back. Let go of first, so the
+    /// panels, hearing the end of their going, don't take it for a change of
+    /// mind and come back out on their way off.
+    func finishClosingSpread() {
+        withAnimation(Motion.glide) { spacesSpread = false }
+        spreadClosing = false
     }
 
     /// Tab `id` of space `space` in front, and the spaces put away. Its
     /// space taken at once, not slid in: the panels already showed where it
     /// lies.
     func openFromSpread(_ id: UUID, in space: UUID) {
-        withAnimation(Motion.glide) { spacesSpread = false }
+        closeSpacesSpread()
         if space != spaceID { switchSpace(to: space) }
         guard let tab = tabs.first(where: { $0.id == id }) else { return }
         select(tab, floatPrevious: false)
@@ -231,7 +258,7 @@ extension Browser {
     /// Space `space` on screen, as its button would take it, and the spaces
     /// put away.
     func goFromSpread(to space: UUID) {
-        withAnimation(Motion.glide) { spacesSpread = false }
+        closeSpacesSpread()
         if space != spaceID { switchSpace(to: space) }
     }
 }
@@ -249,12 +276,40 @@ struct SpacesSpread: View {
     @State private var over: UUID?
     /// The group heading a carried tab is over, lit to say it goes in.
     @State private var overGroup: UUID?
+    /// Where the panels are in coming out or going away (Phase).
+    @State private var phase: Phase = .hidden
     var onRight = false
     /// At least the column's width, so none of it shows past the panels.
     var least: CGFloat = 0
 
     static let panelWidth: CGFloat = 200
     static let gap: CGFloat = 10
+    /// How the panels come out, and go back the same way:
+    /// - hidden: stacked under the first, a little larger, lifted on a
+    ///   shadow, and clear;
+    /// - dropped: zoomed out and sunk into place, still stacked;
+    /// - out: fanned out, each to its own place.
+    enum Phase { case hidden, dropped, out }
+
+    /// How long the stack takes to sink into place, or lift off.
+    static let drop: Double = 0.14
+    /// How large the stack is before it sinks.
+    static let raised: CGFloat = 1.06
+    /// How long each panel's slide takes, per place from the first: the
+    /// first one this long, the second twice, the third three times.
+    static let slide: Double = 0.1
+    /// How much later each panel sets off than the one before it.
+    static let lag: Double = 0.05
+    /// Going away is this much quicker than coming out: every time halved.
+    static let goingPace: Double = 0.5
+
+    /// The time to scale coming out (1) or going away (goingPace) by.
+    static func pace(_ going: Bool) -> Double { going ? goingPace : 1 }
+
+    /// The longest slide of `count` panels, its start lag included.
+    static func slideTime(_ count: Int, going: Bool = false) -> Double {
+        (lag * Double(max(0, count - 1)) + slide * Double(max(1, count))) * pace(going)
+    }
     /// The page kept beside them however many spaces there are: past it,
     /// the panels scroll.
     static let pageLeast: CGFloat = 320
@@ -272,21 +327,56 @@ struct SpacesSpread: View {
         HStack(spacing: 0) {
             if onRight {
                 panels
-                SpreadTray(browser: browser)
+                SpreadTray(browser: browser, onRight: onRight)
             } else {
-                SpreadTray(browser: browser)
+                SpreadTray(browser: browser, onRight: onRight)
                 panels
             }
         }
         .frame(minWidth: least, maxHeight: .infinity, alignment: onRight ? .trailing : .leading)
         .background(Palette.frame)
+        .opacity(phase == .hidden ? 0 : 1)
         .onExitCommand { browser.toggleSpacesSpread() }
+        // First drawn stacked and lifted, then dropped and fanned out a turn
+        // later, so that is where they are seen to come from. At once with
+        // Reduce Motion.
+        .onAppear {
+            if Motion.reduced { phase = .out } else { DispatchQueue.main.async { comeOut() } }
+        }
+        .onChange(of: browser.spreadClosing) { _, closing in
+            // Back out only if still wanted: pressed again while going.
+            if closing { goAway() } else if browser.spacesSpread { comeOut() }
+        }
+    }
+
+    /// Sunk into place, then fanned out.
+    private func comeOut() {
+        withAnimation(.easeOut(duration: SpacesSpread.drop)) { phase = .dropped }
+        DispatchQueue.main.asyncAfter(deadline: .now() + SpacesSpread.drop) {
+            guard !browser.spreadClosing else { return }
+            phase = .out
+        }
+    }
+
+    /// The same backwards: slid back under the first, the furthest setting
+    /// off first, then lifted off, and only then let go.
+    private func goAway() {
+        phase = .dropped
+        let lift = SpacesSpread.drop * SpacesSpread.goingPace
+        DispatchQueue.main.asyncAfter(deadline: .now() + SpacesSpread.slideTime(browser.spaces.count, going: true)) {
+            guard browser.spreadClosing else { return }
+            withAnimation(.easeIn(duration: lift)) { phase = .hidden }
+            DispatchQueue.main.asyncAfter(deadline: .now() + lift) {
+                guard browser.spreadClosing else { return }
+                browser.finishClosingSpread()
+            }
+        }
     }
 
     private var panels: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .center, spacing: SpacesSpread.gap) {
-                ForEach(browser.spaces) { space in
+                ForEach(Array(browser.spaces.enumerated()), id: \.element.id) { index, space in
                     SpreadPanel(browser: browser, space: space, over: over == space.id && carried?.from != space.id,
                                 carriedTab: carried?.tab,
                                 carry: { tab in
@@ -308,6 +398,11 @@ struct SpacesSpread: View {
                                 })
                         .frame(width: SpacesSpread.panelWidth)
                         .frame(maxHeight: .infinity)
+                        // Out from under the first as they are shown: the one
+                        // nearest the tray first, each after it a step later.
+                        .modifier(StaggerOut(step: onRight ? browser.spaces.count - 1 - index : index,
+                                             count: browser.spaces.count, phase: phase,
+                                             closing: browser.spreadClosing, onRight: onRight))
                         // Where it was taken from, faint while it is carried.
                         .opacity(dragging == space.id ? 0.4 : 1)
                         .onDrag {
@@ -340,6 +435,35 @@ private struct CarriedTab: Equatable {
     let tab: UUID
     let from: UUID
     var group = false
+}
+
+/// A panel coming out from under the first as the panels are shown: drawn
+/// where the first is, beneath it, the further from it the deeper, a little
+/// larger and lifted, then sunk into place with the rest (Phase.dropped),
+/// then slid to its own place, `step` lags after the first sets off and
+/// taking `step + 1` slides to get there, so they fan out one by one. Going
+/// away, the same backwards, the furthest setting off first.
+private struct StaggerOut: ViewModifier {
+    let step: Int
+    let count: Int
+    let phase: SpacesSpread.Phase
+    let closing: Bool
+    let onRight: Bool
+
+    func body(content: Content) -> some View {
+        let away = CGFloat(step) * (SpacesSpread.panelWidth + SpacesSpread.gap)
+        let lifted = phase == .hidden
+        let pace = SpacesSpread.pace(closing)
+        let wait = Double(closing ? count - 1 - step : step) * SpacesSpread.lag * pace
+        content
+            .scaleEffect(lifted ? SpacesSpread.raised : 1)
+            .shadow(color: .black.opacity(lifted ? 0.16 : 0), radius: lifted ? 18 : 0, y: lifted ? 10 : 0)
+            .offset(x: phase == .out ? 0 : (onRight ? away : -away))
+            .zIndex(-Double(step))
+            .animation(Motion.reduced ? nil
+                       : .timingCurve(0.2, 0.8, 0.2, 1, duration: SpacesSpread.slide * Double(step + 1) * pace).delay(wait),
+                       value: phase == .out)
+    }
 }
 
 /// A panel carried over another moves its space there as it comes; a tab
@@ -446,6 +570,8 @@ private struct SpreadDrop: DropDelegate {
 /// At its foot, where the column has it, the button that puts the panels away.
 private struct SpreadTray: View {
     @ObservedObject var browser: Browser
+    /// The column down the window's right edge: the tray there too.
+    var onRight = false
 
     static let width: CGFloat = 84
 
@@ -462,6 +588,11 @@ private struct SpreadTray: View {
                 browser.toggleSpacesSpread()
             }
             .accessibilityLabel("Put the spaces away")
+            // Where the column's foot has it, 10 in from the window's edge
+            // and 10 up, not centred in the tray: the button stays put as
+            // the panels come and go.
+            .frame(maxWidth: .infinity, alignment: onRight ? .trailing : .leading)
+            .padding(.horizontal, 10)
             .padding(.bottom, 10)
         }
         // Clear of the window's buttons, which stay in the corner above.
@@ -472,7 +603,7 @@ private struct SpreadTray: View {
 
     /// One of Search's own pages, in a tab, and the panels put away to show it.
     private func open(_ kind: InternalPage.Kind) {
-        withAnimation(Motion.glide) { browser.spacesSpread = false }
+        browser.closeSpacesSpread()
         _ = browser.show(InternalPage(kind))
     }
 }

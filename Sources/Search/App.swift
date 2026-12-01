@@ -1296,7 +1296,10 @@ struct ContentView: View {
                     // while they are out, the tray in its place.
                     SpacesSpread(browser: browser, onRight: sideOnRight, least: sideWidth)
                         .frame(width: columnRoom, alignment: sideOnRight ? .trailing : .leading)
-                        .transition(.move(edge: sideOnRight ? .trailing : .leading).combined(with: .opacity))
+                        // Faded in and out: the panels themselves drop into
+                        // place and fan out, and go back the same way
+                        // (SpacesSpread.Phase).
+                        .transition(.opacity)
                 }
             }
             .overlay { panels }

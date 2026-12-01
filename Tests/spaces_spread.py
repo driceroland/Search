@@ -50,7 +50,7 @@ def main():
             sv.sp("open", url=url, foreground=False, atEnd=True)
         sv.cmd({"do": "space", "action": "colour", "colour": 3})
         for name, colour, urls in [("Reading", 5, ["https://example.net/a"]),
-                                   ("Studio", 7, ["https://example.com/b", "https://example.org/c"])]:
+                                   ("Studio", 2, ["https://example.com/b", "https://example.org/c"])]:
             sv.cmd({"do": "space", "action": "new", "name": name})
             time.sleep(0.8)
             sv.cmd({"do": "space", "action": "colour", "colour": colour})
@@ -73,7 +73,40 @@ def main():
 
         page_before = pane()
         before = Image.open(whole("before")).convert("RGB")
-        after = Image.open(spread("open")).convert("RGB")
+        # Filmed as they come: each panel out from under the first, the
+        # first settled soonest and each after it later (StaggerOut). A
+        # whole window is drawn about every 80ms, coarser than the 100ms
+        # steps, so the order is what is held to, not the steps themselves.
+        film = sv.cmd({"do": "film", "action": "spread", "whole": True, "path": str(OUT / "open"),
+                       "frames": 36, "every": 0.03})["frames"]
+        shots = [Image.open(f["file"]).convert("RGB") for f in film]
+        after = shots[-1]
+        k = after.size[0] / 1300
+        def settled(i):
+            """The first frame from which panel i's empty lower half is as it ends."""
+            x = 84 + i * 210 + 40
+            box = (int(x * k), int(560 * k), int((x + 120) * k), int(700 * k))
+            last = list(after.crop(box).getdata())
+            def same(im):
+                got = list(im.crop(box).getdata())
+                return sum(1 for a, b in zip(got, last) if max(abs(p - q) for p, q in zip(a, b)) > 10) < len(last) // 50
+            n = len(shots) - 1
+            while n > 0 and same(shots[n - 1]):
+                n -= 1
+            return n
+        when = [settled(i) for i in range(3)]
+        # The button stays put, 10 in from the corner, out and away: its
+        # glyph's middle, in the corner where nothing else is drawn.
+        def glyph(im):
+            box = (0, int((820 - 40) * k), int(38 * k), int(820 * k))
+            dark = [(x, y) for y in range(box[1], box[3]) for x in range(box[0], box[2])
+                    if min(im.getpixel((x, y))) < 175]
+            return (sum(x for x, _ in dark) / len(dark) / k, sum(y for _, y in dark) / len(dark) / k) if dark else None
+        g_in, g_out = glyph(before), glyph(after)
+        t.ok("the button stays in the lower left corner as the panels come out",
+             g_in and g_out and abs(g_in[0] - g_out[0]) <= 1 and abs(g_in[1] - g_out[1]) <= 1, (g_in, g_out))
+        t.ok("the panels come out one after another, the first soonest",
+             when[0] <= when[1] <= when[2] and when[2] > when[0], (when, [f["t"] for f in film]))
         time.sleep(0.6)
         page_spread = pane()
         # The tray, 84, and three panels of 200 with their gaps: 714.
