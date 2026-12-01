@@ -340,12 +340,12 @@ enum ICloudMerge {
 
     /// Parts of one namespaced collection, in order.
     static func collectionBookmarksParts(for collection: UUID, in values: [String: Data]) -> [(key: String, data: Data)] {
-        values.compactMap { key, data in
+        values.compactMap { key, data -> (part: Int, key: String, data: Data)? in
             guard let found = collectionBookmarksPart(key), found.collection == collection else { return nil }
-            return (found.part, key, data)
+            return (part: found.part, key: key, data: data)
         }
-        .sorted { $0.0 < $1.0 }
-        .map { ($0.1, $0.2) }
+        .sorted { $0.part < $1.part }
+        .map { (key: $0.key, data: $0.data) }
     }
 
     /// Which part a record name is, or nil when it isn't one.
