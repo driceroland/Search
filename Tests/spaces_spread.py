@@ -186,6 +186,23 @@ def main():
         order(here_at, len(was), 1)
         t.ok("and on screen", shown() == [was[-1]] + was[:-1], (was, shown()))
 
+        # A tab's cross on its panel closes it: off screen, out of that
+        # space's file and kept for ⇧⌘T, which brings it back here as any
+        # tab closed comes back; on screen, as the column's cross closes it.
+        def close(src, at):
+            sv.cmd({"do": "film", "action": "spreadClose", "space": src, "tab": at, "whole": True,
+                    "path": str(OUT / f"closed-{src}"), "frames": 4, "every": 0.06})
+            time.sleep(0.8)
+        was = urls(away)
+        close(away, 1)
+        t.ok("a tab's cross on a panel off screen closes it there", urls(away) == was[1:], (was, urls(away)))
+        sv.sp("reopen")
+        time.sleep(1)
+        t.ok("and ⇧⌘T brings it back", was[0] in shown(), (was[0], shown()))
+        was = shown()
+        close(here_at, 1)
+        t.ok("and one on screen closes as the column's cross closes it", shown() == was[1:], (was, shown()))
+
         closed = Image.open(spread("closed")).convert("RGB")
         back = sum(1 for a, b in zip(before.crop(band).getdata(), closed.crop(band).getdata())
                    if max(abs(x - y) for x, y in zip(a, b)) > 12)

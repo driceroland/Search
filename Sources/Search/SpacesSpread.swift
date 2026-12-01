@@ -360,7 +360,8 @@ private struct SpreadPanel: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(tabs, id: \.id) { tab in
-                        let row = SpreadRow(tab: tab, live: tab.id == row.active) {
+                        let row = SpreadRow(tab: tab, live: tab.id == row.active,
+                                            close: tab.pin == nil ? { browser.closeFromSpread(tab.id, in: space.id) } : nil) {
                             browser.openFromSpread(tab.id, in: space.id)
                         }
                         // A pin stays its space's and where it is: only loose
@@ -518,6 +519,8 @@ extension SpreadPanel {
 private struct SpreadRow: View {
     @ObservedObject var tab: Tab
     let live: Bool
+    /// Its cross, shown under the pointer as the column's is; nil for a pin.
+    var close: (() -> Void)? = nil
     let open: () -> Void
     @State private var hovering = false
 
@@ -531,6 +534,8 @@ private struct SpreadRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 0)
+                // Room for the cross, so a long title stops short of it.
+                if close != nil, hovering { Color.clear.frame(width: 15) }
             }
             .padding(.horizontal, 8)
             .frame(height: 28)
@@ -541,8 +546,29 @@ private struct SpreadRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // The cross, as the column draws it: under the pointer only.
+        .overlay(alignment: .trailing) {
+            if let close, hovering {
+                Button(action: close) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: 15, height: 15)
+                        .background(Palette.ink.opacity(0.07), in: Circle())
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 1)
+                .help("Close Tab")
+                .accessibilityLabel("Close \(tab.label)")
+                .transition(.opacity)
+            }
+        }
         .onHover { hovering = $0 }
+        .animation(Motion.quick, value: hovering)
         .help(tab.label)
         .accessibilityAddTraits(live ? .isSelected : [])
+        .accessibilityAction(named: "Close Tab") { close?() }
     }
 }

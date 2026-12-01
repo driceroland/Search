@@ -6562,6 +6562,33 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
+    /// A tab's cross on a space's panel (SpacesSpread.swift): on screen,
+    /// closed as the column's cross closes it; in a space off screen, taken
+    /// out of that space's row, its neighbour in front there if it was, and
+    /// kept for ⇧⌘T as any tab closed is. Not a pin, which is put down rather
+    /// than closed, and only where it stands.
+    func closeFromSpread(_ id: UUID, in space: UUID) {
+        if space == spaceID {
+            guard let tab = tabs.first(where: { $0.id == id }), tab.pin == nil else { return }
+            return close(tab)
+        }
+        guard var row = parked[space], let index = row.tabs.firstIndex(where: { $0.id == id }),
+              row.tabs[index].pin == nil else { return }
+        let tab = row.tabs.remove(at: index)
+        let pair = row.splits.first { $0.contains(id) }
+        row.splits.removeAll { $0.contains(id) }
+        if row.active == id {
+            let partner = pair.flatMap { pair in row.tabs.first { $0.id == pair.partner(of: id) } }
+            let after = row.tabs[index...].first { $0.pin == nil }
+            let before = row.tabs[..<index].last { $0.pin == nil }
+            row.active = (partner ?? after ?? before ?? row.tabs.first)?.id
+        }
+        parked[space] = row
+        remember(tab, at: index)
+        tab.close()
+        writeSession(now: true, space: space, row: row)
+    }
+
     /// The move itself, for a tab in a space not on screen: its pair, group
     /// and folder stay behind, as finishMove leaves them; the one in front
     /// there, if it was that, passes to its neighbour.

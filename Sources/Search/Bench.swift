@@ -5599,6 +5599,16 @@ final class Bench {
                         browser.reorderInSpread(row[from - 1].id, onto: row[to - 1].id, in: space)
                     }
                 }
+            // A tab's cross on its panel (SpreadRow): "space", the space's
+            // place from 1, and "tab", the tab's place on the panel, from 1,
+            // blank tabs left out.
+            case "spreadClose":
+                let spaces = browser.spaces
+                if let index = request["space"] as? Int, spaces.indices.contains(index - 1), let at = request["tab"] as? Int {
+                    let space = spaces[index - 1].id
+                    let row = (space == browser.spaceID ? browser.tabs : browser.parked[space]?.tabs ?? []).filter { !$0.isBlank }
+                    if row.indices.contains(at - 1) { browser.closeFromSpread(row[at - 1].id, in: space) }
+                }
             case "spreadMove":
                 let spaces = browser.spaces
                 if let from = request["from"] as? Int, let to = request["to"] as? Int,
