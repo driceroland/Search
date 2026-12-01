@@ -62,4 +62,13 @@ final class FoldDwellTests: XCTestCase {
         XCTAssertNil(Fold.edgeComes(distance: 8, pageHas: nil))
         XCTAssertEqual(Fold.edgeComes(distance: 27, pageHas: false), true)
     }
+
+    /// Against the screen's edge the pointer can't overshoot, so the edge
+    /// itself brings the column: the 28-point band came out over the back
+    /// button on the way to it (#1901). Away from it, the band stays (#1583).
+    func testTheHiddenColumnComesFromTheScreensEdgeItself() {
+        XCTAssertEqual(Fold.hiddenZone(againstScreen: true), 2)
+        XCTAssertLessThan(Fold.hiddenZone(againstScreen: true), Fold.trueEdge)
+        XCTAssertEqual(Fold.hiddenZone(againstScreen: false), 28)
+    }
 }

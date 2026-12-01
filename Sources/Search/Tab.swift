@@ -2009,7 +2009,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // that would never answer, and the second waited for it until you
         // gave up and reloaded by hand. Only tearing the view down ends the
         // page; the next wake() builds a fresh one, and a fresh one boots.
-        discard()
+        discard(closing: true)
         if let websiteConfiguration { configuration = websiteConfiguration }
     }
 
@@ -2522,7 +2522,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         onCredentials = nil
         // A peek or a small window put away: gone for the extensions too.
         if #available(macOS 15.4, *) { Extensions.shared.closedAside(self) }
-        discard()
+        discard(closing: true)
         // The last private tab gone, in every window: what its pages wore
         // goes with it.
         guard shy else { return }
@@ -2737,7 +2737,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// sockets, and the document WebKit would otherwise keep in its
     /// back-forward cache. The tab keeps its address; `web` builds again the
     /// next time anyone asks for it.
-    private func discard() {
+    /// `closing`: the tab is closed or put down for good, nothing of its
+    /// page wanted any more, and the page is closed at once (see the end).
+    private func discard(closing: Bool = false) {
         loadGeneration &+= 1
         seekingTwin = false
         sent = nil
@@ -2836,7 +2838,17 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // ends (one too stuck to hear is ended by WebKit ten seconds later),
         // and whatever still waits on the page hears it is gone and lets the
         // view go. One freed by then went the usual way, untouched.
-        Web.close(web, ifHeldFor: Web.heldGrace)
+        //
+        // A tab closed has nothing to wait for, and its page is closed now,
+        // as Safari closes a tab's. Left to whatever let go of the view
+        // last, that could be WebKit itself, in the middle of drawing: a
+        // page still loading has asked to hear of its next frame (the first
+        // frame's fade-in, a picture being taken), and WebKit holds the view
+        // until that frame comes in. Freed there, the page went from under
+        // the frame being drawn, and Search crashed in WebKit's display link
+        // (#1863: ⌘W over tabs still loading). Closed here, the page stops
+        // drawing first, and the view goes later with nothing left to draw.
+        if closing { Web.close(web) } else { Web.close(web, ifHeldFor: Web.heldGrace) }
     }
 }
 
