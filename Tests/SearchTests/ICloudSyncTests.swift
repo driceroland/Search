@@ -131,7 +131,8 @@ final class ICloudSyncTests: XCTestCase {
     }
 
     private func make(_ mac: FakeMac, _ engine: FakeEngine, available: Bool = true, defaults: UserDefaults? = nil) -> ICloudSync {
-        let sync = ICloudSync(local: mac, defaults: defaults ?? self.defaults, file: nil, available: available) { owner, _ in
+        let preferences = defaults ?? self.defaults!
+        let sync = ICloudSync(local: mac, defaults: preferences, file: nil, available: available) { owner, _ in
             engine.sync = owner
             return engine
         }
@@ -141,10 +142,16 @@ final class ICloudSyncTests: XCTestCase {
 
     /// On, and the first fetch done.
     private func joined(_ mac: FakeMac, _ engine: FakeEngine) async -> ICloudSync {
-        let sync = make(mac, engine)
+        let name = "\(suite!)-join-\(UUID().uuidString)"
+        let preferences = UserDefaults(suiteName: name)!
+        preferences.removePersistentDomain(forName: name)
+        preferences.set(false, forKey: ICloudSync.onKey)
+        addTeardownBlock { preferences.removePersistentDomain(forName: name) }
+        let sync = make(mac, engine, defaults: preferences)
+        XCTAssertFalse(sync.on, "a fresh test sync must start off")
         sync.turnOn()
         await until { sync.joined }
-        XCTAssertTrue(sync.joined)
+        XCTAssertTrue(sync.joined, "join did not finish: \(sync.problem ?? "no reported problem"), account \(sync.account), account reads \(engine.accountAsks), fetches \(engine.fetches), on \(sync.on), scheduled \(sync.isScheduled)")
         return sync
     }
 
@@ -1128,8 +1135,11 @@ final class ICloudSyncTests: XCTestCase {
     /// The second Mac joins from what the first sent.
     private func join(_ b: FakeMac, _ eb: FakeEngine, from sa: ICloudSync, _ ea: FakeEngine) async -> ICloudSync {
         let other = "\(suite!)-b"
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: other) }
-        let sb = make(b, eb, defaults: UserDefaults(suiteName: other))
+        let preferences = UserDefaults(suiteName: other)!
+        preferences.removePersistentDomain(forName: other)
+        preferences.set(false, forKey: ICloudSync.onKey)
+        addTeardownBlock { preferences.removePersistentDomain(forName: other) }
+        let sb = make(b, eb, defaults: preferences)
         sb.turnOn()
         for key in Array(NSOrderedSet(array: ea.saved)) as! [String] {
             if let out = sa.outgoing(key) { eb.cloud.append((key, out.data, out.at)) }
