@@ -5621,7 +5621,8 @@ final class Bench {
                     if row.indices.contains(at - 1) { browser.closeFromSpread(row[at - 1].id, in: space) }
                 }
             // A space's groups on its panel (SpreadGroupHeading): "op" is
-            // add, rename ("name"), toggle, carry (to space "to"), or into, with "space" the space's
+            // add, rename ("name"), toggle, order (onto group "onto"), carry
+            // (to space "to"), or into, with "space" the space's
             // place from 1 and "group" the group's place on the panel from 1;
             // into carries tab "tab" of space "from" (places from 1, blanks
             // left out) onto the group's heading.
@@ -5635,6 +5636,12 @@ final class Bench {
                 case "add": browser.addGroupInSpread(space)
                 case "rename": if let group { browser.renameGroupInSpread(group, in: space, to: request["name"] as? String ?? "") }
                 case "toggle": if let group { browser.toggleGroupInSpread(group, in: space) }
+                // Its heading carried along its own panel onto group "onto"'s
+                // (place on the panel from 1).
+                case "order":
+                    if let group, let onto = request["onto"] as? Int, groups.indices.contains(onto - 1) {
+                        browser.reorderGroupInSpread(group, onto: groups[onto - 1].id, in: space)
+                    }
                 // Its heading carried onto space "to"'s panel (place from 1).
                 case "carry":
                     if let group, let to = request["to"] as? Int, spaces.indices.contains(to - 1) {

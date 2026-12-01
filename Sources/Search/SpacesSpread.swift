@@ -143,6 +143,22 @@ extension Browser {
         }
     }
 
+    /// Group `id` carried along its own panel over group `target`, to take
+    /// its place: on screen as the column moves a group (moveTabGroup), its
+    /// tabs following; off screen in the space's groups, written to its file.
+    func reorderGroupInSpread(_ id: UUID, onto target: UUID, in space: UUID) {
+        guard id != target, prefs.usesTabGroups else { return }
+        if space == spaceID {
+            guard tabGroups.contains(where: { $0.id == id }), let to = tabGroups.firstIndex(where: { $0.id == target }) else { return }
+            return moveTabGroup(id, to: to)
+        }
+        changeParked(space) { _, groups in
+            guard let from = groups.firstIndex(where: { $0.id == id }),
+                  let to = groups.firstIndex(where: { $0.id == target }) else { return }
+            groups.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        }
+    }
+
     /// A group's heading clicked on a panel: folded or opened, as in the column.
     func toggleGroupInSpread(_ id: UUID, in space: UUID) {
         if space == spaceID { return toggleTabGroup(id) }
@@ -346,9 +362,18 @@ private struct SpreadDrop: DropDelegate {
 
     func dropEntered(info: DropInfo) {
         if let carried {
-            // A group goes to another panel as a whole, wherever on it.
+            // A group goes to another panel as a whole, wherever on it; along
+            // its own, over another group's heading or tabs, it takes that
+            // group's place as it comes.
             if carried.group {
-                withAnimation(Motion.quick) { over = target == carried.from ? nil : target }
+                if let target, carried.from == target {
+                    let other = onGroup ?? onTab.flatMap { browser.spreadGroupOf($0, in: target) }
+                    if let other, other != carried.tab {
+                        withAnimation(Motion.settle) { browser.reorderGroupInSpread(carried.tab, onto: other, in: target) }
+                    }
+                } else {
+                    withAnimation(Motion.quick) { over = target }
+                }
                 return
             }
             if let onGroup {
@@ -375,7 +400,7 @@ private struct SpreadDrop: DropDelegate {
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         guard let carried else { return DropProposal(operation: .move) }
-        let nowhere = target == nil || (target == carried.from && (carried.group || (onTab == nil && onGroup == nil)))
+        let nowhere = target == nil || (target == carried.from && onTab == nil && onGroup == nil)
         return DropProposal(operation: nowhere ? .forbidden : .move)
     }
 
@@ -390,7 +415,8 @@ private struct SpreadDrop: DropDelegate {
         guard let target else { return false }
         // A group onto another space's panel: the whole of it there.
         if carried.group {
-            guard target != carried.from else { return false }
+            // Along its own panel it has already taken its place.
+            guard target != carried.from else { return onTab != nil || onGroup != nil }
             withAnimation(Motion.settle) { browser.moveGroup(carried.tab, from: carried.from, toSpace: target) }
             return true
         }

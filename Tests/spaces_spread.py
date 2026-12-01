@@ -278,6 +278,25 @@ def main():
         t.ok("and an empty one goes as its heading alone",
              any(g["id"] == empty for g in groups(away)) and not any(g["id"] == empty for g in groups(other)),
              (groups(away), groups(other)))
+        # A group carried along its own panel takes another's place: on
+        # screen as the column moves a group, its tabs following, saved; off
+        # screen in that space's groups.
+        # An ordinary tab in no group (the bench's own page can't be in one).
+        loose = next(n for n, u in enumerate(shown(), 1) if u not in grouped(here_at, gid) and "/front" not in u)
+        grp(here_at, "add")
+        grp(here_at, "rename", group=len(groups(here_at)), name="Reading list")
+        grp(here_at, "into", group=len(groups(here_at)), **{"from": here_at, "tab": loose})
+        names = lambda i: [g["name"] for g in groups(i)]
+        was = names(here_at)
+        grp(here_at, "order", group=len(was), onto=1)
+        t.ok("a group carried to the top of its panel goes there, on screen",
+             names(here_at) == [was[-1]] + was[:-1] and [g["name"] for g in saved(here_at)][:2] == [was[-1], was[0]],
+             (was, names(here_at), saved(here_at)))
+        grp(away, "add")
+        was = names(away)
+        grp(away, "order", group=len(was), onto=1)
+        t.ok("and off screen", len(was) >= 2 and names(away) == [was[-1]] + was[:-1], (was, names(away)))
+
         # The group took the page in front with it, and a neighbour came
         # forward, as Move Group to Space leaves it: that page back in
         # front, for the window to be measured as it was.
