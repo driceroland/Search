@@ -91,7 +91,7 @@ struct TabBar: View {
                     if browser.prefs.showsProfileDoor { ProfileBadge(browser: browser) }
                     // The page's address, when it is to be in sight: before the tabs.
                     if browser.prefs.addressLine {
-                        AddressLine(browser: browser)
+                        AddressLine(browser: browser, cardAtEnd: true)
                             .frame(width: browser.prefs.addressWidth.width)
                             .padding(.trailing, AddressLine.after)
                             .zIndex(2)
