@@ -70,6 +70,27 @@ enum TabLife: Int, CaseIterable, Identifiable {
     }
 }
 
+/// Which pins Next Tab, Previous Tab and ⌘1–9 count (Settings › Tabs).
+enum TabKeyPins: String {
+    case all, squares, none
+
+    static let key = "tabs.keysPins"
+    static let legacyKey = "tabs.keysLeaveOutPins"
+
+    init(saved: String?, leavesOutPins: Bool) {
+        self = saved.flatMap(Self.init(rawValue:)) ?? (leavesOutPins ? .none : .all)
+    }
+
+    func includes(isPin: Bool, shownAsRow: Bool) -> Bool {
+        guard isPin else { return true }
+        switch self {
+        case .all: return true
+        case .squares: return !shownAsRow
+        case .none: return false
+        }
+    }
+}
+
 /// Where a new tab goes in the row (Settings › Tabs).
 enum NewTabPlace: String {
     case next, top, end
@@ -790,10 +811,9 @@ final class Preferences: ObservableObject {
     @Published var switcherLeavesOutPins: Bool {
         didSet { store.set(switcherLeavesOutPins, forKey: "tabs.switcherLeavesOutPins") }
     }
-    /// Next Tab, Previous Tab and ⌘1–9 leave out pinned tabs, as the ⌃Tab
-    /// switcher can (#1832). Off unless asked for.
-    @Published var tabKeysLeaveOutPins: Bool {
-        didSet { store.set(tabKeysLeaveOutPins, forKey: "tabs.keysLeaveOutPins") }
+    /// Next Tab, Previous Tab and ⌘1–9 count all pins unless asked otherwise.
+    @Published var tabKeyPins: TabKeyPins {
+        didSet { store.set(tabKeyPins.rawValue, forKey: TabKeyPins.key) }
     }
     /// Private tabs in a window of their own, one for each profile (see
     /// Browsers.privateWindow). Off: in the window they were asked for in.
@@ -1920,7 +1940,8 @@ final class Preferences: ObservableObject {
         homeTiles = store.bool(forKey: "home.tiles")
         switcherBehindFirst = store.bool(forKey: "tabs.switcherBehindFirst")
         switcherLeavesOutPins = store.bool(forKey: "tabs.switcherLeavesOutPins")
-        tabKeysLeaveOutPins = store.bool(forKey: "tabs.keysLeaveOutPins")
+        tabKeyPins = TabKeyPins(saved: store.string(forKey: TabKeyPins.key),
+                               leavesOutPins: store.bool(forKey: TabKeyPins.legacyKey))
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         frontLinksBeside = Retired.on("tabs.frontBeside", store)
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
