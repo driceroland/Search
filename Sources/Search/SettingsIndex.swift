@@ -277,6 +277,9 @@ enum SettingsIndex {
         .init(id: "layout.cardsFullScreen", group: "window", icon: "arrow.up.left.and.arrow.down.right",
               title: "Keep the card in full screen", detail: "Off, the page goes edge to edge when the window fills the screen",
               keys: ["layout.cardsFullScreen"], words: ["full screen", "fullscreen", "card", "margin", "rounded", "zen", "arc"], advanced: true, within: "window.column"),
+        .init(id: "sidebar.floating", group: "window", icon: "sidebar.left",
+              title: "Float the hidden column as a card", detail: "Rounded floating sidebar when folded or hidden in edge to edge mode",
+              keys: ["sidebar.floating"], words: ["floating", "island", "card", "edge to edge", "rounded", "sidebar", "folded", "hidden"], advanced: true, within: "window.column"),
         .init(id: "window.squareFolded", group: "window", icon: "square",
               title: "Square window corners with the column folded away", detail: "⌘S takes the window's rounded corners with the column, and gives them back with it",
               keys: ["window.squareFolded"], words: ["corners", "corner radius", "rounded", "square", "edge to edge", "edgeless", "hide sidebar", "fold"], advanced: true, within: "window.column"),
@@ -1107,6 +1110,7 @@ enum SettingsIndex {
         case "sidebar.hides", "sidebar.slides", "layout.cards", "pins.list": return prefs.sidebar
         case "extensions.atAddress": return prefs.sidebar && !prefs.iconColumn && prefs.addressLine && !prefs.toolbar
         case "layout.cardsFullScreen": return prefs.sidebar && prefs.cards
+        case "sidebar.floating": return prefs.sidebar && !prefs.cards
         case "window.squareFolded": return prefs.sidebar
         case "sidebar.icons.crossMiddle": return prefs.sidebar && (prefs.sideIcons || prefs.narrowsToIcons)
         case "address.width": return prefs.addressLine && !prefs.sidebar
@@ -1158,6 +1162,7 @@ enum SettingsIndex {
         case "window.glass.style": return GlassStyle.liquidAvailable ? "Only with Glass on" : "Liquid Glass needs macOS 26"
         case "window.glass.clear", "window.glass.grain": return "With spaces on, in the space's menu › Colour…"
         case "sidebar.foldIcons", "sidebar.foldStays": return "Only with the column down a side and not hidden until the edge"
+        case "sidebar.floating": return "Only with the tabs down a side and Edge to edge"
         case "icloud.erase": return "Only while Sync with iCloud is on"
         case "tabs.clickKeepsName": return "Only with the address bar always shown, titles in the column or tabs across the top, and Double click to rename off"
         case "tabs.clickRenames": return "Only with titles in the column or tabs across the top"
@@ -1466,6 +1471,9 @@ extension SettingsIndex {
         case "sidebar.slides":
             guard let on = value as? Bool else { return false }
             prefs.slidesColumn = on
+        case "sidebar.floating":
+            guard let on = value as? Bool else { return false }
+            prefs.floatingColumn = on
         case "profiles.oneWindow":
             guard let on = value as? Bool else { return false }
             prefs.profilesInOneWindow = on

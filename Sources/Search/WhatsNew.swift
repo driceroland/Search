@@ -83,6 +83,10 @@ enum WhatsNew {
         Toggle(title: "AI on pages", detail: "Summarize a page or ask about it. Choose where it runs in Settings › AI.",
                since: "1.0.5", get: { $0.ai }, set: { $0.ai = $1 }),
     ] : []) + [
+        Toggle(title: "Float the hidden column as a card", detail: "Edge to edge, the column comes out over the page as a rounded card.",
+               since: "1.0.25", get: { $0.floatingColumn }, set: { $0.floatingColumn = $1 },
+               shown: { $0.sidebar && !$0.cards }, settingsID: "sidebar.floating"),
+
         Toggle(title: "Clear keeps the tab you're on", detail: "A first click on Clear closes the tabs behind it, a second that one too.",
                since: "1.0.25", get: { $0.clearKeepsFront }, set: { $0.clearKeepsFront = $1 }, settingsID: "tabs.clearKeepsFront"),
 
