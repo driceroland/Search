@@ -222,8 +222,13 @@ final class SpaceSwipe {
             var still = Transaction()
             still.disablesAnimations = true
             withTransaction(still) {
+                let window = browser.window
                 browser.switchSpace(to: space, arriving: step)
-                browser.spaceSwipe = 0
+                // A trade in full screen (Browsers.rehost) left its view showing
+                // over the coming one: its rows stay out until that view is
+                // hidden or moved, which puts them back.
+                let shown = browser.tucked && window.flatMap(Browsers.slot(of:))?.revealing == true
+                if !shown { browser.spaceSwipe = 0 }
             }
             guard let next = Browsers.front, next !== browser, next.spaceID == space else { return }
             self.browser = next

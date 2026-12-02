@@ -113,6 +113,8 @@ class WindowSlot: NSView {
     /// The leaving view still to be hidden over the coming one, if it is:
     /// with rows on their way in, it stays until their glide sets off.
     fileprivate var reveal: (() -> Void)?
+    /// A leaving view still showing over the coming one (see `reveal`).
+    var revealing: Bool { reveal != nil }
 
     init(_ browser: Browser) {
         self.browser = browser
@@ -637,7 +639,12 @@ enum Browsers {
         // took 30 to 180 ms of the main thread, and a glide already under
         // way stood still through it, then went on in steps.
         if next.spaceSwipe != 0 {
-            onScreen.reveal = { leaving.isHidden = true }
+            // Its rows stay out until it is hidden (SpaceSwipe.leave): back in
+            // place while it shows, they came in again for a frame or two.
+            onScreen.reveal = {
+                leaving.isHidden = true
+                current.spaceSwipe = 0
+            }
         } else {
             leaving.isHidden = true
             // On screen now: from an event, the next turn's move came before the commit.
@@ -647,6 +654,8 @@ enum Browsers {
         let end = {
             guard !over else { return }
             over = true
+            // Moved before it was hidden: its rows back in place as it goes.
+            if onScreen.reveal != nil { current.spaceSwipe = 0 }
             onScreen.reveal = nil
             onScreen.move = nil
             behind.move = nil
