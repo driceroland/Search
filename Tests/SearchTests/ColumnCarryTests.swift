@@ -22,6 +22,7 @@ final class ColumnCarryTests: XCTestCase {
     }
 
     override func tearDown() {
+        ColumnCarry.pending = nil
         if let kept {
             Shared.prefs.sidebar = kept.sidebar
             Shared.prefs.sidePosition = kept.side
@@ -47,6 +48,76 @@ final class ColumnCarryTests: XCTestCase {
         slot.layer?.sublayers?.filter { $0.zPosition == 1000 } ?? []
     }
 
+    /// The layer that moves: the one with the spring on it.
+    private func picture(_ slot: WindowSlot) -> CALayer? {
+        overlays(slot).first?.sublayers?.first { $0.animation(forKey: "carry") != nil }
+    }
+
+    /// The moving picture's ancestor clips it to the column, wherever it goes.
+    private func assertClipped(_ slot: WindowSlot, to rect: CGRect, file: StaticString = #filePath, line: UInt = #line) {
+        guard let moving = picture(slot), let clip = moving.superlayer else {
+            return XCTFail("no moving picture", file: file, line: line)
+        }
+        XCTAssertTrue(clip.masksToBounds, file: file, line: line)
+        XCTAssertEqual(clip.frame, rect, file: file, line: line)
+        XCTAssertTrue(clip.superlayer === slot.layer, file: file, line: line)
+    }
+
+    func testLeftColumnGoingRightStaysInTheColumn() {
+        let (browser, slot) = shown()
+        XCTAssertTrue(ColumnCarry.start(browser, step: -1, speed: nil))
+        assertClipped(slot, to: CGRect(x: 0, y: 0, width: browser.prefs.columnWidth, height: 600))
+    }
+
+    func testRightColumnGoingLeftStaysInTheColumn() {
+        Shared.prefs.sidePosition = .right
+        let (browser, slot) = shown()
+        let width = browser.prefs.columnWidth
+        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        assertClipped(slot, to: CGRect(x: 800 - width, y: 0, width: width, height: 600))
+    }
+
+    /// The turn before the switch: another ⌃N or menu pick does nothing.
+    func testASecondGoWhileTheSwitchIsPendingDoesNothing() {
+        let (browser, _) = shown()
+        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        XCTAssertNotNil(ColumnCarry.pending)
+        let heading = UUID()
+        browser.spaceHeading = heading
+        browser.goToSpace(UUID())
+        XCTAssertEqual(browser.spaceHeading, heading, "not acted on")
+        XCTAssertEqual(browser.spaceSwipe, SpaceSwipe.parked(browser, step: 1), "rows still parked")
+    }
+
+    /// Switched away meanwhile: the picture comes down and the rows come
+    /// back, the switch never made.
+    func testTheDeferredSwitchGivesUpOnStaleState() {
+        let (browser, slot) = shown()
+        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        var switched = false
+        ColumnCarry.afterTurn(browser) { switched = true }
+        browser.tucked = true
+        let done = expectation(description: "one turn")
+        DispatchQueue.main.async { done.fulfill() }
+        wait(for: [done], timeout: 2)
+        XCTAssertFalse(switched)
+        XCTAssertNil(ColumnCarry.pending)
+        XCTAssertTrue(overlays(slot).isEmpty)
+        XCTAssertEqual(browser.spaceSwipe, 0)
+    }
+
+    func testTheDeferredSwitchGoesOnWhenNothingChanged() {
+        let (browser, _) = shown()
+        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        var switched = false
+        ColumnCarry.afterTurn(browser) { switched = true }
+        let done = expectation(description: "one turn")
+        DispatchQueue.main.async { done.fulfill() }
+        wait(for: [done], timeout: 2)
+        XCTAssertTrue(switched)
+        XCTAssertNil(ColumnCarry.pending)
+    }
+
     func testStartPutsOneOverlayOverTheColumnAndParksTheRows() throws {
         let (browser, slot) = shown()
         XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
@@ -54,7 +125,7 @@ final class ColumnCarryTests: XCTestCase {
         XCTAssertEqual(overlays(slot).count, 1)
         let width = browser.prefs.columnWidth
         XCTAssertEqual(layer.bounds.size, CGSize(width: width, height: 600))
-        XCTAssertNotNil(layer.contents)
+        XCTAssertNotNil(picture(slot)?.contents)
         XCTAssertEqual(browser.spaceSwipe, -1 * 4 * SpaceSwipe.page(browser))
         XCTAssertTrue(ColumnCarry.sliding)
     }
@@ -62,7 +133,7 @@ final class ColumnCarryTests: XCTestCase {
     func testTheOverlaySpringsOutTheWayOfTheStep() throws {
         let (browser, slot) = shown()
         XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: -400))
-        let layer = try XCTUnwrap(overlays(slot).first)
+        let layer = try XCTUnwrap(picture(slot))
         let spring = try XCTUnwrap(layer.animation(forKey: "carry") as? CASpringAnimation)
         XCTAssertEqual(spring.keyPath, "position.x")
         XCTAssertEqual(spring.stiffness, 1156)
@@ -72,6 +143,7 @@ final class ColumnCarryTests: XCTestCase {
         let width = browser.prefs.columnWidth
         XCTAssertEqual(spring.initialVelocity, 400 / width, accuracy: 0.0001, "the fingers' speed, toward the step")
         XCTAssertEqual(layer.position.x, width / 2 - width, accuracy: 0.5, "past the column, the -step side")
+        XCTAssertEqual(layer.superlayer?.frame.minX ?? -1, 0, accuracy: 0.5)
     }
 
     func testASecondStartReplacesTheFirst() {
@@ -117,10 +189,11 @@ final class ColumnCarryTests: XCTestCase {
         Shared.prefs.sidePosition = .right
         let (browser, slot) = shown()
         XCTAssertTrue(ColumnCarry.start(browser, step: -1, speed: nil))
-        let layer = try XCTUnwrap(overlays(slot).first)
+        let clip = try XCTUnwrap(overlays(slot).first)
+        let layer = try XCTUnwrap(picture(slot))
         let width = browser.prefs.columnWidth
-        XCTAssertEqual(layer.frame.width, width)
-        XCTAssertEqual(layer.position.x, 800 - width / 2 + width, accuracy: 0.5, "out past the right edge")
+        XCTAssertEqual(clip.frame, CGRect(x: 800 - width, y: 0, width: width, height: 600))
+        XCTAssertEqual(layer.position.x, width / 2 + width, accuracy: 0.5, "out past the right edge")
         XCTAssertEqual(browser.spaceSwipe, 4 * SpaceSwipe.page(browser))
     }
 

@@ -213,6 +213,8 @@ final class SpaceSwipe {
     /// fingers went, and that profile's window takes this one's place, its
     /// rows coming in from the other side (see OneWindow.swift).
     private func leave(_ browser: Browser, for space: UUID, step: Int) {
+        // The switch under a picture still to come (ColumnCarry.afterTurn).
+        guard ColumnCarry.pending == nil else { return }
         let width = SpaceSwipe.page(browser)
         land(browser)
         browser.spaceStep = step
@@ -225,7 +227,10 @@ final class SpaceSwipe {
         }
         // In full screen the column slides out on Core Animation, through
         // the switch's long turn; the switch a turn later, once it is on screen.
-        if ColumnCarry.start(browser, step: step, speed: letGoSpeed) { return DispatchQueue.main.async { arrived() } }
+        if ColumnCarry.start(browser, step: step, speed: letGoSpeed) {
+            ColumnCarry.afterTurn(browser, arrived)
+            return
+        }
         carry(browser, to: CGFloat(-step) * width, then: arrived)
     }
 

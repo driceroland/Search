@@ -11,10 +11,32 @@ import SwiftUI
 /// same turn, so they never show as it moves away.
 @MainActor
 enum ColumnCarry {
-    /// The picture under way, if one is.
+    /// The column's clip with the picture in it, under way, if one is.
     private static var overlay: CALayer?
     /// A picture on its way out, for the tests.
     static var sliding: Bool { overlay != nil }
+    /// The space shown as a picture set off, until the switch under it a
+    /// turn later (afterTurn): meanwhile another go to a space acted on
+    /// rows already parked and a switch not yet made, and does nothing.
+    static var pending: UUID?
+
+    /// `go`, the switch, on the next turn, once the picture is on screen;
+    /// given up if `browser` was switched away meanwhile, the picture taken
+    /// down and its rows back in place.
+    static func afterTurn(_ browser: Browser, _ go: @escaping () -> Void) {
+        DispatchQueue.main.async {
+            let before = pending
+            pending = nil
+            guard !browser.tucked, browser.spaceID == before else {
+                if let overlay { remove(overlay) }
+                var still = Transaction()
+                still.disablesAnimations = true
+                withTransaction(still) { browser.spaceSwipe = 0 }
+                return
+            }
+            go()
+        }
+    }
 
     /// The column's picture put over it in `browser`'s slot and sprung out
     /// `step`'s way at `speed` points a second (the fingers', signed as the
@@ -36,10 +58,13 @@ enum ColumnCarry {
         guard let image = rep.cgImage else { return false }
         if let old = overlay { remove(old) }
 
+        // Clipped to the column: out of it, the picture slid over the page.
+        let clip = CALayer()
+        clip.masksToBounds = true
+        clip.zPosition = 1000
         let picture = CALayer()
         picture.contents = image
         picture.contentsScale = window.backingScaleFactor
-        picture.zPosition = 1000
         let spring = CASpringAnimation(keyPath: "position.x")
         spring.mass = 1
         spring.stiffness = 1156
@@ -52,14 +77,16 @@ enum ColumnCarry {
         spring.isRemovedOnCompletion = false
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        picture.frame = rect
-        layer.addSublayer(picture)
+        clip.frame = rect
+        picture.frame = clip.bounds
+        clip.addSublayer(picture)
+        layer.addSublayer(clip)
         let from = picture.position.x
         spring.fromValue = from
         spring.toValue = from - CGFloat(step) * width
         CATransaction.setCompletionBlock {
             MainActor.assumeIsolated {
-                if overlay === picture { remove(picture) }
+                if overlay === clip { remove(clip) }
             }
         }
         picture.position.x = from - CGFloat(step) * width
@@ -71,13 +98,15 @@ enum ColumnCarry {
         var still = Transaction()
         still.disablesAnimations = true
         withTransaction(still) { browser.spaceSwipe = SpaceSwipe.parked(browser, step: step) }
-        overlay = picture
+        overlay = clip
+        pending = browser.spaceID
         // On screen before the switch, a turn later, holds the main thread.
         CATransaction.flush()
         return true
     }
 
-    /// The picture taken down if it is in `slot`: its window closing.
+    /// The picture taken down if it is in `slot`: its window closing, or
+    /// leaving full screen.
     static func cancel(in slot: WindowSlot) {
         guard let overlay, overlay.superlayer === slot.layer else { return }
         remove(overlay)

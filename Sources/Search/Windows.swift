@@ -888,6 +888,7 @@ enum Browsers {
             // pages sleep, as Safari and Chrome close theirs: the tabs are
             // there when it comes back, the one in front woken.
             browser.shut = true
+            slot(of: window).map(ColumnCarry.cancel(in:))
             browser.flushSession()
             save(now: true)
             // Its sound stops with it (#1825); a moment on, once WebKit

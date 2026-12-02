@@ -715,14 +715,18 @@ extension Browser {
               let to = spaces.firstIndex(where: { $0.id == id }),
               let here = spaces.firstIndex(where: { $0.id == shown })
         else {
+            // The switch under a picture still to come (ColumnCarry.afterTurn).
+            guard ColumnCarry.pending == nil else { return }
             SpaceSwipe.shared.land(self)
             let list = glides ? everySpace : []
             let from = list.firstIndex { $0.id == shown }, target = list.firstIndex { $0.id == id }
             let step = from.flatMap { from in target.map { $0 > from ? 1 : -1 } }
             // Another profile's, in full screen: this column slides out on
             // Core Animation, and the switch comes a turn later, under it.
-            if let step, !spaces.contains(where: { $0.id == id }), ColumnCarry.start(self, step: step, speed: nil) {
-                DispatchQueue.main.async { SpaceSwipe.switchProfile(self, to: id, arriving: step) }
+            // Only where switchSpace joins it: never rows parked for no switch.
+            if let step, merges, !spaces.contains(where: { $0.id == id }), Spaces.known[id] != nil,
+               ColumnCarry.start(self, step: step, speed: nil) {
+                ColumnCarry.afterTurn(self) { SpaceSwipe.switchProfile(self, to: id, arriving: step) }
                 return
             }
             switchSpace(to: id, arriving: step)
