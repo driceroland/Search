@@ -7415,11 +7415,14 @@ final class Browser: NSObject, ObservableObject {
 
     /// Number shortcuts count a folded group once, even while its active tab
     /// is shown below its heading. Other tab navigation keeps using shownTabs.
-    /// With Settings › Tabs › Next Tab, Previous Tab and ⌘1–9 leave out
-    /// pinned tabs (#1832), pins have no number: ⌘1 is the first regular tab.
+    /// Number shortcuts and cycling count the same kinds of pins.
     var tabShortcutTargets: [(id: UUID, tab: Tab)] {
         let all = numberedTabs
-        return prefs.tabKeysLeaveOutPins ? all.filter { $0.tab.pin == nil } : all
+        return prefs.tabKeyPins == .all ? all : all.filter { countsForTabKeys($0.tab) }
+    }
+
+    private func countsForTabKeys(_ tab: Tab) -> Bool {
+        prefs.tabKeyPins.includes(isPin: tab.pin != nil, shownAsRow: tab.listed && prefs.showsPinRows)
     }
 
     private var numberedTabs: [(id: UUID, tab: Tab)] {
@@ -7542,11 +7545,10 @@ final class Browser: NSObject, ObservableObject {
     /// ⌃Tab, ⌃⇧Tab: the next tab on screen, round to the first again. It
     /// walks the whole row from the tab you are on, so it finds its way out
     /// even when that tab is one the row doesn't show.
-    /// With Settings › Tabs › Next Tab, Previous Tab and ⌘1–9 leave out
-    /// pinned tabs (#1832), only regular tabs: from a pin, Next Tab is the
-    /// first of them and Previous Tab the last, as the row wraps.
+    /// Pins left out by the shortcut setting are passed over, even when
+    /// starting from one of those pins.
     func step(_ direction: Int) {
-        let shown = Set(shownTabs.filter { !prefs.tabKeysLeaveOutPins || $0.pin == nil }.map(\.id))
+        let shown = Set(shownTabs.filter(countsForTabKeys).map(\.id))
         guard let anchor = activeSplit?.left ?? activeID,
               shown.count > 1 || (shown.count == 1 && !shown.contains(anchor)),
               let here = tabs.firstIndex(where: { $0.id == anchor }) else { return }

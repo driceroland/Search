@@ -1069,7 +1069,15 @@ struct SettingsPanel: View {
         case "home.tiles": Switch(on: $prefs.homeTiles)
         case "tabs.switcherBehindFirst": Switch(on: $prefs.switcherBehindFirst)
         case "tabs.switcherLeavesOutPins": Switch(on: $prefs.switcherLeavesOutPins)
-        case "tabs.keysLeaveOutPins": Switch(on: $prefs.tabKeysLeaveOutPins)
+        case "tabs.keysLeaveOutPins":
+            Picker("Pins counted by tab shortcuts", selection: $prefs.tabKeyPins) {
+                Text("All pinned tabs").tag(TabKeyPins.all)
+                Text("Pinned squares only").tag(TabKeyPins.squares)
+                Text("No pinned tabs").tag(TabKeyPins.none)
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
         case "tabs.mirror": Switch(on: $prefs.mirrorsTabs)
         case "tabs.lazy": Switch(on: $prefs.lazyTabs)
         case "tabs.sleep":
