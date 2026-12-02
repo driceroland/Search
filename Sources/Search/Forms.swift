@@ -235,6 +235,15 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // from its boxes: what a sign-in sends is the page's to watch.
       var framed = window !== window.top;
       if (framed) {
+        // Asked first of the frame's own list of origins above it, which
+        // reads quietly: frameElement in a frame of another site is null,
+        // but WebKit still writes "Blocked a frame with origin …" in the
+        // page's console for it, and a captcha's frames read as broken
+        // there (idea 1655).
+        try {
+          var above = location.ancestorOrigins;
+          if (above) for (var i = 0; i < above.length; i++) if (above[i] !== location.origin) return;
+        } catch (err) { return; }
         try {
           for (var w = window; w !== w.top; w = w.parent) {
             if (!w.frameElement || w.location.origin !== w.parent.location.origin) return;
