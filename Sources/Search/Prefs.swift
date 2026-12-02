@@ -821,10 +821,16 @@ final class Preferences: ObservableObject {
     @Published var mirrorsTabs: Bool {
         didSet { store.set(mirrorsTabs, forKey: "tabs.mirror") }
     }
+    /// What a launch opens on, as Settings › When Search opens offers it:
+    /// read from and written to start.fresh alone, so a choice made with
+    /// the old switch stands, and the launch (App, SessionCookies), which
+    /// reads that key, follows the picker.
     enum StartupMode: String, CaseIterable {
         case continueLast = "continue"
         case newTab = "newTab"
-        case specificPage = "specificPage"
+
+        init(fresh: Bool) { self = fresh ? .newTab : .continueLast }
+        var fresh: Bool { self == .newTab }
     }
     /// Each launch starts with a fresh window: the pins stay, last time's
     /// other tabs don't come back (see Session.startFresh). Off unless
@@ -833,16 +839,9 @@ final class Preferences: ObservableObject {
         didSet { store.set(startsFresh, forKey: Preferences.freshKey) }
     }
     nonisolated static let freshKey = "start.fresh"
-    nonisolated static let startupModeKey = "start.mode"
-    nonisolated static let startupURLKey = "start.url"
-    @Published var startupMode: StartupMode {
-        didSet {
-            store.set(startupMode.rawValue, forKey: Preferences.startupModeKey)
-            startsFresh = startupMode != .continueLast
-        }
-    }
-    @Published var startupURL: String {
-        didSet { store.set(startupURL, forKey: Preferences.startupURLKey) }
+    var startupMode: StartupMode {
+        get { StartupMode(fresh: startsFresh) }
+        set { startsFresh = newValue.fresh }
     }
     /// Ask before the Quit menu or ⌘Q closes the app. Off unless asked for.
     @Published var confirmsQuit: Bool {
@@ -1906,10 +1905,7 @@ final class Preferences: ObservableObject {
         newTabsArePrivate = store.bool(forKey: "tabs.newPrivate")
         newTabEveryTime = store.bool(forKey: "tabs.newEveryTime")
         newTabPlace = store.string(forKey: "tabs.newPlace").flatMap(NewTabPlace.init(rawValue:)) ?? .next
-        let fresh = store.bool(forKey: Preferences.freshKey)
-        startsFresh = fresh
-        startupMode = store.string(forKey: Preferences.startupModeKey).flatMap(StartupMode.init) ?? (fresh ? .newTab : .continueLast)
-        startupURL = store.string(forKey: Preferences.startupURLKey) ?? ""
+        startsFresh = store.bool(forKey: Preferences.freshKey)
         confirmsQuit = store.bool(forKey: Preferences.confirmQuitKey)
         engineSuggests = store.bool(forKey: "search.suggest")
         siteNotifications = store.object(forKey: "notifications.ask") as? Bool ?? true

@@ -771,8 +771,8 @@ enum SettingsIndex {
               title: "Show a note after updates", detail: "A short card the first time a new version opens",
               keys: [Preferences.updateNoteKey], words: ["update", "updates", "what's new", "whats new", "popup", "pop-up", "card", "release notes", "after update"]),
         .init(id: "start.fresh", group: "opening", icon: "sunrise",
-              title: "Start with a fresh window", detail: "Pins, groups and named tabs come back; last time's others don't",
-              keys: [Preferences.freshKey], words: ["restore", "session", "startup"]),
+              title: "When Search opens", detail: "On a New Tab page, pins, groups and named tabs still come back; last time's others don't",
+              keys: [Preferences.freshKey], words: ["restore", "session", "startup", "fresh window", "continue where you left off", "new tab page"]),
 
         // Passwords
         .init(id: "passwords.open", group: "passwords", icon: "key.viewfinder",

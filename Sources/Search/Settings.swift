@@ -1205,24 +1205,13 @@ struct SettingsPanel: View {
         case "newtab.high": Switch(on: $prefs.newTabFieldHigh)
         case "newtab.arc": Switch(on: $prefs.arcTabPopup)
         case "start.fresh":
-            VStack(alignment: .trailing, spacing: 6) {
-                Picker("", selection: $prefs.startupMode) {
-                    Text("Continue where you left off").tag(Preferences.StartupMode.continueLast)
-                    Text("Open New Tab page").tag(Preferences.StartupMode.newTab)
-                    Text("Open a specific page").tag(Preferences.StartupMode.specificPage)
-                }
-                .labelsHidden()
-                if prefs.startupMode == .specificPage {
-                    TextField("https://example.com", text: $prefs.startupURL)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 220)
-                        .onSubmit {
-                            DispatchQueue.main.async {
-                                NSApp.keyWindow?.makeFirstResponder(nil)
-                            }
-                        }
-                }
+            Picker("", selection: $prefs.startupMode) {
+                Text("Continue where you left off").tag(Preferences.StartupMode.continueLast)
+                Text("Open a New Tab page").tag(Preferences.StartupMode.newTab)
             }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
         case "note.sharedpins", "note.pinback": Always()
         default: EmptyView()
         }
