@@ -251,12 +251,19 @@ def main():
 
         # 3. A host that hands over to a child and exits: three connections,
         # as an extension reconnecting to it would make.
+        # The child carries the connection on, as in Chrome (idea 1689): it
+        # is still there past the launcher's exit and the exit grace, and
+        # goes when the extension lets go of its port.
+        kept = []
         for _ in range(3):
             before = started("handover", "child")
             say("go handover post")
             wait_for(lambda: started("handover", "child") > before, 10)
-            # The launcher's exit, the exit grace, the kill grace.
-            time.sleep(5)
+            time.sleep(3)
+            kept.append(len(alive("handover")) == 1)
+            say("drop handover")
+            wait_for(lambda: not alive("handover"), 5)
+        t.ok("each handed-over child keeps its connection past the exit grace", all(kept), kept)
         children = [n for n in notes() if n["kind"] == "handover" and n["role"] == "child" and n["what"] == "start"]
         t.ok("the handing-over host started three times", len(children) == 3, notes())
         t.ok("its children ran in the host's process group, outside Search's view",
