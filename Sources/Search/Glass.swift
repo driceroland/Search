@@ -61,16 +61,33 @@ extension Browser {
         if delay <= 0 { set() } else { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { set() } } }
     }
 
+    /// Whether the window should be marked opaque to the window server.
+    ///
+    /// Glass windows are clear so the Mac's blur shows behind them. In native
+    /// full screen (⌃⌘F) on a ProMotion (> 60 Hz) display, marking the window
+    /// opaque lets WindowServer enter Fullscreen Direct Scanout with variable
+    /// refresh rate, which freezes animations on macOS 26/27 until a floating
+    /// overlay (such as a NotificationCenter banner) forces compositing back
+    /// (#2002). Leaving `isOpaque` false in native full screen on > 60 Hz
+    /// displays keeps WindowServer on the regular compositing path while
+    /// keeping the solid ground colour and without enabling any glass blur.
+    nonisolated static func prefersOpaqueBacking(glassy: Bool, fullScreen: Bool, maxRefreshRate: Int) -> Bool {
+        guard !glassy else { return false }
+        if fullScreen, maxRefreshRate > 60 { return false }
+        return true
+    }
+
     /// The window under the views: clear for glass, otherwise the colour of
     /// the ground, so a resize or a slide never shows another colour at the
     /// edge for a frame.
-    func paintGround(_ window: NSWindow?) {
+    func paintGround(_ window: NSWindow?, maxRefreshRate: Int? = nil) {
         guard let window else { return }
+        let rate = maxRefreshRate ?? window.screen?.maximumFramesPerSecond ?? NSScreen.main?.maximumFramesPerSecond ?? 60
+        let inFullScreen = fullScreen || window.styleMask.contains(.fullScreen)
+        window.isOpaque = Self.prefersOpaqueBacking(glassy: glassy, fullScreen: inFullScreen, maxRefreshRate: rate)
         if glassy {
-            window.isOpaque = false
             window.backgroundColor = .clear
         } else {
-            window.isOpaque = true
             window.backgroundColor = asCards ? Palette.NS.frame : Palette.NS.ground
         }
     }
