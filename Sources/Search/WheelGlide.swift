@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 // A mouse wheel's notches, glided. WebKit on the Mac moves a page the whole
 // notch at once — 40 points a line, in one frame — where Chrome eases it over
@@ -6,12 +7,12 @@ import AppKit
 // already and is left alone.
 //
 // On unless turned off in Settings › Keyboard & Mouse. Each notch is taken
-// from the page and given back as small steps in points, one per frame,
-// eased out over about a sixth of a second; a notch during the glide adds to
-// what is left, and one the other way starts afresh. The page sees those
-// steps as its wheel events, in pixels rather than one per notch in lines.
-// With ⌘, ⌃ or ⌥ held — zooming, as maps and some pages do — the notch goes
-// to the page as it came.
+// from the page and given back as small steps in points, driven on display
+// vsync with a critically-damped spring so velocity ramps smoothly from zero,
+// chains seamlessly across rapid notches, clamps frame-drop spikes on heavy
+// pages, and settles cleanly without 1-pixel tail jitter (#1979). With ⌘, ⌃
+// or ⌥ held — zooming, as maps and some pages do — the notch goes to the
+// page as it came.
 
 @MainActor
 final class WheelGlide: NSObject {
@@ -19,18 +20,68 @@ final class WheelGlide: NSObject {
     static var on = false
 
     /// What WebKit moves for one line of a notch (Scrollbar::pixelsPerLineStep).
-    static let line: CGFloat = 40
-    /// How quickly the glide closes in: what's left shrinks by e every τ.
-    static let tau: CFTimeInterval = 0.045
+    nonisolated static let line: CGFloat = 40
+    /// Critically-damped spring time constant (τ = 1 / ω): peaks near τ and
+    /// settles smoothly over ~220–250 ms, matching Chrome's wheel glide.
+    nonisolated static let tau: CFTimeInterval = 0.042
+    nonisolated static let minFrame: CFTimeInterval = 1.0 / 240
+    /// Caps frame-drop spikes on media-heavy pages (e.g. Reddit) so a single
+    /// main-thread hitch cannot dump most of a glide in one jump (#1979).
+    nonisolated static let maxFrame: CFTimeInterval = 1.0 / 30
+
+    /// Exact closed-form critically-damped spring (ζ = 1, ω = 1 / tau).
+    struct Spring {
+        var target = CGVector.zero
+        var moved = CGVector.zero
+        var velocity = CGVector.zero
+        var done = CGVector.zero
+
+        mutating func add(_ delta: CGVector) {
+            if (target.dx - moved.dx) * delta.dx < 0 {
+                target.dx = moved.dx
+                velocity.dx = 0
+            }
+            if (target.dy - moved.dy) * delta.dy < 0 {
+                target.dy = moved.dy
+                velocity.dy = 0
+            }
+            target.dx += delta.dx
+            target.dy += delta.dy
+        }
+
+        mutating func step(dt rawDt: CFTimeInterval) -> (delta: CGVector, settled: Bool) {
+            let dt = min(max(WheelGlide.minFrame, rawDt), WheelGlide.maxFrame)
+            let w = 1.0 / WheelGlide.tau
+            let decay = exp(-w * dt)
+
+            let dx0 = moved.dx - target.dx
+            let cx = velocity.dx + w * dx0
+            moved.dx = target.dx + (dx0 + cx * dt) * decay
+            velocity.dx = (velocity.dx - w * cx * dt) * decay
+
+            let dy0 = moved.dy - target.dy
+            let cy = velocity.dy + w * dy0
+            moved.dy = target.dy + (dy0 + cy * dt) * decay
+            velocity.dy = (velocity.dy - w * cy * dt) * decay
+
+            let settled = abs(target.dx - moved.dx) < 0.75 && abs(target.dy - moved.dy) < 0.75
+                && abs(velocity.dx) < 15 && abs(velocity.dy) < 15
+            if settled {
+                moved = target
+                velocity = .zero
+            }
+
+            let emit = CGVector(dx: moved.dx.rounded() - done.dx, dy: moved.dy.rounded() - done.dy)
+            done.dx += emit.dx
+            done.dy += emit.dy
+            return (emit, settled)
+        }
+    }
 
     private weak var view: PageView?
     /// The notch the steps are made from: its window, place and flags.
     private var template: CGEvent?
-    /// Where the glide is going, from where it began, and how much of it
-    /// has gone to the page — in whole points, what WebKit takes.
-    private var target = CGVector.zero
-    private var done = CGVector.zero
-    private var moved = CGVector.zero
+    private var spring = Spring()
     private var link: CADisplayLink?
     private var timer: Timer?
     private var last: CFTimeInterval = 0
@@ -60,30 +111,24 @@ final class WheelGlide: NSObject {
             template = nil
             return false
         }
-        // The other way: what was left of the glide is dropped.
-        let left = CGVector(dx: target.dx - moved.dx, dy: target.dy - moved.dy)
-        if left.dx * add.dx < 0 || left.dy * add.dy < 0 {
-            target = moved
-        }
-        target.dx += add.dx
-        target.dy += add.dy
+        spring.add(add)
         steps = 0
         if link == nil, timer == nil {
-            last = CACurrentMediaTime()
-            // In step with the screen; a window on none, as a hidden probe's,
-            // is stepped by a timer instead.
+            last = 0
+            // In step with the screen (requesting 120 Hz on ProMotion displays);
+            // a window on none, as a hidden probe's, is stepped by a timer instead.
             if view.window?.occlusionState.contains(.visible) == true {
-                let link = view.displayLink(target: self, selector: #selector(frame))
+                let link = view.displayLink(target: self, selector: #selector(frame(_:)))
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
                 link.add(to: .main, forMode: .common)
                 self.link = link
             } else {
                 let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.frame() }
+                    MainActor.assumeIsolated { self?.frame(nil) }
                 }
                 RunLoop.main.add(timer, forMode: .common)
                 self.timer = timer
             }
-            frame()
         }
         return true
     }
@@ -94,28 +139,28 @@ final class WheelGlide: NSObject {
         link = nil
         timer?.invalidate()
         timer = nil
-        target = .zero
-        done = .zero
-        moved = .zero
+        last = 0
+        spring = Spring()
     }
 
-    @objc private func frame() {
-        let now = CACurrentMediaTime()
-        let dt = max(1.0 / 240, now - last)
+    @objc private func frame(_ sender: Any?) {
+        let displayLink = sender as? CADisplayLink
+        let now = displayLink?.timestamp ?? CACurrentMediaTime()
+        let dt: CFTimeInterval
+        if last == 0 {
+            let nominal = displayLink.map { $0.targetTimestamp - $0.timestamp } ?? (1.0 / 120)
+            dt = nominal > 0 ? nominal : (1.0 / 120)
+        } else {
+            dt = now - last
+        }
         last = now
-        let k = 1 - exp(-dt / Self.tau)
-        moved.dx += (target.dx - moved.dx) * k
-        moved.dy += (target.dy - moved.dy) * k
-        let close = abs(target.dx - moved.dx) < 0.5 && abs(target.dy - moved.dy) < 0.5
-        if close { moved = target }
-        let step = CGVector(dx: moved.dx.rounded() - done.dx, dy: moved.dy.rounded() - done.dy)
+
+        let (step, settled) = spring.step(dt: dt)
         if step.dx != 0 || step.dy != 0, let event = make(step.dx, step.dy), let view {
-            done.dx += step.dx
-            done.dy += step.dy
             steps += 1
             view.glide(event)
         }
-        if close || view == nil {
+        if settled || view == nil {
             stop()
         }
     }

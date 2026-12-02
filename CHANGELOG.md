@@ -30,6 +30,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- Smoother physical mouse-wheel scrolling (Settings › Keyboard & Mouse › Smooth scrolling with a mouse wheel): replaced first-order exponential stepping with a vsync-timestamped critically-damped spring at up to 120 Hz with frame-drop clamping, eliminating velocity spikes, heavy-page stall jumps, and 1-pixel tail jitter. `swift test --filter DefaultsOnTests` ([#1979](https://github.com/driceroland/Search/issues/1979))
 - The column's resize pill no longer stays lit, or keeps the folded column out, after the column slides away under a still pointer (idea 1664).
 - Password filling no longer reaches for the page above another site's frame, such as a sign-in's reCAPTCHA, to see whether it may help there: the frame is left alone as before, but Safari's console no longer shows "Blocked a frame with origin https://www.recaptcha.net …" for it, which read as the captcha being broken. `swift test --filter FormFrameTests` (idea 1655)
 - The “Get Search for iPhone early” block on the What's New card now shows once, not again after every update: closing the card without an email used to bring it back on the next version's card. Seen once on a card or the welcome, or answered with Not now or an email anywhere, it stays away; Settings › About keeps the field. `swift test --filter 'OptInTests|WhatsNewTests'`
