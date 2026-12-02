@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import Search
 
@@ -46,5 +47,105 @@ final class WindowCarryTests: XCTestCase {
     func testNothingStoredWritesTheOpenWindows() {
         let first = window("first"), other = window("other")
         XCTAssertEqual(Browsers.carried([first, other], over: []).map(\.id), [first.id, other.id])
+    }
+
+    /// Non-browser AppKit windows (such as macOS 26/27's internal
+    /// `_NSGlassEffectWindow`) do not count as browser windows at launch (#2003).
+    func testIsBrowserWindowIgnoresSystemWindows() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+
+        let glass = NSWindow(
+            contentRect: NSRect(x: -30_000, y: -30_000, width: 200, height: 40),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        glass.isReleasedWhenClosed = false
+        defer { glass.close() }
+        XCTAssertFalse(Browsers.isBrowserWindow(glass))
+        XCTAssertTrue(Browsers.browserWindows(in: [glass]).isEmpty)
+
+        let scene = NSWindow(
+            contentRect: NSRect(x: -30_000, y: -30_000, width: 800, height: 600),
+            styleMask: [.titled, .closable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        scene.isReleasedWhenClosed = false
+        scene.setFrameAutosaveName(Browsers.sceneID)
+        defer { scene.close() }
+        XCTAssertTrue(Browsers.isBrowserWindow(scene))
+        XCTAssertEqual(Browsers.browserWindows(in: [glass, scene]).count, 1)
+        XCTAssertFalse(Browsers.hasShownBrowserWindow(in: [glass, scene]))
+    }
+
+    /// Cold launch recovery summons a missing browser window or fronts an
+    /// unshown one after full-screen restoration, without interfering with
+    /// normal visible launches, hidden launches, or small-window launches (#2003).
+    func testLaunchRecoveryDecisions() {
+        // Plain cold launch with no browser window at all -> summon.
+        XCTAssertEqual(
+            Browsers.launchRecovery(
+                plain: true, keptAway: false, hidden: false, testing: false,
+                hasLittle: false, hasBrowserWindow: false, hasShownBrowserWindow: false, everShown: false
+            ),
+            .summon
+        )
+        // Plain cold launch with an invisible/occluded restored window -> front.
+        XCTAssertEqual(
+            Browsers.launchRecovery(
+                plain: true, keptAway: false, hidden: false, testing: false,
+                hasLittle: false, hasBrowserWindow: true, hasShownBrowserWindow: false, everShown: false
+            ),
+            .front
+        )
+        // Normal visible launch -> no recovery needed.
+        XCTAssertEqual(
+            Browsers.launchRecovery(
+                plain: true, keptAway: false, hidden: false, testing: false,
+                hasLittle: false, hasBrowserWindow: true, hasShownBrowserWindow: true, everShown: false
+            ),
+            .none
+        )
+        // Already shown once (e.g. user moved away or hid it) -> never yank back.
+        XCTAssertEqual(
+            Browsers.launchRecovery(
+                plain: true, keptAway: false, hidden: false, testing: false,
+                hasLittle: false, hasBrowserWindow: true, hasShownBrowserWindow: false, everShown: true
+            ),
+            .none
+        )
+        // Hidden non-default launch (open -j / hidden probe) with no window -> summon quietly.
+        XCTAssertEqual(
+            Browsers.launchRecovery(
+                plain: false, keptAway: false, hidden: true, testing: true,
+                hasLittle: false, hasBrowserWindow: false, hasShownBrowserWindow: false, everShown: false
+            ),
+            .summon
+        )
+        // Hidden launch once the window exists -> stay hidden.
+        XCTAssertEqual(
+            Browsers.launchRecovery(
+                plain: false, keptAway: false, hidden: true, testing: false,
+                hasLittle: false, hasBrowserWindow: true, hasShownBrowserWindow: false, everShown: false
+            ),
+            .none
+        )
+        // Small-window or link-chooser launch keeps browser windows away.
+        XCTAssertEqual(
+            Browsers.launchRecovery(
+                plain: true, keptAway: true, hidden: false, testing: false,
+                hasLittle: false, hasBrowserWindow: false, hasShownBrowserWindow: false, everShown: false
+            ),
+            .none
+        )
+        XCTAssertEqual(
+            Browsers.launchRecovery(
+                plain: true, keptAway: false, hidden: false, testing: false,
+                hasLittle: true, hasBrowserWindow: false, hasShownBrowserWindow: false, everShown: false
+            ),
+            .none
+        )
     }
 }
