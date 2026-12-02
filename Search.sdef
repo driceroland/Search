@@ -30,7 +30,7 @@
                 <cocoa key="scriptCurrentProfile"/>
             </property>
         </class>
-        <class name="window" code="cwin" description="A browser window.">
+        <class name="window" code="cwin" description="A browser window, or a small window for a link.">
             <cocoa class="NSWindow"/>
             <!-- A tab is known as "tab N of window id …": without the id, a
                  tab a script kept hold of couldn't be found again. -->
@@ -45,10 +45,10 @@
             </property>
             <!-- Safari has no word for these, so the codes are Search's own:
                  Apple keeps the all-lowercase ones. -->
-            <property name="space" code="wSpc" type="text" access="r" description="The name of the space the window shows; missing value when its tab in front is private.">
+            <property name="space" code="wSpc" type="text" access="r" description="The name of the space the window shows, or the space a small window's page loaded with; missing value when its tab in front is private, or that space has been deleted.">
                 <cocoa key="scriptSpace"/>
             </property>
-            <property name="profile" code="wPrf" type="text" access="r" description="The name of the profile the window is in; missing value when its tab in front is private.">
+            <property name="profile" code="wPrf" type="text" access="r" description="The name of the profile the window is in, or its space's for a small window; missing value when its tab in front is private, or a small window's space has been deleted.">
                 <cocoa key="scriptProfile"/>
             </property>
         </class>
