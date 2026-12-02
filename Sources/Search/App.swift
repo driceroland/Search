@@ -1121,6 +1121,8 @@ struct ContentView: View {
             // A coding agent's question; never anything over the page once
             // it is answered (AgentBanner).
             AgentBar(browser: browser)
+            // Wi-Fi that wants a sign-in; never in the way of the page.
+            CaptivePortalBar(browser: browser)
             if let ask = browser.asking {
                 Group {
                     if ask.screen { ScreenQuestion(browser: browser, ask: ask) }

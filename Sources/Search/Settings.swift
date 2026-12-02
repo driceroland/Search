@@ -1250,7 +1250,11 @@ struct SettingsPanel: View {
         case "sites.keep": Switch(on: Binding(get: { !prefs.keepsSignIns }, set: { prefs.keepsSignIns = !$0 }))
         case "privacy.clickIDs": Switch(on: $prefs.removesClickIDs)
         case "privacy.gpc": Switch(on: $prefs.sendsPrivacySignal)
-        case "privacy.httpsFirst": Switch(on: $prefs.triesHTTPSFirst)
+        case "privacy.httpsFirst":
+            HStack(spacing: 16) {
+                LabelledSwitch(title: "Wi-Fi sign-in", on: $prefs.detectsCaptivePortals)
+                if HTTPSFirst.possible { LabelledSwitch(title: "HTTPS first", on: $prefs.triesHTTPSFirst) }
+            }
         case "notifications.ask": Switch(on: $prefs.siteNotifications)
         case "privacy.forget": Pill("Forget choices") { browser.forgetCaptureChoices() }
         case "clear.history": Pill("Clear") { browser.clearHistory() }
@@ -2282,5 +2286,20 @@ private struct RememberedAgents: View {
         let format = RelativeDateTimeFormatter()
         format.unitsStyle = .full
         return Date().timeIntervalSince(date) < 60 ? "just now" : format.localizedString(for: date, relativeTo: Date())
+    }
+}
+
+/// A switch with a word beside it, for a row that holds two.
+struct LabelledSwitch: View {
+    let title: String
+    @Binding var on: Bool
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Text(title)
+                .font(.system(size: 11.5))
+                .foregroundStyle(Palette.muted)
+            Switch(on: $on)
+        }
     }
 }

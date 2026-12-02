@@ -3494,6 +3494,7 @@ final class Browser: NSObject, ObservableObject {
             Spaces.seedHistories()
             Shield.shared.enabled = prefs.shielded
             Shield.shared.compile()
+            CaptivePortal.shared.setEnabled(prefs.detectsCaptivePortals)
             CustomFilters.shared.start()
             if #available(macOS 15.4, *) { Extensions.shared.start(for: self) }
             if prefs.bench {
@@ -11373,6 +11374,10 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             return
         }
         tab.didCommit()
+        // A page arriving while the sign-in bar is up: the sign-in page itself,
+        // or the first page after it. One look, a moment later (CaptivePortal).
+        CaptivePortal.shared.learn(from: webView.url, in: tab.id)
+        if CaptivePortal.shared.portalURL != nil { CaptivePortal.shared.checkSoon() }
         // Dark pages: a view that has drawn before, now on a site not
         // measured yet (a link followed from a results page), is held unseen
         // again until its first frame has been looked at, as a new view is.
@@ -11519,6 +11524,12 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // as in Safari, while the video plays. Answered as a failure, it
         // covered the playing video with "The page didn't load".
         guard !(nsError.domain == "WebKitErrorDomain" && code == 204) else { return }
+        // A load that died the way a sign-in network's do (held, dropped, or
+        // answered with a certificate that isn't the site's): worth one look
+        // at whether the Wi-Fi wants a sign-in (CaptivePortal; nothing when off).
+        if nsError.domain == NSURLErrorDomain, CaptivePortal.looksLikeGateway(code) {
+            CaptivePortal.shared.checkNow()
+        }
         // A page that never arrived: the tab says where it was going, as
         // WebKit's error has it (idea 1080), before the failure goes up.
         if provisional { tab?.failed(at: nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL) }

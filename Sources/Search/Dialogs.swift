@@ -310,22 +310,48 @@ extension Browser {
             return
         }
         // Over its own tab only, as a page's own questions are (see ask).
-        ask(from: webView, show: {
-            let alert = NSAlert()
-            alert.messageText = "\(host) can't prove who it is"
-            alert.informativeText = "Its certificate isn't trusted by this Mac. Someone could be reading what you send. Continue only if you know why it looks like this."
-            alert.alertStyle = .warning
-            alert.addButton(withTitle: "Go Back")
-            alert.addButton(withTitle: "Continue Anyway")
-            Dialogs.show(alert, over: webView) { answer in
-                guard answer == .alertSecondButtonReturn else {
-                    completionHandler(.cancelAuthenticationChallenge, nil)
-                    return
+        func question() {
+            ask(from: webView, show: {
+                // The sign-in network's own page, reached from the bar: its certificate
+                // is its own, as sign-in pages' often are, and saying so is the honest thing.
+                let signIn = CaptivePortal.shared.isOn && CaptivePortal.shared.isBehindPortal
+                    && CaptivePortal.shared.isPortalHost(host)
+                let alert = NSAlert()
+                alert.messageText = signIn ? "Sign in to this Wi-Fi" : "\(host) can't prove who it is"
+                alert.informativeText = signIn
+                    ? "This network's sign-in page uses a certificate of its own, as Wi-Fi sign-in pages often do. Continue only if you're on the network you expect."
+                    : "Its certificate isn't trusted by this Mac. Someone could be reading what you send. Continue only if you know why it looks like this."
+                alert.alertStyle = .warning
+                alert.addButton(withTitle: signIn ? "Cancel" : "Go Back")
+                alert.addButton(withTitle: signIn ? "Continue to Sign In" : "Continue Anyway")
+                Dialogs.show(alert, over: webView) { answer in
+                    guard answer == .alertSecondButtonReturn else {
+                        completionHandler(.cancelAuthenticationChallenge, nil)
+                        return
+                    }
+                    Dialogs.excused.insert(excuse)
+                    completionHandler(.useCredential, URLCredential(trust: trust))
                 }
-                Dialogs.excused.insert(excuse)
-                completionHandler(.useCredential, URLCredential(trust: trust))
+            }, drop: { completionHandler(.cancelAuthenticationChallenge, nil) })
+        }
+        // Wi-Fi that wants a sign-in answers every https name with a
+        // certificate of its own, and "can't prove who it is" over google.com
+        // is the wrong thing to say about that. Asked first (and only with
+        // Wi-Fi sign-in on): if a sign-in network is what this is, the page is
+        // let go and the bar at the foot of the window says what to do. The
+        // sign-in's own name, and local and private ones, still get the question.
+        guard CaptivePortal.shared.isOn, CaptivePortal.shared.mayBeIntercepted(host) else {
+            question()
+            return
+        }
+        Task { @MainActor in
+            if await CaptivePortal.shared.confirm() {
+                tab.failure = "This Wi-Fi needs you to sign in first."
+                completionHandler(.cancelAuthenticationChallenge, nil)
+            } else {
+                question()
             }
-        }, drop: { completionHandler(.cancelAuthenticationChallenge, nil) })
+        }
     }
 
     /// A site behind a name and a password — a staging server, a router. One
