@@ -237,8 +237,15 @@ final class SpaceSwipe {
     static func ready(_ next: Browser, step: Int) {
         next.spaceStep = step
         guard !Motion.reduced else { return }
-        next.spaceSwipe = CGFloat(step) * page(next)
+        next.spaceSwipe = CGFloat(step) * page(next) * profileGap
     }
+
+    /// How far another profile's rows come from, a page's worth: further
+    /// than the next space's of the same profile (the rows leaving go a
+    /// whole page first), never so far as to seem another place. From a
+    /// whole page, with the whole page out before it, a profile seemed far
+    /// off.
+    static let profileGap: CGFloat = 0.4
 
     /// Its window come: the rows glide in from there, as a space's of the
     /// same profile do.
