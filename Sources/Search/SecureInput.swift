@@ -18,32 +18,34 @@ enum SecureInput {
         window.makeFirstResponder(nil)
     }
 
-    /// Whether Search currently has a visible key window in the active app
-    /// whose first responder can legitimately hold Secure Event Input: a
-    /// secure text field (or its field editor) or any focused web view in the
-    /// key window.
+    /// Whether Search currently has a visible key window whose first
+    /// responder can legitimately hold Secure Event Input: any focused web
+    /// view in the key window (active app or not), or, while Search is the
+    /// active app, a secure text field (or its field editor).
     static func mayNeedSecureInput(
         appActive: Bool? = nil,
         keyWindow: NSWindow? = nil
     ) -> Bool {
-        let active = appActive ?? NSApp.isActive
         let key = keyWindow ?? NSApp.keyWindow
-        guard active,
-              let window = key,
+        guard let window = key,
               window.isVisible,
               !window.isMiniaturized,
               let responder = window.firstResponder else { return false }
-        if responder is NSSecureTextField { return true }
-        if let text = responder as? NSTextView {
-            return text.delegate is NSSecureTextField || NSStringFromClass(type(of: text)).contains("Secure")
-        }
         if let view = responder as? NSView, let web = enclosingWebView(of: view) {
             // Never drain while any WKWebView is first responder in the key
             // window, regardless of alpha: StageView adds a not-yet-drawn page
             // at alpha 0 right when a tab switch schedules a release, and
             // WebKit won't re-enable Secure Event Input while it thinks it is
-            // still enabled.
+            // still enabled. Nor whether Search is the active app: the
+            // floating video window can be key while Search is in the
+            // background, and WebKit balances its own count there.
             return web.window === window
+        }
+        // A native secure field only needs it while Search is the active app.
+        guard appActive ?? NSApp.isActive else { return false }
+        if responder is NSSecureTextField { return true }
+        if let text = responder as? NSTextView {
+            return text.delegate is NSSecureTextField || NSStringFromClass(type(of: text)).contains("Secure")
         }
         return false
     }

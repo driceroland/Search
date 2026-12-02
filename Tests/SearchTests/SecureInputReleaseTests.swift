@@ -104,6 +104,49 @@ final class SecureInputReleaseTests: XCTestCase {
         XCTAssertFalse(SecureInput.mayNeedSecureInput(appActive: true, keyWindow: window))
     }
 
+    /// The floating video window can be key while Search is in the
+    /// background: a web view focused there still counts, while a native
+    /// secure field only counts in the active app.
+    func testWebViewInKeyWindowCountsWhileSearchIsInactive() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+
+        let window = makeWindow()
+        defer { window.close() }
+
+        let secure = NSSecureTextField(frame: NSRect(x: 10, y: 10, width: 150, height: 24))
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: NSRect(x: 0, y: 80, width: 300, height: 200), configuration: config)
+        let inner = NSView(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
+        web.addSubview(inner)
+        window.contentView?.addSubview(secure)
+        window.contentView?.addSubview(web)
+
+        XCTAssertTrue(window.makeFirstResponder(web))
+        XCTAssertTrue(SecureInput.mayNeedSecureInput(appActive: false, keyWindow: window))
+        XCTAssertEqual(SecureInput.releaseIfUnfocused(appActive: false, keyWindow: window), 0)
+
+        // A responder inside the web view counts the same.
+        if window.makeFirstResponder(inner) {
+            XCTAssertTrue(SecureInput.mayNeedSecureInput(appActive: false, keyWindow: window))
+        }
+
+        // Still never in a hidden or minimised window.
+        XCTAssertTrue(window.makeFirstResponder(web))
+        window.fakeVisible = false
+        XCTAssertFalse(SecureInput.mayNeedSecureInput(appActive: false, keyWindow: window))
+        window.fakeVisible = true
+        window.fakeMiniaturized = true
+        XCTAssertFalse(SecureInput.mayNeedSecureInput(appActive: false, keyWindow: window))
+        window.fakeMiniaturized = false
+
+        // The native secure field keeps the active-app check.
+        XCTAssertTrue(window.makeFirstResponder(secure))
+        XCTAssertFalse(SecureInput.mayNeedSecureInput(appActive: false, keyWindow: window))
+        XCTAssertTrue(SecureInput.mayNeedSecureInput(appActive: true, keyWindow: window))
+    }
+
     func testReleaseIfUnfocusedDrainsLeakedCarbonSecureInput() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
