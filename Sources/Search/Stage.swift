@@ -1528,29 +1528,48 @@ enum PageUnder {
     }
 }
 
-/// The three buttons as they look when the app is not the one you are using.
-///
-/// macOS does draw its own in that state, but in a light window they come out
-/// nearly white on white — Apple's own choice, and the reason a pale window
-/// looks like it has lost its controls while a dark one does not. So the
-/// system's are put away and these are drawn in exactly their place, read from
-/// the real buttons rather than guessed at.
-///
-/// It lives inside the title bar rather than in the window's content, because
-/// the title bar draws above everything the app puts on screen.
+/// A gray cover for the native window buttons until the pointer reaches them.
 final class RestingLights: NSView {
-    /// Set again each time the title bar is laid out — every change of
-    /// screen, key window or size — and redrawn only when they moved.
     var spots: [CGRect] = [] {
-        didSet { if spots != oldValue { needsDisplay = true } }
+        didSet {
+            guard spots != oldValue else { return }
+            updateTrackingAreas()
+            needsDisplay = true
+        }
+    }
+    private var hovering = false {
+        didSet { if hovering != oldValue { needsDisplay = true } }
     }
 
+    private var hoverRect: CGRect {
+        spots.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -3, dy: -3)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        guard !spots.isEmpty else { return }
+        addTrackingArea(NSTrackingArea(rect: hoverRect, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self))
+        refreshHover()
+    }
+
+    func refreshHover() {
+        guard let window, window.isKeyWindow, NSApp.isActive else {
+            hovering = false
+            return
+        }
+        hovering = hoverRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    }
+
+    override func mouseEntered(with event: NSEvent) { refreshHover() }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+
     override func draw(_ dirty: NSRect) {
+        guard !hovering else { return }
         Palette.NS.resting.setFill()
         for spot in spots { NSBezierPath(ovalIn: spot).fill() }
     }
 
-    /// Never in the way of a click: the real buttons are underneath, and they
-    /// come back the moment the app does.
+    /// Let the native buttons handle clicks and accessibility.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

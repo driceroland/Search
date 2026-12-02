@@ -1347,19 +1347,11 @@ struct ContentView: View {
                 guard sideOnRight else { return }
                 DispatchQueue.main.async { Lights.refresh(window); measureLights() }
             }
-            // Stepping away to another app: macOS draws its own resting
-            // buttons, and on a light window they come out nearly white. Ours
-            // go on in their place until the app comes back.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
                 browser.tabSwitcher.cancel()
                 if browser.commandHeld { browser.commandHeld = false }
                 if browser.spaceKeysHeld { browser.spaceKeysHeld = false }
                 measureLights()
-                // Not in full screen, a split's half included: there macOS
-                // brings its own buttons down with the title bar, and ours,
-                // left where the window's buttons were before, made a second
-                // row of them under it (idea 929).
-                resting?.isHidden = window?.styleMask.contains(.fullScreen) ?? false
                 // Only the window you were in, or every window's video would come.
                 browser.appLeft()
             }
@@ -1391,7 +1383,7 @@ struct ContentView: View {
                 if let window, (note.object as? NSWindow) === window { browser.fullScreen = window.styleMask.contains(.fullScreen) }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                resting?.isHidden = true
+                measureLights()
                 browser.appBack()
             }
             .onChange(of: browser.fieldShowing) { _, showing in
@@ -1604,10 +1596,9 @@ struct ContentView: View {
         view.spots = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
             .compactMap { window.standardWindowButton($0) }
             .map { $0.convert($0.bounds, to: view) }
-        // [savannah]: the Mac's own buttons in every state, as any app has
-        // them — grey and outlined while another app is in front — rather
-        // than flat circles drawn over them.
-        view.isHidden = true
+        // Full screen has its own title bar and window buttons.
+        view.isHidden = browser.fullScreen || window.styleMask.contains(.fullScreen)
+        view.refreshHover()
     }
 
     /// The window, once there is one: held, dressed, and named for the page
