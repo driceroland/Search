@@ -89,6 +89,9 @@ enum WhatsNew {
         Toggle(title: "Escape stops a page that is loading", detail: "Once nothing else is up for Escape to put away, as in Safari.",
                since: "1.0.25", get: { $0.escapeStopsLoading }, set: { $0.escapeStopsLoading = $1 }),
 
+        Toggle(title: "Sleep pages that save by themselves", detail: "Google Docs, Sheets and Slides sleep like other tabs, even with something typed in them.",
+               since: "1.0.25", get: { $0.sleepsSelfSaving }, set: { $0.sleepsSelfSaving = $1 }),
+
         Toggle(title: "Address bar above the page", detail: "With the tabs down a side, the address in a row of its own across the page's top, as in Chrome.",
                since: "1.0.23", get: { $0.addressPlace == .page }, set: { $0.addressPlace = $1 ? .page : .side },
                shown: { $0.addressLine && $0.sidebar }),

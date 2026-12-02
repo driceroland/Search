@@ -659,6 +659,12 @@ final class Preferences: ObservableObject {
     @Published var sleepsTabs: Bool {
         didSet { store.set(sleepsTabs, forKey: "tabs.sleep") }
     }
+    /// Pages that save by themselves (Google Docs, Sheets, Slides) sleep
+    /// with the others even while holding something typed (idea 1654). Off
+    /// unless chosen: anything typed keeps a tab awake.
+    @Published var sleepsSelfSaving: Bool {
+        didSet { store.set(sleepsSelfSaving, forKey: "tabs.sleep.selfSaving") }
+    }
     /// A resting tab's title and icon fade until you go to it. Off unless chosen.
     @Published var dimsSleepingTabs: Bool {
         didSet { store.set(dimsSleepingTabs, forKey: "tabs.sleep.dim") }
@@ -1849,6 +1855,7 @@ final class Preferences: ObservableObject {
         popupSites = Set(store.stringArray(forKey: "privacy.popupSites") ?? [])
         sleepsTabs = store.object(forKey: "tabs.sleep") as? Bool ?? true
         dimsSleepingTabs = store.bool(forKey: "tabs.sleep.dim")
+        sleepsSelfSaving = store.bool(forKey: "tabs.sleep.selfSaving")
         hidesBack = store.bool(forKey: "helm.back.hidden")
         hidesForward = store.bool(forKey: "helm.forward.hidden")
         hidesReload = store.bool(forKey: "helm.reload.hidden")

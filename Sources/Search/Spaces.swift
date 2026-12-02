@@ -1554,9 +1554,9 @@ enum Ask {
     }
 
     /// `returnCancels`: Return is Cancel's, for a yes that can't be undone.
-    static func sure(_ title: String, detail: String, confirm: String, returnCancels: Bool = false, then: @escaping () -> Void) {
+    static func sure(_ title: String, detail: String, confirm: String, returnCancels: Bool = false, then: @escaping () -> Void, cancelled: (() -> Void)? = nil) {
         if Store.testing, let yes = testing {
-            if yes { then() }
+            if yes { then() } else { cancelled?() }
             return
         }
         let alert = NSAlert()
@@ -1566,7 +1566,7 @@ enum Ask {
         yes.hasDestructiveAction = true
         let no = alert.addButton(withTitle: "Cancel")
         guard returnCancels else {
-            show(alert) { ok in if ok { then() } }
+            show(alert) { ok in if ok { then() } else { cancelled?() } }
             return
         }
         yes.keyEquivalent = ""
@@ -1580,7 +1580,7 @@ enum Ask {
         }
         show(alert) { ok in
             if let escape { NSEvent.removeMonitor(escape) }
-            if ok { then() }
+            if ok { then() } else { cancelled?() }
         }
     }
 
