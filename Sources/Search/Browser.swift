@@ -6239,9 +6239,7 @@ final class Browser: NSObject, ObservableObject {
         select(keep)
         // The list is read once: closing walks the row and can add to it.
         let kept = split(for: keep)?.tabs ?? [keep.id]
-        for tab in tabs.filter({ !kept.contains($0.id) }) {
-            close(tab)
-        }
+        closeTogether(tabs.filter { !kept.contains($0.id) })
         select(keep)
     }
 
@@ -6252,10 +6250,28 @@ final class Browser: NSObject, ObservableObject {
         let kept = Set(keep.flatMap { split(for: $0)?.tabs ?? [$0.id] })
         let front = keep.first { $0.id == activeID } ?? first
         select(front)
-        for tab in tabs.filter({ !kept.contains($0.id) }) {
+        closeTogether(tabs.filter { !kept.contains($0.id) })
+        select(front)
+    }
+
+    /// Closes `going` as one step for ⇧⌘T, as Clear and Close Tabs Below are.
+    private func closeTogether(_ going: [Tab]) {
+        guard !going.isEmpty else { return }
+        closingTogether(.tabs) { _ in closeGoing(going) }
+    }
+
+    /// The tabs of one bulk close, from the bottom: a group is remembered
+    /// just before its last tab leaves, so it comes back whole. Read before
+    /// closing: closing can add to the row, as closing the last tab beside
+    /// pins leaves a new empty one.
+    private func closeGoing(_ going: [Tab]) {
+        for tab in going.reversed() {
+            if let id = group(of: tab), tabs(in: id).count == 1,
+               let at = tabGroups.firstIndex(where: { $0.id == id }) {
+                closedGroups[id] = (tabGroups[at], at)
+            }
             close(tab)
         }
-        select(front)
     }
 
     /// The row already follows the groups' order, including folded members.
@@ -6276,15 +6292,7 @@ final class Browser: NSObject, ObservableObject {
             if going.contains(where: { $0.id == activeID }) { select(tab) }
             // Undo inserts in reverse closing order. Closing from the bottom
             // brings them back in order even if tabs above have since gone.
-            for page in going.reversed() {
-                // A whole group below goes too. Remember it just before its
-                // last member leaves, at its place among the groups still here.
-                if let id = group(of: page), tabs(in: id).count == 1,
-                   let at = tabGroups.firstIndex(where: { $0.id == id }) {
-                    closedGroups[id] = (tabGroups[at], at)
-                }
-                close(page)
-            }
+            closeGoing(going)
         }
     }
 
