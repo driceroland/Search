@@ -48,8 +48,11 @@ final class LauncherTests: XCTestCase {
         XCTAssertEqual(LauncherKey.suggested.code, UInt16(kVK_Space))
         XCTAssertTrue(LauncherKey.suggested.combo.isUsable)
         XCTAssertFalse(KeyCombo.isReserved(LauncherKey.suggested.combo))
-        // Spotlight's own, without ⇧, never is.
-        XCTAssertTrue(KeyCombo.isReserved(KeyCombo("space")))
+        XCTAssertTrue(LauncherKey.allows(LauncherKey.suggested.combo))
+        // Spotlight's own, without ⇧, never is the launcher's (a command
+        // inside Search may have it, #1956), nor an extension's.
+        XCTAssertFalse(LauncherKey.allows(KeyCombo("space")))
+        XCTAssertTrue(KeyCombo.isBrowserOnly(KeyCombo("space")))
     }
 
     func testCarbonGetsTheModifiersHeld() {

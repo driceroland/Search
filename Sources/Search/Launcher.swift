@@ -33,6 +33,13 @@ struct LauncherKey: Codable, Equatable {
 
     /// What Settings offers in one click: Spotlight's key, with ⇧.
     static let suggested = LauncherKey(combo: KeyCombo("space", shift: true), code: 49)
+
+    /// A key the launcher, which listens everywhere, may have: not one of
+    /// the Mac's, nor Spotlight's ⌘Space, which a command inside Search may
+    /// have (#1956) but a key held across the whole Mac would take from it.
+    static func allows(_ combo: KeyCombo) -> Bool {
+        !KeyCombo.isReserved(combo) && combo != KeyCombo("space")
+    }
 }
 
 @MainActor
@@ -858,7 +865,7 @@ struct LauncherKeyBox: View {
         }
         guard let combo = KeyCombo(event: event) else { return }
         guard combo.isUsable else { return say("Add ⌘, ⌥ or ⌃") }
-        guard !KeyCombo.isReserved(combo) else { return say("Can’t be used") }
+        guard LauncherKey.allows(combo) else { return say("Can’t be used") }
         guard !HotKey.usedByMacOS(code: event.keyCode, modifiers: HotKey.modifiers(of: combo)) else {
             return say("Used by macOS")
         }
