@@ -1219,7 +1219,9 @@ final class Browser: NSObject, ObservableObject {
            let at = kept.firstIndex(where: { $0.user.caseInsensitiveCompare(given) == .orderedSame }) {
             kept.insert(kept.remove(at: at), at: 0)
         }
-        let known = Array(kept.prefix(5))
+        // All of them: a long list scrolls (#1215), and a cap left the
+        // sixth account out of reach (#1525).
+        let known = kept
         // A page waiting for a passkey has it under its sign-in's boxes, not
         // under a box for your address.
         let passkeys = fill == nil ? Passkeys.shared.offered(in: tab.built) : []
@@ -1314,7 +1316,7 @@ final class Browser: NSObject, ObservableObject {
             guard let self, ask == appleAsk, let field, field.tab == tab.id, field.code, tab.id == activeID,
                   ApplePasswords.offers(on: tab.pageAddress, privateTab: tab.shy) == appleHost
             else { return }
-            let codes = Array(found.filter { ApplePasswords.codeBelongs($0.domain, to: appleHost, wide: wide) }.prefix(5))
+            let codes = found.filter { ApplePasswords.codeBelongs($0.domain, to: appleHost, wide: wide) }
             guard !codes.isEmpty else { return }
             suggesting = Suggesting(tab: tab.id, spot: field.spot, logins: [], host: host, clear: false,
                                     codes: codes, appleHost: appleHost, wide: wide)
@@ -1336,9 +1338,7 @@ final class Browser: NSObject, ObservableObject {
                   ApplePasswords.offers(on: tab.pageAddress, privateTab: tab.shy) == appleHost
             else { return }
             let mine = suggesting?.tab == tab.id ? suggesting?.logins ?? [] : []
-            let apple = Array(ApplePasswords.exactFirst(found, to: appleHost, wide: wide)
-                .filter { theirs in !mine.contains { $0.user.caseInsensitiveCompare(theirs.user) == .orderedSame } }
-                .prefix(5))
+            let apple = ApplePasswords.offered(found, to: appleHost, wide: wide, besides: mine)
             guard !apple.isEmpty else { return }
             if var up = suggesting, up.tab == tab.id {
                 up.apple = apple
