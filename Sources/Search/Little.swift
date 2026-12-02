@@ -89,7 +89,9 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         // Asked again if the app in front didn't hand the front over: the
         // address field from any app is a panel that never made Search the
         // app in front, so a plain activate() left the window behind (#1494).
-        Links.comeForward()
+        // This window alone: the browser's stay behind the app it came
+        // from (idea 1675).
+        Links.comeForward(alone: true)
     }
 
     /// The small windows open now, newest last — for the bench.
@@ -175,7 +177,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         guard !Store.testing else { return LittleWindow.fronted = tab.id }
         if window.isMiniaturized { window.deminiaturize(nil) }
         OneWindow.onActiveSpace(window, after: nil) { window.makeKeyAndOrderFront(nil) }
-        Links.comeForward()
+        Links.comeForward(alone: true)
     }
 
     /// How it sits among the Mac's desktops (idea 1557): over whatever is

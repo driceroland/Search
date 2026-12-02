@@ -449,20 +449,36 @@ final class Links: NSObject, NSApplicationDelegate {
     /// `lookedAt`: a test world opened to be looked at (./fresh.sh, with no
     /// script driving it) comes forward too — the launcher's Return there is
     /// how the launcher is tried by hand. Never one the bench drives.
+    ///
+    /// `alone`: only the window in front comes, a small window (idea
+    /// 1675). The app's activation brought every one of its windows
+    /// forward: a browser window behind the app the link was clicked in,
+    /// WhatsApp, came over it with the small window, and WhatsApp seemed
+    /// gone, closed with it too; a browser window in full screen took the
+    /// Mac to its desktop. Activated as NSRunningApplication activates,
+    /// only the key and main windows come (`aloneActivation`).
     @MainActor
-    static func comeForward(lookedAt: Bool = false) {
+    static func comeForward(lookedAt: Bool = false, alone: Bool = false) {
         // Never a test run's: a probe started hidden stays off every screen.
         guard !Store.testing || (lookedAt && !Launcher.benchDriven) else { return }
         guard #available(macOS 14, *) else {
-            NSApp.activate(ignoringOtherApps: true)
+            if alone {
+                NSRunningApplication.current.activate(options: aloneActivation.union(.activateIgnoringOtherApps))
+            } else {
+                NSApp.activate(ignoringOtherApps: true)
+            }
             return
         }
-        NSApp.activate()
+        if alone { NSRunningApplication.current.activate(options: aloneActivation) } else { NSApp.activate() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             guard !NSApp.isActive else { return }
             NSApp.activate(ignoringOtherApps: true)
         }
     }
+
+    /// How a small window brings the app in front: its own window, never
+    /// all of them (see comeForward).
+    nonisolated static let aloneActivation: NSApplication.ActivationOptions = []
 
     /// A link as another app hands one over, for the bench.
     static func arrived(_ url: URL, sender: String? = nil) { take(url, sender: sender) }

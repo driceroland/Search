@@ -37,6 +37,13 @@ final class LittleWindowFrameTests: XCTestCase {
         XCTAssertTrue(joining.contains(.fullScreenAuxiliary))
     }
 
+    /// Brought forward alone (idea 1675): the app's activation brought
+    /// every window of it, a browser window over the app the link came
+    /// from, which seemed gone.
+    func testComesForwardWithoutTheBrowsersWindows() {
+        XCTAssertFalse(Links.aloneActivation.contains(.activateAllWindows))
+    }
+
     func testPreviewRemembersItsSizeAndPositionAfterClosing() throws {
         let saved = Store.settings.object(forKey: "little.frame")
         defer { Store.settings.set(saved, forKey: "little.frame") }
