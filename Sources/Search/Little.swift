@@ -34,6 +34,11 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// The space chosen for its page (see Links.open), whose sign-ins it
     /// loaded with; nil for the space of the window it was opened for.
     let chosenSpace: UUID?
+    /// The space whose sign-ins its page loaded with, fixed when it opens:
+    /// a later switch in the window it was opened for, or a rehome, leaves
+    /// the page's sign-ins as they were. A script reads it as the window's
+    /// `space` (Scripting.swift).
+    let loadedSpace: UUID
     private let window: NSWindow
     private var kept = false
     /// Placed a step down from another one, not where anybody put it: the
@@ -65,7 +70,12 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         // peek (see Extensions.openedAside). A tab lifted from the row is
         // told once the row has let it go (Extensions.follow), not twice.
         if #available(macOS 15.4, *), !lifted { Extensions.shared.openedAside(tab) }
-        let little = LittleWindow(tab: tab, browser: browser, space: space)
+        // A page a small window's page opened has its opener's sign-ins
+        // (WebKit hands it the opener's configuration), whatever space the
+        // browser's window shows by now; a lifted tab has its row's.
+        let opener = lifted ? nil : tab.opener.flatMap(holding)
+        let little = LittleWindow(tab: tab, browser: browser, space: space,
+                                  loaded: space ?? opener?.loadedSpace ?? browser.spaceID)
         little.lifted = lifted
         little.liftedSpace = lifted ? browser.spaceID : nil
         // A tab from the row has its own history: back from its first page
@@ -228,10 +238,11 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         ) { _ in MainActor.assumeIsolated { switcher.cancel() } })
     }
 
-    private init(tab: Tab, browser: Browser, space: UUID?) {
+    private init(tab: Tab, browser: Browser, space: UUID?, loaded: UUID) {
         self.tab = tab
         self.browser = browser
         self.chosenSpace = space
+        self.loadedSpace = loaded
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 640),
             styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],

@@ -6003,6 +6003,19 @@ final class Bench {
                 "active": browser.active.flatMap { Store.testing || !$0.shy ? $0.address?.host() : nil } ?? "",
             ])
 
+        case "applescript":
+            // What a script reads of each browser window and small window,
+            // and the current profile (Scripting.swift), read directly as
+            // ScriptProfilesTests reads them: no Apple event is sent.
+            guard Store.testing else { answer(["error": "applescript only works on a --test run"]); return }
+            let read = { (window: NSWindow?) -> [String: Any] in
+                ["tabs": window?.scriptTabs.map(\.url) ?? [], "current": window?.scriptCurrentTab?.url ?? NSNull(),
+                 "space": window?.scriptSpace ?? NSNull(), "profile": window?.scriptProfile ?? NSNull()]
+            }
+            answer(["windows": Browsers.all.map { read($0.window) },
+                    "littles": LittleWindow.all.map { read(NSApp.window(withWindowNumber: $0.windowNumber)) },
+                    "currentProfile": (NSApp.scriptCurrentProfile as? ScriptProfile)?.name ?? NSNull()])
+
         case "launcher":
             // The address field from any app (Launcher.swift), in its model
             // alone: on a run the bench drives the key is never asked of
