@@ -15,7 +15,8 @@ import SwiftUI
 // not the page on screen, nor the other page of a pair on screen, nor one
 // out in the floating window, which has its own controls. A tab left
 // playing in another space keeps playing (see Spaces.swift) and has its
-// row too; a click on it goes to its space.
+// row too; a click on it goes to its space. With profiles in one window,
+// so does one playing in another profile's window tucked behind this one.
 //
 // The pause looks in the page and in each frame below it that played (the
 // frames MediaKeys keeps), pauses what plays and remembers it; then WebKit
@@ -63,11 +64,27 @@ extension Browser {
     /// The tabs the player is for: every one making a sound out of sight,
     /// pinned or not, in this space or left playing in another, the newest
     /// first. Each has its own row (idea 1332: only the newest showed, so
-    /// three of four playing tabs had no row). Empty with the switch off,
+    /// three of four playing tabs had no row). With profiles in one window,
+    /// the tabs playing in the other profiles' windows tucked behind this
+    /// one follow (idea 1511: a space of another profile lost the row, and
+    /// the music it was for went on with no way back to it). Only which tab
+    /// plays, its title and icon: its pages stay in its own profile's
+    /// window and store, and a click goes there. Empty with the switch off,
     /// with the tabs across the top, or with the sidebar as icons only.
     var players: [Tab] {
-        guard prefs.showsPlayer, prefs.sidebar, !prefs.iconColumn, !sounding.isEmpty else { return [] }
-        let shown = visibleTabIDs
+        guard prefs.showsPlayer, prefs.sidebar, !prefs.iconColumn else { return [] }
+        let mine = playing(shown: visibleTabIDs)
+        guard merges else { return mine }
+        // A tucked window has nothing on screen: its tab in front plays out
+        // of sight as much as any other.
+        return mine + OneWindow.siblings(of: self).filter(\.tucked).flatMap { $0.playing(shown: []) }
+    }
+
+    /// This window's own tabs making a sound, the newest first, but those in
+    /// `shown` and the one out in the floating window or picture in picture,
+    /// which have controls of their own.
+    func playing(shown: Set<Tab.ID>) -> [Tab] {
+        guard !sounding.isEmpty else { return [] }
         let all = tabs + parkedTabs
         return sounding.reversed().compactMap { id in
             guard !shown.contains(id), id != floating, id != pictured else { return nil }
@@ -80,8 +97,15 @@ extension Browser {
     var player: Tab? { players.first }
 
     /// A tab from the player, wherever it is: its space comes on screen
-    /// first when it was left playing in another.
+    /// first when it was left playing in another, and its profile's window
+    /// takes this one's place first when it is another profile's.
     func goToPlayer(_ tab: Tab) {
+        if merges, !(tabs + parkedTabs).contains(where: { $0.id == tab.id }),
+           let owner = OneWindow.siblings(of: self).first(where: { ($0.tabs + $0.parkedTabs).contains { $0.id == tab.id } }) {
+            Browsers.bring(owner, over: self)
+            owner.goToPlayer(tab)
+            return
+        }
         if !tabs.contains(where: { $0.id == tab.id }),
            let space = parked.first(where: { $0.value.tabs.contains { $0.id == tab.id } })?.key {
             switchSpace(to: space)

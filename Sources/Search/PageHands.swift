@@ -648,6 +648,16 @@ final class PageRoom {
         window.setFrameOrigin(Self.far)
     }
 
+    /// A page counted as seen whatever covers its window (`always`), or
+    /// seen only when it is again: WebKit's own occlusion check, which
+    /// takes a window off every screen for one nobody sees.
+    static func seen(_ web: WKWebView, always: Bool) {
+        let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+        guard web.responds(to: occlusion) else { return }
+        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+        unsafeBitCast(web.method(for: occlusion), to: Setter.self)(web, occlusion, !always)
+    }
+
     /// Only a script's or an agent's tab, and only while it has no window.
     func house(_ tab: Tab) {
         guard tab.bench, tab.web.window == nil else { return }

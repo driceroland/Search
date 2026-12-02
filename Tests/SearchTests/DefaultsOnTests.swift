@@ -97,7 +97,7 @@ final class DefaultsOnTests: XCTestCase {
                             "pins.folders", "commandbar", "sidebar.player", "tabs.pinCounts", "tabs.newAfterLast",
                             "meet.pip", "pins.preview", "swipe.history", UpdateNotice.key, "pins.home", "pins.peek",
                             // Off until 27 Nov 2026, on for everyone since.
-                            "sidebar.narrowIcons", "newtab.recent"]
+                            "newtab.recent"]
     static let retiredOff = ["tabs.reading", "tabs.give", "reader.twins", "field.hidesPage", "tabs.clickAddressOnly", "pages.bounce"]
 
     func testRetiredSwitchesAreFixedWhateverTheLineSays() {
@@ -122,7 +122,7 @@ final class DefaultsOnTests: XCTestCase {
             XCTAssertTrue(prefs.commandBar && prefs.showsPlayer && prefs.showsPinCounts && prefs.newTabAfterLast, said)
             XCTAssertTrue(prefs.meetPiP && MeetPiP.on && prefs.pinPreviews && prefs.holdsHistory && PageView.holdsHistory, said)
             XCTAssertTrue(prefs.showsUpdateReady && prefs.pinsKeepSite && prefs.pinsGoHome && prefs.pinsPeek, said)
-            XCTAssertTrue(prefs.narrowsToIcons && prefs.recentInNewTab, said)
+            XCTAssertTrue(prefs.recentInNewTab, said)
             XCTAssertFalse(prefs.showsReading || prefs.tabsGive || prefs.readsTwins || prefs.fieldHidesPage
                            || prefs.tabClickAddressOnly || prefs.bounces || Swipe.bounces, said)
             Motion.testLowPower = true
@@ -250,7 +250,7 @@ final class DefaultsOnTests: XCTestCase {
         XCTAssertFalse(prefs.lightMotion || prefs.floatMinimizes || Float.minimizes || prefs.pinFolders)
         XCTAssertFalse(prefs.commandBar || prefs.showsPlayer || prefs.showsPinCounts || prefs.newTabAfterLast)
         XCTAssertFalse(prefs.meetPiP || MeetPiP.on || prefs.pinPreviews || prefs.holdsHistory || PageView.holdsHistory)
-        XCTAssertFalse(prefs.showsUpdateReady || prefs.pinsKeepSite || prefs.narrowsToIcons || prefs.recentInNewTab)
+        XCTAssertFalse(prefs.showsUpdateReady || prefs.pinsKeepSite || prefs.recentInNewTab)
         XCTAssertTrue(prefs.showsReading && prefs.tabsGive && prefs.readsTwins && prefs.fieldHidesPage
                       && prefs.tabClickAddressOnly && prefs.bounces && Swipe.bounces)
         Motion.testLowPower = true

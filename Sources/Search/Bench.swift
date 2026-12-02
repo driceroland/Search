@@ -106,6 +106,17 @@ final class Bench {
         hoverRows[id] = hover
         hoverRowsShown[id, default: 0] += 1
     }
+    /// Each tab across the top's own answer to the pointer, as `hoverRows`
+    /// is the column's (TabBarCrossTests). Test runs only.
+    static var hoverPills: [Tab.ID: (Bool) -> Void] = [:]
+    static func pillAppeared(_ id: Tab.ID, hover: @escaping (Bool) -> Void) {
+        guard counting else { return }
+        hoverPills[id] = hover
+    }
+    static func pillDisappeared(_ id: Tab.ID) {
+        guard counting else { return }
+        hoverPills[id] = nil
+    }
     static func rowDisappeared(_ id: Tab.ID) {
         guard counting else { return }
         hoverRowsShown[id, default: 1] -= 1
@@ -1150,7 +1161,7 @@ final class Bench {
                 store.set(Date().addingTimeInterval(-86_400 * (request["days"] as? Double ?? 0)), forKey: IPhoneAsk.newTabSinceKey)
                 answer(state())
             case "reset":
-                for key in [IPhoneAsk.dismissedKey, IPhoneAsk.newTabSinceKey, OptIn.joinedKey, OptIn.betaKey] { store.removeObject(forKey: key) }
+                for key in [IPhoneAsk.dismissedKey, IPhoneAsk.newTabSinceKey, OptIn.joinedKey, OptIn.betaKey, OptIn.shownKey] { store.removeObject(forKey: key) }
                 browser.iphoneAsking = false
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { answer(state()) }
             case "picture":
@@ -3044,7 +3055,7 @@ final class Bench {
                 BookmarkCard.rename(kept.id, pair[1], in: browser.bookmarks)
             }
             func line(_ depth: Int, _ item: NSMenuItem) -> [String: Any] {
-                ["depth": depth, "title": item.title, "folder": item.submenu != nil, "image": item.image != nil]
+                ["depth": depth, "title": item.title, "folder": item.submenu != nil, "image": item.drawsImage]
             }
             let bar = browser.bookmarks.roots.map { node -> [String: Any] in
                 let size = NSHostingView(rootView: BookmarksBar.Item(node: node, act: {})).fittingSize
@@ -4467,6 +4478,17 @@ final class Bench {
                  "colour": group.colour ?? 0, "tabs": browser.tabs(in: group.id).map(Bench.short)] as [String: Any]
             }])
 
+        case "spreadGroups":
+            // A space's groups as its panel draws them (Browser.spreadGroups),
+            // an empty one too, which no file holds until a tab is in it.
+            // "space", the space's place from 1.
+            guard let index = request["space"] as? Int, browser.spaces.indices.contains(index - 1) else {
+                answer(["error": "spreadGroups needs a space number"]); return
+            }
+            answer(["groups": browser.spreadGroups(browser.spaces[index - 1].id).map {
+                ["id": $0.id.uuidString, "name": $0.name, "collapsed": $0.collapsed] as [String: Any]
+            }])
+
         case "tospace":
             // Move to Space from a tab's menu, to the Nth space. Test runs only.
             guard Store.testing else { answer(["error": "tospace only works on a --test run"]); return }
@@ -5548,6 +5570,91 @@ final class Bench {
             case "spread": browser.toggleSpacesSpread()
             // A panel dragged onto another's place (SpreadDrop): "from" and
             // "to", the spaces' places from 1.
+            // A panel's name double-clicked and typed over (SpreadPanel):
+            // "index", the space's place from 1, and "name".
+            case "spreadRename":
+                if let index = request["index"] as? Int, browser.spaces.indices.contains(index - 1) {
+                    browser.renameFromSpread(browser.spaces[index - 1].id, to: request["name"] as? String ?? "")
+                }
+            // A panel's icon double-clicked and one picked from its list
+            // (SpaceMenu.icons): "index", the space's place from 1, and
+            // "icon", the item's name as the list shows it.
+            case "spreadIcon":
+                if let index = request["index"] as? Int, browser.spaces.indices.contains(index - 1) {
+                    SpaceMenu.pickIcon(request["icon"] as? String ?? "", for: browser.spaces[index - 1], in: browser)
+                }
+            // A tab carried from one panel to another's (SpreadDrop): "from"
+            // and "to", the spaces' places from 1, and "tab", the tab's
+            // place on the "from" panel, from 1, blank tabs left out as the
+            // panel leaves them out.
+            case "spreadTab":
+                let spaces = browser.spaces
+                if let from = request["from"] as? Int, let to = request["to"] as? Int, let at = request["tab"] as? Int,
+                   spaces.indices.contains(from - 1), spaces.indices.contains(to - 1) {
+                    let source = spaces[from - 1].id
+                    let row = (source == browser.spaceID ? browser.tabs : browser.parked[source]?.tabs ?? []).filter { !$0.isBlank }
+                    if row.indices.contains(at - 1) {
+                        browser.moveFromSpread(row[at - 1].id, from: source, to: spaces[to - 1].id)
+                    }
+                }
+            // A tab carried over another on its own panel (SpreadDrop): "space",
+            // the space's place from 1, and "from" and "to", the two tabs'
+            // places on the panel, from 1, blank tabs left out.
+            case "spreadOrder":
+                let spaces = browser.spaces
+                if let index = request["space"] as? Int, spaces.indices.contains(index - 1),
+                   let from = request["from"] as? Int, let to = request["to"] as? Int {
+                    let space = spaces[index - 1].id
+                    let row = (space == browser.spaceID ? browser.tabs : browser.parked[space]?.tabs ?? []).filter { !$0.isBlank }
+                    if row.indices.contains(from - 1), row.indices.contains(to - 1) {
+                        browser.reorderInSpread(row[from - 1].id, onto: row[to - 1].id, in: space)
+                    }
+                }
+            // A tab's cross on its panel (SpreadRow): "space", the space's
+            // place from 1, and "tab", the tab's place on the panel, from 1,
+            // blank tabs left out.
+            case "spreadClose":
+                let spaces = browser.spaces
+                if let index = request["space"] as? Int, spaces.indices.contains(index - 1), let at = request["tab"] as? Int {
+                    let space = spaces[index - 1].id
+                    let row = (space == browser.spaceID ? browser.tabs : browser.parked[space]?.tabs ?? []).filter { !$0.isBlank }
+                    if row.indices.contains(at - 1) { browser.closeFromSpread(row[at - 1].id, in: space) }
+                }
+            // A space's groups on its panel (SpreadGroupHeading): "op" is
+            // add, rename ("name"), toggle, order (onto group "onto"), carry
+            // (to space "to"), or into, with "space" the space's
+            // place from 1 and "group" the group's place on the panel from 1;
+            // into carries tab "tab" of space "from" (places from 1, blanks
+            // left out) onto the group's heading.
+            case "spreadGroup":
+                let spaces = browser.spaces
+                guard let index = request["space"] as? Int, spaces.indices.contains(index - 1) else { break }
+                let space = spaces[index - 1].id
+                let groups = browser.spreadGroups(space)
+                let group = (request["group"] as? Int).flatMap { groups.indices.contains($0 - 1) ? groups[$0 - 1].id : nil }
+                switch request["op"] as? String {
+                case "add": browser.addGroupInSpread(space)
+                case "rename": if let group { browser.renameGroupInSpread(group, in: space, to: request["name"] as? String ?? "") }
+                case "toggle": if let group { browser.toggleGroupInSpread(group, in: space) }
+                // Its heading carried along its own panel onto group "onto"'s
+                // (place on the panel from 1).
+                case "order":
+                    if let group, let onto = request["onto"] as? Int, groups.indices.contains(onto - 1) {
+                        browser.reorderGroupInSpread(group, onto: groups[onto - 1].id, in: space)
+                    }
+                // Its heading carried onto space "to"'s panel (place from 1).
+                case "carry":
+                    if let group, let to = request["to"] as? Int, spaces.indices.contains(to - 1) {
+                        browser.moveGroup(group, from: space, toSpace: spaces[to - 1].id)
+                    }
+                case "into":
+                    if let group, let from = request["from"] as? Int, spaces.indices.contains(from - 1), let at = request["tab"] as? Int {
+                        let source = spaces[from - 1].id
+                        let row = (source == browser.spaceID ? browser.tabs : browser.parked[source]?.tabs ?? []).filter { !$0.isBlank }
+                        if row.indices.contains(at - 1) { browser.groupFromSpread(row[at - 1].id, from: source, into: group, in: space) }
+                    }
+                default: break
+                }
             case "spreadMove":
                 let spaces = browser.spaces
                 if let from = request["from"] as? Int, let to = request["to"] as? Int,
@@ -6192,7 +6299,9 @@ final class Bench {
                 let parent = named("in")?.id
                 Task { @MainActor in
                     switch await Feed.load(url) {
-                    case .success(let read): answer(state(["made": browser.newLiveFolder(read, in: parent).uuidString]))
+                    case .success(let read):
+                        if let made = browser.newLiveFolder(read, in: parent) { answer(state(["made": made.uuidString])) }
+                        else { answer(state(["error": "a private window keeps no folders"])) }
                     case .failure(let problem): answer(state(["error": problem.said(url)]))
                     }
                 }
@@ -6493,9 +6602,16 @@ final class Bench {
                 "swipe": Double(browser.spaceSwipe),
                 // Each space off screen as a swipe draws it passing by
                 // (Parked.drawn): its groups, folded or not, and their tabs.
-                "drawn": Dictionary(uniqueKeysWithValues: browser.parked.map { id, row in
+                // And its pins, each the page that comes in with the space
+                // when the same tab is used across spaces (arrivingRow), with
+                // what its square draws of it: dimmed asleep, and its count.
+                "drawn": Dictionary(uniqueKeysWithValues: browser.parked.keys.map { id in
+                    let row = browser.arrivingRow(id)
                     let (groups, loose) = row.drawn(groupsOn: browser.prefs.usesTabGroups, splitView: browser.prefs.splitView)
                     return (browser.spaces.first { $0.id == id }?.name ?? id.uuidString, [
+                        "pins": row.tabs.filter { $0.pin != nil }.map {
+                            ["id": Bench.short($0), "asleep": $0.asleep, "unread": $0.unread ?? ""] as [String: Any]
+                        },
                         "groups": groups.map { ["name": $0.group.name, "collapsed": $0.group.collapsed,
                                                 "tabs": $0.tabs.map(Bench.short)] as [String: Any] },
                         "loose": loose.map(Bench.short),
@@ -6560,6 +6676,16 @@ final class Bench {
             if let on = request["hidden"] as? Bool { browser.reviewing = on }
             // Hide Elements, on or off, as ⇧⌘H turns it (Browser.toggleHiding).
             if let on = request["hiding"] as? Bool, on != browser.veiling { browser.toggleHiding() }
+            // Hidden on This Site's rows, as the pointer and the buttons use
+            // them: resting on a row (and leaving), Restore, Restore all.
+            if let selector = request["hiddenPeek"] as? String, let veil = browser.hereVeils.first(where: { $0.selector == selector }) {
+                browser.peek(veil)
+            }
+            if request["hiddenLeave"] as? Bool == true { browser.stopPeeking() }
+            if let selector = request["hiddenRestore"] as? String, let veil = browser.hereVeils.first(where: { $0.selector == selector }) {
+                browser.restore(veil)
+            }
+            if request["hiddenRestoreAll"] as? Bool == true { browser.restoreAll() }
             if let look = (request["look"] as? String).flatMap(Look.init) { browser.prefs.look = look }
             if let side = request["side"] as? String {
                 guard let position = SidebarPosition(rawValue: side) else {
@@ -7023,6 +7149,11 @@ final class Bench {
 
         case "newTab":
             reply(["resultID": Bench.short(browser.newTab())])
+
+        case "launch":
+            // ⌘T as the key asks for it, the floating field and all.
+            browser.launch()
+            reply()
 
         case "reopen":
             browser.reopen()

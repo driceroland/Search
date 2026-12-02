@@ -82,6 +82,9 @@ final class ICloudSyncTests: XCTestCase {
         func adopt(pins: [PinDef], space: UUID) { pinList[space] = pins; adopted.append("pins") }
         func pinFolders(_ space: UUID) -> [PinFolder] { folderList[space] ?? [] }
         func adopt(pinFolders: [PinFolder], space: UUID) { folderList[space] = PinTree.sanitized(pinFolders); adopted.append("folders") }
+        /// Pinned rows, as MacSide.showRows: on unless chosen either way.
+        var rows: Bool? = nil
+        func showRows() { if rows == nil { rows = true } }
         func bookmarks() -> [Bookmark] { marks }
         func adopt(bookmarks: [Bookmark]) { marks = bookmarks; adopted.append("bookmarks") }
         func settings() -> SharedSettings { shared }
@@ -1306,16 +1309,143 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertEqual(names(m.b), ["Office"])
         XCTAssertEqual(m.b.pins(first).count, 2, "no pin lost")
         XCTAssertNil(folderOf(m.b, "l"))
-        // The last folder deleted: the record says none.
+        // The last folder deleted: the record says none, and B, which has
+        // it, keeps it and puts it back (idea 1608, as pins do, #1764).
         m.a.folderList[first] = []
         m.sa.publish()
         try await relay(m.sa, m.ea, to: m.eb)
-        XCTAssertEqual(names(m.b), [])
+        XCTAssertEqual(names(m.b), ["Office"])
+        try await relay(m.sb, m.eb, to: m.ea)
+        XCTAssertEqual(names(m.a), ["Office"])
         // And B's own change goes the other way.
-        m.b.folderList[first] = [PinFolder(id: UUID(), name: "From B")]
+        m.b.folderList[first]!.append(PinFolder(id: UUID(), name: "From B"))
+        m.sb.publish()
+        // Later than the put-back's stamp, which may be a millisecond ahead.
+        try await relay(m.sb, m.eb, to: m.ea, at: Date().addingTimeInterval(1))
+        XCTAssertEqual(names(m.a), ["Office", "From B"])
+    }
+
+    // MARK: - folders never lost to another device's list (ideas 1457, 1608)
+
+    /// Idea 1457, 1 Dec: the Mac mini's folders of 3–5 rows came to a new
+    /// MacBook as loose squares. The folders and each pin's folder come
+    /// whole; and the MacBook, whose pinned rows were never switched, shows
+    /// them as rows, so the folders are drawn.
+    func testTheMacMinisFoldersReachAFreshMacBookWholeAndAsRows() async throws {
+        let mini = FakeMac(), em = FakeEngine()
+        var folders: [PinFolder] = []
+        var pins: [PinDef] = []
+        for name in ["Tech", "News", "Football", "Books", "Entertainment", "Finance"] {
+            let id = UUID()
+            folders.append(PinFolder(id: id, name: name))
+            for n in 0..<4 { pins.append(row("\(name)\(n)", in: id)) }
+        }
+        mini.folderList[first] = folders
+        mini.pinList[first] = [pin("I", "https://instagram.example/")] + pins
+        let sm = await joined(mini, em)
+        let book = FakeMac(), eb = FakeEngine()
+        for key in Array(NSOrderedSet(array: em.saved)) as! [String] {
+            if let out = sm.outgoing(key) { eb.cloud.append((key, out.data, out.at)) }
+        }
+        let other = "\(suite!)-book"
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: other) }
+        let sb = make(book, eb, defaults: UserDefaults(suiteName: other))
+        sb.turnOn()
+        await sb.join()
+        XCTAssertEqual(names(book), names(mini), "every folder came")
+        XCTAssertEqual(book.pins(first).map(\.folder), mini.pins(first).map(\.folder), "each pin in its folder")
+        XCTAssertEqual(book.pins(first).map(\.listed), mini.pins(first).map(\.listed), "rows stay rows, squares squares")
+        XCTAssertEqual(book.rows, true, "pinned rows shown, so the folders are drawn")
+        XCTAssertEqual(Set(PinTree.lines(pins: book.pins(first).filter { $0.listed == true }.map { ($0.id, $0.folder) },
+                                         folders: book.pinFolders(first)).compactMap { line -> Int? in
+            if case .pin(_, let depth) = line { return depth }
+            return nil
+        }), [1], "drawn inside their folders, none loose")
+        // And what the MacBook sent at its join changes nothing on the mini.
+        XCTAssertFalse(eb.saved.contains(ICloudMerge.foldersKey(first)), "nothing to send back")
+        XCTAssertFalse(eb.saved.contains("pins.\(first.uuidString)"))
+    }
+
+    func testRowsSwitchedOffByHandStayOff() async throws {
+        let mac = FakeMac(), engine = FakeEngine()
+        mac.rows = false
+        engine.cloud = [("pins.\(first.uuidString)", json([row("r", in: nil)]), Date())]
+        _ = await joined(mac, engine)
+        XCTAssertEqual(mac.rows, false)
+    }
+
+    func testSquaresAloneSwitchNoRowsOn() async throws {
+        let squares = FakeMac(), engine = FakeEngine()
+        engine.cloud = [("pins.\(first.uuidString)", json([pin("s", "https://s.example/")]), Date())]
+        _ = await joined(squares, engine)
+        XCTAssertNil(squares.rows, "squares alone switch nothing")
+    }
+
+    /// Idea 1608: a Mac whose own folders list is empty (a file that didn't
+    /// read, a list not come yet) sends `[]` over the folders record. The
+    /// Mac with the folders kept taking it, and its pins were left flat.
+    func testAnEmptyFoldersListFromAnotherMacNeverErasesOurs() async throws {
+        let m = try await twoMacs()
+        m.b.folderList[first] = []
+        m.sb.publish()
+        XCTAssertTrue(m.eb.saved.contains(ICloudMerge.foldersKey(first)), "B's empty list goes up, as it did")
+        try await relay(m.sb, m.eb, to: m.ea)
+        XCTAssertEqual(names(m.a), ["Work"], "A keeps its folder")
+        XCTAssertEqual(folderOf(m.a, "w"), "Work", "and its pin is still in it")
+        XCTAssertTrue(m.ea.saved.contains(ICloudMerge.foldersKey(first)), "and puts it back")
+        try await relay(m.sa, m.ea, to: m.eb)
+        XCTAssertEqual(names(m.b), ["Work"], "B gets it back")
+    }
+
+    func testSeveralFoldersGoneAtOnceAreKeptButOneDeletedStillCarries() async throws {
+        let m = try await twoMacs()
+        let more = [PinFolder(id: UUID(), name: "Two"), PinFolder(id: UUID(), name: "Three")]
+        m.a.folderList[first]! += more
+        m.sa.publish()
+        try await relay(m.sa, m.ea, to: m.eb)
+        XCTAssertEqual(names(m.b), ["Work", "Two", "Three"])
+        // B's list loses two at once: refused on A.
+        m.b.folderList[first] = [more[1]]
         m.sb.publish()
         try await relay(m.sb, m.eb, to: m.ea)
-        XCTAssertEqual(names(m.a), ["From B"])
+        XCTAssertEqual(names(m.a), ["Work", "Two", "Three"])
+        try await relay(m.sa, m.ea, to: m.eb)
+        XCTAssertEqual(names(m.b), ["Work", "Two", "Three"], "and B has them back")
+        // One deleted on B: carried.
+        m.b.folderList[first]!.removeAll { $0.name == "Two" }
+        m.sb.publish()
+        try await relay(m.sb, m.eb, to: m.ea, at: Date().addingTimeInterval(1))
+        XCTAssertEqual(names(m.a), ["Work", "Three"])
+    }
+
+    /// Joining over an iCloud copy of the same pins that has them loose
+    /// (written by a device that doesn't know folders, or had them flat):
+    /// the pins here keep their folders and rows.
+    func testJoiningOverAFlatCopyOfOurPinsKeepsTheirFolders() async throws {
+        let mac = FakeMac(), engine = FakeEngine()
+        let work = UUID()
+        let w = row("w", in: work), v = row("v", in: work)
+        mac.folderList[first] = [PinFolder(id: work, name: "Work")]
+        mac.pinList[first] = [w, v]
+        var flatW = w, flatV = v
+        flatW.listed = nil; flatW.folder = nil
+        flatV.listed = nil; flatV.folder = nil
+        flatV.id = UUID()  // the same page pinned elsewhere: matched by address
+        engine.cloud = [("pins.\(first.uuidString)", json([flatW, flatV]), Date())]
+        _ = await joined(mac, engine)
+        XCTAssertEqual(mac.pins(first).count, 2)
+        XCTAssertEqual(mac.pins(first).map(\.folder), [work, work], "both still in Work")
+        XCTAssertEqual(mac.pins(first).map(\.listed), [true, true])
+        XCTAssertEqual(names(mac), ["Work"])
+    }
+
+    func testDropsFoldersOnlyForAllOrSeveral() {
+        let a = PinFolder(id: UUID(), name: "A"), b = PinFolder(id: UUID(), name: "B"), c = PinFolder(id: UUID(), name: "C")
+        XCTAssertTrue(ICloudMerge.dropsFolders(theirs: [], mine: [a]))
+        XCTAssertTrue(ICloudMerge.dropsFolders(theirs: [c], mine: [a, b, c]))
+        XCTAssertFalse(ICloudMerge.dropsFolders(theirs: [a, b], mine: [a, b, c]))
+        XCTAssertFalse(ICloudMerge.dropsFolders(theirs: [a, b, c], mine: [a]))
+        XCTAssertFalse(ICloudMerge.dropsFolders(theirs: [], mine: []))
     }
 
     func testPinsThatComeBeforeTheirFolderWaitForIt() async throws {

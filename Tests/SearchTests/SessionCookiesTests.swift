@@ -71,8 +71,65 @@ final class SessionCookiesTests: XCTestCase {
         // Set this run already, or kept by WebKit with an expiry: newer than the file.
         let present = [cookie("sid", expires: Date().addingTimeInterval(86400)), cookie("theme", domain: "EXAMPLE.com")]
         let restored = SavedCookies.missing(back, from: present)
-        XCTAssertEqual(restored.map { "\($0.name)@\($0.domain)\($0.path)" }, ["sid@example.com/app", "sid@other.com/"])
+        // sid on /app would go out beside the jar's sid on / (#1953).
+        XCTAssertEqual(restored.map { "\($0.name)@\($0.domain)\($0.path)" }, ["sid@other.com/"])
         XCTAssertEqual(SavedCookies.missing(back, from: []).count, back.count, "an empty jar takes everything back")
+    }
+
+    /// #1953: a sign-in the site rotates lives in the jar with an expiry;
+    /// a session copy of the same name from the file, on the same site in
+    /// another spelling, isn't set back beside it, where its older value
+    /// would go out too. Synthetic names and values only.
+    func testAStaleCopyNeverGoesOutBesideTheJarsOwn() {
+        let later = Date().addingTimeInterval(400 * 86400)
+        let present = [
+            cookie("ROT", expires: later, secure: true, domain: ".video.test"),
+            cookie("ROTCC", expires: later, domain: ".accounts.test"),
+            cookie("pref", expires: later, domain: "shop.test", path: "/"),
+        ]
+        let back = [
+            cookie("ROT", secure: true, domain: "video.test"),             // host-only spelling of the same site
+            cookie("ROT", secure: true, domain: "www.video.test"),         // a host under the jar's domain
+            cookie("ROTCC", domain: ".accounts.test", path: "/signin"),    // a path under the jar's
+            cookie("ROTCC", domain: ".ACCOUNTS.test"),                     // case
+            cookie("pref", domain: "shop.test", path: "/cart"),            // under / on the same host
+            cookie("ROT", domain: "othervideo.test"),                      // not under video.test: another site
+            cookie("pref", domain: "shop.test.example"),                   // not under shop.test
+            cookie("visit", domain: ".video.test"),                        // a name the jar hasn't
+        ]
+        let restored = SavedCookies.missing(back, from: present).map { "\($0.name)@\($0.domain)\($0.path)" }
+        XCTAssertEqual(restored, ["ROT@othervideo.test/", "pref@shop.test.example/", "visit@.video.test/"])
+    }
+
+    /// Paths side by side are two cookies; one under the other is one.
+    func testCookiesGoOutTogetherOnlyWhereTheyOverlap() {
+        XCTAssertFalse(SavedCookies.sentTogether(cookie("a", path: "/one"), cookie("a", path: "/two")))
+        XCTAssertFalse(SavedCookies.sentTogether(cookie("a", path: "/app"), cookie("a", path: "/application")),
+                       "/application isn't under /app")
+        XCTAssertTrue(SavedCookies.sentTogether(cookie("a", path: "/app"), cookie("a", path: "/app/inbox")))
+        XCTAssertTrue(SavedCookies.sentTogether(cookie("a", path: ""), cookie("a", path: "/x")), "no path is /")
+        XCTAssertTrue(SavedCookies.sentTogether(cookie("a", domain: "a.b.test"), cookie("a", domain: ".test")))
+        XCTAssertFalse(SavedCookies.sentTogether(cookie("a", domain: "b.test"), cookie("a", domain: "ab.test")))
+    }
+
+    /// A page waits for the cookies of the last run a moment, never long
+    /// (#1953).
+    func testAPageWaitsForTheRestoreASecondAtMost() {
+        XCTAssertGreaterThan(SessionCookies.restoreWait, 0)
+        XCTAssertLessThanOrEqual(SessionCookies.restoreWait, 1)
+    }
+
+    /// A page arriving while a restore is under way waits only what is
+    /// left of the second since the restore began, not a second of its own:
+    /// a stalled restore holds every page up a second in all, no more.
+    func testPagesWaitOnlyWhatIsLeftOfTheRestoresSecond() {
+        let since = Date(timeIntervalSince1970: 1_000)
+        let w = SessionCookies.restoreWait
+        XCTAssertEqual(CookieRestores.wait(since: since, now: since), w, accuracy: 0.001)
+        XCTAssertEqual(CookieRestores.wait(since: since, now: since.addingTimeInterval(w * 0.75)), w * 0.25, accuracy: 0.001)
+        XCTAssertEqual(CookieRestores.wait(since: since, now: since.addingTimeInterval(w)), 0)
+        XCTAssertEqual(CookieRestores.wait(since: since, now: since.addingTimeInterval(60)), 0, "long past: at once")
+        XCTAssertEqual(CookieRestores.wait(since: since, now: since.addingTimeInterval(-30)), w, "a clock set back: a second at most")
     }
 
     func testAStoreIsReadForAMinuteAfterActivity() {
@@ -120,5 +177,69 @@ final class SessionCookiesTests: XCTestCase {
         XCTAssertFalse(restores.busy("a"))
         restores.end("a")
         XCTAssertEqual(restores, CookieRestores(), "an extra end leaves nothing behind")
+    }
+
+    /// A scroll arms the stores once a second at most, however many events
+    /// it sends; a clock set back doesn't stop it (idea 1518).
+    func testAScrollArmsOnceASecond() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        XCTAssertTrue(CookiePolls.scrollArms(last: nil, now: start))
+        XCTAssertFalse(CookiePolls.scrollArms(last: start, now: start.addingTimeInterval(0.01)))
+        XCTAssertFalse(CookiePolls.scrollArms(last: start, now: start.addingTimeInterval(0.99)))
+        XCTAssertTrue(CookiePolls.scrollArms(last: start, now: start.addingTimeInterval(CookiePolls.scrollEvery)))
+        XCTAssertTrue(CookiePolls.scrollArms(last: start, now: start.addingTimeInterval(-5)))
+    }
+
+    /// The read at quit has longer than a second on a slow Mac, and still
+    /// can't keep Search open for long (idea 1518).
+    func testTheQuitReadWaitsAFewSecondsAtMost() {
+        XCTAssertGreaterThanOrEqual(SessionCookies.quitLimit, 2)
+        XCTAssertLessThanOrEqual(SessionCookies.quitLimit, 5)
+    }
+
+    /// A write that can't be made says so, leaves the file as it was and
+    /// nothing half-written beside it; one that can puts the file in place
+    /// for this user alone (idea 1518).
+    func testAFailedWriteIsReportedAndLeavesNothing() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("session-cookies-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let target = folder.appendingPathComponent("session-cookies-test.json")
+        let one = SavedCookies.keeping([cookie("sid")], at: Date(timeIntervalSince1970: 100))
+        XCTAssertTrue(SessionCookies.write(one, to: target))
+        let mode = try FileManager.default.attributesOfItem(atPath: target.path)[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o600)
+        XCTAssertEqual(try JSONDecoder().decode(SavedCookies.self, from: Data(contentsOf: target)), one)
+
+        // The folder can't be written to, as a full disk can't.
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        let two = SavedCookies.keeping([cookie("sid"), cookie("other")], at: Date(timeIntervalSince1970: 200))
+        XCTAssertFalse(SessionCookies.write(two, to: target), "a failed write is not taken as written")
+        XCTAssertEqual(try JSONDecoder().decode(SavedCookies.self, from: Data(contentsOf: target)), one, "the file is as it was")
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        XCTAssertEqual(names, ["session-cookies-test.json"], "nothing half-written beside it")
+    }
+
+    /// A write that keeps failing is tried later and later, five minutes
+    /// apart at most, not every 5 s for as long as Search runs; one that
+    /// works starts over, for that store alone (idea 1518).
+    func testFailedWritesBackOff() {
+        var retries = CookieWriteRetries()
+        let delays = (0..<10).map { _ in retries.failed("a") }
+        XCTAssertEqual(Array(delays.prefix(4)), [5, 10, 20, 40])
+        XCTAssertEqual(delays.last, CookieWriteRetries.most)
+        XCTAssertEqual(delays, delays.sorted(), "never sooner than the try before")
+        XCTAssertLessThanOrEqual(delays.max() ?? 0, 300)
+        XCTAssertEqual(CookieWriteRetries.delay(after: 10_000), CookieWriteRetries.most, "no overflow however long the disk stays full")
+
+        XCTAssertEqual(retries.failed("b"), 5, "another store starts at the first delay")
+        retries.succeeded("a")
+        XCTAssertEqual(retries.failed("a"), 5, "a write that worked starts over")
+        retries.succeeded("a")
+        retries.succeeded("b")
+        XCTAssertEqual(retries, CookieWriteRetries(), "nothing left behind")
     }
 }

@@ -172,6 +172,46 @@ final class IconColumnTests: XCTestCase {
         XCTAssertFalse(browser.tabs.contains { $0.id == tab.id })
     }
 
+    /// Close button in the middle of the icon (#1972): off unless turned
+    /// on; on, the tab you're on closes from a click in the middle at once,
+    /// with no dwell, and the corner no longer closes it.
+    func testCloseButtonInTheMiddleWhenTurnedOn() async throws {
+        XCTAssertFalse(Preferences().iconCrossInMiddle, "off unless turned on")
+        let browser = makeBrowser(count: 3)
+        let previous = browser.prefs.iconCrossInMiddle
+        defer { browser.prefs.iconCrossInMiddle = previous }
+        browser.prefs.iconCrossInMiddle = true
+        let tab = try XCTUnwrap(browser.active)
+        let window = makeWindow(browser)
+        try await settle()
+        let frame = try XCTUnwrap(IconTiles.frames[tab.id])
+        // A background tile's middle picks it, and never closes it.
+        let other = browser.tabs[0]
+        Bench.hoverRows[other.id]?(true)
+        try await click(try XCTUnwrap(IconTiles.frames[other.id]), in: window)
+        XCTAssertEqual(browser.activeID, other.id)
+        XCTAssertEqual(browser.tabs.count, 3, "the selecting click must not also close the tab")
+        if browser.editing { browser.edit() }
+        Bench.hoverRows[other.id]?(false)
+        browser.select(tab)
+        try await settle()
+        // The corner is the tile's again: nothing closes there.
+        Bench.hoverRows[tab.id]?(true)
+        try await Task.sleep(for: .milliseconds(700))
+        try await click(corner(frame), in: window)
+        XCTAssertTrue(browser.tabs.contains { $0.id == tab.id }, "no corner cross")
+        if browser.editing { browser.edit() }
+        // The middle closes at once, with no dwell, and no field opens.
+        Bench.hoverRows[tab.id]?(false)
+        Bench.hoverRows[tab.id]?(true)
+        try await settle()
+        try await click(frame, in: window)
+        XCTAssertFalse(browser.tabs.contains { $0.id == tab.id })
+        XCTAssertEqual(browser.tabs.count, 2)
+        XCTAssertNil(browser.editingTab)
+        _ = window
+    }
+
     func testHoveredSplitHalfClosesOnlyFocusedPage() async throws {
         let browser = makeBrowser(count: 3, split: true)
         let left = browser.tabs[1], right = browser.tabs[2]

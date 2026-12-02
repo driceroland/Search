@@ -237,6 +237,13 @@ private struct KeyBox: View {
         store.assign(combo, to: id)
         stop()
         if let other { browser.announce("\(combo.display) moved from \(other.title)") }
+        // A key macOS keeps for itself, as Spotlight's ⌘Space, reaches
+        // Search only while macOS lets go of it (#1956): said, not refused.
+        if HotKey.usedByMacOS(code: event.keyCode, modifiers: HotKey.modifiers(of: combo)) {
+            browser.announce("macOS uses \(combo.display) too: change it in System Settings › Keyboard › Keyboard Shortcuts")
+        } else if combo == KeyCombo("space") {
+            browser.announce("⌘Space is yours while Spotlight doesn’t use it")
+        }
     }
 
     /// Why that key won't do, for a moment, still listening.

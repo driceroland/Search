@@ -48,8 +48,11 @@ final class LauncherTests: XCTestCase {
         XCTAssertEqual(LauncherKey.suggested.code, UInt16(kVK_Space))
         XCTAssertTrue(LauncherKey.suggested.combo.isUsable)
         XCTAssertFalse(KeyCombo.isReserved(LauncherKey.suggested.combo))
-        // Spotlight's own, without ⇧, never is.
-        XCTAssertTrue(KeyCombo.isReserved(KeyCombo("space")))
+        XCTAssertTrue(LauncherKey.allows(LauncherKey.suggested.combo))
+        // Spotlight's own, without ⇧, never is the launcher's (a command
+        // inside Search may have it, #1956), nor an extension's.
+        XCTAssertFalse(LauncherKey.allows(KeyCombo("space")))
+        XCTAssertTrue(KeyCombo.isBrowserOnly(KeyCombo("space")))
     }
 
     func testCarbonGetsTheModifiersHeld() {
@@ -97,6 +100,21 @@ final class LauncherTests: XCTestCase {
         XCTAssertFalse(Launcher.standsAside(active: true, windowShowing: false, little: true))
         XCTAssertFalse(Launcher.standsAside(active: false, windowShowing: true, little: true))
         XCTAssertTrue(Launcher.standsAside(active: true, windowShowing: true, little: false))
+    }
+
+    /// Also with Search in front (#1970): off unless turned on, and on, the
+    /// key is the launcher's with a window of Search's in front as well.
+    func testAlsoWithSearchInFrontIsOffUnlessTurnedOn() {
+        XCTAssertFalse(Preferences().launcherInSearch)
+        let prefs = Shared.prefs
+        let saved = (prefs.launcher, prefs.launcherKey, prefs.launcherLittle, prefs.launcherInSearch)
+        defer { (prefs.launcher, prefs.launcherKey, prefs.launcherLittle, prefs.launcherInSearch) = saved }
+        prefs.launcherLittle = false
+        prefs.launcherInSearch = true
+        XCTAssertTrue(Preferences().launcherInSearch, "kept")
+        XCTAssertFalse(Launcher.standsAside(active: true, windowShowing: true,
+                                            little: prefs.launcherLittle || prefs.launcherInSearch))
+        XCTAssertTrue(SettingsIndex.find("also with search in front").contains { $0.id == "launcher.inSearch" && $0.within == "launcher.on" })
     }
 
     /// Escape gives the app the field came up over its place in front back;

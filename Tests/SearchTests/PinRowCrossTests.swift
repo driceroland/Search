@@ -58,4 +58,97 @@ final class PinRowCrossTests: XCTestCase {
         XCTAssertNotEqual(back.id, kept.id)
         XCTAssertNil(back.pin, "As a tab, not a pin")
     }
+
+    func testCloseTabDisabledOnAlreadyAsleepPins() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let browser = Browser(record: WindowRecord())
+        let savedGoHome = browser.prefs.pinsGoHome
+        let savedPeek = browser.prefs.pinsPeek
+        browser.prefs.pinsGoHome = false
+        browser.prefs.pinsPeek = false
+        defer {
+            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            browser.prefs.pinsGoHome = savedGoHome
+            browser.prefs.pinsPeek = savedPeek
+            browser.closeAll()
+            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+        }
+
+        browser.tabs.last?.restore(url: URL(string: "https://one.example/")!, title: "One")
+        browser.newTab()
+        browser.tabs.last?.restore(url: URL(string: "https://two.example/")!, title: "Two")
+        let loose = browser.tabs[0], pin = browser.tabs[1]
+        loose.wake()
+        pin.wake()
+        browser.pin(pin, listed: true)
+
+        // Awake pin and loose tabs (even asleep) can be closed.
+        XCTAssertTrue(browser.canClose(loose))
+        XCTAssertTrue(browser.canClose(pin))
+        loose.rest()
+        XCTAssertTrue(loose.asleep)
+        XCTAssertTrue(browser.canClose(loose), "Closing an asleep loose tab deletes it")
+
+        // Putting the pin down leaves nothing left for Close Tab to do (#1914).
+        browser.close(pin)
+        XCTAssertTrue(pin.asleep)
+        XCTAssertFalse(browser.canClose(pin), "Close Tab is disabled on an already-asleep pin")
+
+        // If pinsGoHome is on and an asleep pin wandered off its pinned address,
+        // Close Tab still has work to do (resetting it home) until it is back home.
+        browser.prefs.pinsGoHome = true
+        pin.setAddressOptimistically(URL(string: "https://two.example/article")!)
+        XCTAssertTrue(pin.asleep)
+        XCTAssertTrue(browser.canClose(pin))
+        browser.close(pin)
+        XCTAssertFalse(browser.canClose(pin), "Once back at its pinned address, Close Tab disables again")
+    }
+
+    func testCloseTabRespectsPinnedSplitPartnerState() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let browser = Browser(record: WindowRecord())
+        let savedSplit = browser.prefs.splitView
+        let savedGoHome = browser.prefs.pinsGoHome
+        let savedPeek = browser.prefs.pinsPeek
+        browser.prefs.splitView = true
+        browser.prefs.pinsGoHome = false
+        browser.prefs.pinsPeek = false
+        defer {
+            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            browser.prefs.splitView = savedSplit
+            browser.prefs.pinsGoHome = savedGoHome
+            browser.prefs.pinsPeek = savedPeek
+            browser.closeAll()
+            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+        }
+
+        browser.tabs.last?.restore(url: URL(string: "https://left.example/")!, title: "Left")
+        browser.newTab()
+        browser.tabs.last?.restore(url: URL(string: "https://right.example/")!, title: "Right")
+        browser.newTab()
+        browser.tabs.last?.restore(url: URL(string: "https://other.example/")!, title: "Other")
+        let left = browser.tabs[0], right = browser.tabs[1]
+        _ = left.web
+        _ = right.web
+        browser.pair(left, with: right, onLeft: false)
+        browser.pin(left)
+        XCTAssertNotNil(browser.pinnedPair(of: left))
+
+        // If one side of a pinned pair is asleep while the partner is awake,
+        // Close Tab still puts the awake partner down.
+        left.rest()
+        XCTAssertTrue(left.asleep)
+        XCTAssertFalse(right.asleep)
+        XCTAssertTrue(browser.canClose(left))
+        XCTAssertTrue(browser.canClose(right))
+
+        // Once the whole pair is put down, Close Tab disables on both sides.
+        browser.close(left)
+        XCTAssertTrue(left.asleep)
+        XCTAssertTrue(right.asleep)
+        XCTAssertFalse(browser.canClose(left))
+        XCTAssertFalse(browser.canClose(right))
+    }
 }

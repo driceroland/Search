@@ -30,8 +30,9 @@ enum PinRowLine: Identifiable {
 }
 
 extension Browser {
-    /// This space's pin folders.
-    var pinFolders: [PinFolder] { PinFolders.folders(spaceID) }
+    /// This space's pin folders. None in a private window, which keeps no
+    /// pins: its home space's folders showed there, empty (#1930).
+    var pinFolders: [PinFolder] { privateWindow ? [] : PinFolders.folders(spaceID) }
 
     /// Whether the pinned rows are drawn in folders now: the switch on, the
     /// rows shown, and a folder to draw. With none, the rows are drawn as
@@ -94,6 +95,9 @@ extension Browser {
     }
 
     private func savePinFolders(_ folders: [PinFolder]) {
+        // A private window sees none (pinFolders), so whatever it would
+        // write is the home space's folders less all of them.
+        guard !privateWindow else { return }
         objectWillChange.send()
         PinFolders.set(spaceID, folders, from: self)
     }
@@ -111,6 +115,7 @@ extension Browser {
     @discardableResult
     func newPinFolder(named name: String = "New Folder", in parent: UUID? = nil, holding tab: Tab? = nil,
                       rename: Bool = true) -> UUID? {
+        guard !privateWindow else { return nil }
         var folders = pinFolders
         if let tab, !takesFolder(tab) { return nil }
         let asked = parent != nil

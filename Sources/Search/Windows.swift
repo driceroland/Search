@@ -35,6 +35,8 @@ struct WindowRecord: Codable {
     /// Its column, or the strip across the top, folded away with ⌘S (see
     /// Fold.swift). Nil, as in any line written before it was kept: shown.
     var folded: Bool?
+    /// Last space holding this window’s shared pin pages while a separate sign-in space is open.
+    var sharedPinOwner: UUID?
 
     init(space: UUID = Space.firstID) { self.space = space }
 
@@ -46,6 +48,7 @@ struct WindowRecord: Codable {
         rows = (try? values.decode([String: Session.Shape].self, forKey: .rows)) ?? [:]
         merge = try? values.decode(UUID.self, forKey: .merge)
         tucked = try? values.decode(Bool.self, forKey: .tucked)
+        sharedPinOwner = try? values.decode(UUID.self, forKey: .sharedPinOwner)
         folded = try? values.decode(Bool.self, forKey: .folded)
     }
 
@@ -228,14 +231,30 @@ enum Browsers {
         return made
     }
 
-    /// ⌘N. A window that is closed but kept — the last one, closed with the
-    /// app running — comes back first, as a window always did; otherwise a
-    /// new one, with one empty tab, in the space of the window in front.
+    /// ⌘N. With Settings › Tabs › New tabs are private, as Safari's New
+    /// windows open with a private window: the private window, when private
+    /// tabs have one of their own; otherwise the regular window below, with
+    /// a private tab in front.
     static func newWindow() {
-        if bringBack() { return }
+        let prefs = Shared.prefs
+        if prefs.newTabsArePrivate, prefs.privateTabsInSeparateWindow {
+            let profile = front?.profileID ?? Spaces.profile(of: Spaces.current)
+            privateWindow(profile: profile) { $0.newShyTab() }
+            return
+        }
+        let window = regularWindowForNew()
+        if prefs.newTabsArePrivate { window?.beginPrivate() }
+    }
+
+    /// ⌘N's regular window. One that is closed but kept — the last one,
+    /// closed with the app running — comes back first, with its tabs, as a
+    /// window always did; otherwise a new one, with one empty tab, in the
+    /// space of the window in front.
+    private static func regularWindowForNew() -> Browser? {
+        if bringBack() { return front }
         if let kept = all.first(where: { !$0.isOpen && !$0.tucked }) {
             show(kept)
-            return
+            return kept
         }
         // Folded or not as the window it came from, as in Safari and Arc.
         // From a private window, in the space you were last in.
@@ -243,6 +262,12 @@ enum Browsers {
         if front?.isPopup == false, front?.folded == true { fresh.folded = true }
         let browser = Browser(record: fresh)
         open(browser, frame: nil)
+        return browser
+    }
+
+    /// The window whose row holds the tab.
+    static func holding(_ tab: Tab) -> Browser? {
+        all.first { browser in browser.tabs.contains { $0.id == tab.id } }
     }
 
     /// Brings a browser's window on screen, the scene's included.
@@ -652,6 +677,8 @@ enum Browsers {
     /// oldest, or when it is going away — its rows.
     static func record(of browser: Browser, rows: Bool, keeping: Bool = false) -> WindowRecord {
         var record = browser.record
+        record.sharedPinOwner = browser.prefs.reusesSharedPins
+            ? browser.sharedPinOwner : nil
         record.space = browser.spaceID
         if let window = browser.window { record.frame = NSStringFromRect(window.frame) }
         if rows { record.rows = browser.allRows(keeping: keeping) }

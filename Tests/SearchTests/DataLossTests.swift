@@ -207,6 +207,28 @@ final class DataLossTests: XCTestCase {
         XCTAssertEqual(Pins.decode(try Data(contentsOf: file))?.bySpace[space], [pin])
     }
 
+    /// Idea 1608: pin-folders.json gone (not unreadable: gone) while its
+    /// copies are kept. It was read as no folders, every pin drawn loose,
+    /// and the next change wrote that over: brought back, as pins.json is.
+    func testPinFoldersGoneComeBackFromTheirCopy() throws {
+        let file = Store.file("pin-folders.json")
+        let had = try? Data(contentsOf: file)
+        defer { if let had { try? had.write(to: file) } else { try? files.removeItem(at: file) } }
+        let space = UUID()
+        let work = PinFolder(id: UUID(), name: "Work"), news = PinFolder(id: UUID(), name: "News", collapsed: true)
+        let good = try XCTUnwrap(PinFolders.encode([space: [work, news]]))
+        try good.write(to: file)
+        Backups.wrote(file, good)
+        try files.removeItem(at: file)
+        XCTAssertEqual(PinFolders.read(file)[space], [work, news])
+        XCTAssertEqual(PinFolders.decode(try Data(contentsOf: file))[space], [work, news], "and put back on disk")
+        // Never there, no copy: no folders, nothing made up.
+        try files.removeItem(at: file)
+        try? files.removeItem(at: Backups.folder)
+        XCTAssertEqual(PinFolders.read(file), [:])
+        XCTAssertFalse(files.fileExists(atPath: file.path))
+    }
+
     /// The day's copy can be older and still read (an empty list from the
     /// morning): what was last written comes first.
     func testTheLatestWinsOverAnOlderDayCopy() throws {

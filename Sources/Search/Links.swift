@@ -72,7 +72,7 @@ final class Links: NSObject, NSApplicationDelegate {
         guard waiting else {
             terminationPending = false
             // Session cookies a page's fetch set since the last look, which
-            // WebKit announced to nobody: read once more, a second at most,
+            // WebKit announced to nobody: read once more, three seconds at most,
             // and the quit asked for again (a few ms measured). Not
             // .terminateLater, whose wait runs no MainActor work nor
             // WebKit's reply, so the read never ended. A logout, restart or

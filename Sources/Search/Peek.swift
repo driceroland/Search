@@ -84,11 +84,40 @@ extension Browser {
     /// the site go as they always have, so moving about Gmail or Notion
     /// stays in the pin.
     func peeksFromPin(_ url: URL, in tab: Tab, on page: URL?) -> Bool {
-        guard prefs.pinsPeek, tab.pin != nil, !peekInFront, Browser.peekable(url),
+        guard tab.pin != nil, !peekInFront else { return false }
+        return Browser.pinWay(url, from: page, newWindow: false,
+                              pinsPeek: prefs.pinsPeek, linksNewTab: prefs.pinLinksOpenTabs) == .peek
+    }
+
+    /// Where a plain click in a pin's page takes `url`.
+    enum PinWay: Equatable {
+        /// Loads in the pin, as any tab's link does.
+        case stays
+        /// A loose tab of its own (Links from pinned tabs open in a new tab).
+        case tab
+        /// The peek over the pin (Open links from pins in a peek).
+        case peek
+    }
+
+    /// The one answer for every way a pin's link can go: a link in the
+    /// page, the same click asked about again at a redirect (Google's
+    /// /goto, t.co), and a new window the click asked for — a
+    /// target="_blank" link or window.open, as all of X's links out are.
+    /// `newWindow` is that last one. Links from pinned tabs open in a new
+    /// tab, when on, outranks the peek on all of them: a new window was a
+    /// peek before, the only way a pin's link still escaped the setting.
+    static func pinWay(_ url: URL, from page: URL?, newWindow: Bool,
+                       pinsPeek: Bool, linksNewTab: Bool) -> PinWay {
+        if newWindow {
+            if linksNewTab { return .tab }
+            return pinsPeek && peekable(url) ? .peek : .tab
+        }
+        if linksNewTab { return leavesPin(url, from: page) ? .tab : .stays }
+        guard pinsPeek, peekable(url),
               let there = url.host()?.lowercased(),
               let here = page?.host()?.lowercased()
-        else { return false }
-        return there != here && Vault.registrable(there) != Vault.registrable(here)
+        else { return .stays }
+        return there != here && Vault.registrable(there) != Vault.registrable(here) ? .peek : .stays
     }
 
     /// Whether a click from a pin's page at `page` to `url` takes it to
