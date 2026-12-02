@@ -1141,6 +1141,8 @@ enum SpaceMenu {
             // before picking one (#1849).
             choice.image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)?
                 .withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
+            // The symbol is the choice.
+            choice.showImageAlways()
             icons.addItem(choice)
         }
         return icons
@@ -1192,6 +1194,7 @@ enum SpaceMenu {
                     browser.goToSpace(space.id)
                 }
                 entry.image = image(space.symbol, tint: space.tint)
+                entry.showImageAlways()
                 menu.addItem(entry)
                 index += 1
             }

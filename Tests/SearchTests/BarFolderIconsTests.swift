@@ -32,7 +32,7 @@ final class BarFolderIconsTests: XCTestCase {
         XCTAssertEqual(items.map(\.title), ["Visited", "Never", "Inner", "Visited"])
         for item in items {
             XCTAssertNotNil(item.image, item.title)
-            XCTAssertTrue(BookmarkMenu.showsImage(item), "\(item.title): its image is drawn")
+            XCTAssertTrue(item.drawsImage, "\(item.title): its image is drawn")
         }
         // The visited site's item wears its icon at menu size, not the letter.
         let first = items[0].image
@@ -41,7 +41,7 @@ final class BarFolderIconsTests: XCTestCase {
 
         // The » builds its items the same way.
         let more = BookmarkMenu.shared.overflow([visited, never], title: "More Bookmarks")
-        XCTAssertTrue(more.items.allSatisfy(BookmarkMenu.showsImage))
+        XCTAssertTrue(more.items.allSatisfy(\.drawsImage))
     }
 
     func testMacOS27ItemsAskForTheirImage() throws {
@@ -49,8 +49,8 @@ final class BarFolderIconsTests: XCTestCase {
         guard #available(macOS 27, *) else { throw XCTSkip("macOS 27 and later only") }
         let item = NSMenuItem(title: "x", action: nil, keyEquivalent: "")
         item.image = NSImage(size: NSSize(width: 16, height: 16))
-        XCTAssertFalse(BookmarkMenu.showsImage(item), "AppKit decides by default")
-        BookmarkMenu.showImage(item)
+        XCTAssertFalse(item.drawsImage, "AppKit decides by default")
+        item.showImageAlways()
         XCTAssertEqual(item.preferredImageVisibility, .visible)
         #else
         throw XCTSkip("needs the macOS 27 SDK")
