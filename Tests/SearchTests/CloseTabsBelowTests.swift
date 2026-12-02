@@ -155,6 +155,44 @@ final class CloseTabsBelowTests: XCTestCase {
         }
     }
 
+    func testCloseOtherTabsIsOneStepAndBringsItsGroupsBack() {
+        withBrowser(count: 5) { browser, tabs in
+            browser.prefs.usesTabGroups = true
+            let work = browser.addTabGroup(containing: tabs[0])
+            browser.move(tabs[1], toGroup: work)
+            let reading = browser.addTabGroup(containing: tabs[2])
+            browser.move(tabs[3], toGroup: reading)
+            browser.select(tabs[4])
+
+            browser.closeOthers(but: tabs[4])
+            XCTAssertEqual(browser.tabs.map(\.id), [tabs[4].id])
+            XCTAssertTrue(browser.tabGroups.isEmpty)
+            XCTAssertEqual(browser.recentlyClosed.count, 1)
+            XCTAssertEqual(browser.reopenTitle, "Reopen 4 Closed Tabs")
+
+            browser.reopen()
+            XCTAssertEqual(browser.tabs.compactMap(\.address), tabs.compactMap(\.address))
+            XCTAssertEqual(browser.tabGroups.map(\.id), [work, reading])
+            XCTAssertEqual(browser.tabs.map(\.groupID), [work, work, reading, reading, nil])
+            XCTAssertEqual(browser.activeID, tabs[4].id)
+            XCTAssertTrue(browser.ghosts.isEmpty)
+        }
+    }
+
+    func testCloseOtherPickedTabsIsOneStep() {
+        withBrowser(count: 5) { browser, tabs in
+            let keep = [tabs[1], tabs[3]]
+            browser.select(tabs[1])
+            browser.closeOthers(but: keep)
+            XCTAssertEqual(browser.tabs.map(\.id), keep.map(\.id))
+            XCTAssertEqual(browser.recentlyClosed.count, 1)
+            XCTAssertEqual(browser.reopenTitle, "Reopen 3 Closed Tabs")
+
+            browser.reopen()
+            XCTAssertEqual(browser.tabs.compactMap(\.address), tabs.compactMap(\.address))
+        }
+    }
+
     func testClearAndCloseGroupKeepTheirBatchLabelsAndHistoryActions() throws {
         try withBrowser { browser, tabs in
             browser.prefs.usesTabGroups = true
