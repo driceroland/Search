@@ -972,6 +972,7 @@ struct SettingsPanel: View {
                      ))
         case "layout.cardsFullScreen": Switch(on: $prefs.cardsInFullScreen)
         case "sidebar.floating": Switch(on: $prefs.floatingColumn)
+        case "window.lightsFullScreen": Switch(on: $prefs.lightsInFullScreen)
         case "window.squareFolded": Switch(on: $prefs.squareFolded)
         case "address.shown": Switch(on: $prefs.addressLine)
         case "fold.loadingLine": Switch(on: $prefs.showsLoadingLine)

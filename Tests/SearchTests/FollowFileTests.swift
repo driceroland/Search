@@ -60,6 +60,8 @@ final class FollowFileTests: XCTestCase {
             "addressPlace",
             // A double click beside the tabs acts as the title bar (idea 1447).
             "tabRowDoubleClickLikeTitleBar",
+            // The window's buttons beside the tabs in full screen (idea 1679).
+            "lightsInFullScreen",
             // The hidden column floats as a card edge to edge (#1952).
             "floatingColumn",
             // Clear keeps the tab you're on (#1976).

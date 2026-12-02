@@ -83,6 +83,9 @@ enum WhatsNew {
         Toggle(title: "AI on pages", detail: "Summarize a page or ask about it. Choose where it runs in Settings › AI.",
                since: "1.0.5", get: { $0.ai }, set: { $0.ai = $1 }),
     ] : []) + [
+        Toggle(title: "Window buttons beside the tabs in full screen", detail: "Close and leave full screen without the pointer going to the top.",
+               since: "1.0.25", get: { $0.lightsInFullScreen }, set: { $0.lightsInFullScreen = $1 }, settingsID: "window.lightsFullScreen"),
+
         Toggle(title: "Float the hidden column as a card", detail: "Edge to edge, the column comes out over the page as a rounded card.",
                since: "1.0.25", get: { $0.floatingColumn }, set: { $0.floatingColumn = $1 },
                shown: { $0.sidebar && !$0.cards }, settingsID: "sidebar.floating"),

@@ -547,6 +547,13 @@ final class Preferences: ObservableObject {
     @Published var cardsInFullScreen: Bool {
         didSet { store.set(cardsInFullScreen, forKey: "layout.cardsFullScreen") }
     }
+    /// The window's three buttons stay in the column's or the tab bar's
+    /// corner when the window fills the screen, where macOS would otherwise
+    /// keep them in the bar that comes down with the menu bar (idea 1679,
+    /// see FullScreenLights). Off unless turned on.
+    @Published var lightsInFullScreen: Bool {
+        didSet { store.set(lightsInFullScreen, forKey: "window.lightsFullScreen") }
+    }
     /// In edge-to-edge mode (`cards == false`), keeps the hidden or folded
     /// vertical sidebar floating as a rounded card over the page (#1952).
     /// Off unless turned on.
@@ -1868,6 +1875,7 @@ final class Preferences: ObservableObject {
         cards = store.object(forKey: "layout.cards") as? Bool ?? true
         cardsInFullScreen = store.bool(forKey: "layout.cardsFullScreen")
         floatingColumn = store.bool(forKey: "sidebar.floating")
+        lightsInFullScreen = store.bool(forKey: "window.lightsFullScreen")
         squareFolded = store.bool(forKey: "window.squareFolded")
         addressLine = store.bool(forKey: "address.shown")
         let fades = store.bool(forKey: "scrollbars.fade")
@@ -2252,6 +2260,7 @@ final class Preferences: ObservableObject {
         take(\.cards, "layout.cards", store.object(forKey: "layout.cards") as? Bool, or: true)
         take(\.cardsInFullScreen, store.bool(forKey: "layout.cardsFullScreen"))
         take(\.floatingColumn, store.bool(forKey: "sidebar.floating"))
+        take(\.lightsInFullScreen, store.bool(forKey: "window.lightsFullScreen"))
         take(\.squareFolded, store.bool(forKey: "window.squareFolded"))
         take(\.addressLine, store.bool(forKey: "address.shown"))
         take(\.scrollbarsFade, store.bool(forKey: "scrollbars.fade"))

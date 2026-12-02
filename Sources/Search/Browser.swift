@@ -3403,6 +3403,12 @@ final class Browser: NSObject, ObservableObject {
     @Published var fullScreen = false {
         didSet { applyWindowLevel() }
     }
+    /// The room kept at the top for the window's buttons is let go: in full
+    /// screen, unless Settings keeps the buttons beside the tabs there, drawn
+    /// by Search itself (FullScreenLights, idea 1679).
+    var lightsAway: Bool { fullScreen && !prefs.lightsInFullScreen }
+    /// The window's buttons are Search's own, in the room macOS's leave.
+    var ownLights: Bool { fullScreen && prefs.lightsInFullScreen }
     /// Native macOS always-on-top mode for this window (#1974): raises
     /// `window.level` to `.floating` so it stays above ordinary windows of
     /// other apps while remaining interactive.

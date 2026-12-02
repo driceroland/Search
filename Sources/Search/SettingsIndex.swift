@@ -283,6 +283,10 @@ enum SettingsIndex {
         .init(id: "window.squareFolded", group: "window", icon: "square",
               title: "Square window corners with the column folded away", detail: "⌘S takes the window's rounded corners with the column, and gives them back with it",
               keys: ["window.squareFolded"], words: ["corners", "corner radius", "rounded", "square", "edge to edge", "edgeless", "hide sidebar", "fold"], advanced: true, within: "window.column"),
+        .init(id: "window.lightsFullScreen", group: "window", icon: "circle.grid.3x3.circle",
+              title: "Window buttons beside the tabs in full screen", detail: "Close and leave full screen without the pointer going to the top",
+              more: "When the window fills the screen, its three buttons stay where they are in a window, in the column's corner or before the tabs across the top. The menu bar still comes down at the top of the screen.",
+              keys: ["window.lightsFullScreen"], words: ["traffic lights", "window buttons", "close", "full screen", "fullscreen", "exit full screen", "red yellow green"], advanced: true),
         .init(id: "window.top", group: "window", icon: "rectangle.topthird.inset.filled",
               title: "Tabs across the top", detail: "Back, forward and reload on the left, and a shorter tab bar",
               kind: .wide, advanced: true),
@@ -1474,6 +1478,9 @@ extension SettingsIndex {
         case "sidebar.floating":
             guard let on = value as? Bool else { return false }
             prefs.floatingColumn = on
+        case "window.lightsFullScreen":
+            guard let on = value as? Bool else { return false }
+            prefs.lightsInFullScreen = on
         case "profiles.oneWindow":
             guard let on = value as? Bool else { return false }
             prefs.profilesInOneWindow = on
