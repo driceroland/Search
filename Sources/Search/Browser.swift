@@ -6338,7 +6338,7 @@ final class Browser: NSObject, ObservableObject {
     /// Tabs closed as one act: remembered together, so
     /// that one ⇧⌘T brings every one of them back (see reopen(batch:)), and
     /// the one you were on, if it went too, in front.
-    private func closingTogether(_ kind: CloseKind = .clear, _ close: (UUID) -> Void) {
+    func closingTogether(_ kind: CloseKind = .clear, _ close: (UUID) -> Void) {
         let batch = UUID(), was = activeID
         batching = (batch, kind)
         defer {

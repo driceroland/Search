@@ -192,6 +192,9 @@ struct PinFolderHeading: View {
         }
         Divider()
         Button("Delete Folder") { browser.deletePinFolder(folder.id) }
+        if !folder.isLive && browser.hasPins(inFolder: folder.id) {
+            Button("Delete Folder and Pins") { browser.deletePinFolder(folder.id, deletingPins: true) }
+        }
     }
 }
 

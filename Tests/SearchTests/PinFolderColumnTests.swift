@@ -364,4 +364,34 @@ final class PinFolderColumnTests: XCTestCase {
         }
         return browser
     }
+
+    func testDeleteFolderAndPinsRemovesSubtreeAndAllowsSingleReopen() throws {
+        let browser = makeBrowser()
+        let (one, two, three, four) = try pinned(browser)
+        let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: two, rename: false))
+        let docs = try XCTUnwrap(browser.newPinFolder(named: "Docs", in: work, rename: false))
+        browser.movePin(three, into: work)
+        browser.movePin(four, into: docs)
+        let empty = try XCTUnwrap(browser.newPinFolder(named: "Empty", rename: false))
+
+        XCTAssertTrue(browser.hasPins(inFolder: work))
+        XCTAssertTrue(browser.hasPins(inFolder: docs))
+        XCTAssertFalse(browser.hasPins(inFolder: empty))
+
+        // Delete Folder and Pins removes the folder, nested subfolders, and all pins inside (#2006).
+        browser.select(one)
+        browser.deletePinFolder(work, deletingPins: true)
+        XCTAssertFalse(browser.pinFolders.contains { $0.id == work || $0.id == docs })
+        XCTAssertTrue(browser.pinFolders.contains { $0.id == empty })
+        XCTAssertEqual(browser.listedPins.map(\.id), [one.id], "Only the pin outside the deleted folder remains")
+        XCTAssertFalse(browser.tabs.contains { [two.id, three.id, four.id].contains($0.id) })
+        XCTAssertEqual(Pins.defs(browser.spaceID).map(\.title), ["one"])
+
+        // One ⇧⌘T brings all 3 deleted pins back as tabs.
+        browser.reopen()
+        let titles = Set(browser.tabs.compactMap { $0.address?.host() })
+        XCTAssertTrue(titles.contains("two.example"))
+        XCTAssertTrue(titles.contains("three.example"))
+        XCTAssertTrue(titles.contains("four.example"))
+    }
 }
