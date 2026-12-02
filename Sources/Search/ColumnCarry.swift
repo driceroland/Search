@@ -31,7 +31,11 @@ enum ColumnCarry {
                 if let overlay { remove(overlay) }
                 var still = Transaction()
                 still.disablesAnimations = true
-                withTransaction(still) { browser.spaceSwipe = 0 }
+                // Not while a trade still shows its view (SpaceSwipe.rowsStayOut).
+                let revealing = browser.window.flatMap(Browsers.slot(of:))?.revealing == true
+                if !SpaceSwipe.rowsStayOut(tucked: browser.tucked, revealing: revealing) {
+                    withTransaction(still) { browser.spaceSwipe = 0 }
+                }
                 return
             }
             go()

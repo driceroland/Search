@@ -709,6 +709,9 @@ extension Browser {
     /// one's place at once, and its rows gliding in as a swipe's do
     /// (SpaceSwipe.arrive).
     func goToSpace(_ id: UUID) {
+        // A switch to another profile one turn away (ColumnCarry): nothing
+        // else this turn, this profile's spaces included.
+        guard ColumnCarry.pending == nil else { return }
         let shown = spaceComing ?? spaceID
         let glides = !Motion.reduced && (!NSApp.isHidden || SpaceSwipe.glidesHidden)
         guard showsSpaces, id != shown, !makingSpace, glides,
@@ -716,7 +719,6 @@ extension Browser {
               let here = spaces.firstIndex(where: { $0.id == shown })
         else {
             // The switch under a picture still to come (ColumnCarry.afterTurn).
-            guard ColumnCarry.pending == nil else { return }
             SpaceSwipe.shared.land(self)
             let list = glides ? everySpace : []
             let from = list.firstIndex { $0.id == shown }, target = list.firstIndex { $0.id == id }
