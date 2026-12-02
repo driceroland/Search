@@ -1528,34 +1528,48 @@ enum PageUnder {
     }
 }
 
-/// Draws a desaturated image of each native window button at rest.
+/// Uses the middle window button's shape and finish for all three at rest.
 final class RestingLights: NSView {
     private static let imageContext = CIContext()
     private static let linearRGB = CGColorSpace(name: CGColorSpace.linearSRGB)
     private var buttons: [NSButton] = []
     private var spots: [CGRect] = []
-    private var images: [NSButton: NSImage] = [:]
+    private var image: NSImage?
+    private weak var reference: NSButton?
     private var active = false
+    private var fullScreen = false
     private var hoverRect = CGRect.null
     private var hovering = false {
         didSet {
             guard hovering != oldValue else { return }
-            if hovering || !images.isEmpty {
-                alphaValue = hovering ? 0 : 1
+            if hovering || image != nil {
+                updateVisibility()
             } else {
                 // Give AppKit time to clear its hover symbols before sampling.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                     guard let self, !self.hovering else { return }
-                    self.alphaValue = 1
+                    self.updateVisibility()
                     self.needsDisplay = true
                 }
             }
         }
     }
 
-    func measure(_ current: [NSButton]) {
-        if buttons != current { images.removeAll() }
+    func setFullScreen(_ value: Bool) {
+        guard fullScreen != value else { return }
+        fullScreen = value
+        updateVisibility()
+    }
+
+    private func updateVisibility() {
+        isHidden = fullScreen || hovering
+        showNativeButtons(isHidden || image == nil)
+    }
+
+    func measure(_ current: [NSButton], reference: NSButton?) {
+        if buttons != current || self.reference !== reference { invalidateImages() }
         buttons = current
+        self.reference = reference
         spots = current.map { $0.convert($0.bounds, to: self) }
         hoverRect = spots.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -3, dy: -3)
         needsDisplay = true
@@ -1577,10 +1591,21 @@ final class RestingLights: NSView {
 
     override func draw(_ dirty: NSRect) {
         guard !hovering else { return }
+        if image == nil, let reference { image = grayImage(of: reference) }
+        guard let image else { return }
         for (button, spot) in zip(buttons, spots) where spot.intersects(dirty) && !button.isHidden {
-            if images[button] == nil { images[button] = grayImage(of: button) }
-            images[button]?.draw(in: spot)
+            image.draw(in: spot)
         }
+        // Hide the native pixels so their tints cannot show through the rim.
+        // Keep the NSButtons themselves visible to AppKit hit testing.
+        showNativeButtons(false)
+    }
+
+    private func showNativeButtons(_ visible: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for button in buttons { button.layer?.opacity = visible ? 1 : 0 }
+        CATransaction.commit()
     }
 
     private func grayImage(of button: NSButton) -> NSImage? {
@@ -1615,7 +1640,8 @@ final class RestingLights: NSView {
     }
 
     private func invalidateImages() {
-        images.removeAll()
+        image = nil
+        showNativeButtons(true)
         needsDisplay = true
     }
 

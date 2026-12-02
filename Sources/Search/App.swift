@@ -1369,7 +1369,7 @@ struct ContentView: View {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { note in
-                if let window, (note.object as? NSWindow) === window { browser.fullScreen = true; reveal?.entering(); resting?.isHidden = true }
+                if let window, (note.object as? NSWindow) === window { browser.fullScreen = true; reveal?.entering(); resting?.setFullScreen(true) }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
                 if let window, (note.object as? NSWindow) === window { browser.fullScreen = false; reveal?.leaving() }
@@ -1598,10 +1598,11 @@ struct ContentView: View {
         view.wantsLayer = true
         view.layer?.zPosition = 1
         // Full screen has its own title bar and window buttons.
-        view.isHidden = browser.fullScreen || window.styleMask.contains(.fullScreen)
-        if !view.isHidden {
+        let fullScreen = browser.fullScreen || window.styleMask.contains(.fullScreen)
+        view.setFullScreen(fullScreen)
+        if !fullScreen {
             view.measure([NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
-                .compactMap { window.standardWindowButton($0) })
+                .compactMap { window.standardWindowButton($0) }, reference: window.standardWindowButton(.miniaturizeButton))
         }
     }
 
