@@ -1725,11 +1725,16 @@ final class AgentControl: ObservableObject {
                 }
                 PageHands.type(text, into: web)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    if tookRoom {
-                        SecureInput.resign(web)
-                        SecureInput.scheduleRelease()
+                    // Checked first, let go after: taking the keys away blurs
+                    // the field, and a page's blur handler could change what
+                    // the check reads.
+                    touch("verify", focused["want"] as? String) { verified in
+                        if tookRoom {
+                            SecureInput.resign(web)
+                            SecureInput.scheduleRelease()
+                        }
+                        finish(verified)
                     }
-                    touch("verify", focused["want"] as? String) { finish($0) }
                 }
             }
         } else {
