@@ -21,7 +21,7 @@ Not in this version, kept on main for a later one:
 
 ### Added
 
-- [savannah] Spoof Mode › Stay active, on for the websites Spoof Mode is on for: the page moves the pointer a little now and then, and while the Mac is idle the app moves it into the page in the window in front, so Teams and the like keep showing you available. `swift test --filter SpoofStayActiveTests`, `python3 Tests/spoof_presence.py`
+- [savannah] Spoof Mode › Stay active, off until you turn it on: the page moves the pointer a little now and then on spoofed websites, and while the Mac is idle the app moves it into the page in the window in front, to help Teams and similar sites keep showing you available. `swift test --filter SpoofStayActiveTests`, `python3 Tests/spoof_presence.py`
 - [savannah] Settings › Appearance › Window › Glass tuning (Experimental), off unless turned on: the glass's own blur and saturation, its brightness, and a colour of your own over it, Frosted or Liquid Glass. `swift test --filter GlassTuneTests`
 - [savannah] Settings › Appearance › Tabs › Sidebar sizing (Experimental), off unless turned on: the column's rows, gaps, icons, address bar and top bar in points, and where the traffic lights sit. `swift test --filter SidebarLightsTests`
 - [savannah] Closing the last tab goes to a pin, or leaves the window empty, rather than a tab called New tab. `swift test --filter LastTabNewTabTests`

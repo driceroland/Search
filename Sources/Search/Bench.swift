@@ -7294,6 +7294,7 @@ final class Bench {
                     // for a call (StageView.calls); whether it is on one; and
                     // whether the keys would go to it.
                     "inWindow": tab.built?.window != nil,
+                    "runsWhenDetached": tab.built.map { $0.configuration.preferences.inactiveSchedulingPolicy == .none } ?? false,
                     "heldForCall": tab.built.map { web in (web.superview as? StageView)?.holdsCall(web) == true } ?? false,
                     "onCall": tab.built.map { StageView.onCall($0) } ?? false,
                     // Whether a covered window hides the page from WebKit

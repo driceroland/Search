@@ -43,12 +43,14 @@ final class SpoofStore: ObservableObject {
     func script(for url: URL?, sharedDisplay: SpoofLock.Display?) -> String? {
         guard applies(to: url) else { return nil }
         let display = settings.fullscreen ? sharedDisplay : nil
-        if let cached, cached.settings == settings, cached.display == display { return cached.source }
+        let nudgeEvery = SpoofPresence.scriptEvery
+        if let cached, cached.settings == settings, cached.display == display,
+           cached.nudgeEvery == nudgeEvery { return cached.source }
         let source = SpoofMode.source(settings, display: display)
-        cached = (settings, display, source)
+        cached = (settings, display, nudgeEvery, source)
         return source
     }
-    private var cached: (settings: SpoofSettings, display: SpoofLock.Display?, source: String)?
+    private var cached: (settings: SpoofSettings, display: SpoofLock.Display?, nudgeEvery: Int, source: String)?
 
     /// The fixed layout to use while this tab shares, when the lock is on.
     func lockedDisplay(for tab: Tab) -> SpoofLock.Display? {
@@ -107,6 +109,7 @@ final class SpoofStore: ObservableObject {
             tab.rearm()
             if let web = tab.built {
                 if !applies(to: url) { tab.spoof.restore() }
+                tab.spoof.refreshScheduling()
                 web.spoofDisplay = nil
                 tab.reload()
             }
@@ -124,9 +127,9 @@ final class SpoofStore: ObservableObject {
         if identityChanged { identityChanged = false }
     }
 
-    /// Every tab with a page, in every window.
+    /// Every tab with a page, including spaces that are out of sight.
     static func openTabs() -> [Tab] {
-        Browsers.all.flatMap(\.tabs)
+        Browsers.all.flatMap { $0.tabs + $0.parkedTabs }
     }
 }
 
@@ -176,6 +179,7 @@ final class SpoofTab: NSObject {
     weak var tab: Tab?
     /// The frames of the page up now, by the token each one's tracker made.
     private var frames: [String: WKFrameInfo] = [:]
+    private var scheduling: InactiveSchedulingActivity?
     let sharing = SpoofSharing()
 
     static let framesName = "oasisFrames"
@@ -229,10 +233,33 @@ final class SpoofTab: NSObject {
         tab.built?.spoofDisplay = lockedDisplay
     }
 
+    /// Switching tabs detaches the old view. Keep spoofed pages runnable
+    /// while their site is selected in Spoof Mode.
+    func refreshScheduling() {
+        guard let web = tab?.built else { return }
+        if SpoofStore.shared.applies(to: web.url) {
+            if scheduling == nil { scheduling = InactiveSchedulingActivity(preferences: web.configuration.preferences) }
+        } else {
+            scheduling?.end()
+            scheduling = nil
+        }
+    }
+
+    /// WebKit's popup configuration shares preferences with its opener.
+    func isolatePopupScheduling(in configuration: WKWebViewConfiguration) {
+        let preferences = configuration.preferences
+        guard preferences.responds(to: NSSelectorFromString("copyWithZone:")),
+              let copy = preferences.copy() as? WKPreferences else { return }
+        copy.inactiveSchedulingPolicy = InactiveSchedulingActivity.originalPolicy(for: preferences)
+        configuration.preferences = copy
+    }
+
     /// New settings, into every frame of the page already up.
     func apply(_ settings: SpoofSettings) {
         let source = SpoofMode.frameSource(settings, display: lockedDisplay)
-        for (token, frame) in frames { run(source, in: frame, token: token) }
+        for (token, frame) in frames {
+            run(source, in: frame, token: token, retryPresenceStop: !settings.stayActive && frame.isMainFrame)
+        }
         if !settings.screenshare { sharing.stop() }
     }
 
@@ -250,15 +277,28 @@ final class SpoofTab: NSObject {
     func close() {
         sharing.close()
         frames.removeAll()
+        scheduling?.end()
+        scheduling = nil
     }
 
-    private func run(_ source: String, in frame: WKFrameInfo, token: String) {
+    private func run(_ source: String, in frame: WKFrameInfo, token: String, retryPresenceStop: Bool = false) {
         guard let web = tab?.built else { return }
         web.evaluateJavaScript(source, in: frame, in: .page) { [weak self] result in
             MainActor.assumeIsolated {
+                guard let self, self.frames[token] === frame else { return }
                 // Only a frame that is really gone is forgotten.
-                if case .failure(let error) = result, Self.frameGone(error), let self, self.frames[token] === frame {
+                if case .failure(let error) = result, Self.frameGone(error) {
                     self.frames.removeValue(forKey: token)
+                    return
+                }
+                guard retryPresenceStop else { return }
+                if case .success(let value) = result, value as? Bool == true { return }
+                // Use the current setting after a transient evaluation failure.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                    let store = SpoofStore.shared
+                    guard let self, self.frames[token] === frame, !store.settings.stayActive,
+                          let tab = self.tab, store.applies(to: tab.built?.url ?? tab.pageAddress) else { return }
+                    self.run(SpoofMode.frameSource(store.settings, display: self.lockedDisplay), in: frame, token: token)
                 }
             }
         }
@@ -282,17 +322,21 @@ extension SpoofTab: WKScriptMessageHandler {
         // A document back from the cache missed document-start injection and
         // carries whatever was set when it left: brought up to date.
         if body["cached"] as? Bool == true {
-            run(store.applies(to: pageURL) ? SpoofMode.frameSource(store.settings, display: lockedDisplay) : SpoofMode.frameRestoreSource,
-                in: message.frameInfo, token: token)
+            let applies = store.applies(to: pageURL)
+            run(applies ? SpoofMode.frameSource(store.settings, display: lockedDisplay) : SpoofMode.frameRestoreSource,
+                in: message.frameInfo, token: token,
+                retryPresenceStop: applies && !store.settings.stayActive && message.frameInfo.isMainFrame)
         } else if isNew, store.applies(to: pageURL) {
             // Every frame normally has it from the start; one that doesn't
-            // (a frame WebKit created before the script list changed) is given it.
-            tab.built?.evaluateJavaScript("window['\(SpoofMode.stateKey)']?.version === \(SpoofMode.version)",
-                                          in: message.frameInfo, in: .page) { [weak self] result in
+            // or started with an outdated presence setting is brought up to date.
+            let state = "window['\(SpoofMode.stateKey)']"
+            let matches = "\(state)?.version === \(SpoofMode.version) && \(state).stayActive === \(store.settings.stayActive)"
+            tab.built?.evaluateJavaScript(matches, in: message.frameInfo, in: .page) { [weak self] result in
                 MainActor.assumeIsolated {
                     guard let self, self.frames[token] === message.frameInfo, store.applies(to: pageURL) else { return }
                     if case .success(let value) = result, value as? Bool == true { return }
-                    self.run(SpoofMode.frameSource(store.settings, display: self.lockedDisplay), in: message.frameInfo, token: token)
+                    self.run(SpoofMode.frameSource(store.settings, display: self.lockedDisplay), in: message.frameInfo, token: token,
+                             retryPresenceStop: !store.settings.stayActive && message.frameInfo.isMainFrame)
                 }
             }
         }

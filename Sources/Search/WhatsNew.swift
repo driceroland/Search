@@ -263,7 +263,7 @@ enum WhatsNew {
         Release(version: "1.0.24", changes: 37, fixes: 54,
                 settings: ["window.glass.tuning", "sidebar.sizing"],
                 lines: [
-                    "Spoof Mode › Stay active keeps Teams and the like showing you available.",
+                    "Turn on Spoof Mode › Stay active to help Teams and similar sites keep showing you available.",
                     "Closing the last tab goes to a pin, or leaves the window empty, not a New tab.",
                     "The window's buttons show their colours under the pointer.",
                 ],
@@ -461,7 +461,7 @@ enum WhatsNew {
             version: "1.0.24", date: "2 December 2026",
             headline: "Stay available in Teams, and tune the glass.",
             new: [
-                "Spoof Mode › Stay active, on for the websites Spoof Mode is on for, keeps Teams and the like showing you available.",
+                "Spoof Mode › Stay active helps Teams and similar sites keep showing you available on spoofed websites when you turn it on.",
                 "Glass tuning, experimental and off until you turn it on in Settings › Appearance › Window: the glass's blur, saturation, brightness and a colour of your own.",
                 "Sidebar sizing, experimental and off until you turn it on in Settings › Appearance › Tabs: the column's own sizes, and where the traffic lights sit.",
                 "Go to a selected address from a page's right-click menu, Export Bookmarks and Replace Bookmarks, and private tabs in a window of their own.",

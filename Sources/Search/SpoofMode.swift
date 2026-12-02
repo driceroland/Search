@@ -22,6 +22,7 @@ enum SpoofMode {
       "keyboard": settings.keyboard, "clipboardEvents": settings.clipboardEvents,
       "rightClick": settings.rightClick, "selection": settings.selection,
       "stayActive": settings.stayActive, "nudgeEvery": SpoofPresence.scriptEvery,
+      "idleDetectionHosts": SpoofPresence.idleDetectionHosts,
       "screenshare": settings.screenshare, "screenshareCursor": settings.screenshareCursor,
       "drm": settings.drm ? (settings.identity ?? SpoofIdentity(browser: .chrome, platform: .host)).drmKeySystems : NSNull(),
       "native": false,
@@ -40,11 +41,9 @@ enum SpoofMode {
       .replacingOccurrences(of: "__OASIS_SHARING__", with: SpoofSharing.source)
   }
 
-  /// For one frame at a time, evaluated into frames already on screen. Ends
-  /// in a plain value: WebKit reports a script whose result it cannot carry
-  /// back (undefined) as a failure, which read as the frame being gone.
+  /// For one frame at a time. Return whether the frame applied the settings.
   @MainActor static func frameSource(_ settings: SpoofSettings, display: SpoofLock.Display?) -> String {
-    source(settings, display: display).replacingOccurrences(of: "install(window);", with: "install(window, false);") + "\ntrue;"
+    source(settings, display: display).replacingOccurrences(of: "return install(window);", with: "return install(window, false);")
   }
 
   private static let template = #"""
@@ -53,16 +52,59 @@ enum SpoofMode {
       const key = '__oasisActivityPrivacy_v2';
       const opt = __OASIS_OPTIONS__;
       const signature = JSON.stringify(opt);
+
+      // Teams can read idle state even when WebKit won't deliver a native
+      // pointer event. This detector only reports the state chosen in Spoof Mode.
+      function makeIdlePresence(w) {
+        let enabled = true;
+        const soon = w.setTimeout.bind(w);
+        class IdleDetector extends w.EventTarget {
+          #started = false;
+          #signal;
+          onchange = null;
+
+          constructor() {
+            super();
+            this.addEventListener('change', event => {
+              if (typeof this.onchange === 'function') this.onchange(event);
+            });
+          }
+
+          static async requestPermission() { return enabled ? 'granted' : 'denied'; }
+          get userState() { return enabled && this.#started && !this.#signal?.aborted ? 'active' : null; }
+          get screenState() { return this.userState === 'active' ? 'unlocked' : null; }
+
+          async start({threshold = 60000, signal} = {}) {
+            if (!enabled) throw new w.DOMException('Stay active is off.', 'NotAllowedError');
+            if (this.userState !== null) throw new w.DOMException('The detector is already started.', 'InvalidStateError');
+            if (threshold < 60000) throw new w.TypeError('The minimum threshold is 60000 ms.');
+            if (signal?.aborted) throw signal.reason;
+            this.#signal = signal;
+            this.#started = true;
+            soon(() => {
+              if (this.#signal === signal && this.userState !== null) this.dispatchEvent(new w.Event('change'));
+            }, 0);
+          }
+        }
+
+        class IdlePermissionStatus extends w.EventTarget {
+          name = 'idle-detection';
+          onchange = null;
+          get state() { return enabled ? 'granted' : 'denied'; }
+        }
+        return { IdleDetector, permission: new IdlePermissionStatus(), stop() { enabled = false; } };
+      }
+
       function install(w, traverse = true) {
         try {
           const d = w.document;
           const existing = w[key];
           if (existing?.document === d && existing.version === 18 && existing.signature === signature) {
-            if (!traverse) return;
+            if (!traverse) return true;
           } else {
             // Upgrade a live document cleanly. A settings change keeps an active
             // tab share running instead of ending it.
-            existing?.restore({ keepSharing: true });
+            existing?.restore({ keepSharing: true, keepPresence: opt.stayActive });
             w.__oasisRestoreActivityPrivacy_v1?.();
             const patches = [];
             const cleanups = new Set();
@@ -81,6 +123,19 @@ enum SpoofMode {
             }
             const proto = w.Document.prototype;
             const nativeHasFocus = proto.hasFocus;
+
+            const idlePresence = opt.stayActive && w === w.top && w.isSecureContext &&
+              opt.idleDetectionHosts.includes(w.location.hostname) && !w.IdleDetector
+              ? (existing?.idlePresence ?? makeIdlePresence(w)) : null;
+            if (idlePresence) {
+              patch(w, 'IdleDetector', { value: idlePresence.IdleDetector, writable: true });
+              const permissions = w.Permissions?.prototype;
+              const query = permissions?.query;
+              if (query) patch(permissions, 'query', { writable: true, value: function(descriptor) {
+                if (descriptor?.name === 'idle-detection') return w.Promise.resolve(idlePresence.permission);
+                return query.call(this, descriptor);
+              }});
+            }
 
             // Browser identity and operating system. Chromium receives the same
             // identity natively through DevTools, including Client Hints headers.
@@ -749,7 +804,10 @@ enum SpoofMode {
             // after a few idle minutes (Teams) keeps showing you available.
             // The app adds a real one while the Mac is idle (SpoofPresence).
             if (opt.stayActive && w === w.top) {
+              const clearTimer = w.clearInterval.bind(w);
+              let active = true;
               const nudge = () => {
+                if (!active) return;
                 try {
                   const x = Math.round(w.innerWidth / 2 + Math.random() * 16 - 8);
                   const y = Math.round(w.innerHeight / 2 + Math.random() * 16 - 8);
@@ -761,14 +819,18 @@ enum SpoofMode {
                 } catch (_) {}
               };
               const timer = w.setInterval(nudge, opt.nudgeEvery || 45000);
-              cleanups.add(() => w.clearInterval(timer));
+              cleanups.add(() => {
+                active = false;
+                try { clearTimer(timer); } catch (_) {}
+              });
             }
             const listeners = [...filtered].map(type => [type, suppress]);
             if (opt.selection) listeners.push(['pointerdown', allowSelection], ['mousedown', allowSelection]);
             for (const [type, listener] of listeners) nativeAdd.call(w, type, listener, true);
-            const state = { version: 18, signature, document: d, repair, blocks,
+            const state = { version: 18, signature, document: d, repair, blocks, stayActive: opt.stayActive, idlePresence,
               stopSharing(token) { sharingStops.get(token)?.(); },
-              restore({ keepSharing = false } = {}) {
+              restore({ keepSharing = false, keepPresence = false } = {}) {
+              if (!keepPresence) idlePresence?.stop();
               for (const cleanup of [...cleanups]) cleanup();
               if (!keepSharing) for (const stop of [...sharingStops.values()]) stop();
               for (const [type, listener] of listeners) nativeRemove.call(w, type, listener, true);
@@ -804,13 +866,15 @@ enum SpoofMode {
             repair();
           }
           // An inaccessible frame must not prevent subsequent frames from being processed.
-          if (!traverse) return;
-          for (let i = 0; i < w.frames.length; i++) {
-            try { install(w.frames[i]); } catch (_) {}
+          if (traverse) {
+            for (let i = 0; i < w.frames.length; i++) {
+              try { install(w.frames[i]); } catch (_) {}
+            }
           }
-        } catch (_) {}
+          return true;
+        } catch (_) { return false; }
       }
-      install(window);
+      return install(window);
     })();
     """#
 

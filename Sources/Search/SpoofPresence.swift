@@ -24,6 +24,10 @@ enum SpoofPresence {
     /// A test run asks for it sooner (Bench, spoof's nudgeEvery).
     static var scriptEvery = 45_000
 
+    static var idleDetectionHosts: [String] {
+        ["teams.microsoft.com", "teams.cloud.microsoft"] + (Store.testing ? ["127.0.0.1"] : [])
+    }
+
     private static var timer: Timer?
 
     static func start() {

@@ -20,7 +20,7 @@ struct SpoofSettings: Codable, Equatable, Hashable, Sendable {
     var browser = SpoofBrowser.chrome
     /// Keep the page from setting you away: Teams and the like show you
     /// available while Spoof Mode is on for them (savannah, SpoofPresence).
-    var stayActive = true
+    var stayActive = false
 
     init() {}
 
@@ -28,7 +28,9 @@ struct SpoofSettings: Codable, Equatable, Hashable, Sendable {
     // an older or newer version never fail to load.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        func flag(_ key: CodingKeys) -> Bool { (try? container.decodeIfPresent(Bool.self, forKey: key)).flatMap { $0 } ?? true }
+        func flag(_ key: CodingKeys, defaultValue: Bool = true) -> Bool {
+            (try? container.decodeIfPresent(Bool.self, forKey: key)).flatMap { $0 } ?? defaultValue
+        }
         focusVisibility = flag(.focusVisibility)
         fullscreen = flag(.fullscreen)
         keyboard = flag(.keyboard)
@@ -40,7 +42,7 @@ struct SpoofSettings: Codable, Equatable, Hashable, Sendable {
         drm = flag(.drm)
         osPlatform = flag(.osPlatform)
         browserIdentity = flag(.browserIdentity)
-        stayActive = flag(.stayActive)
+        stayActive = flag(.stayActive, defaultValue: false)
         platform = (try? container.decodeIfPresent(SpoofPlatform.self, forKey: .platform)).flatMap { $0 } ?? .win64
         browser = (try? container.decodeIfPresent(SpoofBrowser.self, forKey: .browser)).flatMap { $0 } ?? .chrome
     }

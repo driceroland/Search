@@ -209,6 +209,7 @@ extension Browser {
         if tab.asleep { return "already asleep" }
         guard tab.built != nil else { return "no page" }
         if tab.loading { return "still loading" }
+        if !manual, !shut, SpoofStore.shared.applies(to: tab.built?.url) { return "Spoof Mode" }
         return busy(tab)
     }
 
