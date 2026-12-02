@@ -109,6 +109,16 @@ extension Browser {
         select(tab, floatPrevious: false)
     }
 
+    /// A space's tabs as its panel shows them: the column's own for the
+    /// space on screen; for any other, as it will come in (arrivingRow), so
+    /// with the same tab used across spaces a pin every space shows is the
+    /// page that is open, and a click on it names the tab the space brings.
+    func spreadRow(_ space: UUID) -> Parked {
+        space == spaceID
+            ? Parked(tabs: tabs, active: activeID, splits: splits, groups: tabGroups)
+            : arrivingRow(space)
+    }
+
     /// Space `id` to where space `target` is, in the panels: within its own
     /// profile only, as the space's menu moves it.
     func moveSpaceInSpread(_ id: UUID, onto target: UUID) {
@@ -797,13 +807,9 @@ private struct SpreadPanel: View {
     /// so the second click of a double-click can take it back.
     @State private var going: DispatchWorkItem?
 
-    /// Its tabs: the column's own for the space on screen, as it was left
-    /// for any other. Blank tabs are left out: there is nothing to go back to.
-    private var row: Parked {
-        space.id == browser.spaceID
-            ? Parked(tabs: browser.tabs, active: browser.activeID, splits: browser.splits, groups: browser.tabGroups)
-            : browser.parked[space.id] ?? Parked(tabs: [], active: nil)
-    }
+    /// Its tabs (Browser.spreadRow). Blank tabs are left out: there is
+    /// nothing to go back to.
+    private var row: Parked { browser.spreadRow(space.id) }
 
     var body: some View {
         let row = self.row
