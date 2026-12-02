@@ -229,7 +229,9 @@ final class Browser: NSObject, ObservableObject {
     var tuning: Bool {
         get { pageTab(.settings) != nil }
         set {
-            guard newValue else { return putAway(.settings) }
+            guard newValue else { leaveSpread(.settings); return putAway(.settings) }
+            // With the spaces out, in their place beside the tray instead.
+            if takenBySpread(.settings) { settingsFind += 1; return }
             show(InternalPage(.settings, settingsPage.rawValue))
             // Already open: its Find a setting takes the keys again, as it
             // does as Settings first opens (SettingsPanel).
@@ -250,7 +252,14 @@ final class Browser: NSObject, ObservableObject {
     /// The full list, for taking things out, in a tab.
     var bookmarking: Bool {
         get { pageTab(.bookmarks) != nil }
-        set { if newValue { show(InternalPage(.bookmarks)) } else { putAway(.bookmarks) } }
+        set {
+            if newValue {
+                if !takenBySpread(.bookmarks) { show(InternalPage(.bookmarks)) }
+            } else {
+                leaveSpread(.bookmarks)
+                putAway(.bookmarks)
+            }
+        }
     }
     /// The dropdown off the button.
     @Published var bookmarksOpen = false
@@ -2024,7 +2033,14 @@ final class Browser: NSObject, ObservableObject {
     /// Downloads, in a tab.
     var hoarding: Bool {
         get { pageTab(.downloads) != nil }
-        set { if newValue { show(InternalPage(.downloads)) } else { putAway(.downloads) } }
+        set {
+            if newValue {
+                if !takenBySpread(.downloads) { show(InternalPage(.downloads)) }
+            } else {
+                leaveSpread(.downloads)
+                putAway(.downloads)
+            }
+        }
     }
     /// Downloads as a card floating by its button (see DownloadsFloat).
     @Published var downloadsHanging = false
@@ -2034,6 +2050,8 @@ final class Browser: NSObject, ObservableObject {
     /// as a second press on an extension's button does; ⇧⌘J and the menu
     /// only ever show, as they do the tab.
     func showDownloads(toggles: Bool = false) {
+        // With the spaces out, beside the tray, whatever the setting says.
+        if takenBySpread(.downloads) { return }
         switch prefs.downloadsOpening {
         case .tab:
             hoarding = true
@@ -3317,6 +3335,10 @@ final class Browser: NSObject, ObservableObject {
     /// The panels going away (SpacesSpread.swift): back under the first,
     /// then lifted off, before spacesSpread itself is let go.
     @Published var spreadClosing = false
+    /// What the room beside the tray shows while the spaces are out
+    /// (SpacesSpread.swift): every space's panel, or one of Search's own
+    /// pages in a single panel in their place, from the tray's buttons.
+    @Published var spreadShows: SpreadPlace = .spaces
     /// A tab being sent into the Space being made from its context menu.
     var afterSpaceCreated: ((Space) -> Void)?
     /// A link's page, peeked at over this one (see Peek.swift).
