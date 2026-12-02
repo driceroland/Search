@@ -251,6 +251,8 @@ final class Shield: ObservableObject {
         ])
         // YouTube's ad reports and ad paths (see YouTubeAds.swift).
         rules += YouTubeAds.rules
+        // SoundCloud's audio ads and banner boxes (see SoundCloudAds.swift).
+        rules += SoundCloudAds.rules
         rules += Shield.slotsBySite.map { entry in
             [
                 "trigger": ["url-filter": ".*", "if-domain": entry.sites],
