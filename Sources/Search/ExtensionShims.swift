@@ -4051,8 +4051,45 @@ enum ExtensionShims {
       // are often of this shape.
       const pinToSite = (r) => {
         const c = r.condition, redirect = r.action && r.action.redirect;
-        if (!Array.isArray(c.requestDomains) || c.excludedRequestDomains || (redirect && redirect.regexSubstitution)) return null;
+        if (!Array.isArray(c.requestDomains) || c.excludedRequestDomains) return null;
         const re = c.regexFilter;
+        // `^https?://update.greasyfork\.org/…` names its host already: where
+        // that host is one of the sites listed, or under one, the list adds
+        // nothing and is let go. A dot left bare there would match any
+        // character, so it is written `\.`, and the pattern matches no host
+        // the list didn't name. A port written out stays as it is. Nothing
+        // goes in front, so a substitution's \0 to \9 name what they did.
+        // Tampermonkey catches script links with rules of this shape (#1975).
+        // An alternative outside any group, or a slash made optional, would
+        // reach hosts past the one named: such a pattern isn't pinned.
+        const named = /^(\^(?:\(\?:[a-z?|]+\)|[a-z?]+):(?:\/\/|\\\/\\\/))([a-z0-9-]+(?:\\?\.[a-z0-9-]+)*)(?=(?::[0-9]+)?(?:\/|\\\/)(?![?*+{]))/i.exec(re);
+        const alternates = (tail) => {
+          let depth = 0;
+          for (let k = 0; k < tail.length; k++) {
+            const ch = tail[k];
+            if (ch === "\\") { k++; continue; }
+            if (ch === "[") {
+              k++;
+              if (tail[k] === "^") k++;
+              while (k < tail.length && tail[k] !== "]") { if (tail[k] === "\\") k++; k++; }
+              continue;
+            }
+            if (ch === "(") depth++;
+            else if (ch === ")") depth--;
+            else if (ch === "|" && depth <= 0) return true;
+          }
+          return false;
+        };
+        if (named && !alternates(re.slice(named[0].length))) {
+          const host = named[2].replace(/\\\./g, ".").toLowerCase();
+          const listed = c.requestDomains.some((site) => typeof site === "string" && site
+            && (host === site.toLowerCase() || host.endsWith("." + site.toLowerCase())));
+          if (listed && !host.split(".").includes("")) {
+            const { requestDomains, ...rest } = c;
+            return { ...r, condition: { ...rest, regexFilter: named[1] + named[2].replace(/\\?\./g, "\\.") + re.slice(named[0].length) } };
+          }
+        }
+        if (redirect && redirect.regexSubstitution) return null;
         // An alternative (`a|b`) would sit outside the prefix and match
         // anywhere once the list is let go: such a rule stays left out.
         if (re.includes("|")) return null;
@@ -4346,12 +4383,19 @@ enum ExtensionShims {
               if (/Unable to load declarativeNetRequest rules/.test(String(e && e.message)) && Array.isArray(opts.addRules) && left > 0) {
                 const excluding = (r) => { const c = r && r.condition; return !!(c && (c.excludedRequestDomains || c.excludedInitiatorDomains || c.excludedDomains)); };
                 const narrowing = (r) => { const c = r && r.condition; return !!(c && (c.requestDomains || c.initiatorDomains || c.domains)); };
-                if (opts.addRules.some(excluding) && opts.addRules.some(narrowing)) {
-                  for (const rule of opts.addRules.filter(excluding)) {
+                // Nor a pattern for all but some sites beside any other rule:
+                // Tampermonkey's site rules name their host in the pattern
+                // and come without their list now (pinToSite), and its rule
+                // for any .user.js link still took them all down (#1975).
+                const regexExcluding = (r) => excluding(r) && typeof r.condition.regexFilter === "string";
+                const away = opts.addRules.some(excluding) && opts.addRules.some(narrowing) ? excluding
+                  : opts.addRules.some(regexExcluding) ? regexExcluding : null;
+                if (away) {
+                  for (const rule of opts.addRules.filter(away)) {
                     const kind = rule && rule.action && rule.action.type || "?";
-                    try { native("debug.error", ["declarativeNetRequest: " + kind + " rule " + (rule && rule.id) + " left out — it excludes sites beside rules for given sites, which WebKit can't load together"]).catch(() => {}); } catch (x) {}
+                    try { native("debug.error", ["declarativeNetRequest: " + kind + " rule " + (rule && rule.id) + " left out: it excludes sites, and WebKit couldn't load it beside the other rules"]).catch(() => {}); } catch (x) {}
                   }
-                  return attempt({ ...opts, addRules: opts.addRules.filter((r) => !excluding(r)) }, left - 1);
+                  return attempt({ ...opts, addRules: opts.addRules.filter((r) => !away(r)) }, left - 1);
                 }
               }
               const at = /rule at index (\d+)/.exec(String(e && e.message));
