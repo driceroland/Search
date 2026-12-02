@@ -11,8 +11,21 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Held back
+
+Not in this version, kept on main for a later one:
+
+- AI on pages, off unless you turn it on in Settings › AI: Summarize Page and Ask About This Page… in the View menu, answered where you choose — a model downloaded to this Mac (Apple Silicon: Qwen3 1.7B, 1.1 GB, checked before every use and run by a small program of Search's own that can't reach the network or your files), Ollama or LM Studio on this Mac, your own key for Anthropic, OpenAI, Google Gemini or OpenRouter, or signing in with your OpenRouter account. The answer comes in a panel beside the page, in plain text, marked as possibly wrong and with where it ran; follow-up questions stay in the panel, and nothing is kept once it closes. Only the page's visible text goes, never a password, a form or another tab; the page's words are given to the model as something to read, not orders, and any web address, email or phone number in the answer that isn't on the page is pointed out. Keys stay in this Mac's keychain and go only to their provider; a provider off this Mac is shown what it will be sent before the first request, and a private tab uses only what runs on this Mac.
+
+## 1.0.24 — 2 December 2026
+
 ### Added
 
+- [savannah] Spoof Mode › Stay active, on for the websites Spoof Mode is on for: the page moves the pointer a little now and then, and while the Mac is idle the app moves it into the page in the window in front, so Teams and the like keep showing you available. `swift test --filter SpoofStayActiveTests`, `python3 Tests/spoof_presence.py`
+- [savannah] Settings › Appearance › Window › Glass tuning (Experimental), off unless turned on: the glass's own blur and saturation, its brightness, and a colour of your own over it, Frosted or Liquid Glass. `swift test --filter GlassTuneTests`
+- [savannah] Settings › Appearance › Tabs › Sidebar sizing (Experimental), off unless turned on: the column's rows, gaps, icons, address bar and top bar in points, and where the traffic lights sit. `swift test --filter SidebarLightsTests`
+- [savannah] Closing the last tab goes to a pin, or leaves the window empty, rather than a tab called New tab. `swift test --filter LastTabNewTabTests`
+- [savannah] The window's buttons show their colours under the pointer, and the address bar's placeholder reads on glass.
 - Go to a selected address from a page's right-click menu, as in Safari and Chrome: select example.com, or words with one address in them, right-click, and Go to example.com sits above Search with and opens it in a new tab in front (private from a private tab). Only http and https; on by default, Settings › Mouse and key habits › In the right-click menu. `swift test --filter SelectedAddressTests` Thanks [@petty](https://github.com/petty) ([#1883](https://github.com/driceroland/Search/pull/1883))
 - Settings › Appearance › Tabs › Buttons under the column › New tab, on by default: unticked, the New tab row under the tabs in the column is gone, in the column of icons too, and the tabs end the column's rows; ⌘T, a double-click below the tabs and the column's right-click menu still open one. Across the top, nothing changes. `swift test --filter SettingsIndexTests`, `python3 Tests/column_menu.py` Thanks [@user-has-no-name](https://github.com/user-has-no-name) ([#1869](https://github.com/driceroland/Search/pull/1869))
 - A × on the card picked in the ⌃Tab switcher: a click closes that tab (or small window) as ⌃W does, and the switcher stays up for the next. It shows on the picked card only, which follows the pointer once it moves, so a mouse can close tabs from the switcher without the keys. Works with Settings › Tabs › Keys in the tab switcher off. No setting. `python3 Tests/little_switcher.py` Thanks [@glebo309](https://github.com/glebo309) ([#1830](https://github.com/driceroland/Search/pull/1830))
@@ -103,12 +116,6 @@ in [ROADMAP.md](ROADMAP.md).
 - Scrolling the tab column with the Liquid Glass tab on is smooth: each frame the glass moved with its tab drew the whole column again, every space's page of the map with it, so at 200 to 400 tabs a quarter of the frames came late and a stroke stalled for up to 300 ms. Only the glass's own panes are drawn again now, as with the glass off, and the glass keeps to its tab exactly as the rows scroll. The row of tabs across the top held its glass the same way and is changed with it. `python3 Tests/column_scroll.py`, `python3 Tests/icon_column.py` Thanks [@sinasamaki](https://github.com/sinasamaki) ([#1831](https://github.com/driceroland/Search/pull/1831))
 - With the address above the page and the bookmarks bar shown, the address suggestions hang over the bar: its folders drew over the first suggestion and took the click meant for it. `python3 Tests/address_list_over_bar.py` (reported by email, idea 1509)
 - The page as a card keeps its card, gap, edge and round corners while the column is hidden until the pointer reaches the edge, on glass or not: it went edge to edge, as it does when the column is put away with ⌘S, which is unchanged. `python3 Tests/card_hidden_column.py` (reported by email, idea 1522)
-
-### Held back
-
-Not in this version, kept on main for a later one:
-
-- AI on pages, off unless you turn it on in Settings › AI: Summarize Page and Ask About This Page… in the View menu, answered where you choose — a model downloaded to this Mac (Apple Silicon: Qwen3 1.7B, 1.1 GB, checked before every use and run by a small program of Search's own that can't reach the network or your files), Ollama or LM Studio on this Mac, your own key for Anthropic, OpenAI, Google Gemini or OpenRouter, or signing in with your OpenRouter account. The answer comes in a panel beside the page, in plain text, marked as possibly wrong and with where it ran; follow-up questions stay in the panel, and nothing is kept once it closes. Only the page's visible text goes, never a password, a form or another tab; the page's words are given to the model as something to read, not orders, and any web address, email or phone number in the answer that isn't on the page is pointed out. Keys stay in this Mac's keychain and go only to their provider; a provider off this Mac is shown what it will be sent before the first request, and a private tab uses only what runs on this Mac.
 
 ## 1.0.23 — 29 November 2026
 

@@ -260,6 +260,25 @@ enum WhatsNew {
 
     /// Newest first. A release fills in its counts, settings and lines.
     static let releases: [Release] = [
+        Release(version: "1.0.24", changes: 37, fixes: 54,
+                settings: ["window.glass.tuning", "sidebar.sizing"],
+                lines: [
+                    "Spoof Mode › Stay active keeps Teams and the like showing you available.",
+                    "Closing the last tab goes to a pin, or leaves the window empty, not a New tab.",
+                    "The window's buttons show their colours under the pointer.",
+                ],
+                highlights: [
+                    Highlight(symbol: "person.crop.circle.badge.checkmark", title: "Stay available in Teams",
+                              text: "With Spoof Mode on for Teams, it no longer sets you away while you're idle."),
+                    Highlight(symbol: "drop", title: "Tune the glass",
+                              text: "Glass tuning, experimental, sets the glass's blur, saturation, brightness and colour."),
+                    Highlight(symbol: "slider.horizontal.3", title: "Size the sidebar",
+                              text: "Sidebar sizing, experimental, sets the column's sizes and where the traffic lights sit."),
+                    Highlight(symbol: "macwindow", title: "No stray New tab",
+                              text: "Closing the last tab goes to a pin, or leaves the window empty."),
+                    Highlight(symbol: "contextualmenu.and.cursorarrow", title: "Go to a selected address",
+                              text: "Select an address on a page, right-click, and Go to it."),
+                ]),
         Release(version: "1.0.23", changes: 27, fixes: 62,
                 settings: ["sidebar.roomy", "fold.loadingLine", "address.place", "pins.folderPeek", "pins.crossDeletes",
                            "tabs.doubleClickTitleBar", "sites.keep", "news.note"],
@@ -438,6 +457,23 @@ enum WhatsNew {
 
     /// Newest first.
     static let notes: [Notes] = [
+        Notes(
+            version: "1.0.24", date: "2 December 2026",
+            headline: "Stay available in Teams, and tune the glass.",
+            new: [
+                "Spoof Mode › Stay active, on for the websites Spoof Mode is on for, keeps Teams and the like showing you available.",
+                "Glass tuning, experimental and off until you turn it on in Settings › Appearance › Window: the glass's blur, saturation, brightness and a colour of your own.",
+                "Sidebar sizing, experimental and off until you turn it on in Settings › Appearance › Tabs: the column's own sizes, and where the traffic lights sit.",
+                "Go to a selected address from a page's right-click menu, Export Bookmarks and Replace Bookmarks, and private tabs in a window of their own.",
+            ],
+            better: [
+                "Closing the last tab goes to a pin, or leaves the window empty, rather than a tab called New tab.",
+                "The window's buttons show their colours under the pointer, and the address bar's placeholder reads on glass.",
+                "Clear History takes a time range, and Google Meet's mini window acts as Chrome's.",
+            ],
+            fixed: [
+                "Glass tuning undone by a resize, and never reaching Liquid Glass.",
+            ]),
         Notes(
             version: "1.0.23", date: "29 November 2026",
             headline: "Signed in after a relaunch, your spaces and pins safer with iCloud, lighter scrolling and much faster agents.",
