@@ -1191,6 +1191,7 @@ struct SettingsPanel: View {
         case "spaces.links": Switch(on: $prefs.sendsLinksToSpaces)
         case "spaces.buttons": Switch(on: $prefs.spaceButtons)
         case "spaces.spread": Switch(on: $prefs.spreadDoor)
+        case "spaces.spreadPages": Switch(on: $prefs.spreadPages)
         case "links.ask": Switch(on: $prefs.asksSpaceForLinks)
         case "pins.list": Switch(on: $prefs.listsPins)
         case "pins.folderPeek": Switch(on: $prefs.pinFolderPeek)

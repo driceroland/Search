@@ -658,6 +658,11 @@ enum SettingsIndex {
               more: "Click it again, or a tab in any space, to put them away. A click on a space's name goes to that space.",
               keys: [Preferences.spreadDoorKey],
               words: ["spaces", "all", "overview", "expand", "side by side", "columns", "panels", "spread", "footer", "bottom"], advanced: true, within: "spaces.extras"),
+        .init(id: "spaces.spreadPages", group: "spaces", icon: "sidebar.left",
+              title: "Bookmarks, Downloads and Settings beside the spaces", detail: "With every space side by side, the tray's buttons show them in the panels' place",
+              more: "⌘, ⇧⌘J and the bookmarks list come up there too while the spaces are out, rather than in a tab behind them. Spaces brings the panels back.",
+              keys: [Preferences.spreadPagesKey],
+              words: ["spaces", "side by side", "tray", "bookmarks", "downloads", "settings", "panel", "spread"], advanced: true, within: "spaces.extras"),
         .init(id: "profiles", group: "spaces", icon: "person.2",
               title: "Profiles", detail: "Spaces with their own sign-ins, history and bookmarks",
               more: "In windows of their own, unless Profiles in one window is on. Extensions, passwords and settings are shared. The arrows beside each profile change their order, which the numbered shortcuts follow.",
@@ -1099,6 +1104,7 @@ enum SettingsIndex {
         case "toolbar.left", "tabs.compact": return !prefs.sidebar
         case "profiles.oneWindow": return Profiles.shared.several
         case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread": return prefs.usesSpaces
+        case "spaces.spreadPages": return prefs.usesSpaces && prefs.spreadDoor
         case "tabs.frontBeside": return prefs.newTabPlace == .next
         case "newtab.recent", "newtab.arc": return prefs.floatingNewTab
         case "mail.default": return prefs.webmail != .none
@@ -1132,6 +1138,7 @@ enum SettingsIndex {
         case "tabs.clickRenames": return "Only with titles in the column or tabs across the top"
         case "profiles.oneWindow": return "Only with more than one profile"
         case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread": return "Only with Spaces on"
+        case "spaces.spreadPages": return "Only with Every space side by side on"
         case "sidebar.player": return "Only with titles in the sidebar"
         case "tabs.frontBeside": return "Only with New tab position on After current"
         case "newtab.recent", "newtab.arc": return "Only with the new tab in a floating field"

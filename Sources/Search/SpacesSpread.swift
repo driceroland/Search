@@ -56,7 +56,7 @@ extension Browser {
     /// the buttons) while the spaces are out: shown beside the tray rather
     /// than in a tab behind them. False when they aren't out.
     func takenBySpread(_ place: SpreadPlace) -> Bool {
-        guard spacesSpread, !spreadClosing else { return false }
+        guard prefs.spreadPages, spacesSpread, !spreadClosing else { return false }
         showInSpread(place)
         return true
     }
@@ -427,7 +427,7 @@ struct SpacesSpread: View {
 
     /// Beside the tray: every space's panel, or the page picked in the tray.
     @ViewBuilder private var room: some View {
-        if browser.spreadShows == .spaces {
+        if browser.spreadShows == .spaces || !browser.prefs.spreadPages {
             panels
                 .transition(.opacity)
         } else {
@@ -644,12 +644,21 @@ private struct SpreadTray: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            // Each shows its place beside the tray, in the panels' room;
-            // the one shown is picked.
-            TrayButton(icon: "square.on.square", label: "Spaces", on: shows(.spaces)) { browser.showInSpread(.spaces) }
-            TrayButton(icon: "bookmark", label: "Bookmarks", on: shows(.bookmarks)) { browser.showInSpread(.bookmarks) }
-            TrayButton(icon: "arrow.down.circle", label: "Downloads", on: shows(.downloads)) { browser.showInSpread(.downloads) }
-            TrayButton(icon: "gearshape", label: "Settings", on: shows(.settings)) { browser.showInSpread(.settings) }
+            if browser.prefs.spreadPages {
+                // Each shows its place beside the tray, in the panels' room;
+                // the one shown is picked (#1958).
+                TrayButton(icon: "square.on.square", label: "Spaces", on: shows(.spaces)) { browser.showInSpread(.spaces) }
+                TrayButton(icon: "bookmark", label: "Bookmarks", on: shows(.bookmarks)) { browser.showInSpread(.bookmarks) }
+                TrayButton(icon: "arrow.down.circle", label: "Downloads", on: shows(.downloads)) { browser.showInSpread(.downloads) }
+                TrayButton(icon: "gearshape", label: "Settings", on: shows(.settings)) { browser.showInSpread(.settings) }
+            } else {
+                // The panels are the spaces, so it is the one picked; a click
+                // is the spaces' menu, as the space's button at the foot gives.
+                TrayButton(icon: "square.on.square", label: "Spaces", on: true) { SpaceMenu.show(for: browser) }
+                TrayButton(icon: "bookmark", label: "Bookmarks") { open(.bookmarks) }
+                TrayButton(icon: "arrow.down.circle", label: "Downloads") { open(.downloads) }
+                TrayButton(icon: "gearshape", label: "Settings") { open(.settings) }
+            }
             Spacer(minLength: 0)
             Door(icon: "rectangle.split.3x1", on: true, help: "Put the spaces away") {
                 browser.toggleSpacesSpread()
@@ -669,6 +678,13 @@ private struct SpreadTray: View {
     }
 
     private func shows(_ place: SpreadPlace) -> Bool { browser.spreadShows == place }
+
+    /// Without Bookmarks, Downloads and Settings beside the spaces: one of
+    /// Search's own pages, in a tab, and the panels put away to show it.
+    private func open(_ kind: InternalPage.Kind) {
+        browser.closeSpacesSpread()
+        _ = browser.show(InternalPage(kind))
+    }
 }
 
 /// A place in the tray: a large icon, its name under it.
