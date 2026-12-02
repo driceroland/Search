@@ -22,8 +22,9 @@ import Security
 //
 // Offered only for a parent on a short list of agents' own programs, each
 // signed by its maker's team (AgentLauncher.allowed: Claude Code's
-// `claude`) — never a terminal, an editor, an interpreter or a shell, which
-// run whatever they are given. Checked again on every connection: the
+// `claude`, OpenCode's `opencode`) — never a terminal, an editor, an
+// interpreter or a shell, which run whatever they are given. Checked again
+// on every connection: the
 // parent must pass the requirement remembered, and the client give the same
 // name; anything else and the question is asked. Stop suspends it (asked
 // again until you tick "Always allow" again), and it runs out by itself 30
@@ -77,14 +78,16 @@ struct AgentLauncher: Equatable {
     /// Homebrew, so there is no signature to remember it by.
     static let allowed: [String: String] = [
         "com.anthropic.claude-code": "Q6L2SF6YDW",
+        "opencode": "5NZ4Q7NXJ4",
     ]
 
     /// What each of them is checked against, and what is remembered: written
     /// here, never the program's own designated requirement, which is the
-    /// program's word. Claude Code's: its identifier, a Developer ID
-    /// certificate from Apple, Anthropic's team.
+    /// program's word. Each requires its identifier, a Developer ID
+    /// certificate from Apple, and its maker's team.
     static let requirements: [String: String] = [
         "com.anthropic.claude-code": #"identifier "com.anthropic.claude-code" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "Q6L2SF6YDW""#,
+        "opencode": #"identifier "opencode" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "5NZ4Q7NXJ4""#,
     ]
 
     /// The requirement this launcher is remembered by: the allowlist's own

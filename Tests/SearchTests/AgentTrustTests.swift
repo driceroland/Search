@@ -18,12 +18,23 @@ final class AgentTrustTests: XCTestCase {
     /// What Claude Code is checked against and remembered by: Search's own
     /// requirement for it (AgentLauncher.requirements).
     nonisolated static let claude = AgentLauncher.requirements["com.anthropic.claude-code"]!
+    nonisolated static let opencode = AgentLauncher.requirements["opencode"]!
 
     /// A launcher that could be remembered, as the signature would say.
     static func signed(_ requirement: String = claude) -> AgentLauncher {
         var out = AgentLauncher(path: "/Users/someone/.local/share/claude/versions/2.1.139",
                                 identifier: "com.anthropic.claude-code", team: "Q6L2SF6YDW",
                                 signer: "Developer ID Application: Anthropic PBC (Q6L2SF6YDW)",
+                                requirement: requirement, adhoc: false, signed: true)
+        out.unrememberable = AgentLauncher.refusal(signed: true, adhoc: false, team: out.team,
+                                                   identifier: out.identifier, path: out.path)
+        return out
+    }
+
+    static func signedOpenCode(_ requirement: String = opencode) -> AgentLauncher {
+        var out = AgentLauncher(path: "/Users/someone/.opencode/bin/opencode",
+                                identifier: "opencode", team: "5NZ4Q7NXJ4",
+                                signer: "Developer ID Application: Anomaly Innovations, Inc. (5NZ4Q7NXJ4)",
                                 requirement: requirement, adhoc: false, signed: true)
         out.unrememberable = AgentLauncher.refusal(signed: true, adhoc: false, team: out.team,
                                                    identifier: out.identifier, path: out.path)
@@ -316,6 +327,33 @@ final class AgentTrustTests: XCTestCase {
         // And the requirement itself is one Security parses.
         var made: SecRequirement?
         XCTAssertEqual(SecRequirementCreateWithString(Self.claude as CFString, [], &made), errSecSuccess)
+    }
+
+    /// OpenCode's Developer ID CLI (`opencode`, Anomaly Innovations, Inc.) is
+    /// allowlisted with its own strict requirement (#1993).
+    func testOpenCodeLauncherIsAllowlistedAndValidated() {
+        XCTAssertNotNil(AgentLauncher.refusal(signed: true, adhoc: false, team: "EVILTEAM00", identifier: "opencode",
+                                              path: "/tmp/opencode"), "OpenCode's identifier, signed by someone else")
+        XCTAssertNotNil(AgentLauncher.refusal(signed: true, adhoc: true, team: "", identifier: "opencode",
+                                              path: "/tmp/opencode"), "ad-hoc signed OpenCode is refused")
+
+        let launcher = Self.signedOpenCode("anchor apple generic")
+        XCTAssertNil(launcher.unrememberable)
+        XCTAssertEqual(launcher.who, "Anomaly Innovations, Inc.")
+        XCTAssertEqual(launcher.allowlisted, Self.opencode)
+
+        var made: SecRequirement?
+        XCTAssertEqual(SecRequirementCreateWithString(Self.opencode as CFString, [], &made), errSecSuccess)
+
+        let trust = AgentTrust(vault: MemoryVault())
+        XCTAssertTrue(trust.remember(client: "OpenCode", launcher: launcher))
+        XCTAssertEqual(trust.remembered.first?.requirement, Self.opencode)
+        XCTAssertNotNil(AgentTrust.match(client: "OpenCode", launcher: launcher, passed: [Self.opencode],
+                                         among: trust.remembered, testing: false))
+        XCTAssertNil(AgentTrust.match(client: "OpenCode", launcher: launcher, passed: [Self.claude],
+                                      among: trust.remembered, testing: false))
+        XCTAssertNil(AgentTrust.match(client: "Claude Code", launcher: launcher, passed: [Self.opencode],
+                                      among: trust.remembered, testing: false))
     }
 
     /// Always ticked, Allow, then Stop in that same session — nothing let it
