@@ -439,6 +439,11 @@ struct SideBar: View {
         .background {
             let overHome = browser.homeBehindChrome && !browser.folded
             ZStack {
+                // The arrow is the column's own while it lies over a page
+                // (see CursorGround): the page's I-beam last set stayed on it
+                // until a click.
+                CursorGround()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // On glass the window's ground shows through (Glass.swift).
                 if browser.columnGlass {
                     GlassGround(prefs: prefs, look: browser.wash, frosted: true)
