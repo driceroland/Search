@@ -52,6 +52,8 @@ struct ThemesPage: View {
                 sliders
                 behindSwitch
             }
+
+            sidebarTint
         }
     }
 
@@ -110,7 +112,14 @@ struct ThemesPage: View {
             .padding(10)
             .frame(width: 70)
             .frame(maxHeight: .infinity)
-            .background(fill)
+            .background {
+                fill.overlay {
+                    if !prefs.glass && (!prefs.homeThemeBehindSidebar || !HomeBackground.behind(prefs)),
+                       let tint = prefs.sidebarTintWash {
+                        tint
+                    }
+                }
+            }
             .overlay(alignment: right ? .leading : .trailing) {
                 Rectangle().fill(Palette.hairline).frame(width: 1)
             }
@@ -285,6 +294,30 @@ struct ThemesPage: View {
             }
             Spacer(minLength: 8)
             Switch(on: $prefs.homeThemeBehindSidebar)
+        }
+        .frame(maxWidth: 480)
+        .padding(.top, 2)
+    }
+
+    private var sidebarTint: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Tint the sidebar")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Palette.ink)
+                Text("Add a hint of colour to the solid sidebar.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Palette.muted)
+            }
+            Spacer(minLength: 8)
+            if prefs.sidebarTint {
+                ColorPicker("Sidebar colour", selection: Binding(
+                    get: { Color(hex: prefs.sidebarTintColour) },
+                    set: { prefs.sidebarTintColour = $0.hex }), supportsOpacity: false)
+                    .labelsHidden()
+            }
+            Switch(on: $prefs.sidebarTint)
+                .accessibilityLabel("Tint the sidebar")
         }
         .frame(maxWidth: 480)
         .padding(.top, 2)

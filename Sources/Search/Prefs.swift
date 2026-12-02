@@ -379,6 +379,16 @@ final class Preferences: ObservableObject {
     @Published var homeThemeBehindSidebar: Bool {
         didSet { store.set(homeThemeBehindSidebar, forKey: "home.theme.behindSidebar") }
     }
+    @Published var sidebarTint: Bool {
+        didSet { store.set(sidebarTint, forKey: "sidebar.tint") }
+    }
+    @Published var sidebarTintColour: String {
+        didSet { store.set(sidebarTintColour, forKey: "sidebar.tint.colour") }
+    }
+    static let sidebarTintDefault = "#6B8DD6"
+    var sidebarTintWash: Color? {
+        sidebarTint ? Color(hex: sidebarTintColour).opacity(0.12) : nil
+    }
     /// Titles down a side instead of across the top.
     @Published var sidebar: Bool {
         didSet { store.set(sidebar, forKey: "sidebar") }
@@ -1885,6 +1895,8 @@ final class Preferences: ObservableObject {
         homeThemeImage = store.string(forKey: "home.theme.image")
         homeTuning = HomeTuning.read(store.string(forKey: "home.tuning")) ?? HomeTuning()
         homeThemeBehindSidebar = store.bool(forKey: "home.theme.behindSidebar")
+        sidebarTint = store.bool(forKey: "sidebar.tint")
+        sidebarTintColour = store.string(forKey: "sidebar.tint.colour") ?? Self.sidebarTintDefault
         // Before the first window, and not deferred: the window that is about
         // to be made should be made in the right appearance. Through `shared`
         // rather than `NSApp`: on macOS 14 SwiftUI builds this before it has
@@ -2279,6 +2291,9 @@ final class Preferences: ObservableObject {
         take(\.homeThemeImage, store.string(forKey: "home.theme.image"))
         take(\.homeTuning, "home.tuning", HomeTuning.read(store.string(forKey: "home.tuning")), or: HomeTuning())
         take(\.homeThemeBehindSidebar, store.bool(forKey: "home.theme.behindSidebar"))
+        take(\.sidebarTint, store.bool(forKey: "sidebar.tint"))
+        take(\.sidebarTintColour, "sidebar.tint.colour", store.string(forKey: "sidebar.tint.colour"),
+             or: Self.sidebarTintDefault)
         take(\.navigationLeft, store.bool(forKey: "toolbar.left"))
         take(\.compactStrip, store.bool(forKey: "tabs.compact"))
         take(\.sidebar, "sidebar", store.object(forKey: "sidebar") as? Bool,
