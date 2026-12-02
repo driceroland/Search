@@ -144,6 +144,25 @@ final class Bench {
         }
     }
 
+    /// Search's own window buttons in full screen (FullScreenLights): each
+    /// button's left edge and middle from the window's top-left, as `lights`
+    /// gives macOS's, and whether it takes a click. None unless Settings asks
+    /// for them and the window is in full screen, which a probe tells it with
+    /// `ui fullscreen`.
+    static func ownLights(of window: NSWindow) -> [[[String: Any]]] {
+        func rows(in view: NSView) -> [FullScreenLights.Row] {
+            (view as? FullScreenLights.Row).map { [$0] } ?? view.subviews.flatMap(rows(in:))
+        }
+        guard let content = window.contentView else { return [] }
+        return rows(in: content).filter { !$0.isHiddenOrHasHiddenAncestor }.map { row in
+            row.buttons.map { button in
+                let frame = button.convert(button.bounds, to: nil)
+                return ["x": Int(frame.minX.rounded()), "y": Int((window.frame.height - frame.midY).rounded()),
+                        "enabled": button.isEnabled]
+            }
+        }
+    }
+
     // MARK: - who switched it on
 
     /// Whether the bench was switched on in Settings, by you. The setting
@@ -1635,7 +1654,10 @@ final class Bench {
                     "number": window.windowNumber,
                 ]
             }
-            if let window = browser.window ?? Links.window { out["lights"] = Bench.lights(of: window) }
+            if let window = browser.window ?? Links.window {
+                out["lights"] = Bench.lights(of: window)
+                out["ownLights"] = Bench.ownLights(of: window)
+            }
             if let tab = browser.active, let web = tab.built, let window = browser.window ?? Links.window, web.window === window {
                 let frame = web.convert(web.bounds, to: nil)
                 out["activePageFrame"] = [

@@ -121,8 +121,8 @@ struct SideBar: View {
         CGFloat(SideFoot.doors(prefs, browser.fetches, hanging: browser.downloadsHanging, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces)) * 28 + 8
     }
     /// With icons only, the band the stacked lights take: gone in full
-    /// screen, with them.
-    private var lightsBand: CGFloat { browser.fullScreen ? 8 : Metrics.iconLights }
+    /// screen, with them, unless Search draws them there (idea 1679).
+    private var lightsBand: CGFloat { browser.lightsAway ? 8 : Metrics.iconLights }
     /// What sits above the pins: the lights' band, and with icons only the
     /// three doors under it.
     private var top: CGFloat {
@@ -133,23 +133,24 @@ struct SideBar: View {
     private var innerEdge: Alignment { onRight ? .leading : .trailing }
 
     /// The window's buttons' corner: gone in full screen, where macOS takes
-    /// them away, and back, forward and reload move up to the edge (idea 184).
+    /// them away, and back, forward and reload move up to the edge (idea 184);
+    /// kept for Search's own there when Settings asks (idea 1679).
     private var lights: CGFloat {
-        SideBar.lights(width, fullScreen: browser.fullScreen, fold: fold, prefs: prefs)
+        SideBar.lights(width, lightsAway: browser.lightsAway, fold: fold, prefs: prefs)
     }
     /// The fold door, where it fits (SideBar.folds).
-    private var fold: Bool { SideBar.folds(prefs, width: width, fullScreen: browser.fullScreen) }
+    private var fold: Bool { SideBar.folds(prefs, width: width, lightsAway: browser.lightsAway) }
 
     /// What is left of the lights' row right of back, forward and reload.
-    private var beyondHelm: CGFloat { SideBar.beyondHelm(width, fullScreen: browser.fullScreen, fold: fold, prefs: prefs) }
+    private var beyondHelm: CGFloat { SideBar.beyondHelm(width, lightsAway: browser.lightsAway, fold: fold, prefs: prefs) }
     /// The room right of the helm at the width let go at, for the doors up
     /// there: how many pinned extensions show, not changing under the pointer.
     private var upRoom: CGFloat {
-        max(SideBar.beyondHelm(prefs.columnWidth, fullScreen: browser.fullScreen,
-                               fold: SideBar.folds(prefs, width: prefs.columnWidth, fullScreen: browser.fullScreen), prefs: prefs), SideFoot.keptWidth(prefs, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces))
+        max(SideBar.beyondHelm(prefs.columnWidth, lightsAway: browser.lightsAway,
+                               fold: SideBar.folds(prefs, width: prefs.columnWidth, lightsAway: browser.lightsAway), prefs: prefs), SideFoot.keptWidth(prefs, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces))
     }
     private var doorsUp: Bool {
-        SideBar.doorsUp(prefs, width: width, fullScreen: browser.fullScreen, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces)
+        SideBar.doorsUp(prefs, width: width, lightsAway: browser.lightsAway, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces)
     }
     /// Where the doors are: up in the lights' row or down at the foot. Not
     /// doorsUp itself: while the edge is held, the doors up there stay up as
@@ -196,22 +197,22 @@ struct SideBar: View {
     }
 
     /// `prefs`: back, forward and reload as Settings leaves them (idea 815).
-    @MainActor static func beyondHelm(_ width: CGFloat, fullScreen: Bool, fold: Bool = false, prefs: Preferences) -> CGFloat {
-        width - 20 - lights(width, fullScreen: fullScreen, fold: fold, prefs: prefs) - foldDoor(fold) - Metrics.helm(prefs)
+    @MainActor static func beyondHelm(_ width: CGFloat, lightsAway: Bool, fold: Bool = false, prefs: Preferences) -> CGFloat {
+        width - 20 - lights(width, lightsAway: lightsAway, fold: fold, prefs: prefs) - foldDoor(fold) - Metrics.helm(prefs)
     }
     /// The room left of the fold door, or of back, forward and reload, for
     /// the window's buttons: what the row has after the doors, up to
     /// sideLights. Not counting the fold door, it ran 30 points past the
     /// column's end once narrowed, and the column, centred, slid its rows
     /// off the left and the door under the zoom button (idea 1010).
-    @MainActor static func lights(_ width: CGFloat, fullScreen: Bool, fold: Bool, prefs: Preferences) -> CGFloat {
-        fullScreen ? 0 : max(0, min(Metrics.sideLights, width - 20 - Metrics.helmDoors(prefs) - foldDoor(fold)))
+    @MainActor static func lights(_ width: CGFloat, lightsAway: Bool, fold: Bool, prefs: Preferences) -> CGFloat {
+        lightsAway ? 0 : max(0, min(Metrics.sideLights, width - 20 - Metrics.helmDoors(prefs) - foldDoor(fold)))
     }
     /// The fold door, when asked for, only where it fits clear of the zoom
     /// button (Metrics.sideLightsLeast): narrower, it goes, as Safari's does,
     /// and ⌘S and the column's menu still fold the column.
-    @MainActor static func folds(_ prefs: Preferences, width: CGFloat, fullScreen: Bool) -> Bool {
-        prefs.foldButton && (fullScreen || width - 20 - Metrics.helmDoors(prefs) - foldDoor(true) >= Metrics.sideLightsLeast)
+    @MainActor static func folds(_ prefs: Preferences, width: CGFloat, lightsAway: Bool) -> Bool {
+        prefs.foldButton && (lightsAway || width - 20 - Metrics.helmDoors(prefs) - foldDoor(true) >= Metrics.sideLightsLeast)
     }
     /// The door that folds the column away, between the lights and back
     /// (FoldDoor), when it is asked for: one door and the air after it.
@@ -220,9 +221,9 @@ struct SideBar: View {
     /// with titles, and only where the doors that always show fit there —
     /// downloads counted whether running or not, so a download starting
     /// doesn't send them all back down.
-    @MainActor static func doorsUp(_ prefs: Preferences, width: CGFloat, fullScreen: Bool, spaces: Int = 0, dot: Bool = true) -> Bool {
+    @MainActor static func doorsUp(_ prefs: Preferences, width: CGFloat, lightsAway: Bool, spaces: Int = 0, dot: Bool = true) -> Bool {
         prefs.doorsUp && prefs.sidebar && !prefs.iconColumn
-            && beyondHelm(width, fullScreen: fullScreen, fold: folds(prefs, width: width, fullScreen: fullScreen), prefs: prefs)
+            && beyondHelm(width, lightsAway: lightsAway, fold: folds(prefs, width: width, lightsAway: lightsAway), prefs: prefs)
                 >= SideFoot.keptWidth(prefs, spaces: spaces, dot: dot)
     }
 
@@ -241,13 +242,17 @@ struct SideBar: View {
             // is dragged by it and a double-click fills the screen with it,
             // everywhere but over the three doors, which take their own
             // clicks. The lights are the title bar's own and answer first.
+            // In full screen, with Settings asking, the buttons themselves
+            // are Search's, laid over the band (FullScreenLights, idea 1679).
             if icons {
                 DragStrip(menu: columnMenu)
                     .frame(height: lightsBand)
+                    .overlay { if browser.ownLights { FullScreenLights(vertical: true) } }
             } else {
                 HStack(spacing: 0) {
                     DragStrip(menu: columnMenu)
                         .frame(width: 10 + lights)
+                        .overlay { if browser.ownLights { FullScreenLights(vertical: false) } }
                     // Back, forward and reload's, as tall as they are: above
                     // and below them the band is still title bar.
                     DragStrip(reserved: SideBar.foldDoor(fold) + Metrics.helm(prefs), band: 30, menu: columnMenu)

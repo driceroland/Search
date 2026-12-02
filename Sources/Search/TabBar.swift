@@ -5,8 +5,9 @@ import SwiftUI
 /// of one and into the other.
 struct TabBar: View {
     /// The room kept at the start for the window's buttons: none to speak of
-    /// in full screen, where macOS takes them away (idea 184).
-    private var lights: CGFloat { browser.fullScreen ? 12 : Metrics.lights }
+    /// in full screen, where macOS takes them away (idea 184), unless Search
+    /// draws its own there (idea 1679).
+    private var lights: CGFloat { browser.lightsAway ? 12 : Metrics.lights }
 
     @ObservedObject var browser: Browser
 
@@ -80,6 +81,9 @@ struct TabBar: View {
                 // (Metrics.tabRowHold), where to take hold when tabs fill it.
                 DragStrip()
                     .frame(width: lights)
+                    // Search's own buttons there in full screen, when
+                    // Settings asks (FullScreenLights, idea 1679).
+                    .overlay { if browser.ownLights { FullScreenLights(vertical: false) } }
 
                 HStack(spacing: Metrics.tabGap) {
                     // Back, forward and reload by the lights, when asked.
