@@ -11,7 +11,6 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
-- The column's resize pill no longer stays lit, or keeps the folded column out, after the column slides away under a still pointer (idea 1664).
 ### Added
 
 - Put to Sleep on a tab holding something typed, from Tabs › Put Tab to Sleep, its key or the tab's right-click menu, now asks "This page may have text that isn't saved yet. Put it to sleep anyway?" and puts it to sleep on yes, rather than refusing. And Settings › Tabs › Memory › Sleep tabs you aren't using › Sleep pages that save by themselves, like Google Docs, off unless turned on, lets Google Docs, Sheets and Slides sleep on their own too, with something typed in them; any other page holding something typed still stays awake. `swift test --filter 'SleepTypedTests|SettingsIndexTests|WhatsNewTests'` (idea 1654)
@@ -31,6 +30,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- The column's resize pill no longer stays lit, or keeps the folded column out, after the column slides away under a still pointer (idea 1664).
 - Password filling no longer reaches for the page above another site's frame, such as a sign-in's reCAPTCHA, to see whether it may help there: the frame is left alone as before, but Safari's console no longer shows "Blocked a frame with origin https://www.recaptcha.net …" for it, which read as the captcha being broken. `swift test --filter FormFrameTests` (idea 1655)
 - The “Get Search for iPhone early” block on the What's New card now shows once, not again after every update: closing the card without an email used to bring it back on the next version's card. Seen once on a card or the welcome, or answered with Not now or an email anywhere, it stays away; Settings › About keeps the field. `swift test --filter 'OptInTests|WhatsNewTests'`
 - With profiles in one window, music left playing in one profile keeps its row at the foot of the sidebar when you go to a space of another profile: the row showed only the profile on screen's own tabs, so the music went on with no way back to it. A click on the row goes back to its profile and the tab. `swift test --filter PlayerOtherProfileTests` (idea 1511)
