@@ -116,6 +116,8 @@ struct KeyCombo: Codable, Hashable {
     /// Escape with anything. Not ours to give, and so never taken from the
     /// Mac. Tab with ⌃ or ⌥ is a key like another: ⌃Tab is the recent-tabs
     /// switcher's until it is given to something else, as in Arc.
+    /// ⌘Space is assignable: disable or reassign Spotlight first so the
+    /// key reaches Search's local shortcut recorder.
     static func isReserved(_ combo: KeyCombo) -> Bool {
         let system: Set<KeyCombo> = [
             KeyCombo("q"), KeyCombo("q", option: true), KeyCombo("q", control: true),
@@ -123,7 +125,7 @@ struct KeyCombo: Codable, Hashable {
             KeyCombo("h"), KeyCombo("h", option: true), KeyCombo("m"), KeyCombo("m", option: true),
             KeyCombo("c"), KeyCombo("v"), KeyCombo("x"), KeyCombo("a"), KeyCombo("z"), KeyCombo("z", shift: true),
             KeyCombo("`"), KeyCombo("`", shift: true), KeyCombo("f", control: true),
-            KeyCombo("space"), KeyCombo("space", command: false, control: true),
+            KeyCombo("space", command: false, control: true),
             KeyCombo("space", option: true), KeyCombo("space", command: false, option: true, control: true),
         ]
         if system.contains(combo) || combo.key == "escape" { return true }
