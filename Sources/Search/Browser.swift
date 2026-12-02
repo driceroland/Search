@@ -11098,7 +11098,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
 
     /// navigator.permissions.query({name: 'camera' | 'microphone'}): denied
     /// when Search would refuse the site, prompt otherwise — a site Search
-    /// lets straight in included. WebKit itself says "granted" once the page
+    /// lets straight in included, except on Meet's page (below). WebKit itself says "granted" once the page
     /// has been given that device, and never tells a page "denied" it hasn't
     /// been refused in.
     ///
@@ -11118,7 +11118,17 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
               webView.configuration.websiteDataStore.isPersistent, !(popupTab(for: webView)?.shy ?? false)
         else { return completionHandler(.prompt) }
         let site = "\(origin.protocol)://\(origin.host)" + (origin.port == 0 ? "" : ":\(origin.port)")
-        completionHandler(CaptureChoices.mediaDecision(kind, origin: site) == false ? .deny : .prompt)
+        switch CaptureChoices.mediaDecision(kind, origin: site) {
+        case false?: completionHandler(.deny)
+        // Granted on Meet's page, told it is Chrome: on "prompt" it waited
+        // for a click on each of its buttons before it looked for the
+        // camera and microphone, at every call (#1905, idea 1595). Its page
+        // has the devices named before Meet lists them (MeetPiP.page).
+        // Anywhere else, "prompt": WebKit names no device before the page
+        // has one, and a blank list read as none (idea 1440).
+        case true?: completionHandler(MeetPiP.applies(webView.url) ? .grant : .prompt)
+        case nil: completionHandler(.prompt)
+        }
     }
 
     /// Tells the pages of `origin` that what navigator.permissions says of
