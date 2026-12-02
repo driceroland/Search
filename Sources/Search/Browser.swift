@@ -217,7 +217,13 @@ final class Browser: NSObject, ObservableObject {
     /// only redrawing the window while it is on: a tab starting or stopping
     /// a sound is otherwise nothing the window shows beyond its own row.
     var sounding: [Tab.ID] = [] {
-        willSet { if prefs.showsPlayer { objectWillChange.send() } }
+        willSet {
+            guard prefs.showsPlayer else { return }
+            objectWillChange.send()
+            // Tucked behind another profile's window, its rows are drawn
+            // there too (idea 1511).
+            if tucked, let head = OneWindow.head(of: self), head !== self { head.objectWillChange.send() }
+        }
     }
 
     /// Everything there is to set. Held here so the whole window redraws when
