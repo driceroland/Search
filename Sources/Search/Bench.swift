@@ -3055,7 +3055,7 @@ final class Bench {
                 BookmarkCard.rename(kept.id, pair[1], in: browser.bookmarks)
             }
             func line(_ depth: Int, _ item: NSMenuItem) -> [String: Any] {
-                ["depth": depth, "title": item.title, "folder": item.submenu != nil, "image": item.image != nil]
+                ["depth": depth, "title": item.title, "folder": item.submenu != nil, "image": BookmarkMenu.showsImage(item)]
             }
             let bar = browser.bookmarks.roots.map { node -> [String: Any] in
                 let size = NSHostingView(rootView: BookmarksBar.Item(node: node, act: {})).fittingSize

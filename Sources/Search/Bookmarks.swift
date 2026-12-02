@@ -1826,9 +1826,29 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
             } else {
                 return nil
             }
+            BookmarkMenu.showImage(item)
             item.tag = Self.mark
             return item
         }
+    }
+
+    /// From macOS 27 AppKit hides a menu item's image unless asked not to,
+    /// so a folder opened from the bar, the », and the Bookmarks menu were
+    /// their titles alone though every item had its icon (idea 1644).
+    static func showImage(_ item: NSMenuItem) {
+        #if compiler(>=6.4)
+        if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
+        #endif
+    }
+
+    /// Whether the menu draws the item's image: it has one, and, from
+    /// macOS 27, isn't left to AppKit to hide. For the bench and the tests.
+    static func showsImage(_ item: NSMenuItem) -> Bool {
+        guard item.image != nil else { return false }
+        #if compiler(>=6.4)
+        if #available(macOS 27, *) { return item.preferredImageVisibility == .visible }
+        #endif
+        return true
     }
 
     /// The bar's Mark with no icon, for a menu: the letter, muted, on a
