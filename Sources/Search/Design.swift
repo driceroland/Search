@@ -352,6 +352,43 @@ struct EdgeGrip: View {
     }
 }
 
+/// The arrow over something of the window's that lies on a page: a sheet, a
+/// panel, or the column folded out over the page.
+///
+/// WebKit turns a page's cursor — `cursor: none`, or the I-beam over text —
+/// into an AppKit cursor rect across the web view. SwiftUI surfaces layered
+/// on top add no rect of their own, so when the pointer crosses from the page
+/// onto one, the page's rect still wins, and its cursor stays until a click.
+/// This gives the surface one arrow-sized rect to win with, its NSView
+/// sitting above the page (a sheet is drawn by `.overlay { panels }` on
+/// `ContentView.body`; the column by Fold). It lets clicks through, so the
+/// surface's own fields, links and edge keep their cursors.
+struct CursorGround: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { CursorGroundView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+private final class CursorGroundView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .arrow)
+    }
+
+    // Re-arm the rect each time this view joins a window or changes size, so
+    // AppKit notices it even if the pointer has not moved since the surface
+    // appeared. Without this the arrow only shows after a twitch.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        window?.invalidateCursorRects(for: self)
+    }
+
+    override func layout() {
+        super.layout()
+        window?.invalidateCursorRects(for: self)
+    }
+}
+
 /// An edge that resizes: the left-right cursor and hover, kept by AppKit.
 /// SwiftUI's onHover with NSCursor push and pop missed the edge when the
 /// pointer came in fast or from a page, and the page's own cursor then won,
