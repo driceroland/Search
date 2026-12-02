@@ -653,6 +653,16 @@ final class ApplePasswords: ObservableObject {
         return own + site.filter { !own.contains($0) }
     }
 
+    /// The rows the list under the box gets from the helper's answer: the
+    /// site's accounts in exactFirst's order, less a name Search's own list
+    /// already has. Every one of them, however many: the list scrolls
+    /// (#1215), and a cap left the sixth account out of reach (#1525).
+    nonisolated static func offered(_ logins: [AppleLogin], to host: String, wide: Bool = true, besides mine: [Kept],
+                                    registrable: (String) -> String = Vault.registrable) -> [AppleLogin] {
+        exactFirst(logins, to: host, wide: wide, registrable: registrable)
+            .filter { theirs in !mine.contains { $0.user.caseInsensitiveCompare(theirs.user) == .orderedSame } }
+    }
+
     nonisolated private static func bare(_ host: String) -> String {
         let host = host.lowercased()
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
