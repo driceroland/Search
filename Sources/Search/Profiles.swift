@@ -109,7 +109,7 @@ final class Profiles: ObservableObject {
             return shared
         }
         if let made = stores[id] { return made }
-        let made = WKWebsiteDataStore(forIdentifier: id)
+        let made = WKWebsiteDataStore(forIdentifier: Store.websiteStoreIdentifier(id))
         if Store.keepsSignIns { Store.followSignIns(made) } else { Store.followCookies(made) }
         BrowserProxy.shared.attach(made)
         stores[id] = made
