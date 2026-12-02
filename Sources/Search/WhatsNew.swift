@@ -103,6 +103,9 @@ enum WhatsNew {
         Toggle(title: "Escape stops a page that is loading", detail: "Once nothing else is up for Escape to put away, as in Safari.",
                since: "1.0.25", get: { $0.escapeStopsLoading }, set: { $0.escapeStopsLoading = $1 }),
 
+        Toggle(title: "Keep media keys on a paused tab", detail: "The play key and AirPods stay with the tab you paused, with Search in the background.",
+               since: "1.0.25", get: { $0.keepsMediaKeys }, set: { $0.keepsMediaKeys = $1 }, settingsID: "media.keepKeys"),
+
         Toggle(title: "Sleep pages that save by themselves", detail: "Google Docs, Sheets and Slides sleep like other tabs, even with something typed in them.",
                since: "1.0.25", get: { $0.sleepsSelfSaving }, set: { $0.sleepsSelfSaving = $1 }),
 
