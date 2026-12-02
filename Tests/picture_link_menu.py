@@ -90,6 +90,8 @@ def main():
         t.ok("WebKit's menu over a picture in a link keeps Open Link in New Tab",
              not m["replaced"] and "OpenLinkInNewWindow" in m["titles"] and "CopyLink" in m["titles"], m)
         t.ok("…its Copy Image and Download Image done by Search", sorted(m["retargeted"]) == ["CopyImage", "DownloadImage"], m)
+        t.ok("…and Copy Image Address under its Copy Image (#1954)",
+             m["titles"][m["titles"].index("CopyImage") + 1] == "Copy Image Address", m)
         m = menu(IMAGE)
         t.ok("over a picture alone: Search's picture menu",
              m["replaced"] and m["titles"][:1] == ["Open Image in New Tab"] and "Copy Image Address" in m["titles"], m)
