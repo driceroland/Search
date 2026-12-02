@@ -450,6 +450,9 @@ enum WhatsNew {
             return false
         }
         guard store.string(forKey: seenKey) != current.version else { return false }
+        // A card seen since the iPhone block came onto it (1.0.18) already
+        // offered it, or the welcome did: not offered again (OptIn.shownKey).
+        if let before = store.string(forKey: seenKey), !older(before, than: OptIn.shownSince) { OptIn.markShown(store) }
         store.set(current.version, forKey: seenKey)
         store.set(current.version, forKey: dotKey)
         return prefs.updateNote
@@ -1169,12 +1172,13 @@ struct WhatsNewCard: View {
     static let lines = ["A few small improvements and fixes.", "New: addresses like umbrel.local now open."]
 
     /// The email block (OptIn.swift), read once as the card opens: offered
-    /// until an email has been given, and kept after one is, for its thanks.
+    /// on one card only (OptIn.cardOffers), and kept after an email is
+    /// given, for its thanks.
     @State private var offering: Bool?
     @ObservedObject private var reach = OptIn.Reach.shared
 
     /// Left off while the Mac is offline, where a press could only fail.
-    private var showsOptIn: Bool { (optInForced ?? offering ?? OptIn.offered()) && (optInForced != nil || reach.online) }
+    private var showsOptIn: Bool { (optInForced ?? offering ?? OptIn.cardOffers()) && (optInForced != nil || reach.online) }
 
     var body: some View {
         Plate(Self.title, width: 420, close: close) {
@@ -1222,7 +1226,9 @@ struct WhatsNewCard: View {
         }
         .onExitCommand(perform: close)
         .onAppear {
-            if offering == nil { offering = OptIn.offered() }
+            if offering == nil { offering = OptIn.cardOffers() }
+            // Seen once is enough: the next version's card leaves it out.
+            if optInForced == nil, showsOptIn { OptIn.markShown() }
         }
     }
 }
