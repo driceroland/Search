@@ -347,7 +347,31 @@ extension Browser {
     /// column's edge while it is away, and the column sliding back in,
     /// cover the page from the pointer's moves but not from a `press`.
     func covers(_ page: NSView, at point: NSPoint, press: Bool = false) -> Bool {
-        guard let window, page.window === window else { return false }
+        cover(page, at: point, press: press) != nil
+    }
+
+    /// What lies over the page there, if anything (see covers).
+    enum Cover {
+        /// A peek, the address field, a panel, the Find bar: the page is
+        /// told the pointer has gone, so nothing stays lit up under it.
+        case over
+        /// The column (or strip) away or out over the page: its edge, the
+        /// column out, or sliding back in. The page keeps what it last
+        /// heard, as in Arc: a menu the pointer was on as it went for the
+        /// edge (Gmail's rail) carries on opening under the column, and is
+        /// open as the column goes (idea 1703). Told the pointer had gone,
+        /// Gmail folded its rail away before the column came, and the
+        /// pointer coming off the column found it shut.
+        case column
+    }
+
+    func cover(_ page: NSView, at point: NSPoint, press: Bool = false) -> Cover? {
+        guard let window, page.window === window else { return nil }
+        if coversOver(page, window, at: point) { return .over }
+        return coversColumn(window, at: point, press: press) ? .column : nil
+    }
+
+    private func coversOver(_ page: NSView, _ window: NSWindow, at point: NSPoint) -> Bool {
         if peekInFront, let peek = peekTab, peek.built !== page { return true }
         // The address field raised over the page in front, by ⌘L or by ⌘T's
         // floating field, dims all of that page and only that page: with
@@ -365,6 +389,10 @@ extension Browser {
            hit !== page, !hit.isDescendant(of: page) {
             return true
         }
+        return false
+    }
+
+    private func coversColumn(_ window: NSWindow, at point: NSPoint, press: Bool) -> Bool {
         // ⌘S's icons opened over the page by its edge (idea 1604): the
         // column's width, titles and all, lies over the page.
         if prefs.iconsOpened, !folded, let size = window.contentView?.bounds.size {

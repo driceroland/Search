@@ -3655,13 +3655,19 @@ final class PageView: WKWebView {
     /// hold back the pointer's moves alone (Browser.covers).
     private func underCover(_ event: NSEvent, press: Bool = false) -> Bool {
         guard let window, event.window == nil || event.window === window,
-              browser?.covers(self, at: event.locationInWindow, press: press) == true
+              let cover = browser?.cover(self, at: event.locationInWindow, press: press)
         else {
             covered = false
             return false
         }
         guard !covered else { return true }
         covered = true
+        // Under the column the page keeps the pointer where it last heard
+        // it, as Arc's does (Browser.Cover.column, idea 1703).
+        guard PageView.toldGone(by: cover) else {
+            NSCursor.arrow.set()
+            return true
+        }
         // WebKit reads a pointer leaving as one more move, where it left:
         // told it left from far outside the page, nothing in the page is
         // under it any more, and the pointer goes back to an arrow.
@@ -3675,6 +3681,12 @@ final class PageView: WKWebView {
         NSCursor.arrow.set()
         return true
     }
+
+    /// Whether the page is told the pointer has gone as `cover` comes over
+    /// it: under a peek, a field or a panel, so nothing stays lit up; not
+    /// under the column, so a hover menu the pointer was on as it went for
+    /// the edge (Gmail's rail) opens under it, as in Arc (idea 1703).
+    static func toldGone(by cover: Browser.Cover) -> Bool { cover == .over }
 
     /// Whether a move, an entry or a cursor update for the page is to go
     /// through: not under cover (see PointerGate).
