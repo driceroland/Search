@@ -1826,6 +1826,7 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
             } else {
                 return nil
             }
+            item.showImageAlways()
             item.tag = Self.mark
             return item
         }

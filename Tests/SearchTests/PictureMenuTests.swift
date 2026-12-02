@@ -36,8 +36,23 @@ final class PictureMenuTests: XCTestCase {
         var retargeted: [String] = []
         let replaced = PictureMenu.shape(shown, picture: picture, keep: false, items: own, retarget: { retargeted.append($0.title) })
         XCTAssertFalse(replaced)
-        XCTAssertEqual(shown.items.map(\.title), link + image, "Open Link in New Tab and the rest stay")
+        XCTAssertEqual(shown.items.map(\.title), link + withAddress, "Open Link in New Tab and the rest stay")
         XCTAssertEqual(Set(retargeted), ["WKMenuItemIdentifierDownloadImage", "WKMenuItemIdentifierCopyImage"])
+    }
+
+    private var withAddress: [String] {
+        ["WKMenuItemIdentifierOpenImageInNewWindow", "WKMenuItemIdentifierDownloadImage",
+         "WKMenuItemIdentifierCopyImage", "Copy Image Address", "WKMenuItemIdentifierShareMenu"]
+    }
+
+    func testCopyImageAddressCopiesThePicturesAddress() throws {
+        let board = NSPasteboard(name: NSPasteboard.Name("search.picturemenu.test.\(getpid())"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("before", forType: .string)
+        let item = PictureMenu.copyAddress(picture, to: board)
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
+        XCTAssertEqual(board.string(forType: .string), picture.absoluteString)
     }
 
     /// The case the page's script got wrong: a link it can't see (inside a
@@ -59,7 +74,7 @@ final class PictureMenuTests: XCTestCase {
         XCTAssertFalse(PictureMenu.replaces(image, keep: true))
         let shown = menu(image)
         XCTAssertFalse(PictureMenu.shape(shown, picture: picture, keep: true, items: own, retarget: { _ in }))
-        XCTAssertEqual(shown.items.map(\.title), image)
+        XCTAssertEqual(shown.items.map(\.title), withAddress)
     }
 
     func testNoPictureOrNoPictureItemsLeavesWebKitsMenu() {

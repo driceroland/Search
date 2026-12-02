@@ -1,7 +1,7 @@
 import XCTest
 @testable import Search
 
-/// Narrow to icons, built in since 27 Nov 2026: the column is never drawn under the line with titles, and pulled
+/// Narrow to icons, on unless turned off (Advanced): the column is never drawn under the line with titles, and pulled
 /// under it is the strip of icons until it is pulled back out. On the
 /// model only.
 @MainActor
@@ -24,18 +24,23 @@ final class NarrowStripTests: XCTestCase {
         for (key, value) in saved { Store.settings.set(value, forKey: key) }
     }
 
-    /// On for everyone who never touched it, with no switch, since 27 Nov
-    /// 2026 (Retired): an old off line is a choice and is followed (28 Nov
-    /// 2026), which also lets the column's own tests draw titles under the
-    /// line; with lines not read, it is on.
-    func testOnForEveryone() {
+    /// On for everyone who never touched it; since 1 Dec 2026 a switch again,
+    /// under Advanced beside the sidebar button (idea 1583), so an off line is
+    /// followed in every world and the row is no longer an earlier choice.
+    func testOnForEveryoneAndASwitch() {
         XCTAssertTrue(Preferences().narrowsToIcons)
         Store.settings.set(false, forKey: "sidebar.narrowIcons")
-        XCTAssertFalse(Preferences().narrowsToIcons, "an old off line is followed")
+        XCTAssertFalse(Preferences().narrowsToIcons, "an off line is followed")
         Retired.honoured = false
         defer { Retired.honoured = true }
+        XCTAssertFalse(Preferences().narrowsToIcons, "a switch, not a retired line")
+        XCTAssertFalse(Retired.switches.contains { $0.key == "sidebar.narrowIcons" })
+        let row = SettingsIndex.items.first { $0.id == "sidebar.narrowIcons" }
+        XCTAssertEqual(row?.advanced, true)
+        XCTAssertEqual(row?.findOnly, false)
+        XCTAssertEqual(row?.within, "window.column")
+        Store.settings.removeObject(forKey: "sidebar.narrowIcons")
         let prefs = Preferences()
-        XCTAssertTrue(prefs.narrowsToIcons, "lines not read: on")
         prefs.sideWidth = Metrics.sideMin
         XCTAssertEqual(prefs.columnWidth, Metrics.narrowLine)
     }

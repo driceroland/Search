@@ -65,6 +65,14 @@ LAYOUTS = {
                lambda: "<div class=grid>" + "".join(
                    card(n, "1,00", "Ajouter", kind="card promo" if i % 2 == 0 else "card") for i, n in enumerate(PRODUCTS))
                + "</div>"),
+    # A drive list as E.Leclerc's (idea 1586): every product shares its first
+    # classes, a sponsored one has one more, and a later visit loads more.
+    "drive2": (lambda: "<div class=grid>" + "".join(
+                   card(n, "1,00", "Ajouter", kind="card tile sponsored" if i in (1, 3) else "card tile") for i, n in enumerate(PRODUCTS))
+               + "</div>",
+               lambda: "<div class=grid>" + "".join(
+                   card(n, "1,00", "Ajouter", kind="card tile sponsored" if i in (1, 3) else "card tile") for i, n in enumerate(PRODUCTS + CART[:3]))
+               + "</div>"),
     "ids": (lambda: grid([0, 1, 2, 3], ids=True), lambda: cart() + grid([3, 2, 1, 0], ids=True)),
 }
 visits = {}
@@ -216,6 +224,48 @@ def case_all_like_it(t):
     t.ok("and nothing more kept", len(kept()) == 1, kept())
 
 
+def case_all_like_it_back(t):
+    """⌥-click on a list whose products share their first classes: only the ones like it go, and each way back brings them all back (idea 1586)"""
+    sv.setup(sidebar=True); sv.launch()
+    tab = open_page("drive2")
+    hiding(True)
+    ev(tab, POINT % json.dumps(PRODUCTS[1]), world="search")
+    ev(tab, "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Alt', altKey: true, bubbles: true}))", world="search")
+    said = ev(tab, "document.documentElement.lastElementChild.textContent", world="search")
+    t.ok("the outline counts the sponsored ones only", said.endswith("all 2 like it"), said)
+    ev(tab, PRESS.replace("cancelable: true", "cancelable: true, altKey: true"), world="search")
+    time.sleep(0.8)
+    hiding(False)
+    both = f"{PRODUCTS[1]}|{PRODUCTS[3]}"
+    t.ok("both sponsored go, and only those", ev(tab, GONE) == both, ev(tab, GONE))
+    line = [v["selector"] for v in kept()]
+    t.ok("one line kept", len(line) == 1, line)
+    reload(tab)
+    t.ok("next visit, more products loaded: still only the sponsored ones", ev(tab, GONE) == both, ev(tab, GONE))
+    # Resting on its line shows them all, leaving hides them all again.
+    sel = line[0] if line else ""
+    sv.cmd({"do": "ui", "hiddenPeek": sel}); time.sleep(0.5)
+    t.ok("resting on the line shows every one", ev(tab, GONE) == "", ev(tab, GONE))
+    sv.cmd({"do": "ui", "hiddenLeave": True}); time.sleep(0.5)
+    t.ok("leaving it hides every one again", ev(tab, GONE) == both, ev(tab, GONE))
+    sv.cmd({"do": "ui", "hiddenRestore": sel}); time.sleep(0.5)
+    t.ok("Restore on the line brings every one back", ev(tab, GONE) == "", ev(tab, GONE))
+    t.ok("and nothing is kept", kept() == [], kept())
+    reload(tab)
+    t.ok("and they stay back on the next visit", ev(tab, GONE) == "", ev(tab, GONE))
+    # Picked again, then Restore all.
+    hiding(True)
+    ev(tab, POINT % json.dumps(PRODUCTS[3]), world="search")
+    ev(tab, PRESS.replace("cancelable: true", "cancelable: true, altKey: true"), world="search")
+    time.sleep(0.8)
+    hiding(False)
+    t.ok("picked again, both go", ev(tab, GONE) == both, ev(tab, GONE))
+    sv.cmd({"do": "ui", "hiddenRestoreAll": True}); time.sleep(0.5)
+    t.ok("Restore all brings every one back", ev(tab, GONE) == "", ev(tab, GONE))
+    reload(tab)
+    t.ok("and they stay back on the next visit", ev(tab, GONE) == "", ev(tab, GONE))
+
+
 def case_legacy(t):
     """a rule saved before (a selector alone) is still worn"""
     sv.setup(sidebar=True)
@@ -236,6 +286,7 @@ def main():
              built_later("near", PRODUCTS[2], ""),               # another product where it was
              built_later("ids", PRODUCTS[2], PRODUCTS[2]),       # cards that carry an id
              case_all_like_it,
+             case_all_like_it_back,
              case_legacy]
     only = sys.argv[1:]
     for case in cases:

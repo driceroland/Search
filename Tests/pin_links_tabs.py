@@ -33,6 +33,18 @@ def tap(id, href):
     time.sleep(1.5)
 
 
+def tap_blank(id, href, script=False):
+    """X's way out of a post: a target="_blank" link (to t.co), or a click
+    that calls window.open — a new window the click asked for."""
+    if script:
+        attrs = f"a.href = '#'; a.onclick = function (e) {{ e.preventDefault(); window.open('{href}') }};"
+    else:
+        attrs = f"a.href = '{href}'; a.target = '_blank'; a.rel = 'noopener noreferrer';"
+    sv.ev(id, f"document.getElementById('go')?.remove(); var a = document.createElement('a'); a.id = 'go'; {attrs} a.textContent = 'go'; a.style = 'position:fixed;left:0;top:0;width:200px;height:120px;display:block;font-size:40px'; document.body.appendChild(a); true")
+    sv.cmd({"do": "tap", "id": id, "selector": "#go"})
+    time.sleep(2.0)
+
+
 def loose(st):
     """The loose tabs with a page: closing the last one may leave a new
     blank tab (Leave a new tab when the last tab closes)."""
@@ -75,6 +87,31 @@ try:
     t.ok("on: a link to another site opens a loose tab, not a peek",
          any(x["url"].endswith("/elsewhere") for x in loose(st)) and sv.cmd({"do": "probe"})["peek"] == "",
          ([x["url"] for x in st["tabs"]], sv.cmd({"do": "probe"})["peek"]))
+    tidy(a)
+
+    # X's links out of a post (mail, 1 Dec): a new window for the click,
+    # through a shortener on another host. A tab, not the peek.
+    tap_blank(a, f"{OTHER}/go?to={OTHER}/via-shortener")
+    st = sv.sp("state")
+    t.ok("on: a target=_blank link through a redirect opens a loose tab, not a peek",
+         any(x["url"].endswith("/via-shortener") for x in loose(st)) and sv.cmd({"do": "probe"})["peek"] == ""
+         and sv.url(st, a).endswith("/home"),
+         ([x["url"] for x in st["tabs"]], sv.cmd({"do": "probe"})["peek"]))
+    tidy(a)
+
+    tap_blank(a, f"{OTHER}/opened-by-script", script=True)
+    st = sv.sp("state")
+    t.ok("on: window.open from the click opens a loose tab, not a peek",
+         any(x["url"].endswith("/opened-by-script") for x in loose(st)) and sv.cmd({"do": "probe"})["peek"] == "",
+         ([x["url"] for x in st["tabs"]], sv.cmd({"do": "probe"})["peek"]))
+    tidy(a)
+
+    tap(a, f"{sv.BASE}/go?to={OTHER}/via-own-redirect")
+    st = sv.sp("state")
+    t.ok("on: a link out by way of the site's own redirect opens a loose tab, not a peek",
+         any("via-own-redirect" in x["url"] for x in loose(st)) and sv.cmd({"do": "probe"})["peek"] == ""
+         and sv.url(st, a).endswith("/home"),
+         ([x["url"] for x in st["tabs"]], sv.cmd({"do": "probe"})["peek"], sv.url(st, a)))
     tidy(a)
 
     tap(a, "#part")

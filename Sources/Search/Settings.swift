@@ -209,7 +209,7 @@ struct SettingsPanel: View {
 
     // MARK: - the rail
 
-    private var hits: [SettingsItem] { SettingsIndex.find(query) }
+    private var hits: [SettingsItem] { SettingsIndex.drawnOnce(SettingsIndex.find(query), prefs) }
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private var pages: some View {
@@ -960,6 +960,7 @@ struct SettingsPanel: View {
         case "sidebar.hides": Switch(on: $prefs.sideHides)
         case "sidebar.slides": Switch(on: $prefs.slidesColumn)
         case "sidebar.foldIcons": Switch(on: $prefs.foldsToIcons)
+        case "sidebar.icons.crossMiddle": Switch(on: $prefs.iconCrossInMiddle)
         case "sidebar.foldStays": Switch(on: $prefs.foldStaysPut)
         case "fold.saysOpenedBehind": Switch(on: $prefs.saysOpenedBehind)
         case "layout.cards":
@@ -1000,6 +1001,11 @@ struct SettingsPanel: View {
                 set: { on in withAnimation(Motion.glide) { prefs.roomySquares = on } }
             ))
         case "sidebar.foldButton": Switch(on: $prefs.foldButton)
+        case "sidebar.narrowIcons":
+            Switch(on: Binding(
+                get: { prefs.narrowsToIcons },
+                set: { on in withAnimation(Motion.glide) { prefs.narrowsToIcons = on; if !on { prefs.narrowed = false } } }
+            ))
         case "sidebar.doorsUp":
             Switch(on: Binding(
                 get: { prefs.doorsUp },
@@ -1052,6 +1058,8 @@ struct SettingsPanel: View {
             .pickerStyle(.menu)
             .fixedSize()
         case "tabs.privateWindow": Switch(on: $prefs.privateTabsInSeparateWindow)
+        case "tabs.newPrivate": Switch(on: $prefs.newTabsArePrivate)
+        case "tabs.newEveryTime": Switch(on: $prefs.newTabEveryTime)
         case "tabs.keepWindow": Switch(on: $prefs.keepWindowAfterLast)
         case "tabs.closeWindowWithPage": Switch(on: $prefs.closesWindowWithLastPage)
         case "tabs.closeUnderField": Switch(on: $prefs.closeUnderField)
@@ -1071,6 +1079,8 @@ struct SettingsPanel: View {
                     .foregroundStyle(Palette.muted)
             }
         case "tabs.sleep.dim": Switch(on: $prefs.dimsSleepingTabs)
+        case "tabs.sleep.selfSaving": Switch(on: $prefs.sleepsSelfSaving)
+        case "pins.colours": Switch(on: $prefs.pinColours)
         case "tabs.memory": Switch(on: $prefs.showsTabMemory)
         case "tabs.close.after":
             Picker("", selection: $prefs.tabLife) {
@@ -1183,7 +1193,9 @@ struct SettingsPanel: View {
         case "spaces.links": Switch(on: $prefs.sendsLinksToSpaces)
         case "spaces.buttons": Switch(on: $prefs.spaceButtons)
         case "spaces.spread": Switch(on: $prefs.spreadDoor)
+        case "spaces.spreadPages": Switch(on: $prefs.spreadPages)
         case "links.ask": Switch(on: $prefs.asksSpaceForLinks)
+        case "pins.sameTab": Switch(on: $prefs.pinsSameTab)
         case "pins.list": Switch(on: $prefs.listsPins)
         case "pins.folderPeek": Switch(on: $prefs.pinFolderPeek)
         case "pins.commandNewTab": Switch(on: $prefs.pinCommandOpensTab)
@@ -1191,8 +1203,16 @@ struct SettingsPanel: View {
         case "pins.crossDeletes": Switch(on: $prefs.pinCrossDeletes)
         case "newtab.floating": Switch(on: $prefs.floatingNewTab)
         case "field.window": Switch(on: $prefs.fieldOnWindow)
+        case "newtab.high": Switch(on: $prefs.newTabFieldHigh)
         case "newtab.arc": Switch(on: $prefs.arcTabPopup)
-        case "start.fresh": Switch(on: $prefs.startsFresh)
+        case "start.fresh":
+            Picker("", selection: $prefs.startupMode) {
+                Text("Continue where you left off").tag(Preferences.StartupMode.continueLast)
+                Text("Open a New Tab page").tag(Preferences.StartupMode.newTab)
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
         case "note.sharedpins", "note.pinback": Always()
         default: EmptyView()
         }
@@ -1256,11 +1276,13 @@ struct SettingsPanel: View {
         case "tabs.dropOnto": Switch(on: $prefs.splitsOnDrop)
         case "tabs.splitRow": Switch(on: $prefs.splitsSideBySide)
         case "keys.backspaceBack": Switch(on: $prefs.backspaceGoesBack)
+        case "keys.escapeStops": Switch(on: $prefs.escapeStopsLoading)
         case "autoscroll": Switch(on: $prefs.autoScroll)
         case "wheel.smooth": Switch(on: $prefs.wheelGlides)
         case "launcher.on": Switch(on: $prefs.launcher)
         case "launcher.key": LauncherKeyBox(prefs: prefs)
         case "launcher.little": Switch(on: $prefs.launcherLittle)
+        case "launcher.inSearch": Switch(on: $prefs.launcherInSearch)
         case "note.switcher": Always()
         case "updates.version": versionControl
         case "updates.auto": Switch(on: $prefs.installsUpdates)

@@ -15,6 +15,11 @@ import WebKit
 // were doing: the one on screen, pinned tabs (those are put down by hand,
 // with ⌘W), a tab playing sound, on a call, sending a download, holding its
 // video out in the little window, or holding something typed and not sent.
+// Put to Sleep by hand on a tab holding something typed asks first, and
+// sleeps it on yes (idea 1654). Pages that save by themselves, Google Docs,
+// Sheets and Slides, sleep with the rest despite what is typed in them when
+// Settings › Tabs › Sleep pages that save by themselves is on (off unless
+// chosen). A short list named here, not a guess at which pages autosave.
 // A pin stays awake only in the space on screen: in a space you aren't in it
 // sleeps after the same wait as the tabs beside it, unless its site may send
 // notifications, which a page asleep couldn't (#569). Five spaces of five
@@ -34,6 +39,11 @@ import WebKit
 //
 // When macOS says memory is short, the wait shrinks, whatever was chosen: to
 // five minutes on a warning, to nothing when it is critical.
+//
+// A page that played sound and was paused, a track on SoundCloud or a
+// podcast, waits at least Later's two hours from when it was last heard
+// (#1906): woken, its page starts again and the player is back at the start
+// of the track. Memory running short doesn't wait for it.
 
 /// How soon tabs sleep, as chosen in Settings. Three levels rather than
 /// numbers: what someone decides is how much a waking tab bothers them, not
@@ -121,7 +131,7 @@ extension Browser {
         let now = Date()
         // The rows of the other spaces too: parked is not the same as used.
         let idle = (tabs + parkedTabs)
-            .filter { now.timeIntervalSince($0.touched) >= wait && awake(because: $0) == nil }
+            .filter { leftLongEnough($0, wait, pressed: given != nil, now: now) && awake(because: $0) == nil }
             .sorted { $0.touched < $1.touched }
         // One after another, not all at once: each is pictured at the screen's
         // pixels first, and under memory pressure every idle tab pictured
@@ -132,7 +142,7 @@ extension Browser {
             guard let tab = rest.popFirst() else { return }
             // Looked at since the list was made, while the ones before it
             // slept: not idle any more.
-            guard Date().timeIntervalSince(tab.touched) >= wait else { return next() }
+            guard leftLongEnough(tab, wait, pressed: given != nil, now: Date()) else { return next() }
             var moved = false
             let onward = {
                 guard !moved else { return }
@@ -143,6 +153,17 @@ extension Browser {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { onward() }
         }
         next()
+    }
+
+    /// Whether a tab has been left long enough to sleep: `wait` since it
+    /// was last looked at, and, for a page whose sound played this visit,
+    /// at least Later's wait since it was last heard, so a track paused
+    /// mid-way is still where it was when you come back (#1906). Under
+    /// memory pressure (`pressed`) the look alone counts.
+    func leftLongEnough(_ tab: Tab, _ wait: TimeInterval, pressed: Bool = false, now: Date = Date()) -> Bool {
+        guard now.timeIntervalSince(tab.touched) >= wait else { return false }
+        guard !pressed, let heard = tab.lastHeard else { return true }
+        return now.timeIntervalSince(heard) >= max(wait, SleepPace.later.wait)
     }
 
     /// The last window closed with the app running (Browsers.closing):
@@ -292,30 +313,83 @@ extension Browser {
         }
         tab.unsaved { [weak self, weak tab] typed in
             guard let self, let tab, self.active === tab else { return }
-            if typed {
-                self.announce("Stays awake: holding something typed")
+            let go = { [weak self, weak tab] in
+                guard let self, let tab, self.active === tab else { return }
+                self.leave(tab)
+                self.sleep(tab, byHand: true, typedOK: true) { outcome in
+                    if outcome != "asleep" { self.announce("Stays awake: \(outcome)") }
+                }
+            }
+            // Asked for by name: something typed asks first rather than
+            // refusing (idea 1654), and the tab stays in front on Cancel.
+            if typed, !self.savesByItself(tab) { Browser.askSleepTyped(then: go) } else { go() }
+        }
+    }
+
+    /// The tab's right-click Put to Sleep: as `sleep` by hand, and a page
+    /// holding something typed asks first rather than staying awake
+    /// (idea 1654). `done` gets what `sleep` said, "cancelled" on Cancel.
+    func sleepByHand(_ tab: Tab, done: ((String) -> Void)? = nil) {
+        sleep(tab, byHand: true) { [weak self, weak tab] outcome in
+            guard outcome == Browser.typedReason, let self, let tab else {
+                if outcome != "asleep" { self?.announce("Stays awake: \(outcome)") }
+                done?(outcome)
                 return
             }
-            self.leave(tab)
-            self.sleep(tab, byHand: true) { outcome in
-                if outcome != "asleep" { self.announce("Stays awake: \(outcome)") }
-            }
+            Browser.askSleepTyped(then: {
+                self.sleep(tab, byHand: true, typedOK: true) { outcome in
+                    if outcome != "asleep" { self.announce("Stays awake: \(outcome)") }
+                    done?(outcome)
+                }
+            }, cancelled: { done?("cancelled") })
         }
+    }
+
+    /// What `sleep` says of a page holding something typed.
+    static let typedReason = "holding something typed"
+
+    /// The question Put to Sleep asks of a page holding something typed,
+    /// as a sheet on the window in front.
+    static func askSleepTyped(then: @escaping () -> Void, cancelled: (() -> Void)? = nil) {
+        Ask.sure("Put Tab to Sleep?",
+                 detail: "This page may have text that isn\u{2019}t saved yet. Put it to sleep anyway?",
+                 confirm: "Put to Sleep", then: then, cancelled: cancelled)
+    }
+
+    /// Pages that save what is typed in them by themselves, as you type:
+    /// Google Docs, Sheets and Slides, all on docs.google.com, under
+    /// /document, /spreadsheets and /presentation, after any /a/<domain> or
+    /// /u/<n>. Not Forms, which keep nothing until sent. A list, on purpose.
+    nonisolated static func savesByItself(_ url: URL?) -> Bool {
+        guard let url, url.scheme == "https", url.host()?.lowercased() == "docs.google.com" else { return false }
+        var parts = url.pathComponents.filter { $0 != "/" }[...]
+        while let first = parts.first, first == "a" || first == "u", parts.count >= 2 { parts = parts.dropFirst(2) }
+        return parts.first.map { ["document", "spreadsheets", "presentation"].contains($0) } ?? false
+    }
+
+    /// Whether something typed lets this tab sleep anyway: a page that saves
+    /// by itself, with Settings' switch for it on.
+    func savesByItself(_ tab: Tab) -> Bool {
+        prefs.sleepsSelfSaving && !tab.shy && Browser.savesByItself(tab.address)
     }
 
     /// Asks the page whether it holds anything typed, pictures it, then lets
     /// it go — looking again at each step, since each takes a moment and you
     /// may have gone back to the tab in the meantime.
-    func sleep(_ tab: Tab, byHand: Bool = false, done: ((String) -> Void)? = nil) {
+    /// `typedOK`: something typed doesn't keep it awake, as after Put to
+    /// Sleep asked and was answered yes. Nor does it on a page that saves by
+    /// itself with the switch for those on (`savesByItself`).
+    func sleep(_ tab: Tab, byHand: Bool = false, typedOK: Bool = false, done: ((String) -> Void)? = nil) {
         if let reason = awake(because: tab, byHand: byHand) {
             done?(reason)
             return
         }
         let web = tab.built, document = tab.documentGeneration, touched = tab.touched
+        let keepsTyped = { [weak self] (tab: Tab) in !typedOK && self?.savesByItself(tab) != true }
         tab.unsaved { [weak self, weak tab] typed in
             guard let self, let tab else { done?("gone"); return }
-            if typed {
-                done?("holding something typed")
+            if typed, keepsTyped(tab) {
+                done?(Browser.typedReason)
                 return
             }
             if let reason = self.awake(because: tab, byHand: byHand) {
@@ -333,7 +407,7 @@ extension Browser {
                             done?("page changed")
                             return
                         }
-                        if typed { done?("holding something typed"); return }
+                        if typed, keepsTyped(tab) { done?(Browser.typedReason); return }
                         if let reason = self.awake(because: tab, byHand: byHand) { done?(reason); return }
                         KeptSession.remember(storage, for: tab, in: self)
                         KeptPlace.remember(place, for: tab, in: self)

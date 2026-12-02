@@ -99,19 +99,32 @@ struct Omnibox: View {
                         .transition(.opacity)
                 }
 
+                let showsList = !browser.offers.isEmpty || browser.siteOffer != nil || browser.switcherNote != nil
+                let showsTiles = over && HomeTiles.showing(browser)
+
                 field
                     .frame(width: width)
                 // The list hangs below the field rather than stacking with it,
                 // so a list that grows never lifts the field out from under
-                // what is being typed.
+                // what is being typed. In ⌘T's floating field, site chips sit
+                // underneath the list (or directly under the field when the
+                // list is empty) so typing never shifts the list up (#1951).
                 .overlay(alignment: .top) {
                     // Present or gone, not always-on-and-hidden: the list keeps
                     // the appear and disappear it had, and the overlay is what
                     // keeps that from moving the field.
-                    if !browser.offers.isEmpty || browser.siteOffer != nil || browser.switcherNote != nil {
-                        list
-                            .frame(width: width)
-                            .offset(y: Self.fieldHeight + 8)
+                    if showsList || showsTiles {
+                        VStack(spacing: 12) {
+                            if showsList {
+                                list
+                                    .frame(width: width)
+                            }
+                            if showsTiles {
+                                HomeTiles(browser: browser, floating: true, floatingWidth: width)
+                                    .transition(.opacity)
+                            }
+                        }
+                        .offset(y: Self.fieldHeight + (showsList ? 8 : 12))
                     }
                 }
                 // Lifted a little above centre: dead centre reads as low,
@@ -125,7 +138,8 @@ struct Omnibox: View {
                 // an animation of its own. Its rows follow what was typed or
                 // pasted at once — sliding into place on a spring between
                 // keystrokes, they trailed behind the field.
-                .animation(Motion.quick, value: browser.offers.isEmpty && browser.siteOffer == nil && browser.switcherNote == nil)
+                .animation(Motion.quick, value: showsList)
+                .animation(Motion.quick, value: showsTiles)
                 .animation(Motion.settle, value: refused)
             }
         }
@@ -926,17 +940,47 @@ struct AddressField: NSViewRepresentable {
                 browser.submit()
                 return true
             case #selector(NSResponder.moveDown(_:)):
-                browser.walk(1)
+                if HomeTiles.showing(browser), HomeTiles.count(browser) > 0,
+                   browser.offers.isEmpty || browser.picked == browser.offers.count - 1 {
+                    browser.picked = nil
+                    (control as? Field)?.handedOff = true
+                    NotificationCenter.default.post(name: HomeTiles.focusFirst, object: browser)
+                } else {
+                    browser.walk(1)
+                }
                 return true
             case #selector(NSResponder.moveUp(_:)):
-                browser.walk(-1)
+                if HomeTiles.showing(browser), HomeTiles.count(browser) > 0,
+                   browser.picked == nil {
+                    (control as? Field)?.handedOff = true
+                    NotificationCenter.default.post(name: HomeTiles.focusLast, object: browser)
+                } else {
+                    browser.walk(-1)
+                }
                 return true
-            case #selector(NSResponder.insertTab(_:)) where textView.string.isEmpty && HomeTiles.showing(browser)
-                && HomeTiles.count(browser) > 0:
-                // Tab from a new tab's empty field: to its first site tile
-                // (HomeTiles.swift), the way down to them by keys.
+            case #selector(NSResponder.moveRight(_:)) where textView.string.isEmpty && browser.typed.isEmpty
+                && browser.picked == nil && HomeTiles.showing(browser) && HomeTiles.count(browser) > 0:
                 (control as? Field)?.handedOff = true
                 NotificationCenter.default.post(name: HomeTiles.focusFirst, object: browser)
+                return true
+            case #selector(NSResponder.moveLeft(_:)) where textView.string.isEmpty && browser.typed.isEmpty
+                && browser.picked == nil && HomeTiles.showing(browser) && HomeTiles.count(browser) > 0:
+                (control as? Field)?.handedOff = true
+                NotificationCenter.default.post(name: HomeTiles.focusLast, object: browser)
+                return true
+            case #selector(NSResponder.insertTab(_:)) where browser.typed.isEmpty && HomeTiles.showing(browser)
+                && HomeTiles.count(browser) > 0:
+                // Tab from a new tab's empty field (or off the bottom of recent
+                // places): to its first site tile (HomeTiles.swift).
+                browser.picked = nil
+                (control as? Field)?.handedOff = true
+                NotificationCenter.default.post(name: HomeTiles.focusFirst, object: browser)
+                return true
+            case #selector(NSResponder.insertBacktab(_:)) where browser.typed.isEmpty && HomeTiles.showing(browser)
+                && HomeTiles.count(browser) > 0:
+                browser.picked = nil
+                (control as? Field)?.handedOff = true
+                NotificationCenter.default.post(name: HomeTiles.focusLast, object: browser)
                 return true
             case #selector(NSResponder.deleteWordBackward(_:)),
                  #selector(NSResponder.deleteToBeginningOfLine(_:)):

@@ -152,3 +152,89 @@ final class PlayerStackTests: XCTestCase {
         XCTAssertTrue(browser.players.isEmpty, "The switch off")
     }
 }
+
+/// Profiles in one window (idea 1511): music left playing in one profile's
+/// window keeps its row when a space of another profile is chosen, as
+/// that profile's window takes the first one's place and tucks it behind;
+/// a click on the row brings the first one back, at the tab.
+@MainActor
+final class PlayerOtherProfileTests: XCTestCase {
+    override class func setUp() {
+        TestWorld.enter()
+        super.setUp()
+    }
+
+    func testATabPlayingInATuckedProfileWindowKeepsItsRow() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let prefs = Shared.prefs
+        let sidebar = prefs.sidebar, shows = prefs.showsPlayer, oneWindow = prefs.profilesInOneWindow
+        let work = Profiles.shared.add(named: "Player Work")
+        let previous = Front.shared.browser
+        let personal = Browser(record: WindowRecord(space: Space.firstID))
+        let other = Browser(record: WindowRecord(space: work.home))
+        defer {
+            personal.closeAll()
+            other.closeAll()
+            Browsers.discard(other)
+            Browsers.discard(personal)
+            Front.shared.set(previous)
+            Profiles.shared.delete(work.id)
+            prefs.sidebar = sidebar
+            prefs.showsPlayer = shows
+            prefs.profilesInOneWindow = oneWindow
+        }
+        prefs.sidebar = true
+        prefs.showsPlayer = true
+        prefs.profilesInOneWindow = true
+        // Registered, not opened: no window is ever made or shown.
+        Browsers.register(personal)
+        Browsers.register(other)
+        let merge = UUID()
+        personal.mergeID = merge
+        other.mergeID = merge
+
+        func tab(_ url: String, in browser: Browser) -> Tab {
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .nonPersistent()
+            let tab = Tab(shy: false, configuration: configuration)
+            tab.setAddressOptimistically(URL(string: url)!)
+            browser.prepare(tab)
+            browser.insert(tab, at: browser.tabs.count)
+            return tab
+        }
+
+        // Music in front in Personal, then Work's window comes over it.
+        let music = tab("https://music.example", in: personal)
+        personal.activeID = music.id
+        music.noisy = true
+        XCTAssertTrue(personal.players.isEmpty, "On screen: nothing to show")
+        let page = tab("https://work.example", in: other)
+        other.activeID = page.id
+        personal.tucked = true
+        other.tucked = false
+
+        XCTAssertEqual(other.players.map(\.id), [music.id],
+                       "Tucked behind, its tab in front plays out of sight: the row stays")
+        let video = tab("https://video.example", in: other)
+        video.noisy = true
+        XCTAssertEqual(other.players.map(\.id), [video.id, music.id], "This window's own first")
+        video.noisy = false
+
+        // The switch off: each window on its own again, its own rows only.
+        prefs.profilesInOneWindow = false
+        XCTAssertTrue(other.players.isEmpty)
+        prefs.profilesInOneWindow = true
+        personal.mergeID = merge
+        other.mergeID = merge
+        personal.tucked = true
+
+        // A click on the row: Personal's window back in front, at the music.
+        other.goToPlayer(music)
+        XCTAssertFalse(personal.tucked)
+        XCTAssertTrue(other.tucked)
+        XCTAssertEqual(personal.activeID, music.id)
+        XCTAssertTrue(personal.players.isEmpty, "On screen again: no row")
+        XCTAssertTrue(other.players.isEmpty, "Work's window has nothing playing")
+    }
+}
