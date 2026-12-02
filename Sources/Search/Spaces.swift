@@ -703,16 +703,25 @@ extension Browser {
     /// (SpaceSwipe.bring). Taken at once, the column's whole row was made
     /// over before the rows could move, and the slide began late, with a
     /// jolt. Anything else, with Reduce Motion, or in a hidden window (whose
-    /// frames are never drawn, so the bench's), the space at once.
+    /// frames are never drawn, so the bench's), the space at once. Another
+    /// profile's space, with profiles in one window: its window in this
+    /// one's place at once, and its rows gliding in as a swipe's do
+    /// (SpaceSwipe.arrive).
     func goToSpace(_ id: UUID) {
         let shown = spaceComing ?? spaceID
-        guard showsSpaces, id != shown, !makingSpace, !Motion.reduced,
+        let glides = !Motion.reduced && (!NSApp.isHidden || SpaceSwipe.glidesHidden)
+        guard showsSpaces, id != shown, !makingSpace, glides,
               let to = spaces.firstIndex(where: { $0.id == id }),
-              let here = spaces.firstIndex(where: { $0.id == shown }),
-              !NSApp.isHidden || SpaceSwipe.glidesHidden
+              let here = spaces.firstIndex(where: { $0.id == shown })
         else {
             SpaceSwipe.shared.land(self)
-            return switchSpace(to: id)
+            let list = glides ? everySpace : []
+            let from = list.firstIndex { $0.id == shown }, target = list.firstIndex { $0.id == id }
+            switchSpace(to: id)
+            if let from, let target, let next = OneWindow.head(of: self), next !== self, next.spaceID == id {
+                SpaceSwipe.arrive(next, step: target > from ? 1 : -1)
+            }
+            return
         }
         // Its colour from the click, while its rows are still on their way.
         withAnimation(Motion.quick) { spaceHeading = id }
