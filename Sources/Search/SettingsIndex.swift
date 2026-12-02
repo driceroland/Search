@@ -806,6 +806,11 @@ enum SettingsIndex {
               title: "Passwords from Apple's Passwords app", detail: "Your Passwords app's accounts and verification codes under their box. Unofficial",
               more: "Search talks to the helper Apple made for its Chrome extension, as that extension. Never in private tabs.",
               keys: ["passwords.apple"], words: ["icloud keychain", "apple"]),
+        .init(id: "passwords.apple.keep", group: "apple", icon: "timer",
+              title: "Stay connected after Search quits", detail: "A relaunch or an update within that time asks for no code",
+              more: "A small process of Search's own keeps Apple's helper running meanwhile, and only Search can reach it. Then both end. A restart of the Mac asks for the code again.",
+              keys: ["passwords.apple.keep"], words: ["apple passwords", "code", "pairing", "relaunch", "restart", "keep"],
+              within: "passwords.apple"),
         .init(id: "contacts.fill", group: "forms", icon: "person.crop.rectangle",
               title: "Fill in your contact details", detail: "Your details from Contacts, offered under name, email, phone and address boxes",
               more: "A click fills the rest of the form's empty boxes too. Only your own card is read, and macOS asks first.",
@@ -1130,6 +1135,7 @@ enum SettingsIndex {
         case "bookmarks.iconsOnly": return prefs.bookmarksBar
         case "bookmarks.newTabOnly": return prefs.bookmarksBar && !prefs.sideBookmarks
         case "passwords.fill.prove": return prefs.fillsPasswords
+        case "passwords.apple.keep": return prefs.applePasswords
         case "toolbar.left", "tabs.compact": return !prefs.sidebar
         case "profiles.oneWindow": return Profiles.shared.several
         case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "pins.sameTab": return prefs.usesSpaces
