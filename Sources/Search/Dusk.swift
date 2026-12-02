@@ -691,6 +691,9 @@ final class Dusk: ObservableObject {
       // a tab in the background gets none until it is shown, and should be
       // right when it is. The measuring after can wait for one.
       scheme.addEventListener('change', function () { themed = true; apply(); soon(); });
+      // Back or Forward to a page kept whole: the tab still holds what the
+      // page it left said, so this one says it again (#1992).
+      addEventListener('pageshow', function (event) { if (event.persisted) { told = null; tell(); } });
 
       window.__officeDusk = {
         update: function (next) { config = next; apply(); soon(); },

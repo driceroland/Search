@@ -167,6 +167,21 @@ try:
     press("shift")
     t.ok("⇧⌘D in a private tab: this page is let go", not dusked(shy), state(shy))
     t.ok("…and nothing is kept for the site", sites() == {}, sites())
+
+    # Back to a page WebKit kept whole: it says again whether it is
+    # darkened, so the tab, the site card and ⇧⌘D follow it (#1992).
+    back = open_(LIGHT)
+    sv.cmd({"do": "select", "id": back}); time.sleep(0.4)
+    sv.cmd({"do": "go", "id": back, "url": DARK}); sv.cmd({"do": "wait", "id": back}); time.sleep(0.8)
+    t.ok("on to a site dark by itself: not darkened", not dusked(back), seen(back))
+    sv.cmd({"do": "eval", "id": back, "js": "history.back()"}); time.sleep(1.5)
+    t.ok("Back to the light page, kept whole: the tab says it is darkened",
+         dusked(back) and (state(back) or {}).get("shown") is True, state(back))
+    press("shift")
+    t.ok("…and ⇧⌘D lets it go", not dusked(back) and (state(back) or {}).get("shown") is False, state(back))
+    t.ok("…kept for the site", sites() == {"localhost": False}, sites())
+    press("shift")
+    t.ok("…and ⇧⌘D again darkens it again", dusked(back) and (state(back) or {}).get("shown") is True, state(back))
 finally:
     t.done(); sv.finish()
 sys.exit(1 if t.failed else 0)
