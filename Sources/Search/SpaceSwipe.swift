@@ -222,23 +222,28 @@ final class SpaceSwipe {
             var still = Transaction()
             still.disablesAnimations = true
             withTransaction(still) {
-                browser.switchSpace(to: space)
+                browser.switchSpace(to: space, arriving: step)
                 browser.spaceSwipe = 0
             }
             guard let next = Browsers.front, next !== browser, next.spaceID == space else { return }
             self.browser = next
-            SpaceSwipe.arrive(next, step: step)
         }
     }
 
-    /// Another profile's window just come in place of this one (leave, and
-    /// ⌃1–⌃9 or the menu through Browser.goToSpace): its rows glide in
-    /// from the side `step` says, as a space's of the same profile do.
-    /// With Reduce Motion they are simply there.
-    static func arrive(_ next: Browser, step: Int) {
+    /// Another profile's window about to come in place of this one (leave,
+    /// and ⌃1–⌃9 or the menu through Browser.goToSpace; Browsers.join): its
+    /// rows a page over, on the side `step` says, before it is on screen.
+    /// With Reduce Motion they stay where they are.
+    static func ready(_ next: Browser, step: Int) {
         next.spaceStep = step
         guard !Motion.reduced else { return }
         next.spaceSwipe = CGFloat(step) * page(next)
+    }
+
+    /// Its window come: the rows glide in from there, as a space's of the
+    /// same profile do.
+    static func arrive(_ next: Browser) {
+        guard next.spaceSwipe != 0 else { return }
         SwipeGlide.start(next, to: 0)
     }
 
