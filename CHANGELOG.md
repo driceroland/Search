@@ -11,6 +11,8 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+- An extension that sets the browser's proxy (chrome.proxy.settings) is now told at once when Search can't follow it: a PAC script, or a mode or server Search can't use, is refused when set, with chrome.runtime.lastError, where it was taken and never used. Pages still go out as before. `swift test --filter ExtensionProxyTests`
+
 ### Held back
 
 Not in this version, kept on main for a later one:
