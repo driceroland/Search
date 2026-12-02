@@ -257,8 +257,11 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // agent's reads, checks and pictures (PageScripts, AgentControl)
       // keep their values back for good, even after a "show password"
       // button turns one into a text box.
+      // A set already there was made by an agent's read (PageHands) before
+      // this script ran, and may hold a secret this script hasn't seen.
+      var hadSecrets = !!globalThis.__searchSecrets;
       var secrets = globalThis.__searchSecrets || (globalThis.__searchSecrets = new WeakSet());
-      function keepSecret(box) { try { if (box) secrets.add(box); } catch (e) {} }
+      function keepSecret(box) { try { if (box) { secrets.add(box); watchSwaps(); } } catch (e) {} }
       // A password box, or a text box that says it takes the password (a
       // page that draws its own dots, or a "show password" left on).
       function passwordBox(el) {
@@ -341,8 +344,14 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       var touched = new WeakSet(), lastTyped = null;
       function touch(box) { try { if (box) { touched.add(box); lastTyped = box; } } catch (e) {} }
       // The box itself, inside an open shadow root too: the event's target
-      // is only its host from out here.
-      function boxOf(e) { var path = e.composedPath ? e.composedPath() : []; return path[0] || e.target; }
+      // is only its host from out here. The path is asked for only then:
+      // made for every input event, it cost a page's own work (Speedometer).
+      // A target with no open shadow root is the path's first step anyway.
+      function boxOf(e) {
+        var t = e.target;
+        if (!t || !t.shadowRoot || !e.composedPath) return t;
+        return e.composedPath()[0] || t;
+      }
       ['focusin', 'input', 'change'].forEach(function (kind) {
         document.addEventListener(kind, function (e) {
           var box = boxOf(e);
@@ -354,11 +363,19 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           }
         }, true);
       });
-      Array.prototype.forEach.call(document.querySelectorAll('input[type="password"]'), keepSecret);
       // A "show password" that swaps the box for a new one holding the
       // same value: the new one is as secret as the one it replaced.
-      try {
-        new MutationObserver(function (changes) {
+      //
+      // Watched from the first secret on, in this frame or by PageHands
+      // (__searchWatchSwaps): before there is one, no box that goes away
+      // holds anything to carry over, and watching every change to every
+      // page cost a page's own DOM work dearly (Speedometer 3.1: with the
+      // rest of this script, 31 against 45 in a bare WKWebView).
+      var swaps = null;
+      function watchSwaps() {
+        if (swaps) return;
+        try {
+        swaps = new MutationObserver(function (changes) {
           var gone = [], came = [];
           function inputs(node, into) {
             if (!node || node.nodeType !== 1) return;
@@ -376,8 +393,14 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
             if (held.indexOf(b.value) >= 0) keepSecret(b);
             if (typed.indexOf(b.value) >= 0) touch(b);
           });
-        }).observe(document, { childList: true, subtree: true });
-      } catch (err) {}
+        });
+        swaps.observe(document, { childList: true, subtree: true });
+        } catch (err) {}
+      }
+      globalThis.__searchWatchSwaps = watchSwaps;
+      if (hadSecrets) watchSwaps();
+      // After the watch above is set up: keepSecret starts it.
+      Array.prototype.forEach.call(document.querySelectorAll('input[type="password"]'), keepSecret);
 
       // The password box, and the last box before it that could hold a name.
       // `near`, the box the caret is in: the password box it is, or the
@@ -571,7 +594,9 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // The name box of a sign-in that asks for the password on the next
       // page: "wide", "exact" (only this host's accounts), or nothing.
       function firstStep(el) {
-        if (!texty(el) || aside(el) || elsewhere(el) || !claimsName(el)) return null;
+        // What the box says of itself first: texty measures it, which lays
+        // the page out, and most boxes never claim a name (each focus runs this).
+        if (!el || (el.tagName || '').toLowerCase() !== 'input' || elsewhere(el) || !claimsName(el) || aside(el) || !texty(el)) return null;
         var scope = el.form || (el.closest && el.closest('form')) || document;
         if (otherForm.test(about(scope)) || otherPage.test(location.pathname.toLowerCase())) return null;
         var all = scope.querySelectorAll('input'), others = 0;
@@ -625,7 +650,9 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       //
       // The box's row: the nearest few boxes around it, all of one character.
       function cells(el) {
-        if (!texty(el) || el.maxLength !== 1) return null;
+        // maxLength first: texty measures the box, which lays the page out,
+        // and this runs on every input event a page sends.
+        if (!el || el.maxLength !== 1 || !texty(el)) return null;
         var up = el.parentElement;
         for (var i = 0; up && i < 4; i++, up = up.parentElement) {
           var row = Array.prototype.filter.call(up.querySelectorAll('input'), function (b) { return texty(b); });
@@ -1122,8 +1149,11 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       }
 
       document.addEventListener('submit', offer, true);
+      // offer() does nothing in a frame: a frame's Enter and clicks aren't
+      // looked into at all. Looking meant laying the frame out again on
+      // every Enter a page's script sent (Speedometer's TodoMVC: 100 a run).
       document.addEventListener('keydown', function (e) {
-        if (e.key !== 'Enter') return;
+        if (framed || e.key !== 'Enter') return;
         var el = active(), both = pair(el);
         if (both && (el === both.pass || el === both.user)) offer();
         else if (!both && nameBox(el)) offer();
@@ -1131,7 +1161,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // Plenty of sign-in buttons aren't in a form and never fire submit.
       document.addEventListener('click', function (e) {
         var el = e.target;
-        if (!el || !el.closest) return;
+        if (framed || !el || !el.closest) return;
         if (el.closest('button, input[type="submit"], [role="button"]')) {
           setTimeout(offer, 0);
         }

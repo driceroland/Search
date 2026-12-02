@@ -470,6 +470,54 @@ final class AgentControlTests: XCTestCase {
         XCTAssertEqual((boxes["boxes"] as? [[Double]])?.count, 6, "the password, the four cells and the later one")
     }
 
+    // A "show password" that swaps a box for a new one holding its value:
+    // the new one stays secret, whether the first was typed in (the forms
+    // script) or only seen as secret by an agent's read (PageHands). The
+    // forms script watches for swaps only from the first secret on.
+    func testSwappedBoxStaysSecret() async throws {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: FormRelay.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Web.world))
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
+        PageRoom.shared.made().contentView?.addSubview(web)
+        defer { web.removeFromSuperview() }
+        web.loadHTMLString("""
+            <!doctype html><title>swap</title>
+            <p id=one><label>Code <input id=otp name=otp value="551177"></label></p>
+            <div id=later></div>
+            """, baseURL: URL(string: "https://agent-swap.invalid/"))
+        for _ in 0..<100 where web.isLoading || web.url == nil { try await Task.sleep(nanoseconds: 50_000_000) }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        let watching = try await web.evaluateJavaScript("typeof globalThis.__searchWatchSwaps", contentWorld: Web.world) as? String
+        XCTAssertEqual(watching, "function")
+        // An agent's read sees the code box as secret before anything was typed.
+        let first = try await run(web, PageScripts.read(key: "__swap", snap: 1, most: 50, longest: 5000, text: true))
+        XCTAssertFalse(String(describing: first).contains("551177"))
+        _ = try await web.evaluateJavaScript("""
+            // The new box's own name says nothing secret.
+            var n = 0;
+            function swap(id, value) {
+              var old = document.getElementById(id), box = document.createElement('input');
+              box.id = 'shown' + (++n); box.value = value; old.replaceWith(box);
+            }
+            swap('otp', '551177');
+            // A password box comes only now: the code's swap above was
+            // watched because the agent's read found the code secret.
+            document.getElementById('later').innerHTML = '<label>Secret <input id=pass type=password></label>';
+            var pass = document.getElementById('pass'); pass.focus(); pass.value = 'typed-pw-9';
+            pass.dispatchEvent(new Event('input', { bubbles: true }));
+            swap('pass', 'typed-pw-9');
+            true;
+            """)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        let read = try await run(web, PageScripts.read(key: "__swap", snap: 2, most: 50, longest: 5000, text: true))
+        let all = String(data: try JSONSerialization.data(withJSONObject: read), encoding: .utf8) ?? ""
+        for secret in ["551177", "typed-pw-9"] {
+            XCTAssertFalse(all.contains(secret), "\(secret) left the page after its box was swapped")
+        }
+    }
+
     // M2: whatever can't be read is blacked out of a picture.
     func testPicturesBlackOutWhatCantBeRead() async throws {
         let web = try await page("""

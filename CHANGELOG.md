@@ -30,6 +30,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- Pages run at full speed again: the password helper in every frame laid the page out again on each input and Enter a page's script sent, and watched every change to the page, which cost Speedometer 3.1 a third of its score (30.8 against 44.9 in a bare WKWebView on an M3 Pro; now 43.2). It now looks only where a password or a code can be. `swift test --filter AgentControlTests` (idea 1677)
 - The column's resize pill no longer stays lit, or keeps the folded column out, after the column slides away under a still pointer (idea 1664).
 - Password filling no longer reaches for the page above another site's frame, such as a sign-in's reCAPTCHA, to see whether it may help there: the frame is left alone as before, but Safari's console no longer shows "Blocked a frame with origin https://www.recaptcha.net …" for it, which read as the captcha being broken. `swift test --filter FormFrameTests` (idea 1655)
 - The “Get Search for iPhone early” block on the What's New card now shows once, not again after every update: closing the card without an email used to bring it back on the next version's card. Seen once on a card or the welcome, or answered with Not now or an email anywhere, it stays away; Settings › About keeps the field. `swift test --filter 'OptInTests|WhatsNewTests'`
