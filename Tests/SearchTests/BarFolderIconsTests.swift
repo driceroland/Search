@@ -8,6 +8,11 @@ import XCTest
 /// visited sites (idea 1644).
 @MainActor
 final class BarFolderIconsTests: XCTestCase {
+    override class func setUp() {
+        super.setUp()
+        TestWorld.enter()
+    }
+
     func testAFolderMenuShowsTheBarsIcons() {
         _ = NSApplication.shared
         let host = "bar-folder-1644.example"
