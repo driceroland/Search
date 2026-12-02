@@ -1273,6 +1273,15 @@ final class Preferences: ObservableObject {
     @Published var escapeStopsLoading: Bool {
         didSet { store.set(escapeStopsLoading, forKey: "keys.escapeStops") }
     }
+    /// A paused tab keeps the Mac's media keys even after Search goes to the
+    /// background, instead of handing them back after ten seconds (#1989).
+    /// Off unless asked for.
+    @Published var keepsMediaKeys: Bool {
+        didSet {
+            store.set(keepsMediaKeys, forKey: "media.keepKeys")
+            if !keepsMediaKeys { MediaKeysKeeper.shared.settingChanged() }
+        }
+    }
     /// Pins as in Arc: a link from a pinned tab to another site opens in a
     /// peek, so the pin stays on its page (see Peek.swift), and ⌘W takes it
     /// back to the page it was pinned at. Half of "Pins keep their site"
@@ -2084,6 +2093,7 @@ final class Preferences: ObservableObject {
         splitControls = store.bool(forKey: "split.controls")
         backspaceGoesBack = store.bool(forKey: Preferences.backspaceKey)
         escapeStopsLoading = store.bool(forKey: "keys.escapeStops")
+        keepsMediaKeys = store.bool(forKey: "media.keepKeys")
         pinsPeek = keepsSite
         readsTwins = Retired.off("reader.twins", store)
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
