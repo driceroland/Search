@@ -3372,7 +3372,12 @@ final class Browser: NSObject, ObservableObject {
     var inScene = false
     /// Its window, once it has one.
     weak var window: NSWindow? {
-        didSet { if window != nil { shut = false } }
+        didSet {
+            if window != nil {
+                shut = false
+                applyWindowLevel()
+            }
+        }
     }
     /// Its window closed and kept: the last one, closed with the app running.
     /// Its tabs sleep meanwhile (see sleepShut); back, the ones it shows wake.
@@ -3395,7 +3400,24 @@ final class Browser: NSObject, ObservableObject {
     var isOpen: Bool { window != nil && !shut && !tucked }
     /// Its window fills the screen. macOS takes the window's buttons away
     /// then, so the room kept for them at the top goes too (idea 184).
-    @Published var fullScreen = false
+    @Published var fullScreen = false {
+        didSet { applyWindowLevel() }
+    }
+    /// Native macOS always-on-top mode for this window (#1974): raises
+    /// `window.level` to `.floating` so it stays above ordinary windows of
+    /// other apps while remaining interactive.
+    @Published var alwaysOnTop = false {
+        didSet { applyWindowLevel() }
+    }
+
+    func toggleAlwaysOnTop() {
+        alwaysOnTop.toggle()
+    }
+
+    func applyWindowLevel() {
+        guard let window else { return }
+        window.level = alwaysOnTop && !fullScreen ? .floating : .normal
+    }
     /// How far down the top bars sit in full screen while macOS has its menu
     /// bar and the bar with the window's buttons brought down over the top:
     /// they move down with it instead of lying under it (see

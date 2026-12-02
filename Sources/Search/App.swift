@@ -548,18 +548,28 @@ struct SearchApp: App {
                 Button("Passwords…") { browser.managing = true }
                     .shortcut("app.passwords")
             }
-            QuitAndHelp(iphoneAsk: iphoneAsk.open)
+            QuitAndHelp(browser: browser, iphoneAsk: iphoneAsk.open)
         }
     }
 }
 
-/// Quit Search, which can ask first (Settings › General), and Help. One
-/// value, because a scene's commands take at most ten.
+/// Window always-on-top toggle, Quit Search (which can ask first in
+/// Settings › General), and Help. One value, because a scene's commands take
+/// at most ten.
 private struct QuitAndHelp: Commands {
+    @ObservedObject var browser: Browser
     /// Whether Help offers Search for iPhone… (IPhoneAsk.swift).
     let iphoneAsk: Bool
 
     var body: some Commands {
+        CommandGroup(after: .windowArrangement) {
+            Toggle("Keep Window on Top", isOn: Binding(
+                get: { browser.alwaysOnTop },
+                set: { browser.alwaysOnTop = $0 }
+            ))
+            .shortcut("view.alwaysOnTop")
+            .disabled(browser.fullScreen)
+        }
         CommandGroup(replacing: .appTermination) {
             Button("Quit Search") {
                 if Links.shouldQuit() { NSApp.terminate(nil) }
