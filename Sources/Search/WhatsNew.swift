@@ -87,6 +87,10 @@ enum WhatsNew {
                since: "1.0.25", get: { $0.floatingColumn }, set: { $0.floatingColumn = $1 },
                shown: { $0.sidebar && !$0.cards }, settingsID: "sidebar.floating"),
 
+        Toggle(title: "A slash on a pinned row away from its page", detail: "Icon, /, then the page you're on, as in Arc.",
+               since: "1.0.25", get: { $0.pinSlash }, set: { $0.pinSlash = $1 },
+               shown: { $0.sidebar && $0.listsPins }, settingsID: "pins.slash"),
+
         Toggle(title: "Clear keeps the tab you're on", detail: "A first click on Clear closes the tabs behind it, a second that one too.",
                since: "1.0.25", get: { $0.clearKeepsFront }, set: { $0.clearKeepsFront = $1 }, settingsID: "tabs.clearKeepsFront"),
 

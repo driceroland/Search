@@ -6,7 +6,9 @@ Build first (`./build.sh debug`), then `python3 Tests/pin_icon_home.py`.
 Pinned rows on, a page pinned as a row and taken somewhere else: a click on
 its icon goes back to the pinned page, from the pin you're on and from
 another tab; at home, or on a square, the icon has no click of its own and
-the row's click is as before. A hidden window's SwiftUI views take no
+the row's click is as before; and once where it is becomes its page
+(Replace Pinned Page with Current URL), the icon is the row's again at
+once. A hidden window's SwiftUI views take no
 synthetic clicks, so the click is the bench's `pin … icon`, the same call
 the icon's tap makes; where the icon is armed is read from the window.
 Nothing is put on a screen.
@@ -61,8 +63,13 @@ def main():
         t.ok("from another tab: the pin is picked", st.get("activeID") == a, (st.get("activeID"), a))
         t.ok("…and back at its page", url(a) == "a", url(a))
 
-        # A pin drawn as a square has no row icon to arm.
+        # Where it has wandered made its page: at home there, not armed.
         wander(a, "elsewhere")
+        pin(a, rehome=True); time.sleep(0.6)
+        t.ok("Replace Pinned Page with Current URL: the icon is the row's again", pin(a, listed=True)["icon"] is None)
+
+        # A pin drawn as a square has no row icon to arm.
+        wander(a, "further")
         pin(a, listed=False); time.sleep(0.5)
         t.ok("a square: no row icon", pin(a, listed=False)["icon"] is None)
     finally:

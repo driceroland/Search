@@ -1620,6 +1620,12 @@ final class Preferences: ObservableObject {
     @Published var pinCrossDeletes: Bool {
         didSet { store.set(pinCrossDeletes, forKey: "pins.crossDeletes") }
     }
+    /// A pinned row away from the page it was pinned at wears a slash
+    /// between its icon and its title, as Arc's pinned tabs do (SideRow).
+    /// Off unless asked for: the row is as it was, its icon the way back.
+    @Published var pinSlash: Bool {
+        didSet { store.set(pinSlash, forKey: "pins.slash") }
+    }
     /// The column's pinned squares don't dim while asleep, and the one you're
     /// on takes `Palette.ground` with a border in its icon's colours, as in Arc
     /// (see PinSquare). Off unless turned on.
@@ -2036,6 +2042,7 @@ final class Preferences: ObservableObject {
         pinLinksOpenTabs = store.bool(forKey: "pins.linksNewTab")
         pinsSameTab = store.bool(forKey: "pins.sameTab")
         pinCrossDeletes = store.bool(forKey: "pins.crossDeletes")
+        pinSlash = store.bool(forKey: "pins.slash")
         pinColours = store.bool(forKey: "pins.colours")
         // "Pins keep their site": built in, with no switch since 27 Nov 2026
         // (see Retired). Its two keys are read as the switch read them (see
