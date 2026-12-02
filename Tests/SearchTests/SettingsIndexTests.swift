@@ -372,4 +372,46 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertTrue(SettingsIndex.find("").isEmpty)
         XCTAssertTrue(SettingsIndex.find("zzzz nothing").isEmpty)
     }
+
+    func testFloatingColumnInEdgeToEdgeModeIsOffByDefaultFindableAndDrivesColumnFloats() {
+        let keys = ["sidebar", "layout.cards", "sidebar.floating"]
+        let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
+        defer {
+            for (key, value) in saved { Store.settings.set(value, forKey: key) }
+        }
+        keys.forEach(Store.settings.removeObject(forKey:))
+
+        let prefs = Preferences()
+        XCTAssertFalse(prefs.floatingColumn)
+        XCTAssertNil(Store.settings.object(forKey: "sidebar.floating"))
+
+        let row = SettingsIndex.item("sidebar.floating")
+        XCTAssertEqual(row?.within, "window.column")
+        XCTAssertEqual(row?.advanced, true)
+        XCTAssertEqual(row?.page, .appearance)
+        XCTAssertTrue(SettingsIndex.find("floating island").contains { $0.id == "sidebar.floating" })
+
+        if let row {
+            prefs.sidebar = true
+            prefs.cards = true
+            XCTAssertFalse(SettingsIndex.applies(row, prefs), "Only applies in Edge to edge mode")
+            prefs.cards = false
+            XCTAssertTrue(SettingsIndex.applies(row, prefs))
+            prefs.sidebar = false
+            XCTAssertFalse(SettingsIndex.applies(row, prefs))
+            prefs.sidebar = true
+        }
+
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        browser.prefs.sidebar = true
+        browser.prefs.cards = false
+        browser.folded = true
+        XCTAssertFalse(browser.columnFloats, "Off by default in Edge to edge mode")
+
+        XCTAssertTrue(SettingsIndex.apply("sidebar.floating", true, to: browser.prefs))
+        XCTAssertTrue(browser.prefs.floatingColumn)
+        XCTAssertTrue(Preferences().floatingColumn)
+        XCTAssertTrue(browser.columnFloats, "Folded sidebar floats as a rounded card in Edge to edge mode when enabled")
+    }
 }

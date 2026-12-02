@@ -62,8 +62,10 @@ extension Browser {
     /// gap in from the window's edges (see Fold). The lights stand that gap
     /// in with it (Fold.lightsInset), out or away, and the title bar's band
     /// is that much taller for them (Lights.keep's `drop`).
+    /// Also on in edge-to-edge mode when Settings › Appearance › Advanced ›
+    /// The column › Float the hidden column as a card is enabled (#1952).
     var columnFloats: Bool {
-        folded && !frontFillsHere && asCards
+        folded && !frontFillsHere && (asCards || (prefs.sidebar && prefs.floatingColumn))
     }
 
     static func foldTitle(sidebar: Bool, folded: Bool, shrinks: Bool, icons: Bool) -> String {
@@ -655,7 +657,7 @@ struct Fold: View {
                     // it does beside the page's card (see CardEdge), or its
                     // own white where the page is no card.
                     // Away exactly when the lights are, which ride with it.
-                    SideBar(browser: browser, prefs: prefs, onFrame: browser.asCards,
+                    SideBar(browser: browser, prefs: prefs, onFrame: browser.asCards || floating,
                             corner: floating ? Metrics.cardRadius : 0, onDrag: { [pointer, onDrag] width in
                         pointer.edgeHeld = width != nil
                         onDrag(width)
