@@ -209,10 +209,10 @@ enum SettingsIndex {
 
         // Themes
         .init(id: "home.theme", group: "themes", icon: "photo.artframe",
-              title: "Home background", detail: "Paint the blank tab: a colour, a gradient or your own picture",
-              more: "Off by default. Drawn once and kept, so it costs nothing while you browse, and only the blank tab shows it. A picture you choose is copied inside Search; nothing leaves your Mac.",
-              keys: ["home.theme", "home.theme.image", "home.tuning", "home.theme.behindSidebar"],
-              words: ["themes", "wallpaper", "background", "gradient", "colour", "color", "solid", "new tab", "image", "picture", "photo", "sidebar", "behind", "tab bar", "translucent"],
+              title: "Home background and sidebar", detail: "Paint the blank tab or tint the solid sidebar",
+              more: "The blank tab can have a colour, gradient or picture. A picture you choose is copied inside Search; nothing leaves your Mac. Tint the sidebar adds a hint of colour, off by default. A space's own colour takes precedence.",
+              keys: ["home.theme", "home.theme.image", "home.tuning", "home.theme.behindSidebar", "sidebar.tint", "sidebar.tint.colour"],
+              words: ["themes", "wallpaper", "background", "gradient", "colour", "color", "solid", "new tab", "image", "picture", "photo", "sidebar", "behind", "tab bar", "translucent", "sidebar tint", "sidebar colour", "sidebar color"],
               kind: .wide),
 
         // Appearance

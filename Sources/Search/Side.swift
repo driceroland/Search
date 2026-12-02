@@ -9,6 +9,15 @@ final class HeldEdges: ObservableObject {
     @Published var panel: CGFloat?
 }
 
+extension Browser {
+    /// A colour chosen for a space, or a background already showing through
+    /// the column, still gives it its ground.
+    var sidebarTintWash: Color? {
+        guard prefs.sidebar, columnGround, !homeBehindChrome || folded, wash == nil else { return nil }
+        return prefs.sidebarTintWash
+    }
+}
+
 /// The tabs, down either side instead of across the top.
 ///
 /// The same pieces as the strip — the grey that slides to the tab you picked,
@@ -457,6 +466,7 @@ struct SideBar: View {
                 } else if browser.columnGround {
                     onFrame ? Palette.frame : Palette.ground
                 }
+                if let tint = browser.sidebarTintWash { tint.allowsHitTesting(false) }
                 if landing { greys.hover }
                 // The space's colour, if it has one: over the ground, so the
                 // column stays opaque and folded out over the page it brings

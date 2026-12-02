@@ -32,8 +32,8 @@ final class FollowFileTests: XCTestCase {
             // Liquid Glass tab, the bounce, and ⌘1–⌘9 for spaces.
             "slidesColumn", "doorsUp", "cardsInFullScreen", "squareFolded", "addressLine", "scrollbarsFade", "addressWidth", "glass", "glassGrain",
             "glassClear", "glassStyle", "liquidTabs", "bounces", "spacesOnCommand",
-            // Themes: the empty tab's background is part of the look.
-            "homeTheme", "homeThemeImage", "homeTuning", "homeThemeBehindSidebar",
+            // Themes: the blank tab's background and the solid sidebar's tint.
+            "homeTheme", "homeThemeImage", "homeTuning", "homeThemeBehindSidebar", "sidebarTint", "sidebarTintColour",
             // The column narrowed to icons, and the sidebar button beside the
             // window's buttons (#1360, #1351).
             "narrowed", "narrowsToIcons", "foldButton",
