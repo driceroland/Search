@@ -50,7 +50,12 @@ def world(front):
     json.dump([{"id": sv.FIRST_SPACE.upper(), "name": "One", "colour": 1, "sharesSignIns": True},
                {"id": TWO, "name": "Two", "colour": 3, "sharesSignIns": True}],
               open(f"{sv.SUPPORT}/spaces.json", "w"))
-    json.dump({"tabs": [{"url": f"{sv.BASE}/one", "title": "one"}], "active": 0},
+    # Words across the whole page: "/one" alone sat at the page's left
+    # edge, outside what differs() compares, so One's page and an empty
+    # white one looked the same there and the empty-tab check could never
+    # see the page go.
+    one = "/" + "-".join(["one"] * 120)
+    json.dump({"tabs": [{"url": f"{sv.BASE}{one}", "title": "one"}], "active": 0},
               open(f"{sv.SUPPORT}/session.json", "w"))
     json.dump({"tabs": [front], "active": 0}, open(f"{sv.SUPPORT}/session-{TWO}.json", "w"))
 

@@ -63,7 +63,8 @@ extension Browser {
         guard canUndoMove, let last = Browser.lastMove else { return }
         Browser.lastMove = nil
         objectWillChange.send()
-        PinFolders.set(spaceID, last.folders, from: self)
+        // A private window's move saw no folders: none to put back.
+        if !privateWindow { PinFolders.set(spaceID, last.folders, from: self) }
         tabGroups = last.groups
         for tab in tabs {
             if let group = last.groupOf[tab.id] { tab.groupID = group }

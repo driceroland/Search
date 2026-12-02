@@ -499,7 +499,7 @@ final class Passkeys: NSObject {
         else { return nil }
         let display = (user["displayName"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? name
         let verification = Passkeys.verification(body["userVerification"])
-        let attestation = Passkeys.attestation(body["attestation"])
+        let attestation = Passkeys.attestation(body["attestation"], platform: false)
         let excluded = Passkeys.descriptors(body["excludeCredentials"])
         let attachment = body["authenticatorAttachment"] as? String
         // No list means ES256 or RS256, as the standard has it.
@@ -512,7 +512,7 @@ final class Passkeys: NSObject {
                 .createCredentialRegistrationRequest(clientData: clientData, name: name, userID: userID)
             platform.displayName = display
             platform.userVerificationPreference = verification
-            platform.attestationPreference = attestation
+            platform.attestationPreference = Passkeys.attestation(body["attestation"], platform: true)
             if #available(macOS 14.4, *) {
                 platform.excludedCredentials = excluded.map { ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0.id) }
             }
@@ -837,7 +837,13 @@ final class Passkeys: NSObject {
         }
     }
 
-    private static func attestation(_ value: Any?) -> ASAuthorizationPublicKeyCredentialAttestationKind {
+    /// The attestation a site asks for. A passkey from the Mac (`platform`)
+    /// has none to give: asked for any, macOS refused the whole request
+    /// ("Passkeys do not support attestation", AuthorizationError 1004)
+    /// and no window came up (#1904). Asked for none instead, as Safari
+    /// does; a security key is still asked for what the site wants.
+    static func attestation(_ value: Any?, platform: Bool) -> ASAuthorizationPublicKeyCredentialAttestationKind {
+        if platform { return .none }
         switch value as? String {
         case "direct": return .direct
         case "indirect": return .indirect

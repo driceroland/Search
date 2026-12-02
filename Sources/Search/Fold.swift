@@ -363,6 +363,12 @@ extension Browser {
            hit !== page, !hit.isDescendant(of: page) {
             return true
         }
+        // ⌘S's icons opened over the page by its edge (idea 1604): the
+        // column's width, titles and all, lies over the page.
+        if prefs.iconsOpened, !folded, let size = window.contentView?.bounds.size {
+            let right = prefs.sidePosition == .right
+            return right ? point.x >= size.width - prefs.columnWidth : point.x <= prefs.columnWidth
+        }
         guard folded, !frontFillsHere, let size = window.contentView?.bounds.size else { return false }
         let right = prefs.sidebar && prefs.sidePosition == .right
         // Out, or still sliding back in: where it lies.
@@ -554,6 +560,18 @@ struct Fold: View {
     /// out over it on the way.
     static func edgeBrings(pressed buttons: Int) -> Bool { buttons & 1 == 0 }
 
+    /// Whether ⌘S's icons-only column is to be open with its titles over
+    /// the page (idea 1604), the pointer `distance` in from the window's
+    /// side and `over` the window: opened by the edge itself, as a column
+    /// folded by ⌘S is brought out, not with the button held; kept open
+    /// while the pointer is over it (`width`, the titles'), or something of
+    /// the column's own holds it.
+    static func iconsOpen(opened: Bool, over: Bool, distance: CGFloat, width: CGFloat,
+                          pressed: Int, holding: Bool) -> Bool {
+        if opened { return holding || (over && distance >= 0 && distance < width) }
+        return over && distance >= 0 && distance < edge && edgeBrings(pressed: pressed)
+    }
+
     /// Whether the pointer is watched at all for the column's edge: not with
     /// the column folded by hand and Only ⌘S brings the folded column back
     /// on, where ⌘S alone brings it out. One already out stays watched, so
@@ -644,8 +662,10 @@ struct Fold: View {
                     })
                         .frame(maxHeight: .infinity, alignment: .top)
                         .modifier(FoldShadow(x: onRight ? -4 : 4, behind: true,
-                                             strength: browser.folded && browser.peeking ? 1 : 0,
-                                             ground: browser.columnGround && !(browser.homeBehindChrome && !browser.folded),
+                                             strength: browser.folded && browser.peeking || prefs.iconsOpened ? 1 : 0,
+                                             // Opened over the page from icons, a ground of its own
+                                             // whatever lies behind the column at rest.
+                                             ground: prefs.iconsOpened || browser.columnGround && !(browser.homeBehindChrome && !browser.folded),
                                              corner: floating ? Metrics.cardRadius : 0))
                         // Folded away beside a page that is a card, the
                         // page has the whole window, and the column comes
@@ -707,6 +727,11 @@ struct Fold: View {
             resetPending()
             watch()
         }
+        .onChange(of: opensIcons) { _, opens in
+            resetPending()
+            if !opens, prefs.iconsOpened { prefs.iconsOpened = false }
+            watch()
+        }
         // Back to the strip and then to the column again: the column comes
         // back as it rests — whole, not folded from a time nobody remembers,
         // unless Settings says it rests folded.
@@ -760,6 +785,12 @@ struct Fold: View {
     /// Folded, and not taken over by a page filling the screen.
     private var folding: Bool {
         browser.folded && !browser.frontFillsHere
+    }
+
+    /// Made icons only by ⌘S, which the pointer at the window's edge opens
+    /// over the page (Preferences.edgeOpensIcons, idea 1604).
+    private var opensIcons: Bool {
+        prefs.edgeOpensIcons && !browser.folded && !browser.frontFillsHere
     }
 
     private var lightsOff: Bool {
@@ -819,7 +850,7 @@ struct Fold: View {
     /// The pointer is watched only while there is something folded for it
     /// to bring out; the rest of the time no move of it costs anything.
     private func watch() {
-        if folding {
+        if folding || opensIcons {
             pointer.start { follow() }
         } else {
             pointer.stop()
@@ -832,6 +863,7 @@ struct Fold: View {
     /// and after a few quick opens and closes the column stayed open, or the
     /// edge stopped opening it.
     private func follow() {
+        if !folding, opensIcons, let window = pointer.window, window.isVisible { return followIcons(in: window) }
         guard folding, let window = pointer.window, window.isVisible else { return pass() }
         guard Fold.edgeWatched(sidebar: prefs.sidebar, hides: prefs.sideHides,
                                staysPut: prefs.foldStaysPut, peeking: browser.peeking)
@@ -942,6 +974,39 @@ struct Fold: View {
             }
         } else {
             pass()
+        }
+    }
+
+    /// ⌘S's icons-only column: open with its titles over the page once the
+    /// pointer is at the window's edge, as a column folded by ⌘S would come
+    /// out there, and back to its icons a moment after the pointer leaves it
+    /// (idea 1604). ⌘S while it is open gives it its titles for good.
+    private func followIcons(in window: NSWindow) {
+        let screen = NSEvent.mouseLocation
+        let point = window.convertPoint(fromScreen: screen)
+        let size = window.frame.size
+        let inWindow = point.x >= 0 && point.x < size.width && point.y >= 0 && point.y < size.height
+        let distance = onRight ? size.width - point.x : point.x
+        let top = NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0)
+        let front = Fold.frontColumn(sidebar: true, key: window.isKeyWindow, main: window.isMainWindow)
+        let onOwnPanel = top != window.windowNumber && NSApp.windows.contains { $0.windowNumber == top }
+        // Not from the corner where full screen brings the window's buttons.
+        let corner = window.styleMask.contains(.fullScreen) && size.height - point.y < Fold.fullScreenCorner
+        let popup = if #available(macOS 15.4, *) { ExtensionPopup.shared.isUp } else { false }
+        let open = Fold.iconsOpen(opened: prefs.iconsOpened, over: inWindow && !corner && (front || top == window.windowNumber),
+                                  distance: distance, width: prefs.columnWidth, pressed: NSEvent.pressedMouseButtons,
+                                  holding: onOwnPanel || popup || holding || pointer.edgeHeld || browser.editingTab != nil)
+        if open {
+            if let leaving { leaving.cancel(); self.leaving = nil }
+            if !prefs.iconsOpened { withAnimation(Motion.folding(out: true)) { prefs.iconsOpened = true } }
+        } else if prefs.iconsOpened, leaving == nil {
+            let going = DispatchWorkItem {
+                leaving = nil
+                guard prefs.iconsOpened, browser.editingTab == nil, !holding else { return }
+                withAnimation(Motion.folding(out: false)) { prefs.iconsOpened = false }
+            }
+            leaving = going
+            DispatchQueue.main.asyncAfter(deadline: .now() + Fold.grace, execute: going)
         }
     }
 

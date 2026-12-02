@@ -421,11 +421,40 @@ struct ResizeEdgeCursor: NSViewRepresentable {
 
         override func mouseExited(with event: NSEvent) { set(false) }
 
+        /// AppKit sends no exit when the edge moves away from a pointer that
+        /// stays still: the folded column sliding back out of the way took
+        /// the edge with it, the pill stayed lit, and the column came back
+        /// already lit (and, folded, stayed out). While the pointer counts as
+        /// on the edge, the edge asks where it really is a few times a
+        /// second, and again whenever it is hidden or changes window.
+        private var watch: Timer?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if inside { resync() }
+        }
+
+        override func viewDidHide() {
+            super.viewDidHide()
+            set(false)
+        }
+
         private func set(_ on: Bool) {
             guard on != inside else { return }
             inside = on
+            watch?.invalidate()
+            watch = nil
+            if on {
+                let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.resync() }
+                }
+                RunLoop.main.add(timer, forMode: .common)
+                watch = timer
+            }
             hover?(on)
         }
+
+        deinit { watch?.invalidate() }
     }
 }
 

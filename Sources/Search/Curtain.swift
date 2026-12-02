@@ -394,6 +394,23 @@ enum Veiling {
     })();
     """
 
+    /// A class worth hanging a rule on (a word, not a build artefact), and
+    /// what an ⌥-click takes: the element's kind with every such class it
+    /// has, so a sponsored card (div.card.tile.sponsored) names the
+    /// sponsored ones only. Its first two classes alone were every product
+    /// of a drive list: every product went, after a reload too (idea 1586).
+    static let pattern = """
+    function steady(c) {
+      return /^[a-zA-Z][\\w-]{2,29}$/.test(c) && !/\\d{3,}/.test(c) &&
+             !/^(css|sc|jsx|emotion|svelte|styles?)-/.test(c);
+    }
+    function pattern(el) {
+      var classes = (typeof el.className === 'string' ? el.className.trim().split(/\\s+/) : [])
+        .filter(steady).slice(0, 6);
+      return classes.length ? el.tagName.toLowerCase() + '.' + classes.map(CSS.escape).join('.') : '';
+    }
+    """
+
     /// The pointing mode. Loaded on every page but asleep: it costs one closure
     /// and a few functions until somebody actually asks for it.
     static let picker = """
@@ -484,11 +501,7 @@ enum Veiling {
 
       function clip(text, n) { return text.length > n ? text.slice(0, n) + '…' : text; }
 
-      // A class worth hanging a rule on: a word, not a build artefact.
-      function steady(c) {
-        return /^[a-zA-Z][\\w-]{2,29}$/.test(c) && !/\\d{3,}/.test(c) &&
-               !/^(css|sc|jsx|emotion|svelte|styles?)-/.test(c);
-      }
+      \(pattern)
 
       // What the selector names must be this one thing, now: not one
       // like it, and not several (a list of cards, one of them picked).
@@ -599,7 +612,7 @@ enum Veiling {
       }
 
       function alike(el) {
-        var kind = family(el);
+        var kind = pattern(el);
         if (!kind) return 0;
         try { return document.querySelectorAll(kind).length; } catch (e) { return 0; }
       }
@@ -775,7 +788,7 @@ enum Veiling {
             var n = alike(el);
             if (n < 2) throw 'nothing else here looks like it';
             window.webkit.messageHandlers.officeVeil.postMessage({
-              selector: family(el),
+              selector: pattern(el),
               label: 'All like “' + name(el) + '” (' + n + ')',
               note: shape(el)
             });

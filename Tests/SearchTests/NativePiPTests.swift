@@ -231,4 +231,111 @@ final class NativePiPTests: XCTestCase {
         XCTAssertNil(browser.pictured)
         XCTAssertFalse(browser.hasPictureInPicture)
     }
+
+    private final class SpaceWindow: NSWindow {
+        var fakeVisible = true
+        var fakeOnActiveSpace = true
+        var fakeMiniaturized = false
+        var fakeOcclusion: NSWindow.OcclusionState = []
+
+        override var isVisible: Bool { fakeVisible }
+        override var isOnActiveSpace: Bool { fakeOnActiveSpace }
+        override var isMiniaturized: Bool { fakeMiniaturized }
+        override var occlusionState: NSWindow.OcclusionState { fakeOcclusion }
+    }
+
+    func testWindowAwayDetectsOtherSpaceAndMinimisedWindows() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+
+        let window = SpaceWindow(
+            contentRect: NSRect(x: -30000, y: -30000, width: 640, height: 360),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+
+        XCTAssertFalse(Browser.windowAway(nil))
+
+        // Ordered-in window on the current Space: in sight.
+        window.fakeVisible = true
+        window.fakeOnActiveSpace = true
+        window.fakeMiniaturized = false
+        XCTAssertFalse(Browser.windowAway(window))
+
+        // Ordered-in window on another Space (e.g. Display 1 Desktop 1 while user is on Desktop 2): away.
+        window.fakeOnActiveSpace = false
+        XCTAssertTrue(Browser.windowAway(window))
+
+        // Minimised to the Dock: away even if Space flag is ignored.
+        window.fakeOnActiveSpace = true
+        window.fakeMiniaturized = true
+        XCTAssertTrue(Browser.windowAway(window))
+
+        // Hidden test/probe window (never ordered in): not treated as another Space.
+        window.fakeVisible = false
+        window.fakeOnActiveSpace = false
+        window.fakeMiniaturized = false
+        XCTAssertFalse(Browser.windowAway(window))
+    }
+
+    func testAppBackKeepsAutoPiPWhileWindowIsOnAnotherSpaceUntilItReturns() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+
+        let browser = Browser(record: WindowRecord())
+        let front = Front.shared.browser
+        Front.shared.set(browser)
+        let saved = (browser.prefs.floatStyle, browser.prefs.floatsAway)
+        browser.prefs.floatStyle = .system
+        browser.prefs.floatsAway = true
+
+        let window = SpaceWindow(
+            contentRect: NSRect(x: -30000, y: -30000, width: 640, height: 360),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        browser.window = window
+        defer {
+            browser.prefs.floatStyle = saved.0
+            browser.prefs.floatsAway = saved.1
+            Front.shared.set(front)
+            browser.window = nil
+            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+            browser.closeAll()
+            window.close()
+        }
+
+        // Window switched to another Space (occluded, visible on Desktop 1, not on active Space).
+        window.fakeVisible = true
+        window.fakeOnActiveSpace = false
+        window.fakeOcclusion = []
+        browser.appLeft()
+        XCTAssertTrue(browser.liftedAway, "Leaving Search while window is on another Space marks auto-float active")
+
+        // A multi-monitor focus shift briefly activates Search while the browser window is
+        // still on Desktop 1: appBack must keep the auto-lifted video out.
+        browser.appBack()
+        XCTAssertTrue(browser.liftedAway, "appBack must not dismiss auto-PiP while the window is off the active Space")
+
+        // Minimised window behaves the same way.
+        window.fakeOnActiveSpace = true
+        window.fakeMiniaturized = true
+        browser.appBack()
+        XCTAssertTrue(browser.liftedAway, "appBack must not dismiss auto-PiP while the window is minimised")
+
+        // Inactive app returning to the Space should not land until Search is active.
+        window.fakeMiniaturized = false
+        window.fakeOnActiveSpace = true
+        browser.windowReturned(appActive: false)
+        XCTAssertTrue(browser.liftedAway)
+
+        // Once the window is back on the active Space and Search is active, the video lands.
+        browser.windowReturned(appActive: true)
+        XCTAssertFalse(browser.liftedAway, "Auto-PiP returns once the browser window is back on the active Space")
+    }
 }

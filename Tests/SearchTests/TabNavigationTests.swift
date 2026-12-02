@@ -57,6 +57,85 @@ final class TabNavigationTests: XCTestCase {
         XCTAssertEqual(tab.canGoForward, tab.nav.canGoForward)
     }
 
+    func testCommandClickBackAndForwardOpenHistoryInNewTab() async throws {
+        let browser = Browser(record: WindowRecord())
+        defer {
+            browser.closeAll()
+            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+        }
+        let tab = browser.open(try XCTUnwrap(URL(string: "about:blank")), foreground: true)
+        tab.web.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
+        try await waitUntil("about:blank opened") { tab.web.url?.absoluteString == "about:blank" && !tab.web.isLoading }
+
+        try await show("First", in: tab, at: "https://example.invalid/")
+        _ = try await tab.web.evaluateJavaScript("history.pushState({}, '', '/first')")
+        _ = try await tab.web.evaluateJavaScript("history.pushState({}, '', '/second')")
+        _ = try await tab.web.evaluateJavaScript("history.pushState({}, '', '/third')")
+        try await waitUntil("at third") { tab.web.url?.path == "/third" && tab.nav.canGoBack }
+
+        // Step back once so both Back (/first) and Forward (/third) exist.
+        tab.back()
+        try await waitUntil("at second with both directions") {
+            tab.web.url?.path == "/second" && tab.nav.canGoBack && tab.nav.canGoForward
+        }
+        XCTAssertEqual(tab.stepURL(back: true)?.path, "/first")
+        XCTAssertEqual(tab.stepURL(back: false)?.path, "/third")
+
+        let beforeCount = browser.tabs.count
+        // ⌘-click Back opens /first in a new background tab and leaves `tab` active at /second.
+        browser.backClick(from: tab, modifiers: .command)
+        XCTAssertEqual(browser.tabs.count, beforeCount + 1)
+        XCTAssertEqual(browser.activeID, tab.id, "⌘-click opens in background")
+        XCTAssertEqual(tab.web.url?.path, "/second", "Current tab stays where it was")
+        XCTAssertTrue(browser.tabs.contains { $0.id != tab.id && $0.address?.path == "/first" })
+
+        // ⇧⌘-click Forward opens /third in a new foreground tab and leaves `tab` at /second.
+        browser.forwardClick(from: tab, modifiers: [.command, .shift])
+        XCTAssertEqual(browser.tabs.count, beforeCount + 2)
+        let activeTab = try XCTUnwrap(browser.active)
+        XCTAssertNotEqual(activeTab.id, tab.id, "⇧⌘-click opens in foreground")
+        XCTAssertEqual(activeTab.address?.path, "/third")
+        XCTAssertEqual(tab.web.url?.path, "/second")
+    }
+
+    func testCommandSwipeBackAndForwardOpenHistoryInNewTab() async throws {
+        let browser = Browser(record: WindowRecord())
+        defer {
+            browser.closeAll()
+            Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
+        }
+        let tab = browser.open(try XCTUnwrap(URL(string: "about:blank")), foreground: true)
+        tab.web.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
+        try await waitUntil("about:blank opened") { tab.web.url?.absoluteString == "about:blank" && !tab.web.isLoading }
+
+        try await show("One", in: tab, at: "https://example.invalid/")
+        _ = try await tab.web.evaluateJavaScript("history.pushState({}, '', '/one')")
+        _ = try await tab.web.evaluateJavaScript("history.pushState({}, '', '/two')")
+        _ = try await tab.web.evaluateJavaScript("history.pushState({}, '', '/three')")
+        try await waitUntil("at three") { tab.web.url?.path == "/three" && tab.nav.canGoBack }
+        tab.back()
+        try await waitUntil("at two") {
+            tab.web.url?.path == "/two" && tab.nav.canGoBack && tab.nav.canGoForward
+        }
+
+        let startCount = browser.tabs.count
+        // Plain swipe (no ⌘) does not open a new tab.
+        XCTAssertFalse(tab.web.commitSwipeInNewTab(back: true, modifiers: []))
+        XCTAssertEqual(browser.tabs.count, startCount)
+
+        // ⌘+swipe back opens /one in a new background tab.
+        XCTAssertTrue(tab.web.commitSwipeInNewTab(back: true, modifiers: .command))
+        XCTAssertEqual(browser.tabs.count, startCount + 1)
+        XCTAssertEqual(browser.activeID, tab.id)
+        XCTAssertTrue(browser.tabs.contains { $0.id != tab.id && $0.address?.path == "/one" })
+
+        // ⇧⌘+swipe forward opens /three in a new foreground tab.
+        XCTAssertTrue(tab.web.commitSwipeInNewTab(back: false, modifiers: [.command, .shift]))
+        XCTAssertEqual(browser.tabs.count, startCount + 2)
+        XCTAssertEqual(browser.active?.address?.path, "/three")
+        XCTAssertEqual(tab.web.url?.path, "/two")
+    }
+
     private func show(_ text: String, in tab: Search.Tab, at address: String) async throws {
         tab.web.loadHTMLString("<html><body><h1>\(text)</h1></body></html>", baseURL: URL(string: address))
         try await waitUntil("\"\(text)\" loaded") {

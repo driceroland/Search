@@ -194,6 +194,18 @@ private struct Disc: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Palette.ink.opacity(0.4 + 0.6 * grown))
         }
+        .overlay(alignment: .topTrailing) {
+            if pull.newTab, !pull.leaves {
+                Image(systemName: "plus")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(Palette.ground)
+                    .frame(width: 17, height: 17)
+                    .background(Palette.ink, in: Circle())
+                    .overlay(Circle().strokeBorder(Palette.ground, lineWidth: 1.5))
+                    .offset(x: 2, y: -2)
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
         .frame(width: 52, height: 52)
         .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
         .scaleEffect(scale)
@@ -234,6 +246,11 @@ private struct HistoryList: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 0)
+                    if pull.newTab, index == pull.picked {
+                        Image(systemName: "plus")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(Palette.ink.opacity(0.75))
+                    }
                 }
                 .padding(.horizontal, 9)
                 .frame(height: 28)
@@ -419,7 +436,9 @@ final class StageView: NSView {
                 hold(page)
                 return
             }
+            SecureInput.resign(page)
             page.removeFromSuperview()
+            SecureInput.scheduleRelease()
         }
         page.alphaValue = 1
     }
@@ -688,7 +707,9 @@ final class StageView: NSView {
             // Unseen, and still drawn: WebKit asks whether its view is in a
             // window and not hidden, not whether anything shows of it.
             if view === parting {
+                SecureInput.resign(view)
                 view.alphaValue = 0
+                SecureInput.scheduleRelease()
                 continue
             }
             if Self.shouldHold(view) {
@@ -703,7 +724,9 @@ final class StageView: NSView {
             }
             if view === landing { landed = true; landing = nil; landingSince = nil }
             if view === awayFromHere { awayFromHere = nil }
+            SecureInput.resign(view)
             view.removeFromSuperview()
+            SecureInput.scheduleRelease()
         }
         // WebKit gave the keys back to the page that came home; gone again,
         // they go to the page on show.
@@ -773,10 +796,8 @@ final class StageView: NSView {
     private func hold(_ view: NSView) {
         view.alphaValue = 0
         if !(inspecting && subviews.contains(where: Self.isInspector)) { view.frame = bounds }
-        if let window, let responder = window.firstResponder as? NSView,
-           responder === view || responder.isDescendant(of: view) {
-            window.makeFirstResponder(nil)
-        }
+        SecureInput.resign(view)
+        SecureInput.scheduleRelease()
         guard Self.onCall(view) else { return }
         let key = ObjectIdentifier(view)
         guard calls[key]?.web !== view, let web = view as? WKWebView else { return }

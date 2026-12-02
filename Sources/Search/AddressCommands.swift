@@ -90,7 +90,7 @@ enum AddressCommand: Equatable {
     func run(on browser: Browser) {
         switch self {
         case .settings: browser.tuning = true
-        case .newTab: browser.newTab()
+        case .newTab: browser.newTabByHand()
         case .newPrivateTab: browser.newShyTab()
         case .newSpace: browser.askForSpace()
         case .bookmarks: browser.bookmarking = true

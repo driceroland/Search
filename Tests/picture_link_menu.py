@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""A picture inside a link keeps Open Link in New Tab (idea 1208), in a
-hidden probe. No menu is ever shown.
+"""A picture inside a link keeps Open Link in New Tab (idea 1208), and a
+page's own right-click menu over a picture keeps the picture's menu away
+(#1965), in a hidden probe. No menu is ever shown.
 
 Build first (`./build.sh`), then `python3 Tests/picture_link_menu.py`.
 The page script's view of a right-click on a picture is read from
@@ -36,7 +37,14 @@ PAGE = b"""<!doctype html><body>
 <a href="/deep"><div><picture><img id=deep src="/p.png" width=40 height=40></picture></div></a>
 <img id=loose src="/p.png" width=40 height=40>
 <x-card><img id=slotted src="/p.png" width=40 height=40></x-card>
+<div id=drive><img id=own src="/p.png" width=40 height=40></div><div id=menu hidden>Open with</div>
+<div id=guard><img id=guarded src="/p.png" width=40 height=40></div>
 <script>
+// Google Drive's way: WebKit's menu kept away, the page's own put up.
+document.getElementById('drive').addEventListener('contextmenu', function (e) {
+  e.preventDefault(); document.getElementById('menu').hidden = false; });
+// A page that only keeps the right-click from its pictures.
+document.getElementById('guard').addEventListener('contextmenu', function (e) { e.preventDefault(); });
 customElements.define('x-card', class extends HTMLElement {
   constructor() { super(); this.attachShadow({ mode: 'closed' }).innerHTML = '<a href="/closed"><slot></slot></a>'; }
 });
@@ -62,6 +70,16 @@ DECIDE = """
   });
   return JSON.stringify(out); })()
 """
+STANDS = """
+(function () { var out = {};
+  ['own', 'guarded', 'loose'].forEach(function (id) {
+    var seen = window.__officeImagesWatchPage();
+    var e = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true });
+    document.getElementById(id).dispatchEvent(e);
+    out[id] = window.__officeImagesStandsIn(e, seen);
+  });
+  return JSON.stringify(out); })()
+"""
 LINK = ["WKMenuItemIdentifierOpenLink", "WKMenuItemIdentifierOpenLinkInNewWindow",
         "WKMenuItemIdentifierDownloadLinkedFile", "WKMenuItemIdentifierCopyLink"]
 IMAGE = ["WKMenuItemIdentifierOpenImageInNewWindow", "WKMenuItemIdentifierDownloadImage", "WKMenuItemIdentifierCopyImage"]
@@ -83,6 +101,12 @@ def main():
         t.ok("the page can't read the script's verdict",
              sv.ev(a, "typeof window.__officeImagesDecide") == "undefined")
 
+        stands = json.loads(sv.cmd({"do": "eval", "id": a, "js": STANDS, "world": "search"})["value"])
+        t.ok("a page that puts up its own menu over a picture keeps it, no picture menu over it (#1965)",
+             stands["own"] is False, stands)
+        t.ok("a page that only keeps the right-click from its pictures gets the picture menu", stands["guarded"] is True, stands)
+        t.ok("a page that keeps WebKit's menu: no picture menu of its own needed", stands["loose"] is False, stands)
+
         src = f"{base}/p.png"
         def menu(items, keep=False):
             return sv.cmd({"do": "picturemenu", "id": a, "items": items, "src": src, "keep": keep})
@@ -90,6 +114,8 @@ def main():
         t.ok("WebKit's menu over a picture in a link keeps Open Link in New Tab",
              not m["replaced"] and "OpenLinkInNewWindow" in m["titles"] and "CopyLink" in m["titles"], m)
         t.ok("…its Copy Image and Download Image done by Search", sorted(m["retargeted"]) == ["CopyImage", "DownloadImage"], m)
+        t.ok("…and Copy Image Address under its Copy Image (#1954)",
+             m["titles"][m["titles"].index("CopyImage") + 1] == "Copy Image Address", m)
         m = menu(IMAGE)
         t.ok("over a picture alone: Search's picture menu",
              m["replaced"] and m["titles"][:1] == ["Open Image in New Tab"] and "Copy Image Address" in m["titles"], m)

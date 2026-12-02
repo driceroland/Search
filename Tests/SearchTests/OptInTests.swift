@@ -12,6 +12,8 @@ final class OptInTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
+        // Shared.prefs and Store are read by the What's New check below.
+        TestWorld.enter()
         store = UserDefaults(suiteName: suite)
         store.removePersistentDomain(forName: suite)
         Site.reset()
@@ -30,11 +32,53 @@ final class OptInTests: XCTestCase {
         XCTAssertFalse(OptIn.askedBeta(store))
     }
 
-    func testClosingWithoutOneOffersItAgainNextVersion() {
-        // A card shown and closed writes nothing: the next one offers again.
-        XCTAssertTrue(OptIn.offered(store))
-        XCTAssertTrue(OptIn.offered(store), "still offered on the next version's card")
-        XCTAssertTrue(store.dictionaryRepresentation().keys.filter { $0.hasPrefix("optin.") }.isEmpty)
+    func testCardOffersTheIPhoneBlockOncePerPersonNotPerVersion() {
+        // Nothing stored: the first card offers it.
+        XCTAssertTrue(OptIn.cardOffers(store))
+        // Shown on that card and closed without an email: the next
+        // version's card leaves it out, though the field itself (Settings,
+        // the old `offered`) is still there.
+        OptIn.markShown(store)
+        XCTAssertFalse(OptIn.cardOffers(store), "not again after an update")
+        XCTAssertTrue(OptIn.offered(store), "the old reading is unchanged")
+        XCTAssertFalse(OptIn.joined(store))
+    }
+
+    func testCardLeavesTheBlockOutAfterAnyNoOrAsk() {
+        OptIn.remember(.iPhoneBeta, in: store)
+        XCTAssertFalse(OptIn.cardOffers(store), "the iPhone beta was asked for elsewhere")
+        store.removePersistentDomain(forName: suite)
+        IPhoneAsk.dismiss(store)
+        XCTAssertFalse(OptIn.cardOffers(store), "Not now on an iPhone line")
+        store.removePersistentDomain(forName: suite)
+        OptIn.remember(.news(iPhoneBeta: false), in: store)
+        XCTAssertFalse(OptIn.cardOffers(store), "an email was given (the old key)")
+    }
+
+    func testCardSeenBeforeTheFixCountsAsShown() throws {
+        // Someone who saw a card with the block (1.0.18 or later) and
+        // closed it, before the shown key existed: the next update's card
+        // leaves it out.
+        let prefs = Shared.prefs
+        let before = prefs.updateNote
+        defer { prefs.updateNote = before }
+        prefs.updateNote = true
+        store.set("1.0.24", forKey: "whatsnew.seen")
+        XCTAssertTrue(WhatsNew.due(prefs: prefs, welcoming: false, store: store, release: .init(version: "9.9.9"), testing: false))
+        XCTAssertFalse(OptIn.cardOffers(store))
+        // Coming from before the block was on any card: offered once.
+        store.removePersistentDomain(forName: suite)
+        store.set("1.0.17", forKey: "whatsnew.seen")
+        XCTAssertTrue(WhatsNew.due(prefs: prefs, welcoming: false, store: store, release: .init(version: "9.9.9"), testing: false))
+        XCTAssertTrue(OptIn.cardOffers(store))
+    }
+
+    func testCardAndWelcomeMarkItShown() throws {
+        let card = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/SearchTests/OptInTests.swift", with: "Sources/Search/WhatsNew.swift"), encoding: .utf8)
+        XCTAssertTrue(card.contains("offering = OptIn.cardOffers()"))
+        XCTAssertTrue(card.contains("OptIn.markShown()"))
+        let page = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/SearchTests/OptInTests.swift", with: "Sources/Search/OptIn.swift"), encoding: .utf8)
+        XCTAssertTrue(page.contains(".onAppear { if !forceOnline, start == .idle { OptIn.markShown() } }"))
     }
 
     func testGivenHidesItOnLaterCards() {

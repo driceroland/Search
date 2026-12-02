@@ -83,6 +83,23 @@ enum WhatsNew {
         Toggle(title: "AI on pages", detail: "Summarize a page or ask about it. Choose where it runs in Settings › AI.",
                since: "1.0.5", get: { $0.ai }, set: { $0.ai = $1 }),
     ] : []) + [
+        Toggle(title: "⌘T always opens another tab", detail: "Even with an empty new tab already open, as in Safari.",
+               since: "1.0.25", get: { $0.newTabEveryTime }, set: { $0.newTabEveryTime = $1 }),
+
+        Toggle(title: "Escape stops a page that is loading", detail: "Once nothing else is up for Escape to put away, as in Safari.",
+               since: "1.0.25", get: { $0.escapeStopsLoading }, set: { $0.escapeStopsLoading = $1 }),
+
+        Toggle(title: "Sleep pages that save by themselves", detail: "Google Docs, Sheets and Slides sleep like other tabs, even with something typed in them.",
+               since: "1.0.25", get: { $0.sleepsSelfSaving }, set: { $0.sleepsSelfSaving = $1 }),
+
+        Toggle(title: "Close button in the middle of the icon", detail: "With icons only, a big × on the tab you're on as soon as the pointer is over it.",
+               since: "1.0.25", get: { $0.iconCrossInMiddle }, set: { $0.iconCrossInMiddle = $1 },
+               shown: { $0.sidebar && $0.sideIcons }, settingsID: "sidebar.icons.crossMiddle"),
+
+        Toggle(title: "The address field from any app, in Search too", detail: "Your key brings the same floating field up with Search in front.",
+               since: "1.0.25", get: { $0.launcherInSearch }, set: { $0.launcherInSearch = $1 },
+               shown: { $0.launcher && $0.launcherKey != nil }, settingsID: "launcher.inSearch"),
+
         Toggle(title: "Address bar above the page", detail: "With the tabs down a side, the address in a row of its own across the page's top, as in Chrome.",
                since: "1.0.23", get: { $0.addressPlace == .page }, set: { $0.addressPlace = $1 ? .page : .side },
                shown: { $0.addressLine && $0.sidebar }),
@@ -260,6 +277,29 @@ enum WhatsNew {
 
     /// Newest first. A release fills in its counts, settings and lines.
     static let releases: [Release] = [
+        Release(version: "1.0.24", changes: 35, fixes: 70,
+                settings: ["tabs.privateWindow", "spaces.spread", "tabs.closeWindowWithPage", "tabs.keysLeaveOutPins",
+                           "tabs.dropOnto", "extensions.atAddress", "sidebar.foldStays", "window.squareFolded",
+                           "bookmarks.fromMenu", "general.exportBookmarks", "sidebar.narrowIcons"],
+                lines: [
+                    "Go to a selected address from a page's right-click menu, and Share… for a tab.",
+                    "History › Clear… clears the last hour, today, or all of it.",
+                    "A small window names the space it opens in, and can send its page to another.",
+                    "A × on the ⌃Tab switcher's card, and a red mark on tabs in a call.",
+                    "Narrow to icons has its switch back, under Advanced.",
+                ],
+                highlights: [
+                    Highlight(symbol: "eye.slash", title: "Private tabs in their own window",
+                              text: "Turn it on in Settings › Tabs, and every private tab goes to one private window."),
+                    Highlight(symbol: "rectangle.split.3x1", title: "Every space side by side",
+                              text: "A button at the column's foot lays all your spaces out as panels."),
+                    Highlight(symbol: "music.note", title: "Music plays on",
+                              text: "A song in a tab behind another goes on to the next, and a paused one keeps its place."),
+                    Highlight(symbol: "video", title: "Calls keep going",
+                              text: "Google Meet no longer freezes when another app covers Search."),
+                    Highlight(symbol: "xmark.octagon", title: "No crash on ⌘W",
+                              text: "Closing tabs that are still loading is safe again."),
+                ]),
         Release(version: "1.0.23", changes: 27, fixes: 62,
                 settings: ["sidebar.roomy", "fold.loadingLine", "address.place", "pins.folderPeek", "pins.crossDeletes",
                            "tabs.doubleClickTitleBar", "sites.keep", "news.note"],
@@ -410,6 +450,9 @@ enum WhatsNew {
             return false
         }
         guard store.string(forKey: seenKey) != current.version else { return false }
+        // A card seen since the iPhone block came onto it (1.0.18) already
+        // offered it, or the welcome did: not offered again (OptIn.shownKey).
+        if let before = store.string(forKey: seenKey), !older(before, than: OptIn.shownSince) { OptIn.markShown(store) }
         store.set(current.version, forKey: seenKey)
         store.set(current.version, forKey: dotKey)
         return prefs.updateNote
@@ -438,6 +481,35 @@ enum WhatsNew {
 
     /// Newest first.
     static let notes: [Notes] = [
+        Notes(
+            version: "1.0.24", date: "1 December 2026",
+            headline: "Private windows, every space side by side, and your fixes.",
+            new: [
+                "Private tabs in a window of their own, and New Private Tab in the Dock's menu.",
+                "Every space side by side, each a panel of its own.",
+                "Go to a selected address from the right-click menu, Share… for a tab, and History › Clear… for a time range.",
+                "File › Export Bookmarks…, folders of the sidebar's bookmarks opening in place, and Bookmark This Page in the right-click menu.",
+                "Pinned extensions in your own order, or at the address as in Arc.",
+                "⌘W closing the window with its last page, tab keys leaving out pinned tabs, a tab dropped onto another to split them, each off until you turn it on.",
+                "Your own filters and site exceptions for Shield, and switching profiles from AppleScript.",
+            ],
+            better: [
+                "A small window names the space it opens in, and can send its page to another.",
+                "The ⌃Tab switcher has a × on its card and marks tabs in a call.",
+                "Feeds and other XML files are drawn as a tree.",
+                "Narrow to icons has its switch back, under Advanced.",
+            ],
+            fixed: [
+                "A crash closing tabs still loading with ⌘W.",
+                "Music in a tab behind another stopping between songs, and a paused player losing its place.",
+                "Google Meet's mini window and calls freezing with the window covered.",
+                "A tab waking signed out, and sound going on after the last window closed.",
+                "Return sending a message while typing Chinese or Japanese on Threads.",
+                "A small window pulling you off a full-screen app, and frames round pinned icons.",
+                "Adding a passkey on sites that ask for attestation, and Bitwarden's popup cut short.",
+                "An update that wouldn't install being downloaded every hour.",
+            ]
+        ),
         Notes(
             version: "1.0.23", date: "29 November 2026",
             headline: "Signed in after a relaunch, your spaces and pins safer with iCloud, lighter scrolling and much faster agents.",
@@ -1100,12 +1172,13 @@ struct WhatsNewCard: View {
     static let lines = ["A few small improvements and fixes.", "New: addresses like umbrel.local now open."]
 
     /// The email block (OptIn.swift), read once as the card opens: offered
-    /// until an email has been given, and kept after one is, for its thanks.
+    /// on one card only (OptIn.cardOffers), and kept after an email is
+    /// given, for its thanks.
     @State private var offering: Bool?
     @ObservedObject private var reach = OptIn.Reach.shared
 
     /// Left off while the Mac is offline, where a press could only fail.
-    private var showsOptIn: Bool { (optInForced ?? offering ?? OptIn.offered()) && (optInForced != nil || reach.online) }
+    private var showsOptIn: Bool { (optInForced ?? offering ?? OptIn.cardOffers()) && (optInForced != nil || reach.online) }
 
     var body: some View {
         Plate(Self.title, width: 420, close: close) {
@@ -1153,7 +1226,9 @@ struct WhatsNewCard: View {
         }
         .onExitCommand(perform: close)
         .onAppear {
-            if offering == nil { offering = OptIn.offered() }
+            if offering == nil { offering = OptIn.cardOffers() }
+            // Seen once is enough: the next version's card leaves it out.
+            if optInForced == nil, showsOptIn { OptIn.markShown() }
         }
     }
 }

@@ -850,6 +850,7 @@ struct SwipeHides: ViewModifier {
 
     func body(content: Content) -> some View {
         content.opacity(side.value == 0 ? 1 : 0)
+            .environment(\.pageInSight, side.value == 0)
     }
 }
 
@@ -913,6 +914,7 @@ struct SwipeShift: ViewModifier {
             // tab loading — drew the window again at every frame, for as
             // long as the tab took (idea 847).
             .opacity(parked ? 0 : 1)
+            .environment(\.pageInSight, !parked)
     }
 
     private var parked: Bool {

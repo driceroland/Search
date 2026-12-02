@@ -62,8 +62,8 @@ final class WhatsNewTests: XCTestCase {
             }
             XCTAssertEqual(WhatsNew.items(release).map(\.id), release.settings, release.version)
         }
-        let latest = WhatsNew.releases[0]
-        XCTAssertTrue(latest.settings.contains("sidebar.roomy"), "Roomier tabs now enlarges pinned squares")
+        XCTAssertTrue(WhatsNew.releases.first { $0.version == "1.0.23" }?.settings.contains("sidebar.roomy") == true,
+                      "Roomier tabs now enlarges pinned squares")
         XCTAssertEqual(WhatsNew.releases.first { $0.version == "1.0.22" }?.settings.first, "meet.pip")
     }
 

@@ -73,9 +73,28 @@ enum OptIn {
     static func askedBeta(_ store: UserDefaults = Store.settings) -> Bool { store.bool(forKey: betaKey) }
 
     /// Whether the card and the welcome offer the field: until an email has
-    /// been given once. Closing the card without one changes nothing, so
-    /// the next version's card offers it again.
+    /// been given once.
     static func offered(_ store: UserDefaults = Store.settings) -> Bool { !joined(store) }
+
+    /// The What's New card's "Get Search for iPhone early" block, or the
+    /// welcome's page with it, was put in front of this person once.
+    nonisolated static let shownKey = "optin.shown"
+    /// The first version whose card and welcome carried the block.
+    static let shownSince = "1.0.18"
+
+    /// Whether the What's New card offers the block: once per person, not
+    /// once per version. Never again after it was shown once (on a card or
+    /// the welcome), after an email was given, after the iPhone beta was
+    /// asked for anywhere, or after "Not now" on any iPhone line.
+    static func cardOffers(_ store: UserDefaults = Store.settings) -> Bool {
+        offered(store) && !askedBeta(store) && !store.bool(forKey: IPhoneAsk.dismissedKey) && !store.bool(forKey: shownKey)
+    }
+
+    /// The block (or the welcome's page) was on screen: not offered again
+    /// on a later card.
+    static func markShown(_ store: UserDefaults = Store.settings) {
+        if !store.bool(forKey: shownKey) { store.set(true, forKey: shownKey) }
+    }
 
     /// After a press the site said yes to: the booleans, and nothing else.
     static func remember(_ list: List, in store: UserDefaults = Store.settings) {
@@ -472,6 +491,8 @@ struct OptInWelcomePage: View {
                     .foregroundStyle(Palette.faint)
             }
         }
+        // Offered here once: the first What's New card leaves it out.
+        .onAppear { if !forceOnline, start == .idle { OptIn.markShown() } }
     }
 }
 

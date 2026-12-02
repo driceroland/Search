@@ -132,6 +132,136 @@ final class IncreasedContrastTests: XCTestCase {
         }
     }
 
+    /// With Pinned squares in colour on as well, the live square's border
+    /// sits under the edge of ink, not over it. The icon is the ground's own
+    /// colour, white on light and black on dark, so its border on top would
+    /// hide the edge.
+    func testEdgeOverPinColours() async throws {
+        let prefs = Shared.prefs
+        let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass, prefs.liquidTabs, prefs.pinColours, prefs.glyph)
+        restore = { (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass, prefs.liquidTabs, prefs.pinColours, prefs.glyph) = before }
+        prefs.sidebar = true
+        prefs.sideHides = false
+        prefs.sidePosition = .left
+        prefs.sideWidth = Metrics.side
+        prefs.glass = false
+        prefs.liquidTabs = false
+        prefs.pinColours = true
+        prefs.glyph = .icons
+
+        let browser = Browser(record: WindowRecord())
+        browsers.append(browser)
+        browser.welcoming = false
+        browser.folded = false
+        let pins = (0..<3).map { i -> Search.Tab in
+            let tab = Search.Tab(configuration: Web.configuration(space: browser.spaceID))
+            tab.setAddressOptimistically(URL(string: "about:blank#colour\(i)")!)
+            tab.pin = ["M", "Y", "S"][i]
+            tab.pinID = UUID()
+            browser.prepare(tab)
+            browser.insert(tab, at: i)
+            return tab
+        }
+        browser.select(pins[1])
+
+        for dark in [false, true] {
+            let look = dark ? "dark" : "light"
+            let ground: CGFloat = dark ? 0.11 : 1.0
+            // After the pick, which loads the page and clears its icon; its
+            // border made first, so the pictures don't race it.
+            let worn = icon(dark ? .black : .white)
+            for tab in pins { tab.icon = worn }
+            _ = await IconBackdrop.border(of: worn)
+            var column: [Bool: Picture] = [:]
+            for increased in [false, true] {
+                set(increased)
+                let side = try show(Column(browser: browser, prefs: prefs, increased: increased),
+                                    width: Metrics.side, height: 200, dark: dark)
+                column[increased] = try await picture(side, "pin-colours-\(increased ? "increased" : "standard")-\(look)")
+                close(side)
+            }
+            XCTAssertGreaterThan(count(column[true]!, beyond: column[false]!) {
+                abs(($0.redComponent + $0.greenComponent + $0.blueComponent) / 3 - ground) > 0.6
+            }, 100,
+                                 "\(look): the edge of ink shows round the live square")
+        }
+
+        // The border itself: a red icon not seen before, made as the square
+        // is drawn, gives the live square a red edge it hasn't without the switch.
+        set(false)
+        let red = icon(.red)
+        for tab in pins { tab.icon = red }
+        var plain: [Bool: Picture] = [:]
+        for on in [false, true] {
+            prefs.pinColours = on
+            let side = try show(Column(browser: browser, prefs: prefs, increased: false),
+                                width: Metrics.side, height: 200, dark: false)
+            plain[on] = try await picture(side, "pin-colours-\(on ? "on" : "off")-red")
+            close(side)
+        }
+        XCTAssertGreaterThan(count(plain[true]!, beyond: plain[false]!) { self.redness($0) > 0.25 }, 100, "a red border round the live square")
+    }
+
+    /// A live square's border is made only where the swipe shows it: none
+    /// for a parked page of the map or the column's rows hidden mid-swipe;
+    /// one, drawn red before the swipe lands, for the page coming in; the
+    /// column's own once it is back.
+    func testBorderOnlyInSight() async throws {
+        _ = NSApplication.shared
+        let (mapIcon, columnIcon) = (icon(.red), icon(.red))
+        let offset = SwipeOffset(), side = SwipeSide()
+        side.value = 1
+        let view = VStack(alignment: .leading, spacing: 0) {
+            PinBorder(icon: mapIcon, scale: 34).frame(width: 34, height: 34)
+                .modifier(SwipeShift(offset: offset, by: 100, across: true, park: 100))
+            PinBorder(icon: columnIcon, scale: 34).frame(width: 34, height: 34)
+                .modifier(SwipeHides(side: side))
+        }
+        .frame(width: 120, height: 68, alignment: .topLeading)
+        let host = try show(view, width: 120, height: 68, dark: false)
+        let before = IconBackdrop.bordersMade
+        func made(_ icon: NSImage) -> Bool {
+            if case .made = IconBackdrop.entry(for: icon).state { return true }
+            return false
+        }
+
+        let parked = try await picture(host, "in-sight-parked")
+        XCTAssertEqual(IconBackdrop.bordersMade, before, "parked and hidden: nothing made")
+
+        offset.value = -40
+        let coming = try await picture(host, "in-sight-coming")
+        XCTAssertTrue(made(mapIcon))
+        XCTAssertFalse(made(columnIcon))
+        XCTAssertEqual(IconBackdrop.bordersMade, before + 1, "the page coming in, and only it")
+        XCTAssertGreaterThan(count(coming, beyond: parked) { self.redness($0) > 0.25 }, 50, "its border drawn before the swipe lands")
+
+        offset.value = 0
+        side.value = 0
+        _ = try await picture(host, nil)
+        XCTAssertTrue(made(columnIcon))
+        XCTAssertEqual(IconBackdrop.bordersMade, before + 2, "the column's own, once it is back")
+    }
+
+    /// Hovered, the live square's ground thins and its icon's colours show
+    /// through, a little; at rest the middle is the plain ground.
+    func testBorderShowsThroughOnHover() async throws {
+        _ = NSApplication.shared
+        let red = icon(.red)
+        _ = await IconBackdrop.border(of: red)
+        for dark in [false, true] {
+            var middle: [Bool: CGFloat] = [:]
+            for hovering in [false, true] {
+                let host = try show(PinBorder(icon: red, scale: 34, hovering: hovering).frame(width: 60, height: 34),
+                                    width: 60, height: 34, dark: dark)
+                let rep = try await picture(host, nil).rep
+                middle[hovering] = redness(try XCTUnwrap(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)?.usingColorSpace(.sRGB)))
+                close(host)
+            }
+            XCTAssertLessThan(middle[false]!, 0.02, "\(dark ? "dark" : "light"): the ground at rest")
+            XCTAssertGreaterThan(middle[true]!, 0.05, "\(dark ? "dark" : "light"): red through it on hover")
+        }
+    }
+
     /// Increase contrast turned on while the column is up: it follows.
     func testFollowsTheSettingLive() async throws {
         let prefs = Shared.prefs
@@ -271,6 +401,25 @@ final class IncreasedContrastTests: XCTestCase {
         let scale = CGFloat(rep.pixelsWide) / rep.size.width
         let c = rep.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.sRGB) ?? .clear
         return (c.redComponent + c.greenComponent + c.blueComponent) / 3
+    }
+
+    /// Pixels that are `so` in one picture and not the other.
+    private func count(_ a: Picture, beyond b: Picture, where so: (NSColor) -> Bool) -> Int {
+        guard a.rep.pixelsWide == b.rep.pixelsWide, a.rep.pixelsHigh == b.rep.pixelsHigh else { return 0 }
+        func at(_ rep: NSBitmapImageRep, _ x: Int, _ y: Int) -> Bool { rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB).map(so) ?? false }
+        var count = 0
+        for y in 0..<a.rep.pixelsHigh {
+            for x in 0..<a.rep.pixelsWide where at(a.rep, x, y) && !at(b.rep, x, y) { count += 1 }
+        }
+        return count
+    }
+
+    private func redness(_ c: NSColor) -> CGFloat { c.redComponent - max(c.greenComponent, c.blueComponent) }
+
+    private func icon(_ colour: NSColor) -> NSImage {
+        NSImage(size: NSSize(width: 32, height: 32), flipped: false) { rect in
+            colour.setFill(); NSBezierPath(ovalIn: rect.insetBy(dx: 4, dy: 4)).fill(); return true
+        }
     }
 
     private func differs(_ a: Picture, _ b: Picture) -> Int {

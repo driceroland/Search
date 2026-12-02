@@ -272,13 +272,18 @@ struct HomeTiles: View {
     static let labelWidth: CGFloat = 140
     static let fontSize: CGFloat = 12
 
-    /// Asked through the field: Tab from an empty field on a new tab goes
-    /// to the first tile (Omnibox).
+    /// Asked through the field: Tab or ↓ from an empty field (or off the
+    /// bottom of recent places) goes to the first tile; ⇧Tab or ↑ goes to
+    /// the last tile (Omnibox).
     static let focusFirst = Notification.Name("SearchHomeTilesFocusFirst")
+    static let focusLast = Notification.Name("SearchHomeTilesFocusLast")
 
     let browser: Browser
     @ObservedObject private var typing: FieldState
     @ObservedObject private var prefs: Preferences
+    /// Shown inside ⌘T's floating new tab field rather than on a blank tab (#1951).
+    var floating = false
+    var floatingWidth: CGFloat?
     /// Rendered for a picture in a test, with the editor open.
     var editorForTest: Editing?
 
@@ -302,10 +307,12 @@ struct HomeTiles: View {
     @State private var dragged: Bookmark.ID?
     @FocusState private var focus: Focus?
 
-    init(browser: Browser, editorForTest: Editing? = nil) {
+    init(browser: Browser, floating: Bool = false, floatingWidth: CGFloat? = nil, editorForTest: Editing? = nil) {
         self.browser = browser
         typing = browser.typing
         prefs = browser.prefs
+        self.floating = floating
+        self.floatingWidth = floatingWidth
         self.editorForTest = editorForTest
     }
 
@@ -348,9 +355,10 @@ struct HomeTiles: View {
         return lines
     }
 
-    /// Whether a new tab shows them now.
+    /// Whether a new tab (blank or ⌘T's floating field) shows them now.
     @MainActor static func showing(_ browser: Browser) -> Bool {
-        browser.prefs.homeTiles && browser.active?.isBlank == true && browser.typing.typed.isEmpty
+        guard browser.prefs.homeTiles, browser.typing.typed.isEmpty, !browser.editingInline else { return false }
+        return browser.active?.isBlank == true || (browser.launching && browser.editing)
     }
 
     /// What's drawn, the + included: none in a private tab, nor once there
@@ -376,7 +384,27 @@ struct HomeTiles: View {
     }
 
     var body: some View {
-        if prefs.homeTiles, browser.active?.isBlank == true, typing.typed.isEmpty {
+        if floating {
+            if prefs.homeTiles, browser.launching, browser.editing, !browser.editingInline, typing.typed.isEmpty {
+                let width = floatingWidth ?? Metrics.fieldWidth
+                content(width: width)
+                    .frame(width: width)
+                    .onReceive(NotificationCenter.default.publisher(for: HomeTiles.focusFirst)) { note in
+                        guard (note.object as? Browser) === browser, editing == nil else { return }
+                        focus = browser.bookmarks.tiles.first.map { .tile($0.id) } ?? (browser.tilesEditable ? .add : nil)
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: HomeTiles.focusLast)) { note in
+                        guard (note.object as? Browser) === browser, editing == nil else { return }
+                        let tiles = browser.bookmarks.tiles
+                        if browser.tilesEditable, tiles.count < HomeTiles.most { focus = .add }
+                        else { focus = tiles.last.map { .tile($0.id) } }
+                    }
+                    .onAppear { if let editorForTest { begin(editorForTest) } }
+                    .onChange(of: focus) { _, now in browser.tilesHaveFocus = now != nil || editing != nil }
+                    .onChange(of: editing) { _, now in browser.tilesHaveFocus = focus != nil || now != nil }
+                    .onDisappear { browser.tilesHaveFocus = false }
+            }
+        } else if prefs.homeTiles, browser.active?.isBlank == true, typing.typed.isEmpty {
             GeometryReader { page in
                 let width = min(Metrics.fieldWidth, max(0, page.size.width - 28))
                 let top = page.size.height / 2 - 30 + 25 + 14
@@ -394,7 +422,16 @@ struct HomeTiles: View {
                 guard (note.object as? Browser) === browser, editing == nil else { return }
                 focus = browser.bookmarks.tiles.first.map { .tile($0.id) } ?? (browser.tilesEditable ? .add : nil)
             }
+            .onReceive(NotificationCenter.default.publisher(for: HomeTiles.focusLast)) { note in
+                guard (note.object as? Browser) === browser, editing == nil else { return }
+                let tiles = browser.bookmarks.tiles
+                if browser.tilesEditable, tiles.count < HomeTiles.most { focus = .add }
+                else { focus = tiles.last.map { .tile($0.id) } }
+            }
             .onAppear { if let editorForTest { begin(editorForTest) } }
+            .onChange(of: focus) { _, now in browser.tilesHaveFocus = now != nil || editing != nil }
+            .onChange(of: editing) { _, now in browser.tilesHaveFocus = focus != nil || now != nil }
+            .onDisappear { browser.tilesHaveFocus = false }
         }
     }
 
@@ -459,7 +496,7 @@ struct HomeTiles: View {
         .frame(height: HomeTiles.chipHeight)
         // Focused by keys, as hovered: the fill a shade deeper.
         .background(Capsule(style: .continuous).fill(lit ? Palette.ink.opacity(0.07) : Palette.ink.opacity(0.035)))
-        .background(WallBacking(shape: Capsule(style: .continuous)))
+        .background(chipBacking)
         .overlay(alignment: .topTrailing) {
             // Hovered, a small × to take it off; right-click for the rest.
             if editable, hovered == tile.id, dragged == nil {
@@ -495,7 +532,7 @@ struct HomeTiles: View {
         .focused($focus, equals: .tile(tile.id))
         .onKeyPress(phases: .down) { press in key(press, tile: tile, at: index, editable: editable) }
         .contextMenu {
-            Button("Open in New Tab") { if let url { browser.open(url, foreground: true, from: browser.active) } }
+            Button("Open in New Tab") { if let url { browser.open(url, foreground: true, from: browser.active, loose: browser.launching) } }
             if editable {
                 Button("Edit\u{2026}") { begin(.tile(tile.id)) }
                 Button("Remove") { remove(tile.id) }
@@ -516,29 +553,77 @@ struct HomeTiles: View {
                               remove: { remove(tile.id) }))
     }
 
-    /// The keys on a chip: Return or Space opens it (⌘ behind), the arrows
-    /// go from chip to chip, ⌘ with an arrow moves it, ⌫ removes it,
+    /// Returns focus from the chips back up to the suggestions list (if any)
+    /// or directly to the address field.
+    private func leaveChips(toSuggestions: Bool) {
+        focus = nil
+        browser.picked = (toSuggestions && !browser.offers.isEmpty) ? browser.offers.count - 1 : nil
+        browser.giveFieldTheKeys()
+    }
+
+    /// How many chips fit on the first visual row in the current width.
+    private var firstRowCount: Int {
+        let width = floatingWidth ?? Metrics.fieldWidth
+        var used: CGFloat = 0, count = 0
+        for chip in HomeTiles.widths(browser) {
+            let need = used == 0 ? chip : used + HomeTiles.gap + chip
+            if need > width, used > 0 { break }
+            used = need
+            count += 1
+        }
+        return max(1, count)
+    }
+
+    /// The keys on a chip: Return or Space opens it (⌘ behind), ←/→ move
+    /// across chips, ↑/↓ and Tab/⇧Tab step seamlessly between suggestions,
+    /// chips and the field, ⌘ with an arrow moves it, ⌫ removes it,
     /// ⌥Return edits it, Escape goes back to the field.
     private func key(_ press: KeyPress, tile: Bookmark, at index: Int, editable: Bool) -> KeyPress.Result {
         let command = press.modifiers.contains(.command)
-        let step: Int? = switch press.key {
-        case .leftArrow, .upArrow: -1
-        case .rightArrow, .downArrow: 1
-        default: nil
-        }
-        if let step {
-            if command {
+        let shift = press.modifiers.contains(.shift)
+        let tiles = shownTiles
+        let hasAdd = editable && tiles.count < HomeTiles.most
+        if command {
+            let step: Int? = switch press.key {
+            case .leftArrow, .upArrow: -1
+            case .rightArrow, .downArrow: 1
+            default: nil
+            }
+            if let step {
                 guard editable else { return .ignored }
                 move(tile.id, to: index + step)
                 return .handled
             }
-            let tiles = shownTiles
-            let to = index + step
-            if tiles.indices.contains(to) { focus = .tile(tiles[to].id) }
-            else if to == tiles.count, editable, tiles.count < HomeTiles.most { focus = .add }
-            return .handled
         }
         switch press.key {
+        case .leftArrow:
+            if index > 0 { focus = .tile(tiles[index - 1].id) }
+            return .handled
+        case .rightArrow:
+            if tiles.indices.contains(index + 1) { focus = .tile(tiles[index + 1].id) }
+            else if hasAdd { focus = .add }
+            return .handled
+        case .upArrow:
+            if index == 0 || (floating && index < firstRowCount) {
+                leaveChips(toSuggestions: true)
+            } else {
+                focus = .tile(tiles[index - 1].id)
+            }
+            return .handled
+        case .downArrow:
+            if tiles.indices.contains(index + 1) { focus = .tile(tiles[index + 1].id) }
+            else if hasAdd { focus = .add }
+            else { leaveChips(toSuggestions: false) }
+            return .handled
+        case .tab where shift:
+            if index > 0 { focus = .tile(tiles[index - 1].id) }
+            else { leaveChips(toSuggestions: true) }
+            return .handled
+        case .tab:
+            if tiles.indices.contains(index + 1) { focus = .tile(tiles[index + 1].id) }
+            else if hasAdd { focus = .add }
+            else { leaveChips(toSuggestions: false) }
+            return .handled
         case .return where press.modifiers.contains(.option):
             guard editable else { return .ignored }
             begin(.tile(tile.id))
@@ -548,14 +633,12 @@ struct HomeTiles: View {
             return .handled
         case .delete, .deleteForward:
             guard editable else { return .ignored }
-            let tiles = shownTiles
             let next = tiles.indices.contains(index + 1) ? tiles[index + 1].id : index > 0 ? tiles[index - 1].id : nil
             remove(tile.id)
             focus = next.map { .tile($0) } ?? .add
             return .handled
         case .escape:
-            focus = nil
-            browser.giveFieldTheKeys()
+            leaveChips(toSuggestions: false)
             return .handled
         default:
             return .ignored
@@ -577,7 +660,7 @@ struct HomeTiles: View {
         .frame(height: HomeTiles.chipHeight)
         // Fainter than a site's chip until hovered or focused.
         .background(Capsule(style: .continuous).fill(lit ? Palette.ink.opacity(0.07) : Palette.ink.opacity(0.02)))
-        .background(WallBacking(shape: Capsule(style: .continuous)))
+        .background(chipBacking)
         .contentShape(Capsule())
         .onHover { addHovered = $0 }
         .onTapGesture { begin(.new) }
@@ -585,14 +668,31 @@ struct HomeTiles: View {
         .focusEffectDisabled()
         .focused($focus, equals: .add)
         .onKeyPress(phases: .down) { press in
+            let tiles = shownTiles
             switch press.key {
             case .return, .space: begin(.new); return .handled
-            case .leftArrow, .upArrow:
-                if let last = shownTiles.last { focus = .tile(last.id) }
+            case .leftArrow:
+                if let last = tiles.last { focus = .tile(last.id) }
+                return .handled
+            case .upArrow:
+                if tiles.isEmpty || (floating && tiles.count < firstRowCount) {
+                    leaveChips(toSuggestions: true)
+                } else if let last = tiles.last {
+                    focus = .tile(last.id)
+                }
+                return .handled
+            case .downArrow:
+                leaveChips(toSuggestions: false)
+                return .handled
+            case .tab where press.modifiers.contains(.shift):
+                if let last = tiles.last { focus = .tile(last.id) }
+                else { leaveChips(toSuggestions: true) }
+                return .handled
+            case .tab:
+                leaveChips(toSuggestions: false)
                 return .handled
             case .escape:
-                focus = nil
-                browser.giveFieldTheKeys()
+                leaveChips(toSuggestions: false)
                 return .handled
             default: return .ignored
             }
@@ -602,6 +702,17 @@ struct HomeTiles: View {
         .accessibilityLabel("Add a site")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { begin(.new) }
+    }
+
+    @ViewBuilder
+    private var chipBacking: some View {
+        if floating {
+            Capsule(style: .continuous)
+                .fill(Palette.ground.opacity(0.92))
+                .overlay(Capsule(style: .continuous).strokeBorder(Palette.hairline))
+        } else {
+            WallBacking(shape: Capsule(style: .continuous))
+        }
     }
 
     static func letter(_ label: String) -> String {
