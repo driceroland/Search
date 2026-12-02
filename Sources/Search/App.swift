@@ -1593,6 +1593,10 @@ struct ContentView: View {
             titlebar.addSubview(view, positioned: .above, relativeTo: nil)
             resting = view
         }
+        // AppKit can reorder its window buttons ahead of the cover.
+        // Keep the cover above them when the title bar is layer-backed.
+        view.wantsLayer = true
+        view.layer?.zPosition = 1
         view.spots = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
             .compactMap { window.standardWindowButton($0) }
             .map { $0.convert($0.bounds, to: view) }
@@ -1611,6 +1615,7 @@ struct ContentView: View {
 
     private func dress(_ window: NSWindow) {
         browser.window = window
+        window.acceptsMouseMovedEvents = true
         // Off screen at once, while a link's small window keeps the browser's
         // windows away (see Browsers.keepAway).
         Browsers.putAway()
@@ -1708,7 +1713,13 @@ struct ContentView: View {
     private func watchKeys() {
         let id = ObjectIdentifier(browser)
         if let old = ContentView.monitors[id] { NSEvent.removeMonitor(old) }
-        ContentView.monitors[id] = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
+        ContentView.monitors[id] = NSEvent.addLocalMonitorForEvents(matching: [
+            .keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown, .mouseMoved, .mouseExited
+        ]) { event in
+            if event.type == .mouseMoved || event.type == .mouseExited {
+                if window?.isKeyWindow == true { resting?.refreshHover() }
+                return event
+            }
             if event.type != .keyDown, event.type != .flagsChanged {
                 // A click in this window means a close is no longer the last
                 // thing done (Browser.lastClose). On the way down, so the

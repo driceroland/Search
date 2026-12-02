@@ -1533,7 +1533,7 @@ final class RestingLights: NSView {
     var spots: [CGRect] = [] {
         didSet {
             guard spots != oldValue else { return }
-            updateTrackingAreas()
+            hoverRect = spots.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -3, dy: -3)
             needsDisplay = true
         }
     }
@@ -1541,17 +1541,7 @@ final class RestingLights: NSView {
         didSet { if hovering != oldValue { needsDisplay = true } }
     }
 
-    private var hoverRect: CGRect {
-        spots.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -3, dy: -3)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        for area in trackingAreas { removeTrackingArea(area) }
-        guard !spots.isEmpty else { return }
-        addTrackingArea(NSTrackingArea(rect: hoverRect, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self))
-        refreshHover()
-    }
+    private var hoverRect = CGRect.null
 
     func refreshHover() {
         guard let window, window.isKeyWindow, NSApp.isActive else {
@@ -1560,9 +1550,6 @@ final class RestingLights: NSView {
         }
         hovering = hoverRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
     }
-
-    override func mouseEntered(with event: NSEvent) { refreshHover() }
-    override func mouseExited(with event: NSEvent) { hovering = false }
 
     override func draw(_ dirty: NSRect) {
         guard !hovering else { return }
