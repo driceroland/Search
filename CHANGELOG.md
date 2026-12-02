@@ -30,6 +30,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- Coding agents: a click on a button whose label the page draws again as the press takes the focus from a field now presses it. developer.apple.com/contact's Send message did nothing (its form puts a new text node in the button's label on every blur, and WebKit gives no click to a press whose text is gone when it ends), and the form went only with Enter. `python3 Tests/agent_click_redrawn_label.py`
 - The column's resize pill no longer stays lit, or keeps the folded column out, after the column slides away under a still pointer (idea 1664).
 - Password filling no longer reaches for the page above another site's frame, such as a sign-in's reCAPTCHA, to see whether it may help there: the frame is left alone as before, but Safari's console no longer shows "Blocked a frame with origin https://www.recaptcha.net …" for it, which read as the captcha being broken. `swift test --filter FormFrameTests` (idea 1655)
 - The “Get Search for iPhone early” block on the What's New card now shows once, not again after every update: closing the card without an email used to bring it back on the next version's card. Seen once on a card or the welcome, or answered with Not now or an email anywhere, it stays away; Settings › About keeps the field. `swift test --filter 'OptInTests|WhatsNewTests'`

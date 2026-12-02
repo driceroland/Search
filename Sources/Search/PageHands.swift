@@ -162,6 +162,34 @@ enum PageScripts {
     private static let touchBody = #"""
     (function (key, snap, i, how, text, replace, strict) {
       function no(code, message) { return JSON.stringify({ error: code, message: message }); }
+      // The press about to come takes the focus from the field that has it,
+      // and a page may draw the element again as the field lets go: Apple's
+      // contact form puts a new text node in its button's label on every
+      // blur. WebKit, Safari's too, gives no click to a press whose text
+      // node is gone when it ends, so Send message did nothing; Chrome and
+      // Firefox click (w3c/pointerevents#576). For an agent's click only, a
+      // press and release that both land on the element and bring no click
+      // get the element's click.
+      function watchPress(el) {
+        var pressed = false, clicked = false;
+        function on(e) { return e.composedPath ? e.composedPath().indexOf(el) >= 0 : el.contains(e.target); }
+        function down(e) { pressed = on(e); }
+        function click(e) { if (on(e)) clicked = true; }
+        function up(e) {
+          var landed = pressed && on(e);
+          setTimeout(function () { done(); if (landed && !clicked && el.isConnected) el.click(); }, 0);
+        }
+        function done() {
+          removeEventListener('mousedown', down, true);
+          removeEventListener('mouseup', up, true);
+          removeEventListener('click', click, true);
+          clearTimeout(late);
+        }
+        addEventListener('mousedown', down, true);
+        addEventListener('mouseup', up, true);
+        addEventListener('click', click, true);
+        var late = setTimeout(done, 5000);
+      }
       var kept = globalThis[key];
       if (!kept || kept.snap !== snap) return no('stale_element', 'The page has changed since that read_page');
       var el = kept.els[i];
@@ -200,6 +228,7 @@ enum PageScripts {
           q = parts.join(' > ');
           if (document.querySelector(q) !== el) q = null;
         }
+        watchPress(el);
         return JSON.stringify({ ok: true, selector: q, at: [Math.round(x), Math.round(y)] });
       }
       if (how === 'press') { el.click(); return JSON.stringify({ ok: true }); }
