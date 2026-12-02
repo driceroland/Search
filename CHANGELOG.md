@@ -11,6 +11,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+- The column's resize pill no longer stays lit, or keeps the folded column out, after the column slides away under a still pointer (idea 1664).
 ### Added
 
 - Put to Sleep on a tab holding something typed, from Tabs › Put Tab to Sleep, its key or the tab's right-click menu, now asks "This page may have text that isn't saved yet. Put it to sleep anyway?" and puts it to sleep on yes, rather than refusing. And Settings › Tabs › Memory › Sleep tabs you aren't using › Sleep pages that save by themselves, like Google Docs, off unless turned on, lets Google Docs, Sheets and Slides sleep on their own too, with something typed in them; any other page holding something typed still stays awake. `swift test --filter 'SleepTypedTests|SettingsIndexTests|WhatsNewTests'` (idea 1654)
