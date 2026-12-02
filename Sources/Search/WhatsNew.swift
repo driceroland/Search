@@ -92,6 +92,14 @@ enum WhatsNew {
         Toggle(title: "Sleep pages that save by themselves", detail: "Google Docs, Sheets and Slides sleep like other tabs, even with something typed in them.",
                since: "1.0.25", get: { $0.sleepsSelfSaving }, set: { $0.sleepsSelfSaving = $1 }),
 
+        Toggle(title: "Close button in the middle of the icon", detail: "With icons only, a big × on the tab you're on as soon as the pointer is over it.",
+               since: "1.0.25", get: { $0.iconCrossInMiddle }, set: { $0.iconCrossInMiddle = $1 },
+               shown: { $0.sidebar && $0.sideIcons }, settingsID: "sidebar.icons.crossMiddle"),
+
+        Toggle(title: "The address field from any app, in Search too", detail: "Your key brings the same floating field up with Search in front.",
+               since: "1.0.25", get: { $0.launcherInSearch }, set: { $0.launcherInSearch = $1 },
+               shown: { $0.launcher && $0.launcherKey != nil }, settingsID: "launcher.inSearch"),
+
         Toggle(title: "Address bar above the page", detail: "With the tabs down a side, the address in a row of its own across the page's top, as in Chrome.",
                since: "1.0.23", get: { $0.addressPlace == .page }, set: { $0.addressPlace = $1 ? .page : .side },
                shown: { $0.addressLine && $0.sidebar }),

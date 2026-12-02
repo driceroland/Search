@@ -241,6 +241,10 @@ enum SettingsIndex {
               keys: ["sidebar", "sidebar.position", "sidebar.icons"],
               words: ["sidebar", "vertical tabs", "column", "left", "right", "top", "tab bar", "position",
                       "icons only", "compact", "collapsed", "narrow", "favicons"], kind: .wide),
+        .init(id: "sidebar.icons.crossMiddle", group: "window", icon: "xmark.circle",
+              title: "Close button in the middle of the icon", detail: "Icons only: the tab you're on shows a big × as soon as the pointer is over it",
+              more: "A click on it closes the tab, an easier target than the small × in the corner. Off, the × waits a moment in the tile's corner, and a click in the middle opens the address.",
+              keys: ["sidebar.icons.crossMiddle"], words: ["close button", "close tab", "x", "cross", "centre", "center", "middle", "icons only", "accessibility", "bigger", "hover"], within: "tabs.layout"),
         .init(id: "sidebar.hides", group: "window", icon: "sidebar.squares.left",
               title: "Hide the column until the pointer reaches the edge", detail: "The page takes the whole window; ⌘S keeps the tabs out",
               keys: ["sidebar.hides"], words: ["auto hide", "sidebar"], parent: "tabs.layout"),
@@ -898,6 +902,10 @@ enum SettingsIndex {
         .init(id: "launcher.key", group: "anywhere", icon: "keyboard",
               title: "Key", detail: "Press it in any app to bring the address field up",
               keys: ["launcher.key"], words: ["hotkey", "global shortcut", "shift command space"], parent: "launcher.on"),
+        .init(id: "launcher.inSearch", group: "anywhere", icon: "macwindow.on.rectangle",
+              title: "Also with Search in front", detail: "Your key brings the same field up over Search's window too",
+              more: "One key for the address field everywhere. Off, with a window of Search's in front the key is the page's, and ⌘L is the field there.",
+              keys: ["launcher.inSearch"], words: ["hotkey", "global shortcut", "search focused", "in front", "everywhere", "launcher", "spotlight"], within: "launcher.on"),
         .init(id: "launcher.little", group: "anywhere", icon: "macwindow",
               title: "Open in a small window", detail: "Return opens the page in a small window over the app you're in, not in Search's window",
               more: "As links from other apps can (Settings › General): a small window with the page and Open in Search, to read and close or to keep, off to the right of the screen. A page already open in a tab, picked from the list, still goes to its tab. With this on, the key brings the field up in Search too.",
@@ -1096,6 +1104,7 @@ enum SettingsIndex {
         case "extensions.atAddress": return prefs.sidebar && !prefs.iconColumn && prefs.addressLine && !prefs.toolbar
         case "layout.cardsFullScreen": return prefs.sidebar && prefs.cards
         case "window.squareFolded": return prefs.sidebar
+        case "sidebar.icons.crossMiddle": return prefs.sidebar && (prefs.sideIcons || prefs.narrowsToIcons)
         case "address.width": return prefs.addressLine && !prefs.sidebar
         case "address.place": return prefs.addressLine && prefs.sidebar
         case "tabs.clickKeepsName": return prefs.addressLine && !prefs.iconColumn && !prefs.tabClickRenames
@@ -1123,7 +1132,7 @@ enum SettingsIndex {
         case "links.peek.stays": return prefs.peeksLinks || prefs.pinsPeek
         case "tabs.dropOnto": return prefs.sidebar
         case "tabs.splitRow": return prefs.sidebar && prefs.splitsOnDrop
-        case "launcher.key": return prefs.launcher
+        case "launcher.key", "launcher.inSearch": return prefs.launcher
         case "pages.capture.copyOnly": return prefs.capturesPages
         case "icloud.erase": return ICloudSync.shared.on
         default: return true
@@ -1157,7 +1166,7 @@ enum SettingsIndex {
         case "mail.default": return "Only with a webmail chosen for email links"
         case "links.peek.stays": return "Only when links or pins open peeks"
         case "tabs.splitRow": return "Only with Drop a tab onto another to split them on"
-        case "launcher.key": return "Only with the address field from any app on"
+        case "launcher.key", "launcher.inSearch": return "Only with the address field from any app on"
         case "bookmarks.side": return "Only with the bookmarks bar shown and the tabs down a side"
         case "pins.folderPeek": return "Only with Pinned rows on"
         default: return "Only with the tabs down a side"

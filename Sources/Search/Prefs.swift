@@ -434,6 +434,13 @@ final class Preferences: ObservableObject {
     /// made icons only by ⌘S (not chosen in Settings), with Only ⌘S brings
     /// the folded column back off.
     var edgeOpensIcons: Bool { shrinks && sideIcons && iconsTurnedByFold && !foldStaysPut }
+    /// Icons only: the tab you're on shows a big × in the middle of its
+    /// tile the moment the pointer is over it, and a click there closes it,
+    /// as before idea 1312 moved a small one to the corner after a dwell.
+    /// Easier to hit with poor eyesight (#1972). Off unless asked for.
+    @Published var iconCrossInMiddle: Bool {
+        didSet { store.set(iconCrossInMiddle, forKey: "sidebar.icons.crossMiddle") }
+    }
     /// ⌘S makes the column icons only, and gives it its titles back, rather
     /// than folding it away: the tabs stay in sight (idea 620). Off unless
     /// asked for; Settings › Appearance › Tabs.
@@ -1752,6 +1759,11 @@ final class Preferences: ObservableObject {
     @Published var launcherLittle: Bool {
         didSet { store.set(launcherLittle, forKey: "launcher.little") }
     }
+    /// The key brings the field up with a window of Search's in front too,
+    /// rather than leaving the key to the page (#1970). Off unless asked for.
+    @Published var launcherInSearch: Bool {
+        didSet { store.set(launcherInSearch, forKey: "launcher.inSearch") }
+    }
     /// The key it is on, chosen in Settings. None until then.
     @Published var launcherKey: LauncherKey? {
         didSet {
@@ -1832,6 +1844,7 @@ final class Preferences: ObservableObject {
         foldButton = store.bool(forKey: "sidebar.foldButton")
         sideIcons = store.bool(forKey: "sidebar.icons")
         foldsToIcons = store.bool(forKey: "sidebar.foldIcons")
+        iconCrossInMiddle = store.bool(forKey: "sidebar.icons.crossMiddle")
         iconsTurnedByFold = store.bool(forKey: "sidebar.foldTurned")
         foldStaysPut = store.bool(forKey: "sidebar.foldStays")
         saysOpenedBehind = store.object(forKey: "fold.saysOpenedBehind") as? Bool ?? true
@@ -2019,6 +2032,7 @@ final class Preferences: ObservableObject {
         fieldHidesPage = Retired.off("field.hidesPage", store)
         launcher = store.bool(forKey: "launcher.on")
         launcherLittle = store.bool(forKey: "launcher.little")
+        launcherInSearch = store.bool(forKey: "launcher.inSearch")
         launcherKey = store.data(forKey: "launcher.key").flatMap { try? JSONDecoder().decode(LauncherKey.self, from: $0) }
         recentInNewTab = Retired.on("newtab.recent", store)
         arcTabPopup = store.bool(forKey: "newtab.arc")
@@ -2214,6 +2228,7 @@ final class Preferences: ObservableObject {
         take(\.sideIcons, store.bool(forKey: "sidebar.icons"))
         take(\.iconsTurnedByFold, foldTurned)
         take(\.foldsToIcons, store.bool(forKey: "sidebar.foldIcons"))
+        take(\.iconCrossInMiddle, store.bool(forKey: "sidebar.icons.crossMiddle"))
         take(\.foldStaysPut, store.bool(forKey: "sidebar.foldStays"))
         take(\.narrowsToIcons, store.object(forKey: "sidebar.narrowIcons") as? Bool ?? true)
         take(\.narrowed, store.bool(forKey: "sidebar.narrowed"))

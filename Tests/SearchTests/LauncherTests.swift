@@ -102,6 +102,21 @@ final class LauncherTests: XCTestCase {
         XCTAssertTrue(Launcher.standsAside(active: true, windowShowing: true, little: false))
     }
 
+    /// Also with Search in front (#1970): off unless turned on, and on, the
+    /// key is the launcher's with a window of Search's in front as well.
+    func testAlsoWithSearchInFrontIsOffUnlessTurnedOn() {
+        XCTAssertFalse(Preferences().launcherInSearch)
+        let prefs = Shared.prefs
+        let saved = (prefs.launcher, prefs.launcherKey, prefs.launcherLittle, prefs.launcherInSearch)
+        defer { (prefs.launcher, prefs.launcherKey, prefs.launcherLittle, prefs.launcherInSearch) = saved }
+        prefs.launcherLittle = false
+        prefs.launcherInSearch = true
+        XCTAssertTrue(Preferences().launcherInSearch, "kept")
+        XCTAssertFalse(Launcher.standsAside(active: true, windowShowing: true,
+                                            little: prefs.launcherLittle || prefs.launcherInSearch))
+        XCTAssertTrue(SettingsIndex.find("also with search in front").contains { $0.id == "launcher.inSearch" && $0.within == "launcher.on" })
+    }
+
     /// Escape gives the app the field came up over its place in front back;
     /// opening something, or a click into another app, doesn't; and with
     /// Search itself in front (a small window), nothing is handed (idea 1449).

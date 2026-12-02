@@ -15,7 +15,8 @@ import SwiftUI
 // Only while Search isn't in front with a window: there the key is given
 // back to the page, and ⌘L is the field (see standsAside) — unless Return
 // opens a small window, which ⌘L can't: then the key is the launcher's in
-// Search too (idea 1446).
+// Search too (idea 1446). Or unless Also with Search in front is on, for one
+// key that brings the same field up everywhere (#1970).
 //
 // Its own field and list, not a window's. A window's field shows wherever
 // its browser says it is editing, and on every blank tab, so one shared with
@@ -115,7 +116,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         let prefs = Shared.prefs
         guard prefs.launcher, prefs.launcherKey != nil, !ShortcutStore.shared.recording else { return false }
         return up || !Self.standsAside(active: NSApp.isActive, windowShowing: Self.windowShowing,
-                                       little: prefs.launcherLittle)
+                                       little: prefs.launcherLittle || prefs.launcherInSearch)
     }
 
     /// Once, at launch: the key follows the switch, the key chosen, and
@@ -141,6 +142,9 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
             DispatchQueue.main.async { self?.refresh() }
         }.store(in: &bag)
         prefs.$launcherLittle.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.refresh() }
+        }.store(in: &bag)
+        prefs.$launcherInSearch.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.refresh() }
         }.store(in: &bag)
         prefs.$launcherKey.dropFirst().sink { [weak self] _ in
