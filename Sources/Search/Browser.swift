@@ -10551,6 +10551,22 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             opener.popupGesture.opened(page.id)
             return page.web
         }
+        // A plain click on a target="_blank" link in a small window's page:
+        // on in the same small window, as its own links go, not another
+        // small window a step down from it — a few clicks made a stack of
+        // them (#1041 made these small windows rather than tabs). Back
+        // returns to the page it came from. A window the page opens from a
+        // script, or sizes, or a modified click, still gets one of its own
+        // below: it may need its opener, as a sign-in does.
+        if clicked, !behind, !beside, !popup, action.navigationType == .linkActivated,
+           action.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty,
+           !opener.popupGesture.held,
+           (action.request.httpMethod ?? "GET").uppercased() == "GET",
+           let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+           LittleWindow.holding(opener.id) != nil {
+            DispatchQueue.main.async { opener.go(to: url) }
+            return nil
+        }
         let tab = Tab(shy: opener.shy, configuration: configuration)
         tab.popup = popup
         tab.opener = from
