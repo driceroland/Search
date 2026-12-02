@@ -127,6 +127,27 @@ final class LastTabNewTabTests: XCTestCase {
         }
     }
 
+    func testProgrammaticCloseLeavesSleepingPinsAlone() throws {
+        try withPinsAndOneTab(newTabAfterLast: false) { browser, pins, tab in
+            XCTAssertTrue(pins.allSatisfy(\.asleep))
+            browser.close(tab, wakingPins: false)
+            XCTAssertNil(browser.active)
+            XCTAssertEqual(browser.tabs.map(\.id), pins.map(\.id))
+            XCTAssertTrue(pins.allSatisfy(\.asleep))
+        }
+    }
+
+    func testTakingSuggestionWithNoActiveTabOpensItInFront() throws {
+        try withPinsAndOneTab(newTabAfterLast: false) { browser, pins, tab in
+            browser.close(tab, wakingPins: false)
+            let address = try XCTUnwrap(URL(string: "about:blank#suggestion"))
+            browser.take(Suggestion(key: "suggestion", title: "Suggestion", url: address, kind: .visited))
+            XCTAssertEqual(browser.active?.address, address)
+            XCTAssertNil(browser.active?.pin)
+            XCTAssertTrue(pins.allSatisfy(\.asleep))
+        }
+    }
+
     /// The window's only tab, a page, with no pin: the window left empty.
     func testTheOnlyPageClosedLeavesTheWindowEmpty() throws {
         _ = NSApplication.shared

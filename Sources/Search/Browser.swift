@@ -5872,7 +5872,7 @@ final class Browser: NSObject, ObservableObject {
 
     /// `goingBack`: lands on the tab viewed before this one whatever Settings
     /// says, as a swipe back that closes a link's tab means to.
-    func close(_ tab: Tab, goingBack: Bool = false) {
+    func close(_ tab: Tab, goingBack: Bool = false, wakingPins: Bool = true) {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         if privateWindow && tabs.count == 1 { window?.close(); return }
         // Its peek, hidden or not, goes with it.
@@ -6010,9 +6010,15 @@ final class Browser: NSObject, ObservableObject {
             let openPin = backToPin
                 ? (back.flatMap { $0.pin != nil && !$0.asleep ? $0 : nil } ?? tabs.first { $0.pin != nil && !$0.asleep })
                 : nil
-            // With only pins left, select the last viewed one and wake it if needed.
-            let lastPin = onlyPinsBeside ? tabs.max(by: { $0.touched < $1.touched }) : nil
-            select(partner ?? openPin ?? before ?? lastPin ?? tabs[min(index, tabs.count - 1)])
+            // A close initiated by a page or extension only returns to an open pin.
+            let neighbour = onlyPinsBeside
+                ? tabs.lazy.filter { wakingPins || !$0.asleep }.max(by: { $0.touched < $1.touched })
+                : tabs[min(index, tabs.count - 1)]
+            guard let next = partner ?? openPin ?? before ?? neighbour else {
+                showNothing()
+                return
+            }
+            select(next)
         }
         rememberSession()
     }
@@ -9226,10 +9232,10 @@ final class Browser: NSObject, ObservableObject {
             } else {
                 select(tab)
             }
-        } else if launching || aside {
+        } else if launching || aside || active == nil {
             open(offer.url, foreground: true, from: active, loose: true)
         } else {
-            (active ?? tabs.first)?.go(to: offer.url)
+            active?.go(to: offer.url)
         }
         editing = false
         typed = ""
@@ -10830,7 +10836,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             select(home)
         }
         tab.pin = nil
-        close(tab)
+        close(tab, wakingPins: false)
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
