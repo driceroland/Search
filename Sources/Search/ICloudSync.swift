@@ -691,6 +691,9 @@ protocol ICloudLocal: AnyObject {
     /// Pins came that are rows (ICloudMerge.bringsRows): pinned rows shown
     /// here, unless they were ever switched here, either way.
     func showRows()
+    /// More than one space here, come from another Mac (idea 1457):
+    /// spaces shown, unless they were ever switched here, either way.
+    func showSpaces()
     func bookmarks() -> [Bookmark]
     func adopt(bookmarks: [Bookmark])
     func settings() -> SharedSettings
@@ -710,6 +713,7 @@ extension ICloudLocal {
     /// None, for a stand-in that has no groups.
     func openGroups(for pages: [DeviceTabs.Page]) -> [DeviceTabs.Group]? { nil }
     func showRows() {}
+    func showSpaces() {}
 }
 
 // MARK: - sync
@@ -1154,6 +1158,9 @@ final class ICloudSync: ObservableObject {
         guard engine != nil, ledger.joined else { return }
         catchUp()
         settleHome()
+        // After the home is settled, so a new Mac's own empty first space
+        // has gone and isn't one of the spaces it shows.
+        if !local.spacesOn, local.spaces().count > 1 { local.showSpaces() }
         let now = Date()
         var due: [String] = []
         // The tabs, stamped only when the list itself changed: the stamp in
@@ -1692,6 +1699,15 @@ final class MacSide: ICloudLocal {
         let prefs = Shared.prefs
         guard !prefs.listsPins, Store.settings.object(forKey: "pins.list") == nil else { return }
         prefs.listsPins = true
+    }
+
+    /// Spaces from another Mac (idea 1457): a new install has them off,
+    /// and showed one space, the other Mac's Personal pins, and no spaces.
+    /// Only where the switch was never touched: a choice made here stands.
+    func showSpaces() {
+        let prefs = Shared.prefs
+        guard !prefs.usesSpaces, Store.settings.object(forKey: "spaces") == nil else { return }
+        prefs.usesSpaces = true
     }
 
     func bookmarks() -> [Bookmark] { Profiles.bookmarks(Profile.personalID).roots }

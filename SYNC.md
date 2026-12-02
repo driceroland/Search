@@ -182,7 +182,10 @@ additively:
   has some (and shares the first's sign-ins), passing over spaces with none
   (its own empty first space at the top, when it turned sync on first after
   Search's data was deleted), and its empty first space leaves `spaces`
-  (idea 1457). Records and the iPhone are unchanged.
+  (idea 1457). A Mac whose spaces switch was never touched (a new
+  install's, off) switches spaces on once it has more than one space,
+  after that home is settled, so the other Mac's spaces show there too
+  (idea 1457, 2 Dec). Records and the iPhone are unchanged.
 - **Mac only, not in this contract:** pins shown in every space (shared
   pins), the folder sync (it may be on beside this one: that Mac then
   carries pins, spaces, bookmarks and settings between the two), a space's

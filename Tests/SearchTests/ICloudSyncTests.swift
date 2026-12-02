@@ -90,6 +90,10 @@ final class ICloudSyncTests: XCTestCase {
         func settings() -> SharedSettings { shared }
         func adopt(settings: SharedSettings) { shared = settings; adopted.append("settings") }
         var spacesOn = true
+        /// Spaces switched here by hand, either way, as Settings' key says:
+        /// nil for a switch never touched (a fresh install's).
+        var spacesSwitched: Bool? = nil
+        func showSpaces() { if spacesSwitched == nil { spacesOn = true } }
         var homeID = Space.firstID
         func home() -> UUID { homeID }
         /// As MacSide does with its windows' tabs carried: the old home,
@@ -1009,6 +1013,8 @@ final class ICloudSyncTests: XCTestCase {
         mini.spaceList = [home, other]
         mini.homeID = home.id
         mini.spacesOn = false
+        // Imported spaces switched it on; it was switched off since.
+        mini.spacesSwitched = false
         let folders = (1...6).map { PinFolder(id: UUID(), name: "Folder \($0)") }
         let squares = [pin("I", "https://instagram.com/"), pin("G", "https://mail.google.com/"), pin("C", "https://calendar.google.com/")]
         let rows = folders.enumerated().map { n, folder -> PinDef in
@@ -1098,6 +1104,46 @@ final class ICloudSyncTests: XCTestCase {
         air.adopted = []
         sb.publish()
         XCTAssertFalse(air.adopted.contains("home"))
+    }
+
+    /// Idea 1457 (2 Dec): a fresh MacBook, its spaces switch never touched
+    /// (off, a new install's), joins a Mac mini that shows its spaces. The
+    /// spaces came, but stayed out of sight: a window there showed one
+    /// space, the Mini's Personal pins, and no spaces at all.
+    func testAFreshMacShowsTheSpacesThatCame() async throws {
+        let m = importedMini(), ea = FakeEngine()
+        m.mac.spacesOn = true
+        m.mac.spacesSwitched = true
+        let sa = await joined(m.mac, ea)
+        let air = FakeMac(), eb = FakeEngine()
+        air.spacesOn = false
+        _ = await join(air, eb, from: sa, ea)
+        XCTAssertTrue(air.spacesOn, "the Mini's spaces are shown here too")
+        XCTAssertEqual(air.spaceList.map(\.id), [m.home.id, m.other.id], "its own empty first space went, as an import leaves it")
+        XCTAssertEqual(air.home(), m.home.id)
+        XCTAssertEqual(air.pins(m.home.id), m.pins)
+        XCTAssertEqual(air.pins(m.other.id), m.mac.pins(m.other.id))
+    }
+
+    /// Switched off here by hand: a choice made here stands.
+    func testSpacesSwitchedOffByHandStayOff() async throws {
+        let m = importedMini(), ea = FakeEngine()
+        let sa = await joined(m.mac, ea)
+        let air = FakeMac(), eb = FakeEngine()
+        air.spacesOn = false
+        air.spacesSwitched = false
+        _ = await join(air, eb, from: sa, ea)
+        XCTAssertFalse(air.spacesOn)
+    }
+
+    func testASingleSpaceSwitchesNoSpacesOn() async throws {
+        let lone = FakeMac(), el = FakeEngine()
+        lone.pinList[first] = [pin("A", "https://a.example/")]
+        let sl = await joined(lone, el)
+        let fresh = FakeMac(), ef = FakeEngine()
+        fresh.spacesOn = false
+        _ = await join(fresh, ef, from: sl, el)
+        XCTAssertFalse(fresh.spacesOn, "one space: nothing to show")
     }
 
     func testAHomeIsOnlyTakenOverAnEmptyFirstSpaceSignedInAlike() {
