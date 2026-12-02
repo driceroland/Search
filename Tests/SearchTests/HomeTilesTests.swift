@@ -273,6 +273,102 @@ final class HomeTilesTests: XCTestCase {
                        ceil(HomeTiles.padding * 2 + HomeTiles.iconSize + HomeTiles.iconGap + HomeTiles.labelWidth))
     }
 
+    func testFloatingNewTabFieldShowsAndOpensTiles() {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        let saved = browser.bookmarks.roots
+        let wasTiles = browser.prefs.homeTiles
+        let wasFloating = browser.prefs.floatingNewTab
+        defer {
+            browser.prefs.homeTiles = wasTiles
+            browser.prefs.floatingNewTab = wasFloating
+            browser.bookmarks.adopt(saved)
+            browser.closeAll()
+        }
+        browser.prefs.homeTiles = true
+        browser.prefs.floatingNewTab = true
+        browser.bookmarks.adopt([.folder("Home", [
+            .site("Mail", url("https://mail.example/")),
+            .site("News", url("https://news.example/")),
+        ])])
+
+        // Navigate active tab so it is no longer blank.
+        let origin = browser.open(url("https://origin.example/"), foreground: true)
+        XCTAssertFalse(origin.isBlank)
+        XCTAssertFalse(HomeTiles.showing(browser), "hidden on a loaded page")
+
+        // ⌘L edits this tab: tiles stay hidden.
+        browser.edit()
+        XCTAssertTrue(browser.editing)
+        XCTAssertFalse(browser.launching)
+        XCTAssertFalse(HomeTiles.showing(browser), "⌘L does not show new tab site chips")
+        browser.dismiss()
+
+        // ⌘T raises the floating new tab field: tiles show while empty, hide while typing.
+        browser.launch()
+        XCTAssertTrue(browser.editing)
+        XCTAssertTrue(browser.launching)
+        XCTAssertTrue(HomeTiles.showing(browser), "floating new tab field shows site chips when empty")
+
+        browser.typed = "ma"
+        XCTAssertFalse(HomeTiles.showing(browser), "typing hides site chips in floating field")
+        browser.typed = ""
+        XCTAssertTrue(HomeTiles.showing(browser), "clearing typed text restores site chips")
+
+        // Opening a tile from the floating field opens a new foreground tab and dismisses the field.
+        let countBefore = browser.tabs.count
+        browser.openTile(url("https://mail.example/"), behind: false)
+        XCTAssertFalse(browser.editing, "floating field dismissed after opening tile")
+        XCTAssertFalse(browser.launching)
+        XCTAssertEqual(browser.tabs.count, countBefore + 1, "opened in a new tab")
+        XCTAssertNotEqual(browser.activeID, origin.id)
+        XCTAssertEqual(origin.address?.absoluteString ?? origin.pending?.absoluteString, "https://origin.example/",
+                       "original tab left untouched")
+
+        // ⌘-clicking a tile from the floating field opens it behind without replacing active tab.
+        let front = browser.active!
+        browser.launch()
+        XCTAssertTrue(HomeTiles.showing(browser))
+        let beforeBehind = browser.tabs.count
+        browser.openTile(url("https://news.example/"), behind: true)
+        XCTAssertEqual(browser.tabs.count, beforeBehind + 1)
+        XCTAssertEqual(browser.activeID, front.id, "⌘-click keeps current tab in front")
+        browser.dismiss()
+
+        // Off: floating new tab field does not show site chips.
+        browser.prefs.homeTiles = false
+        browser.launch()
+        XCTAssertFalse(HomeTiles.showing(browser))
+        browser.dismiss()
+    }
+
+    func testFloatingOmniboxWithTilesRendersCleanly() {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        let saved = browser.bookmarks.roots
+        let wasTiles = browser.prefs.homeTiles
+        let wasFloating = browser.prefs.floatingNewTab
+        defer {
+            browser.prefs.homeTiles = wasTiles
+            browser.prefs.floatingNewTab = wasFloating
+            browser.bookmarks.adopt(saved)
+            browser.closeAll()
+        }
+        browser.prefs.homeTiles = true
+        browser.prefs.floatingNewTab = true
+        browser.bookmarks.adopt([.folder("Home", [
+            .site("Mail", url("https://mail.example/")),
+            .site("GitHub", url("https://github.example/")),
+            .site("Docs", url("https://docs.example/")),
+        ])])
+        _ = browser.open(url("https://origin.example/"), foreground: true)
+        browser.launch()
+        for dark in [false, true] {
+            let png = picture(Omnibox(browser: browser, over: true), dark: dark)
+            XCTAssertGreaterThan(png.count, 1000)
+        }
+    }
+
     // MARK: pictures
 
     /// The tiles under the field, offscreen, never in a window: 0, 1, 6

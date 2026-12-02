@@ -2188,6 +2188,10 @@ struct ContentView: View {
                 blank.draft = ""
                 return true
             }
+            // A site chip or its inline editor holds focus: let SwiftUI
+            // handle Escape first (closing the editor or returning focus to
+            // the field) before closing a blank tab or dismissing ⌘T's field.
+            if browser.tilesHaveFocus { return false }
             // A new tab never sent anywhere is itself what is open: Escape
             // takes it away, back to the tab you were on, which is the one
             // touched last. Chosen before closing, so close() doesn't wake a
@@ -2259,8 +2263,22 @@ struct ContentView: View {
         }
         if event.keyCode == 48, !flags.contains(.command), !flags.contains(.option), !flags.contains(.control) {
             if browser.editingTab != nil { return true }
+            // A site chip or its inline editor holds focus: let SwiftUI/AppKit
+            // move focus within it rather than walking the suggestions list.
+            if browser.tilesHaveFocus { return false }
             // "red" then Tab: Reddit, in the field (SiteSearch.swift).
             if browser.fieldShowing, !flags.contains(.shift), browser.lockSiteOffer() { return true }
+            // Tab/⇧Tab walk recent places and continue seamlessly into the
+            // site chips at the bottom (and wrap from the empty field on ⇧Tab).
+            if browser.fieldShowing, HomeTiles.showing(browser), HomeTiles.count(browser) > 0 {
+                let shift = flags.contains(.shift)
+                if !shift, browser.offers.isEmpty || browser.picked == browser.offers.count - 1 {
+                    return false
+                }
+                if shift, browser.picked == nil {
+                    return false
+                }
+            }
             if browser.fieldShowing, !browser.offers.isEmpty {
                 browser.walk(flags.contains(.shift) ? -1 : 1)
                 return true

@@ -264,6 +264,9 @@ final class Browser: NSObject, ObservableObject {
     func giveFieldTheKeys() {
         focusRequest += 1
     }
+    /// A site chip or its inline editor currently holds focus: Escape goes
+    /// to it first before closing a blank tab or dismissing the floating field.
+    var tilesHaveFocus = false
 
     var pageKept: Bool {
         active?.address.map(bookmarks.contains) ?? false
@@ -7627,6 +7630,8 @@ final class Browser: NSObject, ObservableObject {
             editing = false
             typed = ""
             select(entry(pin))
+        } else if launching {
+            open(url, foreground: !behind, from: active, mayWait: behind, loose: true)
         } else {
             openBookmark(url)
         }
