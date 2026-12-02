@@ -263,7 +263,9 @@ enum ExtensionNative {
 @available(macOS 15.4, *)
 final class HostPipe: @unchecked Sendable {
     /// How long a host that has exited may leave its output open (a child
-    /// of its own still holding it) before the connection ends anyway.
+    /// of its own still holding it) before the connection ends anyway. Not
+    /// for a connected host whose group still runs: that one handed over,
+    /// and its connection lasts until its output closes, as in Chrome.
     static let exitGrace: TimeInterval = 1.5
     /// How long a host has, once asked to stop, before it is killed, as in Chrome.
     static let killGrace: TimeInterval = 2
@@ -347,10 +349,17 @@ final class HostPipe: @unchecked Sendable {
             self.lock.unlock()
             let how = process.terminationReason == .uncaughtSignal
                 ? "signal \(process.terminationStatus)" : "status \(process.terminationStatus)"
-            self.onTerminated?("\(how), \(first)")
+            // A connected host that handed its work to a child of its own
+            // and exited (1Password's helper, idea 1689): the child holds
+            // its input and output and is the one talking. Chrome ends a
+            // connection when the host's output closes, never at the exit
+            // of the process it started, so the connection stays, and goes
+            // with the whole group when either end lets go (see signal).
+            let handedOver = !now && self.handedOver
+            self.onTerminated?("\(how), \(handedOver ? "handed over to a process of its own that holds the connection" : first)")
             if now {
                 self.finish()
-            } else {
+            } else if !handedOver {
                 DispatchQueue.global().asyncAfter(deadline: .now() + Self.exitGrace) { self.finish(); self.end() }
             }
         }
@@ -416,6 +425,17 @@ final class HostPipe: @unchecked Sendable {
         let until = Date().addingTimeInterval(grace)
         while Date() < until, pipes.contains(where: { $0.groupRuns }) { usleep(20_000) }
         pipes.forEach { $0.signal(SIGKILL) }
+    }
+
+    /// Whether a host that has exited left a process of its own running in
+    /// its group to carry on the connection: only for a connected host
+    /// (`wholeGroup`, which is stopped with its group), never for a one-shot
+    /// message, whose answer the host itself gives.
+    private var handedOver: Bool {
+        lock.lock()
+        let group = self.group
+        lock.unlock()
+        return wholeGroup && group > 0 && !process.isRunning && kill(-group, 0) == 0
     }
 
     /// Whether the host, or anything left in its group, still runs.
