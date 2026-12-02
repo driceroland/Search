@@ -1,0 +1,134 @@
+import AppKit
+import XCTest
+@testable import Search
+
+/// Off to another profile's space in full screen: the leaving column is a
+/// picture on Core Animation, sliding out on the render server while the
+/// switch holds the main thread, its real rows parked out of sight under it.
+/// Played in a stand-in full-screen window; nothing reaches the screen.
+@MainActor
+final class ColumnCarryTests: XCTestCase {
+    override class func setUp() { TestWorld.enter(); super.setUp() }
+
+    private var kept: (sidebar: Bool, side: SidebarPosition, motion: Bool?)?
+
+    override func setUp() {
+        super.setUp()
+        let prefs = Shared.prefs
+        kept = (prefs.sidebar, prefs.sidePosition, Motion.testReduceMotion)
+        prefs.sidebar = true
+        prefs.sidePosition = .left
+        Motion.testReduceMotion = false
+    }
+
+    override func tearDown() {
+        if let kept {
+            Shared.prefs.sidebar = kept.sidebar
+            Shared.prefs.sidePosition = kept.side
+            Motion.testReduceMotion = kept.motion
+        }
+        super.tearDown()
+    }
+
+    /// A browser shown in a slot of a window in full screen, or not.
+    private func shown(full: Bool = true) -> (Browser, WindowSlot) {
+        let browser = Browser(record: WindowRecord())
+        let window = OneWindowFullScreenTests.Stand(false, full: full)
+        let slot = WindowSlot(browser)
+        window.contentView = slot
+        slot.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
+        slot.shown.first?.frame = slot.bounds
+        browser.window = window
+        addTeardownBlock { ColumnCarry.cancel(in: slot) }
+        return (browser, slot)
+    }
+
+    private func overlays(_ slot: WindowSlot) -> [CALayer] {
+        slot.layer?.sublayers?.filter { $0.zPosition == 1000 } ?? []
+    }
+
+    func testStartPutsOneOverlayOverTheColumnAndParksTheRows() throws {
+        let (browser, slot) = shown()
+        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        let layer = try XCTUnwrap(overlays(slot).first)
+        XCTAssertEqual(overlays(slot).count, 1)
+        let width = browser.prefs.columnWidth
+        XCTAssertEqual(layer.bounds.size, CGSize(width: width, height: 600))
+        XCTAssertNotNil(layer.contents)
+        XCTAssertEqual(browser.spaceSwipe, -1 * 4 * SpaceSwipe.page(browser))
+        XCTAssertTrue(ColumnCarry.sliding)
+    }
+
+    func testTheOverlaySpringsOutTheWayOfTheStep() throws {
+        let (browser, slot) = shown()
+        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: -400))
+        let layer = try XCTUnwrap(overlays(slot).first)
+        let spring = try XCTUnwrap(layer.animation(forKey: "carry") as? CASpringAnimation)
+        XCTAssertEqual(spring.keyPath, "position.x")
+        XCTAssertEqual(spring.stiffness, 1156)
+        XCTAssertEqual(spring.damping, 68)
+        XCTAssertEqual(spring.mass, 1)
+        XCTAssertEqual(spring.duration, spring.settlingDuration)
+        let width = browser.prefs.columnWidth
+        XCTAssertEqual(spring.initialVelocity, 400 / width, accuracy: 0.0001, "the fingers' speed, toward the step")
+        XCTAssertEqual(layer.position.x, width / 2 - width, accuracy: 0.5, "past the column, the -step side")
+    }
+
+    func testASecondStartReplacesTheFirst() {
+        let (browser, slot) = shown()
+        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        XCTAssertTrue(ColumnCarry.start(browser, step: -1, speed: nil))
+        XCTAssertEqual(overlays(slot).count, 1)
+    }
+
+    func testNoOverlayOutOfFullScreenFoldedOrReduced() {
+        let (windowed, inWindow) = shown(full: false)
+        XCTAssertFalse(ColumnCarry.start(windowed, step: 1, speed: nil))
+        XCTAssertTrue(overlays(inWindow).isEmpty)
+        XCTAssertEqual(windowed.spaceSwipe, 0, "rows left as they are")
+
+        let (folded, foldedSlot) = shown()
+        folded.folded = true
+        XCTAssertFalse(ColumnCarry.start(folded, step: 1, speed: nil))
+        XCTAssertTrue(overlays(foldedSlot).isEmpty)
+
+        let (reduced, reducedSlot) = shown()
+        Motion.testReduceMotion = true
+        XCTAssertFalse(ColumnCarry.start(reduced, step: 1, speed: nil))
+        XCTAssertTrue(overlays(reducedSlot).isEmpty)
+        Motion.testReduceMotion = false
+
+        let (barred, barredSlot) = shown()
+        Shared.prefs.sidebar = false
+        XCTAssertFalse(ColumnCarry.start(barred, step: 1, speed: nil))
+        XCTAssertTrue(overlays(barredSlot).isEmpty)
+    }
+
+    func testRetireRemovesTheOverlay() {
+        let (browser, slot) = shown()
+        Browsers.register(browser)
+        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        Browsers.discard(browser)
+        XCTAssertTrue(overlays(slot).isEmpty)
+        XCTAssertFalse(ColumnCarry.sliding)
+    }
+
+    func testRightColumnSlidesFromTheRight() throws {
+        Shared.prefs.sidePosition = .right
+        let (browser, slot) = shown()
+        XCTAssertTrue(ColumnCarry.start(browser, step: -1, speed: nil))
+        let layer = try XCTUnwrap(overlays(slot).first)
+        let width = browser.prefs.columnWidth
+        XCTAssertEqual(layer.frame.width, width)
+        XCTAssertEqual(layer.position.x, 800 - width / 2 + width, accuracy: 0.5, "out past the right edge")
+        XCTAssertEqual(browser.spaceSwipe, 4 * SpaceSwipe.page(browser))
+    }
+
+    /// Task 1's rule: a trade's leaving view still showing keeps its rows
+    /// out; otherwise they come back to their place.
+    func testRowsStayOutOnlyWhileATradesLeavingViewShows() {
+        XCTAssertTrue(SpaceSwipe.rowsStayOut(tucked: true, revealing: true))
+        XCTAssertFalse(SpaceSwipe.rowsStayOut(tucked: true, revealing: false))
+        XCTAssertFalse(SpaceSwipe.rowsStayOut(tucked: false, revealing: true))
+    }
+}

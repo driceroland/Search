@@ -119,6 +119,9 @@ class WindowSlot: NSView {
     init(_ browser: Browser) {
         self.browser = browser
         super.init(frame: NSRect(x: 0, y: 0, width: 640, height: 420))
+        // A layer of its own, for the leaving column's picture over the views
+        // as it slides out (ColumnCarry).
+        wantsLayer = true
         put(BrowserView(rootView: ContentView(browser: browser)))
     }
 
@@ -922,6 +925,7 @@ enum Browsers {
         // A trade's move still to come through its window is done now: with
         // the browser out of `all`, a view of its leaving goes nowhere.
         browser.window.flatMap(slot(of:))?.endMove()
+        browser.window.flatMap(slot(of:)).map(ColumnCarry.cancel(in:))
         // Its tabs in small windows (Open in Small Window) stay open: another
         // window of the profile keeps them, and writes them down now.
         if let heir = all.first(where: { $0.isOpen && $0.regularWindow && $0.profileID == browser.profileID }) {
@@ -952,6 +956,7 @@ enum Browsers {
             // Traded in full screen (rehost): the move done now, nothing
             // pending of a browser whose tabs are about to go.
             heir.window.flatMap(slot(of:))?.endMove()
+            heir.window.flatMap(slot(of:)).map(ColumnCarry.cancel(in:))
         }
         let window = browser.window
         retire(browser, remembered: false)

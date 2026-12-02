@@ -718,7 +718,14 @@ extension Browser {
             SpaceSwipe.shared.land(self)
             let list = glides ? everySpace : []
             let from = list.firstIndex { $0.id == shown }, target = list.firstIndex { $0.id == id }
-            switchSpace(to: id, arriving: from.flatMap { from in target.map { $0 > from ? 1 : -1 } })
+            let step = from.flatMap { from in target.map { $0 > from ? 1 : -1 } }
+            // Another profile's, in full screen: this column slides out on
+            // Core Animation, and the switch comes a turn later, under it.
+            if let step, !spaces.contains(where: { $0.id == id }), ColumnCarry.start(self, step: step, speed: nil) {
+                DispatchQueue.main.async { SpaceSwipe.switchProfile(self, to: id, arriving: step) }
+                return
+            }
+            switchSpace(to: id, arriving: step)
             return
         }
         // Its colour from the click, while its rows are still on their way.

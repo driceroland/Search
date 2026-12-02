@@ -218,21 +218,43 @@ final class SpaceSwipe {
         browser.spaceStep = step
         resting = Date().addingTimeInterval(SpaceSwipe.rest)
         lastStep = step
-        carry(browser, to: CGFloat(-step) * width) {
-            var still = Transaction()
-            still.disablesAnimations = true
-            withTransaction(still) {
-                let window = browser.window
-                browser.switchSpace(to: space, arriving: step)
-                // A trade in full screen (Browsers.rehost) left its view showing
-                // over the coming one: its rows stay out until that view is
-                // hidden or moved, which puts them back.
-                let shown = browser.tucked && window.flatMap(Browsers.slot(of:))?.revealing == true
-                if !shown { browser.spaceSwipe = 0 }
-            }
+        let arrived = {
+            SpaceSwipe.switchProfile(browser, to: space, arriving: step)
             guard let next = Browsers.front, next !== browser, next.spaceID == space else { return }
             self.browser = next
         }
+        // In full screen the column slides out on Core Animation, through
+        // the switch's long turn; the switch a turn later, once it is on screen.
+        if ColumnCarry.start(browser, step: step, speed: letGoSpeed) { return DispatchQueue.main.async { arrived() } }
+        carry(browser, to: CGFloat(-step) * width, then: arrived)
+    }
+
+    /// `browser` gone to another profile's space `space`, its rows `step`'s
+    /// way, with no animation: the rows leaving back in place, unless they
+    /// stay out (rowsStayOut).
+    static func switchProfile(_ browser: Browser, to space: UUID, arriving step: Int) {
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) {
+            let window = browser.window
+            browser.switchSpace(to: space, arriving: step)
+            let revealing = window.flatMap(Browsers.slot(of:))?.revealing == true
+            if !rowsStayOut(tucked: browser.tucked, revealing: revealing) { browser.spaceSwipe = 0 }
+        }
+    }
+
+    /// A trade in full screen (Browsers.rehost) left the leaving view showing
+    /// over the coming one: its rows stay out until that view is hidden or
+    /// moved, which puts them back. Back in place while it shows, they came
+    /// in again for a frame or two.
+    static func rowsStayOut(tucked: Bool, revealing: Bool) -> Bool { tucked && revealing }
+
+    /// Where the rows leaving wait out of sight under ColumnCarry's picture:
+    /// four pages on, the way the step sends them, where the map parks a page
+    /// (SwipeShift) — and past every space's page, so none comes in place
+    /// from a space in the middle (⌃1–⌃9 from there).
+    static func parked(_ browser: Browser, step: Int) -> CGFloat {
+        -CGFloat(step) * CGFloat(max(4, browser.spaces.count + 1)) * page(browser)
     }
 
     /// Another profile's window about to come in place of this one (leave,
