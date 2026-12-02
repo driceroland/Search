@@ -177,6 +177,50 @@ final class CloseTabsBelowTests: XCTestCase {
         }
     }
 
+    func testClearKeepsActiveLooseTabOnFirstClickAndClearsItOnSecond() {
+        withBrowser(count: 4) { browser, tabs in
+            browser.select(tabs[1])
+            let active = tabs[1]
+
+            // First click: clears the 3 background loose tabs and keeps the active tab open (#1976).
+            browser.clearTabs()
+            XCTAssertEqual(browser.tabs.map(\.id), [active.id])
+            XCTAssertEqual(browser.activeID, active.id)
+            XCTAssertEqual(browser.reopenTitle, "Reopen 3 Cleared Tabs")
+
+            // ⇧⌘T brings all 3 cleared tabs back while keeping the active tab in front.
+            browser.reopen()
+            XCTAssertEqual(browser.tabs.compactMap(\.address), tabs.compactMap(\.address))
+            XCTAssertEqual(browser.activeID, active.id)
+
+            // First click clears background tabs; second click clears the remaining active tab too.
+            browser.clearTabs()
+            XCTAssertEqual(browser.tabs.map(\.id), [active.id])
+            browser.clearTabs()
+            XCTAssertEqual(browser.tabs.count, 1)
+            XCTAssertTrue(browser.tabs[0].isBlank, "Second Clear closes the remaining active tab into a blank tab")
+            XCTAssertFalse(browser.tabs.contains { $0.id == active.id })
+        }
+    }
+
+    func testClearKeepsActiveSplitPairOnFirstClickAndClearsItOnSecond() {
+        withBrowser(count: 4) { browser, tabs in
+            browser.prefs.splitView = true
+            browser.pair(tabs[2], with: tabs[1], onLeft: false)
+            browser.select(tabs[1])
+
+            // First click keeps both halves of the active Split View pair.
+            browser.clearTabs()
+            XCTAssertEqual(Set(browser.tabs.map(\.id)), Set([tabs[1].id, tabs[2].id]))
+            XCTAssertEqual(browser.reopenTitle, "Reopen 2 Cleared Tabs")
+
+            // Second click clears both halves of the active pair too.
+            browser.clearTabs()
+            XCTAssertEqual(browser.tabs.count, 1)
+            XCTAssertTrue(browser.tabs[0].isBlank)
+        }
+    }
+
     private func withBrowser(count: Int = 4, _ body: (Browser, [Tab]) throws -> Void) rethrows {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)

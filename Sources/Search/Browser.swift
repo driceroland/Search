@@ -6281,15 +6281,20 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
-    /// Arc's Clear, on the line above the tabs that come and go: each of
-    /// them closed as ⌘W closes it, and all of it remembered as one, so a
-    /// single ⇧⌘T puts every tab back. Pins stay, and so does a tab group:
-    /// a section you named is one you are keeping. The page on screen goes
-    /// last, once an empty tab has taken its place: closed first, a
-    /// neighbour would wake only to be closed.
+    /// Arc's Clear, on the line above the tabs that come and go: pins and
+    /// named tab groups stay, and everything closed in a click is remembered
+    /// as one step for ⇧⌘T. When you are viewing an unpinned loose tab (or
+    /// split pair) with other loose tabs behind it, the first click clears
+    /// only the background tabs and keeps what you are looking at open; a
+    /// second click once only the active tab(s) remain clears those too
+    /// (#1976). When you are on a pin or a grouped tab, every loose tab goes
+    /// in one click.
     func clearTabs() {
-        let going = tabs.filter { $0.pin == nil && !$0.bench && group(of: $0) == nil }
-        guard !going.isEmpty else { return }
+        let loose = tabs.filter { $0.pin == nil && !$0.bench && group(of: $0) == nil }
+        guard !loose.isEmpty else { return }
+        let onScreen = visibleTabIDs
+        let behind = loose.filter { !onScreen.contains($0.id) }
+        let going = behind.isEmpty ? loose : behind
         closingTogether { batch in clear(going, batch: batch) }
     }
 

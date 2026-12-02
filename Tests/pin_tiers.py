@@ -68,23 +68,24 @@ try:
     t.ok("an unpinned row is a loose tab again, and no row", "c" not in pins(st) and "c" in loose(st) and rows(st) == ["d"], (pins(st), loose(st), rows(st)))
     t.ok("…at the head of the loose tabs", loose(st)[0] == "c", loose(st))
 
-    # Clear: the loose tabs go, the pins and a group stay, an empty tab in front.
+    # Clear: first click keeps the active loose tab open and clears the rest;
+    # a second click clears the remaining active tab too (#1976).
     g = sv.page("g"); sv.sp("group", id=g)
     ids = {v: k for k, v in by_url(sv.sp("state")).items()}
     sv.sp("select", id=ids["e"]); st = sv.sp("state")
     before = [by_url(st)[x["id"]] for x in st["tabs"] if not x["blank"]]
     sv.sp("clear"); time.sleep(0.5); st = sv.sp("state")
-    t.ok("Clear: ⇧⌘T's menu item says what it brings back", st["reopenTitle"] == "Reopen 2 Cleared Tabs", st["reopenTitle"])
-    # One ⇧⌘T undoes all of it: the same row, the same tab in front.
+    t.ok("Clear (first click): keeps the active tab open and clears background loose tabs",
+         by_url(st)[st["activeID"]] == "e" and loose(st) == ["g", "e"], (by_url(st).get(st["activeID"]), loose(st)))
+    # One ⇧⌘T undoes the first Clear: every tab back in its place.
     sv.sp("reopen"); time.sleep(0.5); st = sv.sp("state")
     after = [by_url(st)[x["id"]] for x in st["tabs"] if not x["blank"]]
     t.ok("undo: one ⇧⌘T brings every cleared tab back, each in its place", after == before, (after, before))
     t.ok("undo: the tab you were on is in front again", by_url(st)[st["activeID"]] == "e", by_url(st)[st["activeID"]])
-    t.ok("undo: the empty tab Clear left is gone", not any(x["blank"] for x in st["tabs"]), st["tabs"])
     t.ok("undo: nothing left to reopen", st["ghosts"] == 0 and st["reopenTitle"] == "Reopen Closed Tab", (st["ghosts"], st["reopenTitle"]))
     ids = {v: k for k, v in by_url(st).items()}
-    sv.sp("select", id=ids["e"]); sv.sp("clear"); time.sleep(0.5); st = sv.sp("state")
-    t.ok("Clear: the loose tabs are gone", loose(st) == ["g"], loose(st))
+    sv.sp("select", id=ids["e"]); sv.sp("clear"); time.sleep(0.3); sv.sp("clear"); time.sleep(0.5); st = sv.sp("state")
+    t.ok("Clear (second click): the loose tabs are gone", loose(st) == ["g"], loose(st))
     t.ok("Clear: the pins stay, squares and rows", pins(st) == ["a", "b", "d"] and rows(st) == ["d"], (pins(st), rows(st)))
     front = [x for x in st["tabs"] if x["id"] == st["activeID"]]
     t.ok("Clear: an empty tab in front", front and front[0]["blank"], front)
