@@ -137,6 +137,44 @@ final class LastTabNewTabTests: XCTestCase {
         }
     }
 
+    func testPageCloseReturnsOnlyToAnAwakePinnedOpener() throws {
+        for awake in [false, true] {
+            try withPinsAndOneTab(newTabAfterLast: false) { browser, pins, tab in
+                let opener = pins[0]
+                if awake {
+                    browser.select(opener)
+                    browser.select(tab)
+                }
+                tab.opener = opener.id
+                browser.webViewDidClose(tab.web)
+                XCTAssertFalse(browser.tabs.contains { $0 === tab })
+                XCTAssertEqual(browser.activeID, awake ? opener.id : nil)
+                XCTAssertEqual(opener.asleep, !awake)
+            }
+        }
+    }
+
+    func testTabSwitchingSelectsABackgroundTabFromAnEmptyWindow() throws {
+        try withPinsAndOneTab(newTabAfterLast: false) { browser, _, tab in
+            let prefs = browser.prefs
+            let saved = prefs.tabKeysLeaveOutPins
+            defer { prefs.tabKeysLeaveOutPins = saved }
+            prefs.tabKeysLeaveOutPins = false
+            browser.close(tab, wakingPins: false)
+            let address = try XCTUnwrap(URL(string: "about:blank#background"))
+            let background = browser.open(address, foreground: false)
+            XCTAssertNil(browser.active)
+            browser.step(1)
+            XCTAssertTrue(browser.active === background)
+            browser.activeID = nil
+            browser.step(-1)
+            XCTAssertTrue(browser.active === background)
+            browser.activeID = nil
+            browser.switchTabs(backwards: false)
+            XCTAssertTrue(browser.active === background)
+        }
+    }
+
     func testTakingSuggestionWithNoActiveTabOpensItInFront() throws {
         try withPinsAndOneTab(newTabAfterLast: false) { browser, pins, tab in
             browser.close(tab, wakingPins: false)

@@ -7164,9 +7164,15 @@ final class Browser: NSObject, ObservableObject {
     /// pinned tabs (#1832), only regular tabs: from a pin, Next Tab is the
     /// first of them and Previous Tab the last, as the row wraps.
     func step(_ direction: Int) {
-        let shown = Set(shownTabs.filter { !prefs.tabKeysLeaveOutPins || $0.pin == nil }.map(\.id))
-        guard let anchor = activeSplit?.left ?? activeID,
-              shown.count > 1 || (shown.count == 1 && !shown.contains(anchor)),
+        let eligible = shownTabs.filter { !prefs.tabKeysLeaveOutPins || $0.pin == nil }
+        guard let anchor = activeSplit?.left ?? activeID else {
+            let open = eligible.filter { $0.pin == nil || !$0.asleep }
+            let choices = open.isEmpty ? eligible : open
+            if let next = direction < 0 ? choices.last : choices.first { select(entry(next)) }
+            return
+        }
+        let shown = Set(eligible.map(\.id))
+        guard shown.count > 1 || (shown.count == 1 && !shown.contains(anchor)),
               let here = tabs.firstIndex(where: { $0.id == anchor }) else { return }
         for n in 1..<tabs.count {
             let next = tabs[((here + direction * n) % tabs.count + tabs.count) % tabs.count]
@@ -7213,9 +7219,16 @@ final class Browser: NSObject, ObservableObject {
     /// windows beside them. Nothing changes until ⌃ is let go of
     /// (`commitTabSwitch`).
     func switchTabs(backwards: Bool) {
-        guard let activeID else { return }
+        guard let anchor = activeSplit?.left ?? activeID else {
+            let ordered = switcherPlanet
+            if let id = backwards ? ordered.last : ordered.first,
+               let next = tabs.first(where: { $0.id == id }) {
+                select(entry(next))
+            }
+            return
+        }
         tabSwitcher.partners = switcherPartners
-        tabSwitcher.step(row: switcherRow, current: activeSplit?.left ?? activeID,
+        tabSwitcher.step(row: switcherRow, current: anchor,
                          backwards: backwards, moons: LittleWindow.stacked, behindFirst: prefs.switcherBehindFirst)
     }
 
@@ -10352,10 +10365,11 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // Without its address, it is not offered back by ⇧⌘T either.
         tab.forget()
         guard let opener = tab.opener, tabs.count > 1 else { return }
-        if tab.id == activeID, let home = tabs.first(where: { $0.id == opener }) {
+        if tab.id == activeID, let home = tabs.first(where: { $0.id == opener }),
+           home.pin == nil || !home.asleep {
             select(home)
         }
-        close(tab)
+        close(tab, wakingPins: false)
     }
 
     /// Every download this window has going, heard from until it ends — and
@@ -10832,7 +10846,8 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         guard tab.opener != nil else { return }
         // Back to whoever opened it, so you land where you started the sign-in
         // rather than wherever the row happens to put you.
-        if let opener = tab.opener, let home = tabs.first(where: { $0.id == opener }) {
+        if let opener = tab.opener, let home = tabs.first(where: { $0.id == opener }),
+           home.pin == nil || !home.asleep {
             select(home)
         }
         tab.pin = nil

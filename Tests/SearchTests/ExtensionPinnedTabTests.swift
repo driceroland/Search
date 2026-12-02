@@ -23,6 +23,34 @@ final class ExtensionPinnedTabTests: XCTestCase {
         return (folder, WKWebExtensionContext(for: try await WKWebExtension(resourceBaseURL: folder)))
     }
 
+    func testActionTargetExcludesTheBackgroundFallback() async throws {
+        _ = NSApplication.shared
+        let (folder, context) = try await context()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        for tab in browser.tabs { tab.close() }
+        let pin = Tab()
+        pin.pin = "P"
+        pin.restore(url: try XCTUnwrap(URL(string: "about:blank#pin")), title: "Pin")
+        let privateTab = Tab(shy: true)
+        let active = Tab()
+        let extensions = Extensions.shared
+
+        browser.showRow([pin, privateTab], active: privateTab.id)
+        XCTAssertTrue(extensions.activeAdapter(of: browser, for: context)?.tab === pin)
+        XCTAssertNil(extensions.activeAdapter(of: browser, for: context, allowingPrivateFallback: false))
+
+        browser.activeID = nil
+        XCTAssertNil(extensions.activeAdapter(of: browser, for: context))
+        browser.activeID = pin.id
+        XCTAssertNil(extensions.activeAdapter(of: browser, for: context, allowingPrivateFallback: false))
+
+        browser.showRow([pin, active], active: active.id)
+        XCTAssertTrue(extensions.activeAdapter(of: browser, for: context, allowingPrivateFallback: false)?.tab === active)
+        XCTAssertTrue(pin.asleep)
+    }
+
     func testAnExtensionsPinIsForThisRunOnlyAndNeverSaved() async throws {
         _ = NSApplication.shared
         let (folder, context) = try await context()
