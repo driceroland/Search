@@ -251,8 +251,19 @@ final class SpaceSwipe {
     /// same profile do.
     static func arrive(_ next: Browser) {
         guard next.spaceSwipe != 0 else { return }
-        // Then the view left in its window goes (Browsers.rehost).
-        SwipeGlide.start(next, to: 0) { next.window.flatMap(Browsers.slot(of:))?.endMove() }
+        let slot = next.window.flatMap(Browsers.slot(of:))
+        // Once the window's first frame with it is drawn: the glide's first
+        // steps came after that frame's long work, and stood still through it.
+        NextFrame.after(next.window?.contentView) {
+            slot?.revealComing()
+            // Switched away again meanwhile: nothing to glide.
+            guard !next.tucked else {
+                next.spaceSwipe = 0
+                return
+            }
+            // Then the view left in its window goes (Browsers.rehost).
+            SwipeGlide.start(next, to: 0) { slot?.endMove() }
+        }
     }
 
     /// Space `id` brought in from the side `step` says: its page in front at
@@ -1192,5 +1203,46 @@ final class SwipeGlide: NSObject {
         end()
         if Self.current === self { Self.current = nil }
         finish()
+    }
+}
+
+/// Something to do once a view's window draws at its own pace again: two
+/// frames in a row a frame apart, the long one after a switch behind them —
+/// or a quarter of a second on if none come (a window not drawn, the
+/// bench's). On the first frame alone, the switch's long frame sometimes
+/// still came after it, and a glide begun there stood still through it.
+@MainActor
+private final class NextFrame: NSObject {
+    private static var waiting: [NextFrame] = []
+    private var then: (() -> Void)?
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval?
+
+    static func after(_ view: NSView?, then: @escaping () -> Void) {
+        let wait = NextFrame()
+        wait.then = then
+        waiting.append(wait)
+        if let link = view?.displayLink(target: wait, selector: #selector(tick)) {
+            link.add(to: .main, forMode: .common)
+            wait.link = link
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak wait] in wait?.done() }
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        let now = CACurrentMediaTime()
+        let frame = max(link.targetTimestamp - link.timestamp, 1.0 / 120)
+        defer { last = now }
+        guard let last, now - last <= frame * 1.5 else { return }
+        done()
+    }
+
+    private func done() {
+        link?.invalidate()
+        link = nil
+        let run = then
+        then = nil
+        NextFrame.waiting.removeAll { $0 === self }
+        run?()
     }
 }

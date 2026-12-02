@@ -110,6 +110,9 @@ class WindowSlot: NSView {
     /// The last step of a trade here still to come, if one is: the leaving
     /// view's move to the window out of sight (Browsers.rehost).
     fileprivate var move: (() -> Void)?
+    /// The leaving view still to be hidden over the coming one, if it is:
+    /// with rows on their way in, it stays until their glide sets off.
+    fileprivate var reveal: (() -> Void)?
 
     init(_ browser: Browser) {
         self.browser = browser
@@ -123,6 +126,14 @@ class WindowSlot: NSView {
     /// The trade's move still to come here, if one is, done at once: its
     /// leaving view where it was going.
     func endMove() { move?() }
+
+    /// The coming view shown now, the leaving one hidden over it, if a trade
+    /// here left it for this (Browsers.rehost, SpaceSwipe.arrive).
+    func revealComing() {
+        let reveal = reveal
+        self.reveal = nil
+        reveal?()
+    }
 
     /// `browser` held from now on, drawn at once: its view here if it has
     /// one, or a fresh one.
@@ -620,13 +631,23 @@ enum Browsers {
         // next frame shows the coming one alone.
         onScreen.put(coming, below: leaving)
         coming.layoutSubtreeIfNeeded()
-        leaving.isHidden = true
-        // On screen now: from an event, the next turn's move came before the commit.
-        CATransaction.flush()
+        // Rows on their way in (SpaceSwipe.ready): the one leaving stays over
+        // the coming one until the coming one's first frame is drawn, and
+        // their glide sets off only then (SpaceSwipe.arrive). That frame
+        // took 30 to 180 ms of the main thread, and a glide already under
+        // way stood still through it, then went on in steps.
+        if next.spaceSwipe != 0 {
+            onScreen.reveal = { leaving.isHidden = true }
+        } else {
+            leaving.isHidden = true
+            // On screen now: from an event, the next turn's move came before the commit.
+            CATransaction.flush()
+        }
         var over = false
         let end = {
             guard !over else { return }
             over = true
+            onScreen.reveal = nil
             onScreen.move = nil
             behind.move = nil
             leaving.removeFromSuperview()

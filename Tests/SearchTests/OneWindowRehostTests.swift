@@ -118,7 +118,10 @@ final class OneWindowRehostTests: XCTestCase {
         b.spaceSwipe = 40
         defer { b.spaceSwipe = 0 }
         Browsers.rehost(b, over: a)
+        XCTAssertFalse(va.isHidden, "a's over b's until b's first frame is drawn")
         XCTAssertEqual(nextTurn { [self] in views(wb) }, [], "not moved a turn later while the rows come")
+        Browsers.slot(of: wa)?.revealComing()
+        XCTAssertTrue(va.isHidden, "hidden as the rows set off")
         Browsers.slot(of: wa)?.endMove()
         XCTAssertEqual(views(wb), [ObjectIdentifier(va)], "moved once they stand still")
         XCTAssertFalse(va.isHidden)
