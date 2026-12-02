@@ -950,6 +950,11 @@ final class Preferences: ObservableObject {
     @Published var tabRowDoubleClickLikeTitleBar: Bool {
         didSet { store.set(tabRowDoubleClickLikeTitleBar, forKey: "tabs.doubleClickTitleBar") }
     }
+    /// Clear over the loose tabs leaves the one on screen at the first click
+    /// and takes it at the second (#1976). Off unless turned on.
+    @Published var clearKeepsFront: Bool {
+        didSet { store.set(clearKeepsFront, forKey: "tabs.clearKeepsFront") }
+    }
     /// The ad blocker. On unless turned off; there is nothing else to it.
     @Published var shielded: Bool {
         didSet { store.set(shielded, forKey: "shield") }
@@ -1941,6 +1946,7 @@ final class Preferences: ObservableObject {
         tidiesTitles = store.bool(forKey: "tabs.tidy")
         tabClickRenames = store.bool(forKey: "tabs.clickRenames")
         tabRowDoubleClickLikeTitleBar = store.bool(forKey: "tabs.doubleClickTitleBar")
+        clearKeepsFront = store.bool(forKey: "tabs.clearKeepsFront")
         shielded = store.object(forKey: "shield") as? Bool ?? true
         let keeps = store.object(forKey: "sites.keep") as? Bool ?? true
         keepsSignIns = keeps
@@ -2256,6 +2262,7 @@ final class Preferences: ObservableObject {
         take(\.tabClickKeepsName, store.bool(forKey: "tabs.clickKeepsName"))
         take(\.tabClickRenames, store.bool(forKey: "tabs.clickRenames"))
         take(\.tabRowDoubleClickLikeTitleBar, store.bool(forKey: "tabs.doubleClickTitleBar"))
+        take(\.clearKeepsFront, store.bool(forKey: "tabs.clearKeepsFront"))
         take(\.instantMotion, store.bool(forKey: Motion.instantKey))
         take(\.showsTabShortcuts, store.bool(forKey: "tabs.shortcuts"))
         take(\.spacesOnCommand, store.bool(forKey: Preferences.spacesOnCommandKey))

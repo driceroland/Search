@@ -83,6 +83,9 @@ enum WhatsNew {
         Toggle(title: "AI on pages", detail: "Summarize a page or ask about it. Choose where it runs in Settings › AI.",
                since: "1.0.5", get: { $0.ai }, set: { $0.ai = $1 }),
     ] : []) + [
+        Toggle(title: "Clear keeps the tab you're on", detail: "A first click on Clear closes the tabs behind it, a second that one too.",
+               since: "1.0.25", get: { $0.clearKeepsFront }, set: { $0.clearKeepsFront = $1 }, settingsID: "tabs.clearKeepsFront"),
+
         Toggle(title: "⌘T always opens another tab", detail: "Even with an empty new tab already open, as in Safari.",
                since: "1.0.25", get: { $0.newTabEveryTime }, set: { $0.newTabEveryTime = $1 }),
 

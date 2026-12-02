@@ -6308,10 +6308,15 @@ final class Browser: NSObject, ObservableObject {
     /// single ⇧⌘T puts every tab back. Pins stay, and so does a tab group:
     /// a section you named is one you are keeping. The page on screen goes
     /// last, once an empty tab has taken its place: closed first, a
-    /// neighbour would wake only to be closed.
+    /// neighbour would wake only to be closed. With Clear keeps the tab
+    /// you're on (off unless turned on), a first click leaves the loose tab
+    /// on screen, both halves of a split, and a second click takes it (#1976).
     func clearTabs() {
-        let going = tabs.filter { $0.pin == nil && !$0.bench && group(of: $0) == nil }
-        guard !going.isEmpty else { return }
+        let loose = tabs.filter { $0.pin == nil && !$0.bench && group(of: $0) == nil }
+        guard !loose.isEmpty else { return }
+        let onScreen = visibleTabIDs
+        let behind = loose.filter { !onScreen.contains($0.id) }
+        let going = prefs.clearKeepsFront && !behind.isEmpty ? behind : loose
         closingTogether { batch in clear(going, batch: batch) }
     }
 
