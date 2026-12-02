@@ -48,7 +48,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
-- The window buttons stay gray until the pointer reaches them.
+- The window buttons keep their native shape and shading in gray until the pointer reaches them.
 - Closing the last regular tab selects a pinned tab if one is available, or leaves the window empty when there are no tabs left. Putting away the last open pin leaves the pins available in the sidebar.
 
 - With Settings › Tabs › ⌘S makes the column icons only on, turning the switch off while ⌘S has the column as icons gives it back the layout chosen in Settings: the column stayed icons only, with no ⌘S left to bring the titles back. A layout chosen after ⌘S stays as chosen. `swift test --filter FoldIconsSwitchTests` Thanks [@OnurrUgur](https://github.com/OnurrUgur) ([#1885](https://github.com/driceroland/Search/pull/1885))

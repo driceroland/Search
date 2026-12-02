@@ -1528,23 +1528,47 @@ enum PageUnder {
     }
 }
 
-/// A gray cover for the native window buttons until the pointer reaches them.
+/// Draws a desaturated image of each native window button at rest.
 final class RestingLights: NSView {
-    var spots: [CGRect] = [] {
+    private static let imageContext = CIContext()
+    private static let linearRGB = CGColorSpace(name: CGColorSpace.linearSRGB)
+    private var buttons: [NSButton] = []
+    private var spots: [CGRect] = []
+    private var images: [NSButton: NSImage] = [:]
+    private var active = false
+    private var hoverRect = CGRect.null
+    private var hovering = false {
         didSet {
-            guard spots != oldValue else { return }
-            hoverRect = spots.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -3, dy: -3)
-            needsDisplay = true
+            guard hovering != oldValue else { return }
+            if hovering || !images.isEmpty {
+                alphaValue = hovering ? 0 : 1
+            } else {
+                // Give AppKit time to clear its hover symbols before sampling.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                    guard let self, !self.hovering else { return }
+                    self.alphaValue = 1
+                    self.needsDisplay = true
+                }
+            }
         }
     }
-    private var hovering = false {
-        didSet { if hovering != oldValue { needsDisplay = true } }
+
+    func measure(_ current: [NSButton]) {
+        if buttons != current { images.removeAll() }
+        buttons = current
+        spots = current.map { $0.convert($0.bounds, to: self) }
+        hoverRect = spots.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -3, dy: -3)
+        needsDisplay = true
+        refreshHover()
     }
 
-    private var hoverRect = CGRect.null
-
     func refreshHover() {
-        guard let window, window.isKeyWindow, NSApp.isActive else {
+        let isActive = window?.isKeyWindow == true && NSApp.isActive
+        if active != isActive {
+            active = isActive
+            invalidateImages()
+        }
+        guard let window, active else {
             hovering = false
             return
         }
@@ -1553,8 +1577,46 @@ final class RestingLights: NSView {
 
     override func draw(_ dirty: NSRect) {
         guard !hovering else { return }
-        Palette.NS.resting.setFill()
-        for spot in spots { NSBezierPath(ovalIn: spot).fill() }
+        for (button, spot) in zip(buttons, spots) where spot.intersects(dirty) && !button.isHidden {
+            if images[button] == nil { images[button] = grayImage(of: button) }
+            images[button]?.draw(in: spot)
+        }
+    }
+
+    private func grayImage(of button: NSButton) -> NSImage? {
+        guard let bitmap = button.bitmapImageRepForCachingDisplay(in: button.bounds) else { return nil }
+        button.cacheDisplay(in: button.bounds, to: bitmap)
+        guard let source = bitmap.cgImage else { return nil }
+        let gray = CIImage(cgImage: source).applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0])
+        // Match the gray at the center without flattening the button's shading.
+        let center = gray.extent.insetBy(dx: gray.extent.width / 4, dy: gray.extent.height / 4)
+        let average = gray.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: center)])
+        var pixel = SIMD4<Swift.Float>(repeating: 0)
+        Self.imageContext.render(average, toBitmap: &pixel, rowBytes: MemoryLayout.size(ofValue: pixel),
+                                 bounds: average.extent, format: .RGBAf, colorSpace: Self.linearRGB)
+        let shade = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? 0.30 : 0.80
+        let target = pow((shade + 0.055) / 1.055, 2.4)
+        let shift = target - Double(pixel.x)
+        let balanced = gray.applyingFilter("CIColorMatrix", parameters: [
+            "inputBiasVector": CIVector(x: shift, y: shift, z: shift, w: 0)
+        ])
+        guard let image = Self.imageContext.createCGImage(balanced, from: gray.extent) else { return nil }
+        return NSImage(cgImage: image, size: button.bounds.size)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        invalidateImages()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        invalidateImages()
+    }
+
+    private func invalidateImages() {
+        images.removeAll()
+        needsDisplay = true
     }
 
     /// Let the native buttons handle clicks and accessibility.

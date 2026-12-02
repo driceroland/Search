@@ -1597,12 +1597,12 @@ struct ContentView: View {
         // Keep the cover above them when the title bar is layer-backed.
         view.wantsLayer = true
         view.layer?.zPosition = 1
-        view.spots = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
-            .compactMap { window.standardWindowButton($0) }
-            .map { $0.convert($0.bounds, to: view) }
         // Full screen has its own title bar and window buttons.
         view.isHidden = browser.fullScreen || window.styleMask.contains(.fullScreen)
-        view.refreshHover()
+        if !view.isHidden {
+            view.measure([NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
+                .compactMap { window.standardWindowButton($0) })
+        }
     }
 
     /// The window, once there is one: held, dressed, and named for the page
