@@ -1939,16 +1939,20 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Not before Shield's list is ready, at launch (see Shield.whenReady).
         let token = loadGeneration
         whenExternalReady(for: url, token: token) { tab in
-            Shield.shared.whenReady { [weak tab] in
-                guard let tab, tab.loadGeneration == token else { return }
-                // Out of sight, in its turn (LoadTurns).
-                let view = tab.web
-                view.inTurn { [weak tab, weak view] in
-                    guard let tab, let view, tab.loadGeneration == token, tab.built === view else { return false }
-                    view.open(url)
-                    // Back, from a page that came out of one of Search's own, goes there.
-                    tab.steps()
-                    return true
+            // After the session cookies of the last run, while they are
+            // still being set back at launch (#1953).
+            SessionCookies.beforeLoad(in: tab.web.configuration.websiteDataStore) { [weak tab] in
+                Shield.shared.whenReady { [weak tab] in
+                    guard let tab, tab.loadGeneration == token else { return }
+                    // Out of sight, in its turn (LoadTurns).
+                    let view = tab.web
+                    view.inTurn { [weak tab, weak view] in
+                        guard let tab, let view, tab.loadGeneration == token, tab.built === view else { return false }
+                        view.open(url)
+                        // Back, from a page that came out of one of Search's own, goes there.
+                        tab.steps()
+                        return true
+                    }
                 }
             }
         }
@@ -2246,14 +2250,16 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             }
         }
         // Waking, its sign-ins first: session cookies lost with a network
-        // process that ended while it slept come back (idea 1518).
+        // process that ended while it slept come back (idea 1518). Any
+        // load also waits, a second at most, while those of the last run
+        // are still being set back at launch (#1953); at once otherwise.
         let store = view.configuration.websiteDataStore
         if waking {
             whenExternalReady(for: url, token: token) { tab in
                 SessionCookies.beforeLoad(in: store) { [weak tab] in tab.map(load) }
             }
         } else {
-            load(self)
+            SessionCookies.beforeLoad(in: store) { [weak self] in self.map(load) }
         }
     }
 

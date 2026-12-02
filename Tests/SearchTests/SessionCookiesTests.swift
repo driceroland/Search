@@ -71,8 +71,52 @@ final class SessionCookiesTests: XCTestCase {
         // Set this run already, or kept by WebKit with an expiry: newer than the file.
         let present = [cookie("sid", expires: Date().addingTimeInterval(86400)), cookie("theme", domain: "EXAMPLE.com")]
         let restored = SavedCookies.missing(back, from: present)
-        XCTAssertEqual(restored.map { "\($0.name)@\($0.domain)\($0.path)" }, ["sid@example.com/app", "sid@other.com/"])
+        // sid on /app would go out beside the jar's sid on / (#1953).
+        XCTAssertEqual(restored.map { "\($0.name)@\($0.domain)\($0.path)" }, ["sid@other.com/"])
         XCTAssertEqual(SavedCookies.missing(back, from: []).count, back.count, "an empty jar takes everything back")
+    }
+
+    /// #1953: a sign-in the site rotates lives in the jar with an expiry;
+    /// a session copy of the same name from the file, on the same site in
+    /// another spelling, isn't set back beside it, where its older value
+    /// would go out too. Synthetic names and values only.
+    func testAStaleCopyNeverGoesOutBesideTheJarsOwn() {
+        let later = Date().addingTimeInterval(400 * 86400)
+        let present = [
+            cookie("ROT", expires: later, secure: true, domain: ".video.test"),
+            cookie("ROTCC", expires: later, domain: ".accounts.test"),
+            cookie("pref", expires: later, domain: "shop.test", path: "/"),
+        ]
+        let back = [
+            cookie("ROT", secure: true, domain: "video.test"),             // host-only spelling of the same site
+            cookie("ROT", secure: true, domain: "www.video.test"),         // a host under the jar's domain
+            cookie("ROTCC", domain: ".accounts.test", path: "/signin"),    // a path under the jar's
+            cookie("ROTCC", domain: ".ACCOUNTS.test"),                     // case
+            cookie("pref", domain: "shop.test", path: "/cart"),            // under / on the same host
+            cookie("ROT", domain: "othervideo.test"),                      // not under video.test: another site
+            cookie("pref", domain: "shop.test.example"),                   // not under shop.test
+            cookie("visit", domain: ".video.test"),                        // a name the jar hasn't
+        ]
+        let restored = SavedCookies.missing(back, from: present).map { "\($0.name)@\($0.domain)\($0.path)" }
+        XCTAssertEqual(restored, ["ROT@othervideo.test/", "pref@shop.test.example/", "visit@.video.test/"])
+    }
+
+    /// Paths side by side are two cookies; one under the other is one.
+    func testCookiesGoOutTogetherOnlyWhereTheyOverlap() {
+        XCTAssertFalse(SavedCookies.sentTogether(cookie("a", path: "/one"), cookie("a", path: "/two")))
+        XCTAssertFalse(SavedCookies.sentTogether(cookie("a", path: "/app"), cookie("a", path: "/application")),
+                       "/application isn't under /app")
+        XCTAssertTrue(SavedCookies.sentTogether(cookie("a", path: "/app"), cookie("a", path: "/app/inbox")))
+        XCTAssertTrue(SavedCookies.sentTogether(cookie("a", path: ""), cookie("a", path: "/x")), "no path is /")
+        XCTAssertTrue(SavedCookies.sentTogether(cookie("a", domain: "a.b.test"), cookie("a", domain: ".test")))
+        XCTAssertFalse(SavedCookies.sentTogether(cookie("a", domain: "b.test"), cookie("a", domain: "ab.test")))
+    }
+
+    /// A page waits for the cookies of the last run a moment, never long
+    /// (#1953).
+    func testAPageWaitsForTheRestoreASecondAtMost() {
+        XCTAssertGreaterThan(SessionCookies.restoreWait, 0)
+        XCTAssertLessThanOrEqual(SessionCookies.restoreWait, 1)
     }
 
     func testAStoreIsReadForAMinuteAfterActivity() {
