@@ -637,6 +637,13 @@ enum Browsers {
         }
         onScreen.move = end
         behind.move = end
+        // Rows on their way in (SpaceSwipe.ready): the move waits until they
+        // stand still (SpaceSwipe.arrive), a second at most. Its main-thread
+        // work, done a turn later, stalled their glide at its start, and they
+        // went the rest of the way in steps.
+        guard next.spaceSwipe == 0 else {
+            return DispatchQueue.main.asyncAfter(deadline: .now() + 1) { end() }
+        }
         DispatchQueue.main.async { end() }
     }
 

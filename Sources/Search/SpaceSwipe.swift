@@ -251,7 +251,8 @@ final class SpaceSwipe {
     /// same profile do.
     static func arrive(_ next: Browser) {
         guard next.spaceSwipe != 0 else { return }
-        SwipeGlide.start(next, to: 0)
+        // Then the view left in its window goes (Browsers.rehost).
+        SwipeGlide.start(next, to: 0) { next.window.flatMap(Browsers.slot(of:))?.endMove() }
     }
 
     /// Space `id` brought in from the side `step` says: its page in front at

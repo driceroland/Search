@@ -108,6 +108,22 @@ final class OneWindowRehostTests: XCTestCase {
         XCTAssertEqual(nextTurn { moves.count }, 2, "out of the window on screen and into the other, once")
     }
 
+    /// Rows on their way in (SpaceSwipe.ready): the move waits for them to
+    /// stand still rather than taking the main thread a turn later, which
+    /// stalled their glide at its start; ended by their landing.
+    func testTheMoveWaitsForTheRowsComingIn() throws {
+        let (a, b) = tuckedPair()
+        let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
+        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first)
+        b.spaceSwipe = 40
+        defer { b.spaceSwipe = 0 }
+        Browsers.rehost(b, over: a)
+        XCTAssertEqual(nextTurn { [self] in views(wb) }, [], "not moved a turn later while the rows come")
+        Browsers.slot(of: wa)?.endMove()
+        XCTAssertEqual(views(wb), [ObjectIdentifier(va)], "moved once they stand still")
+        XCTAssertFalse(va.isHidden)
+    }
+
     /// The move ended early (a second trade, a close): at once, the view
     /// shown again where it goes.
     func testEndingTheMoveMovesTheLeavingViewAtOnce() throws {
