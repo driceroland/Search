@@ -119,6 +119,19 @@ final class SessionCookiesTests: XCTestCase {
         XCTAssertLessThanOrEqual(SessionCookies.restoreWait, 1)
     }
 
+    /// A page arriving while a restore is under way waits only what is
+    /// left of the second since the restore began, not a second of its own:
+    /// a stalled restore holds every page up a second in all, no more.
+    func testPagesWaitOnlyWhatIsLeftOfTheRestoresSecond() {
+        let since = Date(timeIntervalSince1970: 1_000)
+        let w = SessionCookies.restoreWait
+        XCTAssertEqual(CookieRestores.wait(since: since, now: since), w, accuracy: 0.001)
+        XCTAssertEqual(CookieRestores.wait(since: since, now: since.addingTimeInterval(w * 0.75)), w * 0.25, accuracy: 0.001)
+        XCTAssertEqual(CookieRestores.wait(since: since, now: since.addingTimeInterval(w)), 0)
+        XCTAssertEqual(CookieRestores.wait(since: since, now: since.addingTimeInterval(60)), 0, "long past: at once")
+        XCTAssertEqual(CookieRestores.wait(since: since, now: since.addingTimeInterval(-30)), w, "a clock set back: a second at most")
+    }
+
     func testAStoreIsReadForAMinuteAfterActivity() {
         let start = Date(timeIntervalSince1970: 1_000)
         var polls = CookiePolls()

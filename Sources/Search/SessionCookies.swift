@@ -207,6 +207,13 @@ struct CookieRestores: Equatable {
     }
 
     func busy(_ key: String) -> Bool { under[key] != nil }
+
+    /// How long a page arriving `now` still waits on a restore begun at
+    /// `since`: what is left of SessionCookies.restoreWait, never more.
+    static func wait(since: Date, now: Date) -> TimeInterval {
+        let left = since.addingTimeInterval(SessionCookies.restoreWait).timeIntervalSince(now)
+        return min(max(left, 0), SessionCookies.restoreWait)
+    }
 }
 
 @MainActor
@@ -248,6 +255,8 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     /// and pages about to load into them wait (`afterRestore`).
     private var restores = CookieRestores()
     private var afterRestore: [String: [@MainActor () -> Void]] = [:]
+    /// When each store's restore under way began (the first of them).
+    private var restoreSince: [String: Date] = [:]
     /// Failed writes in a row, and the one try waiting for each store.
     private var retries = CookieWriteRetries()
     private var retrying: [String: Task<Void, Never>] = [:]
@@ -346,7 +355,7 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
             // cookie its response had just set could be set back over with
             // the file's older one.
             let asked = generation[key, default: 0]
-            restores.begin(key)
+            beginRestore(key)
             Task { @MainActor [weak self] in await self?.bringBack(key, back, asked: asked) }
         } else if saved != nil {
             // Too old to bring back: not kept either.
@@ -478,7 +487,7 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         // file; what the file holds is put back instead.
         if restarted(key) {
             if let back = written[key]?.fresh(), !back.isEmpty {
-                restores.begin(key)
+                beginRestore(key)
                 // The jar read again, not `all`: a page may have set one of
                 // them since (#1953).
                 await bringBack(key, back, asked: asked)
@@ -562,15 +571,31 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         // What to set back, and the generation it belongs to, taken now:
         // a save meanwhile can't empty it, a forget meanwhile ends it.
         let asked = generation[key, default: 0]
-        restores.begin(key)
+        beginRestore(key)
         whenRestored(key, go)
         Task { @MainActor [weak self] in await self?.bringBack(key, back, asked: asked) }
     }
 
-    /// `go` once no restore of the store is under way, or after
-    /// `restoreWait`, whichever comes first; at once if none is.
+    private func beginRestore(_ key: String) {
+        if !restores.busy(key) { restoreSince[key] = Date() }
+        restores.begin(key)
+    }
+
+    /// Whether the pages waiting on the store's restore have been let go:
+    /// past `restoreWait` since it began, a page may be loading.
+    private func pagesLetGo(_ key: String) -> Bool {
+        guard let since = restoreSince[key] else { return false }
+        return CookieRestores.wait(since: since, now: Date()) == 0
+    }
+
+    /// `go` once no restore of the store is under way, or `restoreWait`
+    /// after the restore began, whichever comes first: a page arriving
+    /// later waits only what is left of that second, not a second of its
+    /// own. At once if none is under way.
     private func whenRestored(_ key: String, _ go: @escaping @MainActor () -> Void) {
         guard restores.busy(key) else { return go() }
+        let left = CookieRestores.wait(since: restoreSince[key] ?? Date(), now: Date())
+        guard left > 0 else { return go() }
         var gone = false
         let once: @MainActor () -> Void = {
             guard !gone else { return }
@@ -578,12 +603,14 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
             go()
         }
         afterRestore[key, default: []].append(once)
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.restoreWait) { MainActor.assumeIsolated { once() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + left) { MainActor.assumeIsolated { once() } }
     }
 
     private func endRestore(_ key: String) {
         restores.end(key)
-        guard !restores.busy(key), let waiting = afterRestore.removeValue(forKey: key) else { return }
+        guard !restores.busy(key) else { return }
+        restoreSince[key] = nil
+        guard let waiting = afterRestore.removeValue(forKey: key) else { return }
         waiting.forEach { $0() }
     }
 
@@ -599,11 +626,26 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         let jar = store.httpCookieStore
         let still = { [unowned self] in self.generation[key, default: 0] == asked && self.watched[key] === store }
         guard still() else { return }
-        let all = await jar.allCookies()
+        var all = await jar.allCookies()
         guard still() else { return }
-        for cookie in SavedCookies.missing(back, from: all) {
+        // A restore slow enough that the pages waiting on it went ahead:
+        // what they have set since is in the jar now, and newer than the
+        // file, so it is read again (#1953, Security review).
+        if pagesLetGo(key) {
+            all = await jar.allCookies()
             guard still() else { return }
-            await jar.setCookie(cookie)
+        }
+        // All asked for at once, and awaited together: one round trip
+        // between the read and the last of them, not one per cookie, for
+        // a page's response to land in.
+        let missing = SavedCookies.missing(back, from: all)
+        await withTaskGroup(of: Void.self) { group in
+            for cookie in missing {
+                group.addTask { @MainActor in
+                    guard still() else { return }
+                    await jar.setCookie(cookie)
+                }
+            }
         }
         let now = Self.networkProcess(of: store)
         if now != 0 { networkSeen[key] = now }

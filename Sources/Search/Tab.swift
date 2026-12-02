@@ -1940,21 +1940,25 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         let token = loadGeneration
         whenExternalReady(for: url, token: token) { tab in
             // After the session cookies of the last run, while they are
-            // still being set back at launch (#1953).
-            SessionCookies.beforeLoad(in: tab.web.configuration.websiteDataStore) { [weak tab] in
-                Shield.shared.whenReady { [weak tab] in
-                    guard let tab, tab.loadGeneration == token else { return }
-                    // Out of sight, in its turn (LoadTurns).
-                    let view = tab.web
-                    view.inTurn { [weak tab, weak view] in
-                        guard let tab, let view, tab.loadGeneration == token, tab.built === view else { return false }
-                        view.open(url)
-                        // Back, from a page that came out of one of Search's own, goes there.
-                        tab.steps()
-                        return true
-                    }
+            // still being set back at launch (#1953), and Shield's list:
+            // both waited for at once, the load after the later of them.
+            var left = 2
+            let ready: @MainActor () -> Void = { [weak tab] in
+                left -= 1
+                guard left == 0 else { return }
+                guard let tab, tab.loadGeneration == token else { return }
+                // Out of sight, in its turn (LoadTurns).
+                let view = tab.web
+                view.inTurn { [weak tab, weak view] in
+                    guard let tab, let view, tab.loadGeneration == token, tab.built === view else { return false }
+                    view.open(url)
+                    // Back, from a page that came out of one of Search's own, goes there.
+                    tab.steps()
+                    return true
                 }
             }
+            SessionCookies.beforeLoad(in: tab.store) { ready() }
+            Shield.shared.whenReady { ready() }
         }
     }
 
