@@ -596,6 +596,87 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(SyncItems.bookmarks(back), SyncItems.bookmarks(tree))
     }
 
+    func testProfilesSharingABookmarkCollectionUseOneScopeAndIgnoreStaleProfileCopies() throws {
+        let owner = Profiles.shared.add(named: "Folder sync owner")
+        let reader = Profiles.shared.add(named: "Folder sync reader")
+        defer {
+            Profiles.shared.delete(reader.id)
+            Profiles.shared.delete(owner.id)
+        }
+        let id = try XCTUnwrap(UUID(uuidString: "10000000-0000-0000-0000-000000000001"))
+        let canonical = [Bookmark(id: id, title: "Current", url: try XCTUnwrap(URL(string: "https://current.example/")).absoluteString, children: nil)]
+        let stale = [Bookmark(id: id, title: "Old copy", url: try XCTUnwrap(URL(string: "https://old.example/")).absoluteString, children: nil)]
+        Profiles.bookmarks(owner.id).replace(with: canonical, from: "sync test")
+        Profiles.shared.useBookmarks(of: reader.id, collection: owner.id)
+
+        let ownerItems = Sync.items(of: owner.id, base: [:])
+        let readerItems = Sync.items(of: reader.id, base: [:])
+        XCTAssertFalse(ownerItems.keys.contains(where: { $0.hasPrefix("bm:") || $0.hasPrefix("kids:") }))
+        XCTAssertFalse(readerItems.keys.contains(where: { $0.hasPrefix("bm:") || $0.hasPrefix("kids:") }))
+        XCTAssertEqual(ownerItems[SyncItems.bookmarksCollection], try XCTUnwrap(SyncMerge.text(owner.id.uuidString)))
+        XCTAssertEqual(readerItems[SyncItems.bookmarksCollection], try XCTUnwrap(SyncMerge.text(owner.id.uuidString)))
+        XCTAssertEqual(Sync.bookmarkScope(owner.id), Sync.bookmarkScope(Profiles.shared.profile(reader.id).bookmarksCollection))
+
+        // A legacy profile snapshot may still contain bm/kids entries. Applying
+        // that profile stream must leave the shared collection as-is.
+        let staleProfileSnapshot = SyncItems.bookmarks(stale).merging(
+            [SyncItems.bookmarksCollection: try XCTUnwrap(SyncMerge.text(owner.id.uuidString))],
+            uniquingKeysWith: { current, _ in current })
+        Sync.apply(staleProfileSnapshot, to: Profiles.shared.profile(reader.id))
+        XCTAssertEqual(Profiles.bookmarks(owner.id).roots, canonical)
+
+        // Old per-profile files can still carry their last tree, but their
+        // contents are not consumed by the new collection stream.
+        let staleOwner = mac("old-owner", SyncItems.bookmarks(stale), scope: Sync.scope(owner.id))
+        let staleReader = mac("old-reader", SyncItems.bookmarks(stale), scope: Sync.scope(reader.id))
+        staleOwner.pass(at: 1000)
+        staleReader.pass(at: 1000)
+        XCTAssertFalse(SyncItems.legacyBookmarkItems(staleOwner.base ?? [:]).isEmpty)
+
+        var aItems = SyncItems.bookmarks(canonical)
+        var bItems = SyncItems.bookmarks(stale)
+        let marker = Sync.bookmarkMigrationKey(owner.id)
+        aItems[marker] = "1"
+        bItems[marker] = "1"
+        let a = mac("A", aItems, scope: Sync.bookmarkScope(owner.id))
+        let b = mac("B", bItems, scope: Sync.bookmarkScope(owner.id))
+        settle([a, b], from: 2000)
+        XCTAssertEqual(SyncItems.applyBookmarks(b.items), canonical,
+                       "the shared stream wins over an old per-profile copy with the same bookmark id")
+        XCTAssertEqual(SyncItems.applyBookmarks(a.items), canonical)
+        XCTAssertNotEqual(Sync.scope(owner.id), Sync.bookmarkScope(owner.id))
+    }
+
+    func testLegacyProfileBookmarksCanSeedTheCollectionStreamOnce() throws {
+        let collection = UUID()
+        let imported = [Bookmark.folder("Archive", [Bookmark.site("Old", try XCTUnwrap(URL(string: "https://old.example/")))])]
+        let legacy = mac("old-owner", SyncItems.bookmarks(imported), scope: Sync.scope(collection))
+        legacy.pass(at: 1000)
+        let migratedItems = SyncItems.legacyBookmarkItems(legacy.base ?? [:])
+        XCTAssertEqual(SyncItems.applyBookmarks(SyncMerge.live(migratedItems)), imported)
+
+        let staleReaderCopy = mac("old-reader", SyncItems.bookmarks([
+            Bookmark.folder("Wrong", [Bookmark.site("Stale", try XCTUnwrap(URL(string: "https://stale.example/")))])
+        ]), scope: Sync.scope(UUID()))
+        staleReaderCopy.pass(at: 1001)
+        XCTAssertTrue(SyncItems.legacyBookmarkItems(staleReaderCopy.base ?? [:]).values.contains {
+            SyncMerge.value(SyncedBookmark.self, $0.v ?? "")?.title == "Wrong"
+        })
+
+        let marker = Sync.bookmarkMigrationKey(collection)
+        var current = SyncItems.bookmarks([])
+        current[marker] = "1"
+        XCTAssertEqual(Sync.legacyMigrationInputs(collection: collection, base: [:], theirs: [], legacy: [migratedItems]), [migratedItems])
+        XCTAssertTrue(Sync.legacyMigrationInputs(collection: collection, base: [marker: SyncEntry(v: "1", t: 1, d: "A")],
+                                                  theirs: [], legacy: [migratedItems]).isEmpty)
+        XCTAssertTrue(Sync.legacyMigrationInputs(collection: collection, base: [:],
+                                                  theirs: [[marker: SyncEntry(v: "1", t: 1, d: "A")]],
+                                                  legacy: [migratedItems]).isEmpty)
+        let migrated = SyncMerge.pass(current: current, base: nil, theirs: [migratedItems], device: "new-mac", now: 2000)
+        XCTAssertEqual(SyncItems.applyBookmarks(SyncMerge.live(migrated)), imported)
+        XCTAssertEqual(SyncMerge.live(migrated)[marker], "1")
+    }
+
     func testABookmarkAddedToAFolderDeletedElsewhereIsKept() {
         let docs = Bookmark.site("Docs", URL(string: "https://docs.example/")!)
         let folderNode = Bookmark.folder("Work", [docs])

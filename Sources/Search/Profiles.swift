@@ -4,8 +4,8 @@ import WebKit
 
 // Profiles: whole separate browsers in one app, as in Chrome, Safari and
 // Arc. A profile holds its own spaces (and so their tabs, pins and groups),
-// its own cookies, sign-ins and site storage, its own history and its own
-// bookmarks. A window belongs to one profile for its whole life, as in
+// its own cookies, sign-ins and site storage, its own history, and its own
+// or a shared bookmark collection. A window belongs to one profile for its whole life, as in
 // Chrome and Safari: its column shows that profile's spaces and nothing of
 // any other's — not their dots, not ⌃1–⌃9, not ⌃Tab, not Move to Space,
 // not the history the field offers. With Settings › Profiles in one window
@@ -32,6 +32,11 @@ struct Profile: Codable, Identifiable, Equatable {
     /// home's going makes the next one in the order the home (Personal's
     /// too, kept in profiles.json; an older Search reads the first back).
     var home: UUID
+    /// Nil keeps the historical per-profile file. A value points at another
+    /// profile's collection; the setting travels in that profile's Sync scope.
+    var sharedBookmarks: UUID? = nil
+
+    var bookmarksCollection: UUID { sharedBookmarks ?? id }
 
     static let personalID = UUID(uuidString: "00000000-0000-0000-0000-0000000000A1") ?? UUID()
     var isPersonal: Bool { id == Profile.personalID }
@@ -70,7 +75,9 @@ final class Profiles: ObservableObject {
                 saved = kept.flatMap { try? JSONDecoder().decode([Profile].self, from: $0) } ?? []
             }
         }
-        let personal = saved.first(where: \.isPersonal).map { Profile(id: Profile.personalID, name: $0.name, home: $0.home) } ?? .personal
+        let personal = saved.first(where: \.isPersonal).map {
+            Profile(id: Profile.personalID, name: $0.name, home: $0.home, sharedBookmarks: $0.sharedBookmarks)
+        } ?? .personal
         let others = saved.filter { !$0.isPersonal }
         // Where Personal stands in the file is where it was moved to; a file
         // without it (only ever written by hand) has it first.
@@ -137,11 +144,37 @@ final class Profiles: ObservableObject {
     }
 
     static func bookmarks(_ id: UUID) -> Bookmarks {
-        if let made = bookmarkLists[id] { return made }
-        let made = Bookmarks(file: id == Profile.personalID ? "bookmarks.json" : "bookmarks-\(id.uuidString).json")
-        bookmarkLists[id] = made
+        let collection = shared.profile(id).bookmarksCollection
+        return bookmarks(collection: collection)
+    }
+
+    /// The collection's file, whether or not a profile currently uses it.
+    static func bookmarks(collection: UUID) -> Bookmarks {
+        if let made = bookmarkLists[collection] { return made }
+        let made = Bookmarks(file: bookmarksFile(collection))
+        bookmarkLists[collection] = made
         return made
     }
+
+    private static func bookmarksFile(_ collection: UUID) -> String {
+        collection == Profile.personalID ? "bookmarks.json" : "bookmarks-\(collection.uuidString).json"
+    }
+
+    /// Point a profile at its own bookmarks again (`nil`) or at another
+    /// profile's collection. The existing files remain available if it is
+    /// later switched back.
+    func useBookmarks(of profile: UUID, collection: UUID?) {
+        guard let at = list.firstIndex(where: { $0.id == profile }) else { return }
+        let target = collection == profile ? nil : collection
+        guard list[at].sharedBookmarks != target else { return }
+        list[at].sharedBookmarks = target
+        write()
+        let bookmarks = Profiles.bookmarks(profile)
+        for browser in Browsers.all where browser.profileID == profile { browser.bookmarks = bookmarks }
+        NotificationCenter.default.post(name: Profiles.bookmarksChanged, object: nil)
+    }
+
+    static let bookmarksChanged = Notification.Name("SearchProfileBookmarksChanged")
 
     // MARK: - making, renaming, deleting
 
@@ -185,7 +218,8 @@ final class Profiles: ObservableObject {
 
     /// A profile and all it holds, gone: its windows close, its spaces go
     /// with their tabs and pins, and its cookies, sign-ins, site data,
-    /// history and bookmarks are erased from this Mac. Personal stays.
+    /// and history are erased from this Mac. A bookmark collection shared
+    /// with another profile stays. Personal stays.
     func delete(_ id: UUID) {
         guard id != Profile.personalID, list.contains(where: { $0.id == id }) else { return }
         // Never left without a window: one of Personal's first, if no other
@@ -210,16 +244,23 @@ final class Profiles: ObservableObject {
         Backups.forget(spaces: gone.map(\.id))
         Spaces.eraseStore(Profiles.stores.removeValue(forKey: id), id: id)
         Profiles.histories.removeValue(forKey: id)?.retire()
-        Profiles.bookmarkLists.removeValue(forKey: id)?.retire()
+        let collection = profile(id).bookmarksCollection
         Archive.forget(profile: id)
         // Never opened this run: their files go all the same.
-        for name in ["history-\(id.uuidString).json", "bookmarks-\(id.uuidString).json"] {
-            Disk.remove(Store.file(name))
-        }
+        Disk.remove(Store.file("history-\(id.uuidString).json"))
         Shared.forgetDownloadAddresses()
         Store.settings.removeObject(forKey: "space.current.\(id.uuidString)")
         list.removeAll { $0.id == id }
         write()
+        if !list.contains(where: { $0.bookmarksCollection == collection }) {
+            let file = Profiles.bookmarksFile(collection)
+            if let bookmarks = Profiles.bookmarkLists.removeValue(forKey: collection) {
+                bookmarks.retire()
+            } else if collection != Profile.personalID {
+                Disk.remove(Store.file(file))
+                Backups.forgetBookmarks(of: file)
+            }
+        }
     }
 
     /// The spaces a profile holds, for Settings.
@@ -351,8 +392,8 @@ enum ProfileMenu {
     /// Its name, then a window of its own.
     static func askNew() {
         Ask.name("New Profile", detail: OneWindow.on
-                    ? "A separate set of spaces with its own sign-ins, history and bookmarks."
-                    : "A separate set of spaces with its own sign-ins, history and bookmarks, in a window of its own.",
+                    ? "A separate set of spaces with its own sign-ins and history. Bookmarks can be shared."
+                    : "A separate set of spaces with its own sign-ins and history, in a window of its own. Bookmarks can be shared.",
                  placeholder: "Work", confirm: "Create") { name in
             let made = Profiles.shared.add(named: name)
             Browsers.open(profile: made.id)
@@ -416,7 +457,7 @@ struct ProfilesSettings: View {
 
     var body: some View {
         Card {
-            Line("Profiles", "Separate sets of spaces, each with its own sign-ins, history and bookmarks, in windows of their own. Extensions, passwords and settings are shared.") {
+            Line("Profiles", "Separate sets of spaces, each with its own sign-ins and history, in windows of their own. Bookmark collections can be shared. Extensions, passwords and settings are shared.") {
                 Pill("New Profile…") { ProfileMenu.askNew() }
             }
             ProfileList(browser: browser)
@@ -429,10 +470,12 @@ struct ProfilesSettings: View {
         let spaces: [String]
         let index: Int
         let count: Int
+        @ObservedObject var icloud = ICloudSync.shared
 
         var body: some View {
             Line(profile.name + (current ? " — this window" : ""), spaces.joined(separator: ", ")) {
                 HStack(spacing: 6) {
+                    bookmarksMenu
                     if count > 1 {
                         OrderButtons(name: profile.name, index: index, count: count) { step in
                             Profiles.shared.move(profile.id, by: step)
@@ -447,13 +490,69 @@ struct ProfilesSettings: View {
                     if !profile.isPersonal {
                         Pill("Delete…", tint: .red) {
                             Ask.sure("Delete “\(profile.name)”?",
-                                     detail: "Its windows close, its spaces go with their tabs and pins, and its cookies, sign-ins, history and bookmarks are erased from this Mac.",
+                                     detail: "Its windows close, its spaces go with their tabs and pins, and its cookies, sign-ins and history are erased from this Mac. A bookmark collection shared with another profile stays.",
                                      confirm: "Delete", returnCancels: true) {
                                 Profiles.shared.delete(profile.id)
                             }
                         }
                     }
                 }
+            }
+        }
+
+        private var bookmarksMenu: some View {
+            let collection = profile.bookmarksCollection
+            let source = Profiles.shared.list.first { $0.id == collection }
+            let used = Set(Profiles.shared.list.map(\.bookmarksCollection))
+            let cloudCollections = icloud.bookmarkCollectionIDs.filter { !used.contains($0) }
+            return Menu {
+                Button {
+                    Profiles.shared.useBookmarks(of: profile.id, collection: nil)
+                } label: {
+                    bookmarkChoice(profile.name + "’s bookmarks", selected: collection == profile.id)
+                }
+                if source == nil, collection != profile.id {
+                    Button {} label: {
+                        bookmarkChoice("Shared collection \(collection.uuidString.prefix(8))", selected: true)
+                    }
+                    .disabled(true)
+                }
+                ForEach(Profiles.shared.list.filter { $0.id != profile.id }) { candidate in
+                    Button {
+                        Profiles.shared.useBookmarks(of: profile.id, collection: candidate.bookmarksCollection)
+                    } label: {
+                        bookmarkChoice(candidate.name + "’s bookmarks", selected: collection == candidate.bookmarksCollection)
+                    }
+                }
+                if !cloudCollections.isEmpty {
+                    Divider()
+                    ForEach(cloudCollections, id: \.self) { cloudCollection in
+                        Button {
+                            Profiles.shared.useBookmarks(of: profile.id, collection: cloudCollection)
+                        } label: {
+                            bookmarkChoice("iCloud collection \(cloudCollection.uuidString.prefix(8))",
+                                           selected: collection == cloudCollection)
+                        }
+                    }
+                }
+            } label: {
+                Text("Bookmarks: \(collection == profile.id ? "This profile" : (source?.name ?? "Shared \(collection.uuidString.prefix(8))"))")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Palette.ground, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+            }
+            .menuStyle(.borderlessButton)
+            .help("Choose which bookmark collection this profile uses")
+        }
+
+        private func bookmarkChoice(_ title: String, selected: Bool) -> some View {
+            HStack {
+                Text(title)
+                Spacer()
+                if selected { Image(systemName: "checkmark") }
             }
         }
     }

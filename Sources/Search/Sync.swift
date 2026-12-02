@@ -25,9 +25,11 @@ import SystemConfiguration
 //
 // In the folder, "Search Sync/<scope>/<device>.json": one file per Mac per
 // scope, written only by that Mac, so two Macs never write the same file.
-// The scopes: "app" for the settings below, and "profile-<id>" for each
-// profile's spaces, pins and bookmarks — a profile's never mixes with
-// another's. Each file is the whole merged view as that Mac last had it,
+// The scopes: "app" for the settings below, "profile-<id>" for each
+// profile's spaces, pins and bookmark collection choice, and
+// "bookmarks-<collection-id>" for each bookmark tree. A shared collection
+// therefore has one stream even when several profiles use it. Each file is the whole
+// merged view as that Mac last had it,
 // item by item with stamps and tombstones (see SyncMerge.swift for the
 // rules and the format).
 //
@@ -245,7 +247,7 @@ final class Sync: ObservableObject {
 
     private func begin() {
         let poke: (Notification) -> Void = { [weak self] _ in self?.schedule() }
-        for name in [Spaces.changed, Pins.changed, Bookmarks.saved, NSApplication.didBecomeActiveNotification] {
+        for name in [Spaces.changed, Pins.changed, Bookmarks.saved, Profiles.bookmarksChanged, NSApplication.didBecomeActiveNotification] {
             NotificationCenter.default.publisher(for: name).sink(receiveValue: poke).store(in: &bag)
         }
         Shared.prefs.objectWillChange.sink { [weak self] in self?.schedule() }.store(in: &bag)
@@ -279,9 +281,14 @@ final class Sync: ObservableObject {
 
     private var root: URL? { folder?.appendingPathComponent(Sync.inside, isDirectory: true) }
 
-    private var scopes: [String] { ["app"] + Profiles.shared.list.map { Sync.scope($0.id) } }
+    private var scopes: [String] {
+        ["app"] + Profiles.shared.list.map { Sync.scope($0.id) } +
+            Set(Profiles.shared.list.map(\.bookmarksCollection)).sorted(by: { $0.uuidString < $1.uuidString }).map(Sync.bookmarkScope)
+    }
 
     nonisolated static func scope(_ profile: UUID) -> String { "profile-" + profile.uuidString }
+
+    nonisolated static func bookmarkScope(_ collection: UUID) -> String { "bookmarks-" + collection.uuidString }
 
     /// What this Mac last agreed with the folder, per scope: in Search's own
     /// folder, never in the shared one.
@@ -310,7 +317,29 @@ final class Sync: ObservableObject {
         for profile in Profiles.shared.list {
             seen.formUnion(run(scope: Sync.scope(profile.id), in: root,
                                current: { Sync.items(of: profile.id, base: $0) },
-                               apply: { Sync.apply($0, to: profile) }))
+                               apply: { Sync.apply($0, to: profile) },
+                               understood: { key, value in
+                                   // Older folder-sync files kept their tree in a profile scope.
+                                   // Preserve it for one-time migration and older builds, but no
+                                   // longer interpret a disappearing copy as a deletion.
+                                   if key.hasPrefix("bm:") || key.hasPrefix("kids:") { return false }
+                                   return SyncItems.understood(key, value)
+                               }))
+        }
+        let collections = Set(Profiles.shared.list.map(\.bookmarksCollection)).sorted(by: { $0.uuidString < $1.uuidString })
+        for collection in collections {
+            let migration = legacyBookmarks(collection: collection, in: root)
+            seen.formUnion(run(scope: Sync.bookmarkScope(collection), in: root,
+                               current: { base in
+                                   Sync.bookmarkItems(collection: collection)
+                               },
+                               apply: { live in
+                                   Profiles.bookmarks(collection).adopt(SyncItems.applyBookmarks(live))
+                               },
+                               extraTheirs: { base, theirs in
+                                   Sync.legacyMigrationInputs(collection: collection, base: base,
+                                                              theirs: theirs, legacy: migration)
+                               }))
         }
         others = seen.sorted()
         if problem == nil { lastSynced = Date() }
@@ -322,7 +351,9 @@ final class Sync: ObservableObject {
     /// settings, whose `current` may stand in what was agreed for what this
     /// Mac shows (SyncSettings.defaultChanged); applying writes only what differs.
     private func run(scope: String, in root: URL, current: ([String: String]) -> [String: String],
-                     apply: ([String: String]) -> Void, always: Bool = false) -> [String] {
+                     apply: ([String: String]) -> Void, always: Bool = false,
+                     understood: @escaping (String, String) -> Bool = SyncItems.understood,
+                     extraTheirs: (([String: SyncEntry], [[String: SyncEntry]]) -> [[String: SyncEntry]])? = nil) -> [String] {
         let files = FileManager.default
         let folder = root.appendingPathComponent(scope, isDirectory: true)
         do {
@@ -362,11 +393,13 @@ final class Sync: ObservableObject {
             names.append(file.name ?? "Another Mac")
         }
 
+        if let extraTheirs { theirs += extraTheirs(base, theirs) }
+
         // A Mac joining a folder other Macs already use takes what they
         // agreed where both have something; the first Mac there sets it.
         let here = current(SyncMerge.live(base))
         let merged = SyncMerge.pass(current: here, base: state, theirs: theirs, device: device, now: now,
-                                    understood: SyncItems.understood)
+                                    understood: understood)
         let live = SyncMerge.live(merged)
         if live != here || always { apply(live) }
         if merged != base, let data = try? JSONEncoder().encode(merged) {
@@ -400,7 +433,7 @@ final class Sync: ObservableObject {
 
     // MARK: - a profile's things
 
-    /// A profile's spaces, pins and bookmarks as items.
+    /// A profile's spaces and pins, plus the bookmark collection it uses.
     static func items(of profile: UUID, base: [String: String]) -> [String: String] {
         let spaces = Spaces.read(profile: profile)
         var bySpace: [UUID: [PinDef]] = [:]
@@ -414,14 +447,51 @@ final class Sync: ObservableObject {
         var out = SyncItems.spaces(spaces, base: base)
         out.merge(SyncItems.pins(bySpace: bySpace, shared: Pins.shared(profile), base: base)) { a, _ in a }
         out.merge(SyncItems.pinFolders(folders)) { a, _ in a }
-        out.merge(SyncItems.bookmarks(Profiles.bookmarks(profile).roots)) { a, _ in a }
+        out[SyncItems.bookmarksCollection] = SyncMerge.text(Profiles.shared.profile(profile).bookmarksCollection.uuidString)
         return out
+    }
+
+    /// The one bookmark tree shared by every profile that names this collection.
+    static func bookmarkItems(collection: UUID) -> [String: String] {
+        var out = SyncItems.bookmarks(Profiles.bookmarks(collection).roots)
+        out[Sync.bookmarkMigrationKey(collection)] = "1"
+        return out
+    }
+
+    /// Old folder-sync versions put bookmarks beside spaces and pins. Read
+    /// those records once, from the profile that used to own this collection.
+    private func legacyBookmarks(collection: UUID, in root: URL) -> [[String: SyncEntry]] {
+        let scope = Sync.scope(collection)
+        let folder = root.appendingPathComponent(scope, isDirectory: true)
+        let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return urls.compactMap { url in
+            guard url.lastPathComponent.hasSuffix(".json"),
+                  let data = try? Data(contentsOf: url),
+                  let file = SyncMerge.decode(data, scope: scope) else { return nil }
+            let tree = SyncItems.legacyBookmarkItems(file.items)
+            return tree.isEmpty ? nil : tree
+        }
+    }
+
+    nonisolated static func bookmarkMigrationKey(_ collection: UUID) -> String {
+        "migration:legacy-bookmarks:" + collection.uuidString
+    }
+
+    nonisolated static func legacyMigrationInputs(collection: UUID, base: [String: SyncEntry],
+                                                  theirs: [[String: SyncEntry]],
+                                                  legacy: [[String: SyncEntry]]) -> [[String: SyncEntry]] {
+        let marker = bookmarkMigrationKey(collection)
+        guard base[marker] == nil, !theirs.contains(where: { $0[marker] != nil }) else { return [] }
+        return legacy
     }
 
     /// The merged items made so: spaces first, so pins have their space;
     /// then each space's folders, so pins land in theirs at once.
     static func apply(_ live: [String: String], to profile: Profile) {
         let id = profile.id
+        if let collection = live[SyncItems.bookmarksCollection].flatMap({ SyncMerge.value(UUID.self, $0) }) {
+            Profiles.shared.useBookmarks(of: id, collection: collection)
+        }
         let home = profile.home
         let local = Spaces.read(profile: id)
         let spaces = SyncItems.applySpaces(live, to: local, profile: id, home: home)
@@ -445,7 +515,6 @@ final class Sync: ObservableObject {
         let pins = SyncItems.applyPins(live, spaces: spaces.map(\.id), local: localPins, localShared: Pins.shared(id))
         Pins.adopt(pins.bySpace, in: spaces.map(\.id), shared: pins.shared, profile: id)
 
-        Profiles.bookmarks(id).adopt(SyncItems.applyBookmarks(live))
     }
 
     /// A space deleted on another Mac: as Delete Space does here — its tabs,

@@ -1483,7 +1483,7 @@ enum SpaceMenu {
             menu.addItem(.separator())
             menu.addItem(item("Delete Profile “\(profile.name)”…") {
                 Ask.sure("Delete “\(profile.name)”?",
-                         detail: "“\(here.name)” is its last space. The profile's windows close, its spaces go with their tabs and pins, and its cookies, sign-ins, history and bookmarks are erased from this Mac.",
+                         detail: "“\(here.name)” is its last space. The profile's windows close, its spaces go with their tabs and pins, and its cookies, sign-ins and history are erased from this Mac. A bookmark collection shared with another profile stays.",
                          confirm: "Delete", returnCancels: true) {
                     Profiles.shared.delete(profile.id)
                 }

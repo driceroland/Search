@@ -40,7 +40,7 @@ struct SyncFile: Codable, Equatable {
     var device: String
     /// The Mac's name, for Settings to say who was last seen.
     var name: String?
-    /// "app", or "profile-<id>": a file in the wrong folder is not read.
+    /// "app", "profile-<id>", or "bookmarks-<collection-id>": a file in the wrong folder is not read.
     var scope: String
     var written: Double
     var items: [String: SyncEntry]
@@ -222,6 +222,10 @@ struct SyncedBookmark: Codable, Equatable {
 
 enum SyncItems {
     // MARK: spaces
+
+    /// The bookmark collection a profile uses, synced in that profile's
+    /// scope so the same sharing choice reaches its other Macs.
+    static let bookmarksCollection = "bookmarks.collection"
 
     static let spacesOrder = "order:spaces"
 
@@ -443,6 +447,12 @@ enum SyncItems {
         return out
     }
 
+    /// Bookmark items written by pre-collection folder-sync builds inside a
+    /// profile scope. Kept for the one-time collection migration only.
+    static func legacyBookmarkItems(_ items: [String: SyncEntry]) -> [String: SyncEntry] {
+        items.filter { $0.key.hasPrefix("bm:") || $0.key.hasPrefix("kids:") }
+    }
+
     /// The tree the merged items say there is. A bookmark no folder lists
     /// any more — its folder deleted on one Mac while it was added there on
     /// another, or two folders moved into each other — goes at the end of
@@ -479,6 +489,7 @@ enum SyncItems {
     /// Whether this build can read an item: only those can be found missing
     /// here and so deleted everywhere.
     static func understood(_ key: String, _ text: String) -> Bool {
+        if key == bookmarksCollection { return SyncMerge.value(UUID.self, text) != nil }
         if key.hasPrefix("space:") { return SyncMerge.value(SyncedSpace.self, text) != nil }
         if key.hasPrefix("gradient:") { return SyncMerge.value(SpaceGradient.self, text)?.usable == true }
         if key.hasPrefix("strength:") { return strength(text) != nil }
