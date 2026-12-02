@@ -310,20 +310,17 @@ extension Browser {
             return
         }
         // Over its own tab only, as a page's own questions are (see ask).
+        // Always the same question, whatever the network: a name it could
+        // be told to soften the wording for is a name a network in the
+        // middle chooses, so none is (#1990).
         func question() {
             ask(from: webView, show: {
-                // The sign-in network's own page, reached from the bar: its certificate
-                // is its own, as sign-in pages' often are, and saying so is the honest thing.
-                let signIn = CaptivePortal.shared.isOn && CaptivePortal.shared.isBehindPortal
-                    && CaptivePortal.shared.isPortalHost(host)
                 let alert = NSAlert()
-                alert.messageText = signIn ? "Sign in to this Wi-Fi" : "\(host) can't prove who it is"
-                alert.informativeText = signIn
-                    ? "This network's sign-in page uses a certificate of its own, as Wi-Fi sign-in pages often do. Continue only if you're on the network you expect."
-                    : "Its certificate isn't trusted by this Mac. Someone could be reading what you send. Continue only if you know why it looks like this."
+                alert.messageText = "\(host) can't prove who it is"
+                alert.informativeText = "Its certificate isn't trusted by this Mac. Someone could be reading what you send. Continue only if you know why it looks like this."
                 alert.alertStyle = .warning
-                alert.addButton(withTitle: signIn ? "Cancel" : "Go Back")
-                alert.addButton(withTitle: signIn ? "Continue to Sign In" : "Continue Anyway")
+                alert.addButton(withTitle: "Go Back")
+                alert.addButton(withTitle: "Continue Anyway")
                 Dialogs.show(alert, over: webView) { answer in
                     guard answer == .alertSecondButtonReturn else {
                         completionHandler(.cancelAuthenticationChallenge, nil)
