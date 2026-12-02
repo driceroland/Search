@@ -21,6 +21,7 @@ enum SpoofMode {
       "focusVisibility": settings.focusVisibility, "fullscreen": settings.fullscreen,
       "keyboard": settings.keyboard, "clipboardEvents": settings.clipboardEvents,
       "rightClick": settings.rightClick, "selection": settings.selection,
+      "stayActive": settings.stayActive, "nudgeEvery": SpoofPresence.scriptEvery,
       "screenshare": settings.screenshare, "screenshareCursor": settings.screenshareCursor,
       "drm": settings.drm ? (settings.identity ?? SpoofIdentity(browser: .chrome, platform: .host)).drmKeySystems : NSNull(),
       "native": false,
@@ -742,6 +743,25 @@ enum SpoofMode {
                   return value;
                 }});
               }
+            }
+            // Stay active (savannah): a small pointer move over the page now
+            // and then, in the top frame only, so a page that sets you away
+            // after a few idle minutes (Teams) keeps showing you available.
+            // The app adds a real one while the Mac is idle (SpoofPresence).
+            if (opt.stayActive && w === w.top) {
+              const nudge = () => {
+                try {
+                  const x = Math.round(w.innerWidth / 2 + Math.random() * 16 - 8);
+                  const y = Math.round(w.innerHeight / 2 + Math.random() * 16 - 8);
+                  const target = d.elementFromPoint(x, y) || d.body || d.documentElement;
+                  const init = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y,
+                                 screenX: x, screenY: y, view: w };
+                  if (w.PointerEvent) target.dispatchEvent(new w.PointerEvent('pointermove', { ...init, pointerType: 'mouse', isPrimary: true }));
+                  target.dispatchEvent(new w.MouseEvent('mousemove', init));
+                } catch (_) {}
+              };
+              const timer = w.setInterval(nudge, opt.nudgeEvery || 45000);
+              cleanups.add(() => w.clearInterval(timer));
             }
             const listeners = [...filtered].map(type => [type, suppress]);
             if (opt.selection) listeners.push(['pointerdown', allowSelection], ['mousedown', allowSelection]);

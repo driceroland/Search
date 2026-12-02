@@ -140,6 +140,8 @@ enum SettingsIndex {
         .init(id: "spoof.sites", group: "spoof", icon: "theatermasks", title: "Spoof Mode websites",
               detail: "The websites Spoof Mode is on for, each with or without its subdomains",
               words: ["spoof", "prism", "stealth", "user agent", "disguise", "site rules"], kind: .note, findOnly: true),
+        .init(id: "spoof.stayActive", group: "spoof", icon: "person.crop.circle.badge.checkmark", title: "Stay active",
+              detail: "Teams and the like keep showing you available", words: ["spoof", "teams", "available", "green", "away", "idle", "presence", "status", "slack"], kind: .note, findOnly: true),
         .init(id: "spoof.focus", group: "spoof", icon: "eye", title: "Focus & document visibility",
               detail: "The page is always visible and focused", words: ["spoof", "blur", "tab switch", "visibility"], kind: .note, findOnly: true),
         .init(id: "spoof.fullscreen", group: "spoof", icon: "arrow.up.left.and.arrow.down.right", title: "Fullscreen lock",

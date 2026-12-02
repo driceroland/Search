@@ -27,6 +27,7 @@ final class SpoofStore: ObservableObject {
     private init() {
         sites = SpoofSite.load()
         settings = SpoofSettings.load()
+        SpoofPresence.start()
     }
 
     // MARK: - which websites

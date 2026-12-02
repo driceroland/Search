@@ -1030,6 +1030,16 @@ final class Bench {
             if Store.testing, let surface = request["share"] as? String {
                 ShareConsent.automaticAnswer = surface == "none" ? nil : ShareChoice(display: nil, surface: surface)
             }
+            // Stay active (SpoofPresence), test runs only: "nudgeEvery" (ms)
+            // for the page's own moves from its next script, and "nudge":
+            // true for the app's real move into the tab now.
+            if Store.testing, let every = request["nudgeEvery"] as? Int { SpoofPresence.scriptEvery = max(200, every) }
+            var nudged: Bool?
+            var nudgedKey: Bool?
+            if Store.testing, request["nudge"] as? Bool == true, let web = find(request, in: browser)?.built {
+                nudged = SpoofPresence.nudge(web)
+                nudgedKey = web.window?.isKeyWindow ?? false
+            }
             if let host = request["site"] as? String {
                 let on = request["on"] as? Bool ?? true
                 if on {
@@ -1055,7 +1065,7 @@ final class Bench {
                         "space": web.superview.map { [Double($0.bounds.width), Double($0.bounds.height)] } ?? [],
                         "size": [Double(web.lockedSize.width), Double(web.lockedSize.height)]]
             }
-            answer(["sharing": sharing, "locked": locked,
+            answer(["sharing": sharing, "locked": locked, "nudged": nudged as Any, "key": nudgedKey as Any,
                     "sites": store.sites.map { ["host": $0.host, "subdomains": $0.includeSubdomains] },
                     "settings": settings, "userAgent": store.settings.identity?.userAgent ?? ""])
 

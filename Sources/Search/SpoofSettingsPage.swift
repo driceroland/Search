@@ -58,6 +58,11 @@ struct SpoofSettingsPage: View {
 
             GroupBlock(title: "Features", icon: "theatermasks") {
                 Card {
+                    feature("spoof.stayActive", "person.crop.circle.badge.checkmark", "Stay active",
+                            "Teams and the like keep showing you available",
+                            "A small pointer move over the page now and then, and a real one from the app while your Mac is idle, so the site never sets you away. Only on websites Spoof Mode is on for.",
+                            \.stayActive)
+                    Rule()
                     feature("spoof.focus", "eye", "Focus & document visibility",
                             "The page is always visible and focused",
                             "Window blur and focus, visibility, page-lifecycle events and the pointer leaving the page are hidden. Focus moving between inputs still works.",

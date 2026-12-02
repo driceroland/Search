@@ -18,6 +18,9 @@ struct SpoofSettings: Codable, Equatable, Hashable, Sendable {
     var platform = SpoofPlatform.win64
     var browserIdentity = true
     var browser = SpoofBrowser.chrome
+    /// Keep the page from setting you away: Teams and the like show you
+    /// available while Spoof Mode is on for them (savannah, SpoofPresence).
+    var stayActive = true
 
     init() {}
 
@@ -37,6 +40,7 @@ struct SpoofSettings: Codable, Equatable, Hashable, Sendable {
         drm = flag(.drm)
         osPlatform = flag(.osPlatform)
         browserIdentity = flag(.browserIdentity)
+        stayActive = flag(.stayActive)
         platform = (try? container.decodeIfPresent(SpoofPlatform.self, forKey: .platform)).flatMap { $0 } ?? .win64
         browser = (try? container.decodeIfPresent(SpoofBrowser.self, forKey: .browser)).flatMap { $0 } ?? .chrome
     }
