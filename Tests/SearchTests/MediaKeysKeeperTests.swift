@@ -10,10 +10,11 @@ final class MediaKeysKeeperTests: XCTestCase {
         func handBack() { handed += 1 }
     }
 
-    private func keeper(active: Bool) -> (MediaKeysKeeper, () -> Void) {
+    private func keeper(active: Bool, keepsInBackground: Bool = false) -> (MediaKeysKeeper, () -> Void) {
         var on = active
         let keeper = MediaKeysKeeper(watching: false)
         keeper.active = { on }
+        keeper.keepsInBackground = { keepsInBackground }
         return (keeper, { on.toggle() })
     }
 
@@ -72,5 +73,58 @@ final class MediaKeysKeeperTests: XCTestCase {
         _ = keeper.paused(tab)
         flip()
         XCTAssertFalse(keeper.handsBack(tab), "Search in front again when they ran out: kept")
+    }
+
+    func testKeepMediaKeysKeepsLastPausedTabInTheBackground() {
+        var keep = true
+        var active = false
+        let keeper = MediaKeysKeeper(watching: false)
+        keeper.active = { active }
+        keeper.keepsInBackground = { keep }
+
+        let first = FakeTab(), second = FakeTab()
+        XCTAssertNil(keeper.paused(first))
+        XCTAssertFalse(keeper.handsBack(first), "with keep-in-background on, ten seconds in the background still keeps the keys")
+        XCTAssertTrue(keeper.keeping)
+        XCTAssertNil(keeper.left(), "going to the background does not hand back while the setting is on")
+        XCTAssertTrue(keeper.keeping)
+
+        // A newer paused tab still hands back the older kept tab.
+        XCTAssertTrue(keeper.paused(second) === first)
+        XCTAssertFalse(keeper.handsBack(second))
+        XCTAssertTrue(keeper.keeping)
+
+        // Turning the setting off while in the background hands back the kept tab.
+        keep = false
+        keeper.settingChanged()
+        XCTAssertEqual(second.handed, 1)
+        XCTAssertFalse(keeper.keeping)
+
+        // Turning it off while Search is active waits until Search leaves.
+        keep = true
+        active = true
+        _ = keeper.paused(first)
+        XCTAssertFalse(keeper.handsBack(first))
+        keep = false
+        keeper.settingChanged()
+        XCTAssertEqual(first.handed, 0)
+        active = false
+        XCTAssertTrue(keeper.left() === first)
+    }
+
+    func testKeepMediaKeysSettingIsOffByDefaultAndFindable() {
+        TestWorld.enter()
+        Store.settings.removeObject(forKey: "media.keepKeys")
+        defer { Store.settings.removeObject(forKey: "media.keepKeys") }
+
+        let prefs = Preferences()
+        XCTAssertFalse(prefs.keepsMediaKeys)
+        XCTAssertTrue(SettingsIndex.find("media keys").contains { $0.id == "media.keepKeys" && $0.advanced && $0.within == "mouse.habits" })
+        XCTAssertTrue(SettingsIndex.find("apple music").contains { $0.id == "media.keepKeys" })
+        XCTAssertTrue(SettingsIndex.apply("media.keepKeys", true, to: prefs))
+        XCTAssertTrue(prefs.keepsMediaKeys)
+        XCTAssertEqual(SettingsIndex.values(prefs)["media.keepKeys"] as? Bool, true)
+        XCTAssertTrue(SettingsIndex.apply("media.keepKeys", false, to: prefs))
+        XCTAssertFalse(prefs.keepsMediaKeys)
     }
 }
