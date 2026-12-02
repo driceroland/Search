@@ -71,4 +71,39 @@ final class FoldDwellTests: XCTestCase {
         XCTAssertLessThan(Fold.hiddenZone(againstScreen: true), Fold.trueEdge)
         XCTAssertEqual(Fold.hiddenZone(againstScreen: false), 28)
     }
+
+    /// With another display beside the screen, the pointer doesn't stop at
+    /// the screen's edge: it goes on to the other display, and sailed past
+    /// the 2 points. The band stays there (#1988); only where the pointer is
+    /// stopped is the edge itself enough (#1901).
+    func testAScreenBesideKeepsTheBand() {
+        let main = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let leftOf = CGRect(x: -1920, y: -98, width: 1920, height: 1080)
+        let rightOf = CGRect(x: 1512, y: 0, width: 2560, height: 1440)
+        let above = CGRect(x: 0, y: 982, width: 1920, height: 1080)
+        // The window against the main screen's left edge.
+        let window = CGRect(x: 0, y: 100, width: 1200, height: 800)
+        func zone(_ screens: [CGRect], right: Bool = false, window: CGRect = window, at y: CGFloat = 500) -> CGFloat {
+            Fold.hiddenZone(window: window, screen: main, screens: screens, right: right, at: y)
+        }
+        // Alone: the screen stops the pointer, the edge itself.
+        XCTAssertEqual(zone([main]), Fold.screenEdge)
+        // A display on the left: the pointer crosses over, the band.
+        XCTAssertEqual(zone([main, leftOf]), Fold.hiddenEdge)
+        // One on the right or above leaves the left edge a wall.
+        XCTAssertEqual(zone([main, rightOf]), Fold.screenEdge)
+        XCTAssertEqual(zone([main, above]), Fold.screenEdge)
+        // The column on the right, the window against that edge.
+        let atRight = CGRect(x: 312, y: 100, width: 1200, height: 800)
+        XCTAssertEqual(zone([main, leftOf], right: true, window: atRight), Fold.screenEdge)
+        XCTAssertEqual(zone([main, rightOf], right: true, window: atRight), Fold.hiddenEdge)
+        // A display beside only part of the side: where it lies the band,
+        // past its bottom the edge stops the pointer again.
+        let short = CGRect(x: -1280, y: 400, width: 1280, height: 720)
+        XCTAssertEqual(zone([main, short], at: 600), Fold.hiddenEdge)
+        XCTAssertEqual(zone([main, short], at: 200), Fold.screenEdge)
+        // Off the screen's edge, the band as before; on no screen, too.
+        XCTAssertEqual(zone([main], window: window.offsetBy(dx: 40, dy: 0)), Fold.hiddenEdge)
+        XCTAssertEqual(Fold.hiddenZone(window: window, screen: nil, screens: [], right: false, at: 500), Fold.hiddenEdge)
+    }
 }

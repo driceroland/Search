@@ -388,7 +388,7 @@ extension Browser {
         // (Fold.follow).
         if !prefs.sidebar { return point.y >= size.height - Fold.edge }
         if window.styleMask.contains(.fullScreen), size.height - point.y < Fold.fullScreenCorner { return false }
-        let zone = prefs.sideHides ? Fold.hiddenZone(window, right: right) : Fold.edge
+        let zone = prefs.sideHides ? Fold.hiddenZone(window, right: right, at: window.frame.minY + point.y) : Fold.edge
         guard right ? point.x >= size.width - zone : point.x < zone else { return false }
         // Off the very edge, over something the page has to press there
         // (Airtable's button 6 points in): the page's, hover and all
@@ -492,10 +492,29 @@ struct Fold: View {
     /// The band that brings a column hidden for good out of `window`'s
     /// `right` (or left) side: the edge itself where the screen stops the
     /// pointer, the wider band where a hand can sail past it.
-    static func hiddenZone(_ window: NSWindow, right: Bool) -> CGFloat {
-        // On no screen at all (a probe's, off every one), nothing stops the
-        // pointer: the band.
-        hiddenZone(againstScreen: window.screen != nil && againstScreenEdge(window, right: right))
+    /// `y` is the pointer's height on the screen: a display beside this one
+    /// may cover only part of the window's side.
+    static func hiddenZone(_ window: NSWindow, right: Bool, at y: CGFloat) -> CGFloat {
+        hiddenZone(window: window.frame, screen: window.screen?.frame,
+                   screens: NSScreen.screens.map(\.frame), right: right, at: y)
+    }
+
+    /// The same from the frames alone, the window's, its screen's and every
+    /// screen's, as a test can't arrange real displays. On no screen at all
+    /// (a probe's, off every one), nothing stops the pointer: the band. Nor
+    /// where another display lies beyond the screen's edge: the pointer goes
+    /// on to it rather than stopping, and sailed past the 2 points (#1988).
+    static func hiddenZone(window: CGRect, screen: CGRect?, screens: [CGRect], right: Bool, at y: CGFloat) -> CGFloat {
+        guard let screen else { return hiddenEdge }
+        return hiddenZone(againstScreen: againstScreenEdge(window, screen: screen, right: right)
+            && !screenBeyond(screen, right: right, at: y, among: screens))
+    }
+
+    /// Whether one of `screens` lies just past `screen`'s `right` (or left)
+    /// edge at height `y`, where the pointer crosses over to it.
+    static func screenBeyond(_ screen: CGRect, right: Bool, at y: CGFloat, among screens: [CGRect]) -> Bool {
+        let further = NSPoint(x: right ? screen.maxX + 1 : screen.minX - 1, y: y)
+        return screens.contains { $0 != screen && NSMouseInRect(further, $0, false) }
     }
 
     static func hiddenZone(againstScreen: Bool) -> CGFloat {
@@ -927,7 +946,7 @@ struct Fold: View {
                 || (onWindow && inWindow && distance < reach)
             if over != inside { inside = over }
             peek(over)
-        } else if inWindow, distance < (prefs.sidebar && prefs.sideHides ? Fold.hiddenZone(window, right: onRight) : Fold.edge),
+        } else if inWindow, distance < (prefs.sidebar && prefs.sideHides ? Fold.hiddenZone(window, right: onRight, at: screen.y) : Fold.edge),
                   // Not with the button held: a drag in the page, a text
                   // selection or Airtable's own sidebar edge pulled, came
                   // to the edge and the column slid out over it mid-drag.
@@ -1037,7 +1056,11 @@ struct Fold: View {
     /// edge, or past it.
     static func againstScreenEdge(_ window: NSWindow, right: Bool) -> Bool {
         guard let screen = window.screen?.frame else { return true }
-        return right ? window.frame.maxX >= screen.maxX - 1 : window.frame.minX <= screen.minX + 1
+        return againstScreenEdge(window.frame, screen: screen, right: right)
+    }
+
+    static func againstScreenEdge(_ window: CGRect, screen: CGRect, right: Bool) -> Bool {
+        right ? window.maxX >= screen.maxX - 1 : window.minX <= screen.minX + 1
     }
 
     /// Whether the Dock hides on the screen's `right` (or left) edge, and
