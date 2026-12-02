@@ -992,6 +992,15 @@ final class Preferences: ObservableObject {
             HTTPSFirst.on = triesHTTPSFirst
         }
     }
+    /// Wi-Fi that wants a sign-in first (see CaptivePortal.swift): a bar at
+    /// the foot of the window offers the login page. Off unless turned on;
+    /// while off nothing runs and nothing is sent.
+    @Published var detectsCaptivePortals: Bool {
+        didSet {
+            store.set(detectsCaptivePortals, forKey: "network.captivePortal")
+            CaptivePortal.shared.setEnabled(detectsCaptivePortals)
+        }
+    }
     /// Ad-click IDs taken off links before the page loads (see
     /// Privacy.swift). On unless turned off.
     @Published var removesClickIDs: Bool {
@@ -1967,6 +1976,7 @@ final class Preferences: ObservableObject {
         let https = store.object(forKey: "privacy.httpsFirst") as? Bool ?? true
         triesHTTPSFirst = https
         HTTPSFirst.on = https
+        detectsCaptivePortals = store.bool(forKey: "network.captivePortal")
         let removes = store.object(forKey: "privacy.clickIDs") as? Bool ?? true
         removesClickIDs = removes
         ClickIDs.on = removes
