@@ -33,6 +33,40 @@ final class FullScreenReveal: NSObject {
     /// headers; read only where it answers.
     private static let revealKey = "revealAmount"
 
+    /// One reveal to a window, not to a view: a window in full screen handed
+    /// to another browser (the profiles trading windows) takes that one's
+    /// view, and a second reveal would put a second accessory in the title
+    /// bar. The entry holds the reveal and not the window.
+    private struct Entry { weak var window: NSWindow?; let reveal: FullScreenReveal }
+    private static var kept: [ObjectIdentifier: Entry] = [:]
+
+    /// The reveal for `window`, made on first ask. Asked again for another
+    /// browser it lets the one that was in the window go with no inset, since
+    /// nothing of it is left to be pushed down, and follows the new one.
+    static func of(_ window: NSWindow, browser: Browser) -> FullScreenReveal {
+        // A freed window's reveal still observes its accessory: let that go
+        // with it, and with it the entry a new window at the same address
+        // would otherwise be taken for.
+        for (key, entry) in kept where entry.window == nil {
+            entry.reveal.leaving()
+            kept[key] = nil
+        }
+        if let reveal = kept[ObjectIdentifier(window)]?.reveal {
+            // Unless another window's reveal follows it now: after a trade
+            // the browser that left this window is in the other one.
+            if let old = reveal.browser, old !== browser,
+               !kept.values.contains(where: { $0.reveal !== reveal && $0.reveal.browser === old }) {
+                old.revealInset = 0
+            }
+            reveal.browser = browser
+            reveal.measure()
+            return reveal
+        }
+        let reveal = FullScreenReveal(window: window, browser: browser)
+        kept[ObjectIdentifier(window)] = Entry(window: window, reveal: reveal)
+        return reveal
+    }
+
     init(window: NSWindow, browser: Browser) {
         self.window = window
         self.browser = browser
