@@ -11,7 +11,9 @@
 #                              the same, named Search-name
 #   ./build.sh release dmg     + build/Search.dmg, build/Search.zip and
 #                                build/appcast.json, signed with Developer ID
-#                                if there is one in the keychain
+#                                if there is one in the keychain; the DMG is
+#                                the Savannah volume with [savannah].app in
+#                                it, copied to build/Savannah-<version>-<arch>.dmg
 #   ./build.sh release ship    + both notarised, the DMG stapled
 #
 #   SEARCH_ARCH=x86_64 ./build.sh release ship
@@ -439,6 +441,14 @@ echo "built: $APP as $SHOWN ($VERSION, $ARCH, build $BUILD)"
 DMG="$OUT/$NAME.dmg"
 ART="build/installer"
 rm -rf "$ART" "$DMG"
+# [savannah]: the disk image wears the brand, not Search's name — a volume
+# called Savannah holding [savannah].app, as it lands in Applications. The
+# bundle is only renamed, so its signature holds; the file keeps its fixed
+# name for the appcast, with a copy named for the version beside it.
+VOLUME="Savannah"
+mkdir -p "$ART"
+BRANDED="$ART/$BRAND.app"
+ditto "$APP" "$BRANDED"
 DMGBUILD=".build/dmgbuild/bin/dmgbuild"
 if [ ! -x "$DMGBUILD" ]; then
   { python3 -m venv .build/dmgbuild && .build/dmgbuild/bin/pip install --quiet "dmgbuild==1.6.7"; } >/dev/null 2>&1 || true
@@ -448,21 +458,23 @@ if [ -x "$DMGBUILD" ] \
   && tiffutil -cathidpicheck "$ART/background.png" "$ART/background@2x.png" -out "$ART/background.tiff" >/dev/null 2>&1
 then
   "$DMGBUILD" -s Installer/dmg.py \
-    -D app="$APP" -D background="$ART/background.tiff" -D icon="$APP/Contents/Resources/AppIcon.icns" \
-    "$NAME" "$DMG" >/dev/null
+    -D app="$BRANDED" -D background="$ART/background.tiff" -D icon="$APP/Contents/Resources/AppIcon.icns" \
+    "$VOLUME" "$DMG" >/dev/null
 else
   echo "note: no dmgbuild — a plain disk image, without its window laid out" >&2
   STAGE="build/dmg"
   rm -rf "$STAGE"
   mkdir -p "$STAGE"
-  cp -R "$APP" "$STAGE/"
+  ditto "$BRANDED" "$STAGE/$BRAND.app"
   ln -s /Applications "$STAGE/Applications"
-  hdiutil create -volname "$NAME" -srcfolder "$STAGE" -ov -format UDZO -quiet "$DMG"
+  hdiutil create -volname "$VOLUME" -srcfolder "$STAGE" -ov -format UDZO -quiet "$DMG"
   rm -rf "$STAGE"
 fi
 rm -rf "$ART"
 [ -n "$IDENTITY" ] && codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 echo "packed: $DMG"
+# The copy named for the version, made once the DMG is final (stapled, for ship).
+BRANDED_DMG="$OUT/$VOLUME-$VERSION-$ARCH.dmg"
 
 # The ZIP is what the updater fetches, and its hash is what the updater
 # checks before opening it.
@@ -560,7 +572,7 @@ JSON
     echo "signed: $OUT/appcast.json.zip"
   fi
 }
-if [ "$STEP" = "dmg" ]; then write_appcast; exit 0; fi
+if [ "$STEP" = "dmg" ]; then write_appcast; cp "$DMG" "$BRANDED_DMG"; echo "copied: $BRANDED_DMG"; exit 0; fi
 
 # Notarisation: Apple looks both over. The ticket is stapled to the image,
 # so it opens on a Mac that has never seen this app and is offline; the ZIP
@@ -571,5 +583,6 @@ for FILE in "$DMG" "$ZIP" "$OUT"/devtools/*.zip; do
   xcrun notarytool submit "$FILE" --keychain-profile "${SEARCH_NOTARY_PROFILE:-search}" --wait
 done
 xcrun stapler staple "$DMG"
+cp "$DMG" "$BRANDED_DMG"
 write_appcast
 echo "shipped: $DMG, $ZIP, $OUT/appcast.json and its signed ZIP — ./publish.sh <folder> puts them on the site"
