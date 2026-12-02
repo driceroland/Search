@@ -65,7 +65,9 @@ final class FormFieldCorpusTests: XCTestCase {
                        "code-portuguese", "code-dutch", "code-bare-numeric-sso", "notcode-catalan-postal",
                        "notcode-gutschein", "notcode-spanish-promo", "notcode-bare-numeric",
                        // adAS SSO's own #input2factor box, its caption a long sentence.
-                       "code-adas-2factor"] {
+                       "code-adas-2factor",
+                       // A page that sets a second factor up: its settings aren't code boxes.
+                       "notcode-totp-setup"] {
             XCTAssertTrue(files.contains(needed), "\(needed).html is in the corpus")
         }
         for fixture in all where fixture.file.hasPrefix("code-") { XCTAssertTrue(fixture.code, fixture.file) }
@@ -122,6 +124,24 @@ final class FormFieldCorpusTests: XCTestCase {
         XCTAssertEqual(passkey?["code"] as? Bool, false)
         XCTAssertEqual(passkey?["passwords"] as? Bool, false)
         XCTAssertNotNil(passkey?["rect"] as? [String: Any])
+    }
+
+    /// A page that sets a second factor up or changes it: its secret, the
+    /// device's name, the method, the number texts go to and a token's label
+    /// take no code, the box for the code it shows still does.
+    func testASecondFactorsSettingsTakeNoCode() async throws {
+        let web = try await load("notcode-totp-setup")
+        let answer = try await call(web, """
+        var out = {};
+        ['secret', 'seckey', 'dev', 'sms', 'method-other', 'label', 'confirm'].forEach(function (id) {
+          out[id] = window.__officeForms.coded(document.getElementById(id));
+        });
+        return out;
+        """) as? [String: Any]
+        for id in ["secret", "seckey", "dev", "sms", "method-other", "label"] {
+            XCTAssertEqual(answer?[id] as? Bool, false, "\(id) takes no code")
+        }
+        XCTAssertEqual(answer?["confirm"] as? Bool, true, "the code the app shows still goes in")
     }
 
     /// A code goes in as a keystroke would put it: through the field's own

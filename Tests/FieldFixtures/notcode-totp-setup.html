@@ -1,0 +1,17 @@
+<!-- url: https://account.example.test/settings/security/2fa expect: none -->
+<!doctype html><html><head><meta charset="utf-8"><title>Set up two-factor authentication</title></head><body>
+<form action="/settings/security/2fa" method="post">
+<label for="secret">Authenticator secret key</label>
+<input id="secret" name="totp_secret" type="text" data-probe>
+<input id="seckey" name="secret" type="text" aria-label="Authenticator secret key">
+<label for="dev">Name your authenticator</label>
+<input id="dev" name="mfa_device_name" type="text">
+<label for="sms">Phone for texts</label>
+<input id="sms" name="2fa_sms_number" type="tel">
+<select id="method" name="mfa_method"><option>app</option><option>sms</option></select>
+<input id="method-other" name="mfa_method" type="text">
+<input id="label" name="token_label" type="text" placeholder="2fa token label">
+<label for="confirm">Enter the code from your authenticator app</label>
+<input id="confirm" name="totp_code" type="text" inputmode="numeric" maxlength="6">
+<button>Enable</button></form>
+</body></html>

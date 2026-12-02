@@ -652,8 +652,11 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // sentence), a "2fa", "mfa", "totp" or authenticator box. A code there
       // is always a sign-in's, whatever the page's address and buttons say.
       var secondFactor = /2[\\s_\\-]?fa(ctor)?([^a-z]|$)|(^|[^a-z0-9])[tm]fa([^a-z]|$)|(two|multi|second|double|doble|dos)[\\s_\\-]?(factor|facteur|faktor)|zwei[\\s_\\-]?faktor|authenticator|(^|[^a-z])t?otp([^a-z]|$)/;
-      // Not the phone or the address a second factor is sent to ("mfa_phone").
-      function factorBox(said) { return secondFactor.test(said) && !who.test(said) && !otherCode.test(said); }
+      // Not the phone or the address a second factor is sent to ("mfa_phone"),
+      // nor a box on a page that sets one up or changes it: its secret, the
+      // name of the device, the method, the number texts go to.
+      var factorSetup = /secret|key|seed|name|nickname|label|device|method|sms|number|enable/;
+      function factorBox(said) { return secondFactor.test(said) && !factorSetup.test(said) && !who.test(said) && !otherCode.test(said); }
       // Sure enough for codes kept above this host: the box says it takes
       // one, says it is a second factor's, or its words say code on a page
       // that is plainly a sign-in's (an SSO on adas.example.edu, the code
@@ -680,6 +683,9 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         var above = caption(el);
         if (above && otherCode.test(above)) return false;
         if (factorBox(said)) return true;
+        // A second factor's setting that doesn't say code ("totp_secret",
+        // "mfa_device_name"): no code goes in it.
+        if (secondFactor.test(said) && factorSetup.test(said) && !plainCode.test(said)) return false;
         if (codeWords.test(said) || saysCodeAbroad(said) || codeWords.test(above) || saysCodeAbroad(above)) return true;
         if (!plainCode.test(said) && !plainCode.test(above)) return bareCode(el, said, scope);
         // Only "code": the one thing its form asks for, and for digits or a sign-in.
