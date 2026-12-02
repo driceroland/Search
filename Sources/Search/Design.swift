@@ -38,8 +38,6 @@ enum Palette {
         static let wash = pair(0.937, 0.175)
         static let hover = pair(0.965, 0.15)
         static let frame = pair(0.955, 0.075)
-        /// The resting traffic lights, drawn by hand when the app is behind.
-        static let resting = pair(0.80, 0.30)
         static let safe = tint(light: (0.08, 0.50, 0.24), dark: (0.29, 0.87, 0.50))
         static let unsafe = tint(light: (0.71, 0.33, 0.04), dark: (0.98, 0.75, 0.14))
 

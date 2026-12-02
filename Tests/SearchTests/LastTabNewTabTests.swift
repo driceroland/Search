@@ -2,10 +2,8 @@ import AppKit
 import XCTest
 @testable import Search
 
-/// #1577: the last tab that isn't a pin closed, with only pins beside it,
-/// leaves a new tab rather than taking you into a pin, as it comes, with
-/// nothing set (Settings › Tabs › Leave a new tab when the last tab closes,
-/// on since 26 Nov 2026). Turned off, a pin is picked, as before.
+/// Closing the last regular tab selects a pin by default, or clears the
+/// window. An earlier choice to leave a new tab beside pins still applies.
 @MainActor
 final class LastTabNewTabTests: XCTestCase {
     override class func setUp() {
@@ -13,14 +11,14 @@ final class LastTabNewTabTests: XCTestCase {
         super.setUp()
     }
 
-    func testOnAsItComes() {
+    func testOffAsItComes() {
         let store = Store.settings
         let saved = store.object(forKey: "tabs.newAfterLast")
         defer { if let saved { store.set(saved, forKey: "tabs.newAfterLast") } else { store.removeObject(forKey: "tabs.newAfterLast") } }
         store.removeObject(forKey: "tabs.newAfterLast")
-        XCTAssertTrue(Preferences().newTabAfterLast)
-        store.set(false, forKey: "tabs.newAfterLast")
-        XCTAssertFalse(Preferences().newTabAfterLast, "turned off, it stays off")
+        XCTAssertFalse(Preferences().newTabAfterLast)
+        store.set(true, forKey: "tabs.newAfterLast")
+        XCTAssertTrue(Preferences().newTabAfterLast, "turned on, it stays on")
     }
 
     func testTheLastTabBesidePinsLeavesANewTab() throws {
@@ -80,40 +78,165 @@ final class LastTabNewTabTests: XCTestCase {
         }
     }
 
-    func testTurnedOffAPinIsPicked() throws {
+    func testLastViewedPinIsPicked() throws {
+        try withPinsAndOneTab(newTabAfterLast: false) { browser, pins, tab in
+            let pin = pins[0]
+            pin.touch(at: Date().addingTimeInterval(-1))
+            pins[1].touch(at: Date().addingTimeInterval(-2))
+            browser.closeTab(tab)
+            XCTAssertEqual(browser.active?.id, pin.id)
+            XCTAssertFalse(pin.asleep)
+            XCTAssertFalse(browser.tabs.contains { $0.pin == nil }, "no new tab")
+        }
+    }
+
+    /// A blank tab beside pins all put down: to a pin, not closing the window.
+    func testAnEmptyTabBesideSleepingPinsGoesToAPin() throws {
+        try withPinsAndOneTab(newTabAfterLast: false) { browser, pins, tab in
+            for pin in pins { pin.rest() }
+            browser.newTab()
+            let fresh = try XCTUnwrap(browser.active)
+            XCTAssertTrue(fresh.isBlank)
+            browser.closeTab(tab)
+            browser.select(fresh)
+            browser.closeTab(fresh)
+            XCTAssertNotNil(browser.active?.pin, "a pin, woken")
+            XCTAssertFalse(browser.tabs.contains { $0.pin == nil }, "no new tab")
+        }
+    }
+
+    /// The last open pin put down with nothing else open: the window empty,
+    /// the pins still there, rather than a new tab or another pin (the bounce).
+    func testThePinPutDownLastLeavesTheWindowEmpty() throws {
         try withPinsAndOneTab(newTabAfterLast: false) { browser, pins, tab in
             browser.closeTab(tab)
-            XCTAssertNotNil(browser.active?.pin, "a pin, as before")
+            let pin = try XCTUnwrap(browser.active)
+            XCTAssertNotNil(pin.pin)
+            for other in pins where other.id != pin.id { other.rest() }
+            browser.closeTab(pin)
+            XCTAssertNil(browser.active, "nothing in front")
+            XCTAssertEqual(browser.tabs.filter { $0.pin != nil }.count, pins.count, "the pins stay")
+            XCTAssertFalse(browser.tabs.contains { $0.pin == nil }, "no new tab")
+            browser.pinsChanged(in: browser.spaceID)
+            XCTAssertNil(browser.active)
+            let address = try XCTUnwrap(URL(string: "about:blank#new"))
+            browser.submit(address: address)
+            XCTAssertEqual(browser.active?.address, address)
+            XCTAssertNil(browser.active?.pin)
+            XCTAssertTrue(pin.asleep)
+        }
+    }
+
+    func testProgrammaticCloseLeavesSleepingPinsAlone() throws {
+        try withPinsAndOneTab(newTabAfterLast: false) { browser, pins, tab in
+            XCTAssertTrue(pins.allSatisfy(\.asleep))
+            browser.close(tab, wakingPins: false)
+            XCTAssertNil(browser.active)
+            XCTAssertEqual(browser.tabs.map(\.id), pins.map(\.id))
+            XCTAssertTrue(pins.allSatisfy(\.asleep))
+        }
+    }
+
+    func testPageCloseReturnsOnlyToAnAwakePinnedOpener() throws {
+        for awake in [false, true] {
+            try withPinsAndOneTab(newTabAfterLast: false) { browser, pins, tab in
+                let opener = pins[0]
+                if awake {
+                    browser.select(opener)
+                    browser.select(tab)
+                }
+                tab.opener = opener.id
+                browser.webViewDidClose(tab.web)
+                XCTAssertFalse(browser.tabs.contains { $0 === tab })
+                XCTAssertEqual(browser.activeID, awake ? opener.id : nil)
+                XCTAssertEqual(opener.asleep, !awake)
+            }
+        }
+    }
+
+    func testTabSwitchingSelectsABackgroundTabFromAnEmptyWindow() throws {
+        try withPinsAndOneTab(newTabAfterLast: false) { browser, _, tab in
+            let prefs = browser.prefs
+            let saved = prefs.tabKeysLeaveOutPins
+            defer { prefs.tabKeysLeaveOutPins = saved }
+            prefs.tabKeysLeaveOutPins = false
+            browser.close(tab, wakingPins: false)
+            let address = try XCTUnwrap(URL(string: "about:blank#background"))
+            let background = browser.open(address, foreground: false)
+            XCTAssertNil(browser.active)
+            browser.step(1)
+            XCTAssertTrue(browser.active === background)
+            browser.activeID = nil
+            browser.step(-1)
+            XCTAssertTrue(browser.active === background)
+            browser.activeID = nil
+            browser.switchTabs(backwards: false)
+            XCTAssertTrue(browser.active === background)
+        }
+    }
+
+    func testTakingSuggestionWithNoActiveTabOpensItInFront() throws {
+        try withPinsAndOneTab(newTabAfterLast: false) { browser, pins, tab in
+            browser.close(tab, wakingPins: false)
+            let address = try XCTUnwrap(URL(string: "about:blank#suggestion"))
+            browser.take(Suggestion(key: "suggestion", title: "Suggestion", url: address, kind: .visited))
+            XCTAssertEqual(browser.active?.address, address)
+            XCTAssertNil(browser.active?.pin)
+            XCTAssertTrue(pins.allSatisfy(\.asleep))
+        }
+    }
+
+    /// The window's only tab, a page, with no pin: the window left empty.
+    func testTheOnlyPageClosedLeavesTheWindowEmpty() throws {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        try withTabs(pins: 0, newTabAfterLast: false) { browser, _, tab in
+            let saved = browser.prefs.closesWindowWithLastPage
+            defer { browser.prefs.closesWindowWithLastPage = saved }
+            browser.prefs.closesWindowWithLastPage = false
+            browser.closeFront()
+            XCTAssertTrue(browser.tabs.isEmpty)
+            XCTAssertNil(browser.active)
+            browser.launch()
+            XCTAssertEqual(browser.tabs.count, 1)
+            XCTAssertEqual(browser.active?.isBlank, true)
         }
     }
 
     private func withPinsAndOneTab(newTabAfterLast: Bool, _ body: (Browser, [Tab], Tab) throws -> Void) throws {
+        try withTabs(pins: 2, newTabAfterLast: newTabAfterLast, body)
+    }
+
+    private func withTabs(pins count: Int, newTabAfterLast: Bool, _ body: (Browser, [Tab], Tab) throws -> Void) throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
         let prefs = browser.prefs
         let store = Store.settings
         let saved = store.object(forKey: "tabs.newAfterLast")
+        let previousPreference = prefs.newTabAfterLast
+        let previousPins = Pins.defs(browser.spaceID)
+        let previousRow = browser.readRow(browser.spaceID)
         defer {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
             browser.closeAll()
-            if let saved { store.set(saved, forKey: "tabs.newAfterLast") } else { store.removeObject(forKey: "tabs.newAfterLast") }
-            prefs.newTabAfterLast = Preferences().newTabAfterLast
+            Pins.set(browser.spaceID, previousPins, from: browser)
+            browser.writeRow(browser.spaceID, previousRow, now: true)
+            prefs.newTabAfterLast = previousPreference
+            store.set(saved, forKey: "tabs.newAfterLast")
         }
         prefs.newTabAfterLast = newTabAfterLast
-        for number in 1...3 {
-            if number > 1 { browser.newTab() }
-            browser.tabs.last?.restore(url: URL(string: "https://example.com/\(number)")!, title: "Tab \(number)")
+        for tab in browser.tabs { tab.close() }
+        let pins = try (0..<count).map { index in
+            let address = try XCTUnwrap(URL(string: "about:blank#pin-\(index)"))
+            let tab = Tab()
+            tab.restore(url: address, title: "Pin \(index)")
+            tab.pin = "\(index)"
+            tab.home = address
+            return tab
         }
-        let tabs = browser.tabs
-        browser.pin(tabs[0])
-        browser.pin(tabs[1])
-        let loose = try XCTUnwrap(browser.tabs.first { $0.pin == nil })
-        browser.select(loose)
-        // Every other tab that isn't a pin closed: this one is the last.
-        for other in browser.tabs where other.pin == nil && other.id != loose.id { browser.close(other) }
-        XCTAssertEqual(browser.tabs.filter { $0.pin == nil }.map(\.id), [loose.id])
-        XCTAssertEqual(browser.active?.id, loose.id)
-        try body(browser, browser.tabs.filter { $0.pin != nil }, loose)
+        let loose = Tab()
+        loose.restore(url: try XCTUnwrap(URL(string: "about:blank#tab")), title: "Tab")
+        browser.showRow(pins + [loose], active: loose.id)
+        try body(browser, pins, loose)
     }
 }

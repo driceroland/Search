@@ -91,7 +91,7 @@ enum AISignIn {
 
     @discardableResult
     private static func finish(_ kept: Bool, _ why: String?, _ tab: Tab, _ browser: Browser) -> Bool {
-        if kept { browser.close(tab) }
+        if kept { browser.close(tab, wakingPins: false) }
         browser.announce(kept ? "Signed in with OpenRouter" : (why ?? "The sign-in didn't work"))
         ended?(kept, why)
         return true

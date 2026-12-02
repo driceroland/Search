@@ -1134,16 +1134,15 @@ struct ContentView: View {
     /// own whenever a tab has nowhere to be yet.
     @ViewBuilder
     private var field: some View {
-        // SplitStage owns the field whenever Split View is enabled, including
-        // an ordinary tab that is not currently paired. Drawing it here too
-        // leaves two offset address fields on a blank tab.
+        // SplitStage owns the field when there is a tab to show, including
+        // an ordinary tab that is not currently paired.
         if browser.fieldOnWindow || browser.fieldOverPeek {
             // Settings › The field in the middle of the window: over the
             // whole window, as Arc's, in place of the page's (idea 753).
             // And over a peek, whose panel covers the pane's field. It
             // keeps the place the setting gives it (see fieldOverPeek).
             Omnibox(browser: browser, over: true, high: browser.prefs.fieldOnWindow)
-        } else if !browser.prefs.splitView {
+        } else if !browser.prefs.splitView || browser.active == nil {
             ZStack {
                 HomeGrid(browser: browser)
                 // The iPhone beta, a line under the field for now (IPhoneAsk.swift).
@@ -1352,19 +1351,11 @@ struct ContentView: View {
                 guard sideOnRight else { return }
                 DispatchQueue.main.async { Lights.refresh(window); measureLights() }
             }
-            // Stepping away to another app: macOS draws its own resting
-            // buttons, and on a light window they come out nearly white. Ours
-            // go on in their place until the app comes back.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
                 browser.tabSwitcher.cancel()
                 if browser.commandHeld { browser.commandHeld = false }
                 if browser.spaceKeysHeld { browser.spaceKeysHeld = false }
                 measureLights()
-                // Not in full screen, a split's half included: there macOS
-                // brings its own buttons down with the title bar, and ours,
-                // left where the window's buttons were before, made a second
-                // row of them under it (idea 929).
-                resting?.isHidden = window?.styleMask.contains(.fullScreen) ?? false
                 // Only the window you were in, or every window's video would come.
                 browser.appLeft()
             }
@@ -1382,7 +1373,7 @@ struct ContentView: View {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { note in
-                if let window, (note.object as? NSWindow) === window { browser.fullScreen = true; reveal?.entering(); resting?.isHidden = true }
+                if let window, (note.object as? NSWindow) === window { browser.fullScreen = true; reveal?.entering(); resting?.setFullScreen(true) }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
                 if let window, (note.object as? NSWindow) === window { browser.fullScreen = false; reveal?.leaving() }
@@ -1396,7 +1387,7 @@ struct ContentView: View {
                 if let window, (note.object as? NSWindow) === window { browser.fullScreen = window.styleMask.contains(.fullScreen) }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                resting?.isHidden = true
+                measureLights()
                 browser.appBack()
             }
             .onChange(of: browser.fieldShowing) { _, showing in
@@ -1606,13 +1597,17 @@ struct ContentView: View {
             titlebar.addSubview(view, positioned: .above, relativeTo: nil)
             resting = view
         }
-        view.spots = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
-            .compactMap { window.standardWindowButton($0) }
-            .map { $0.convert($0.bounds, to: view) }
-        // [savannah]: the Mac's own buttons in every state, as any app has
-        // them — grey and outlined while another app is in front — rather
-        // than flat circles drawn over them.
-        view.isHidden = true
+        // AppKit can reorder its window buttons ahead of the cover.
+        // Keep the cover above them when the title bar is layer-backed.
+        view.wantsLayer = true
+        view.layer?.zPosition = 1
+        // Full screen has its own title bar and window buttons.
+        let fullScreen = browser.fullScreen || window.styleMask.contains(.fullScreen)
+        view.setFullScreen(fullScreen)
+        if !fullScreen {
+            view.measure([NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
+                .compactMap { window.standardWindowButton($0) }, reference: window.standardWindowButton(.miniaturizeButton))
+        }
     }
 
     /// The window, once there is one: held, dressed, and named for the page
@@ -1625,6 +1620,7 @@ struct ContentView: View {
 
     private func dress(_ window: NSWindow) {
         browser.window = window
+        window.acceptsMouseMovedEvents = true
         // Off screen at once, while a link's small window keeps the browser's
         // windows away (see Browsers.keepAway).
         Browsers.putAway()
@@ -1722,7 +1718,13 @@ struct ContentView: View {
     private func watchKeys() {
         let id = ObjectIdentifier(browser)
         if let old = ContentView.monitors[id] { NSEvent.removeMonitor(old) }
-        ContentView.monitors[id] = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
+        ContentView.monitors[id] = NSEvent.addLocalMonitorForEvents(matching: [
+            .keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown, .mouseMoved, .mouseExited
+        ]) { event in
+            if event.type == .mouseMoved || event.type == .mouseExited {
+                if window?.isKeyWindow == true { resting?.refreshHover() }
+                return event
+            }
             if event.type != .keyDown, event.type != .flagsChanged {
                 // A click in this window means a close is no longer the last
                 // thing done (Browser.lastClose). On the way down, so the

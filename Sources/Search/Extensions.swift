@@ -510,9 +510,14 @@ final class Extensions: NSObject, ObservableObject {
     /// one it may not see: the window's last one it may, as Chrome answers,
     /// rather than none — with none, WebKit dropped the whole window, and
     /// tabs.query({}) came back empty (found by Security).
-    func activeAdapter(of browser: Browser, for context: WKWebExtensionContext) -> ExtensionTab? {
+    func activeAdapter(of browser: Browser, for context: WKWebExtensionContext,
+                       allowingPrivateFallback: Bool = true) -> ExtensionTab? {
         if let peek = shownPeek(of: browser, for: context) { return adapter(for: peek) }
-        if let tab = browser.active, seen(tab, for: context) { return adapter(for: tab) }
+        guard let tab = browser.active else { return nil }
+        if seen(tab, for: context) {
+            return tab.pin != nil && tab.asleep ? nil : adapter(for: tab)
+        }
+        guard allowingPrivateFallback, tab.shy else { return nil }
         let last = visibleTabs(of: browser, for: context).max { $0.touched < $1.touched }
         return last.map(adapter(for:))
     }
@@ -2176,7 +2181,7 @@ final class Extensions: NSObject, ObservableObject {
         Extensions.clicked[id] = Date()
         Extensions.pressed[id] = Date()
         let activeBrowser = targetBrowser ?? browser
-        let tab = activeBrowser.flatMap { activeAdapter(of: $0, for: context) }
+        let tab = activeBrowser.flatMap { activeAdapter(of: $0, for: context, allowingPrivateFallback: false) }
         // "Runs on" a click: this tab's site, before the extension hears of it.
         if let page = tab?.tab { grantClick(context, on: page) }
         if let tab { context.userGesturePerformed(in: tab) }
@@ -2189,7 +2194,7 @@ final class Extensions: NSObject, ObservableObject {
         // A popup is opened here, straight away. Left to WebKit, it builds
         // a popup of its own first, and closing that one in favour of
         // Search's lost the new popup's first messages to its worker.
-        if context.action(for: tab)?.presentsPopup == true, let url = popupURL(for: context, in: activeBrowser) {
+        if context.action(for: tab)?.presentsPopup == true, let url = popupURL(for: context, active: tab) {
             ExtensionPopup.shared.show(url, for: context, from: anchor(for: id, in: activeBrowser), in: activeBrowser)
             return
         }
@@ -2241,8 +2246,12 @@ final class Extensions: NSObject, ObservableObject {
     /// The page the button's popup is now: one the extension set for this
     /// tab or for all of them, else its manifest's.
     private func popupURL(for context: WKWebExtensionContext, in targetBrowser: Browser? = nil) -> URL? {
+        let active = (targetBrowser ?? browser).flatMap { activeAdapter(of: $0, for: context) }
+        return popupURL(for: context, active: active)
+    }
+
+    private func popupURL(for context: WKWebExtensionContext, active: ExtensionTab?) -> URL? {
         let set = ExtensionShims.popups[context.uniqueIdentifier] ?? [:]
-        let active = targetBrowser.flatMap { activeAdapter(of: $0, for: context) } ?? activeAdapter(for: context)
         let path = active?.tab.flatMap { set[$0.id.uuidString] } ?? set["*"]
         guard let path else { return Extensions.popupURL(for: context) }
         guard !path.isEmpty else { return nil }
@@ -2645,7 +2654,7 @@ final class ExtensionTab: NSObject, WKWebExtensionTab {
     func close(for context: WKWebExtensionContext) async throws {
         try checkAccess(context)
         guard let tab else { return }
-        browser?.close(tab)
+        browser?.close(tab, wakingPins: false)
     }
 
     func takeSnapshot(using configuration: WKSnapshotConfiguration, for context: WKWebExtensionContext) async throws -> NSImage? {

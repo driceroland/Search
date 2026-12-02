@@ -29,20 +29,8 @@ def typed():
     return sv.cmd({"do": "sitesearch", "action": "state"})["typed"]
 
 
-def lone_blank():
-    """The window down to one empty tab: every other closed, then a page's
-    close leaves the new tab."""
-    st = sv.sp("state")
-    for id in [x["id"] for x in st["tabs"]][1:]:
-        sv.sp("closeTab", id=id)
-    st = sv.sp("state")
-    if not st["tabs"][0]["blank"]:
-        st = sv.sp("closeTab", id=st["tabs"][0]["id"])
-    return st
-
-
 def close_lone_blank(t, on):
-    st = lone_blank()
+    st = sv.sp("state")
     t.ok("one empty tab in the window", len(st["tabs"]) == 1 and st["tabs"][0]["blank"], st)
     blank = st["activeID"]
     sv.cmd({"do": "field", "text": "abc"})
@@ -60,7 +48,7 @@ def main():
     try:
         sv.setup(); sv.launch()
         close_lone_blank(t, on=False)
-        sv.quit(); sv.setup(**{"tabs.keepWindow": True}); sv.launch()
+        sv.quit(); sv.setup(**{"tabs.keepWindow": True, "tabs.newAfterLast": True}); sv.launch()
         close_lone_blank(t, on=True)
 
         # Only pins put down beside it (#1480): the same.
@@ -70,8 +58,8 @@ def main():
             sv.sp("closeTab", id=id)
         sv.cmd({"do": "select", "id": a})
         st = sv.sp("closeTab", id=a)
-        blank = st["activeID"]
-        t.ok("⌘W on the pin puts it down and leaves a new tab", blank != a and blank not in st["pins"], st)
+        t.ok("putting the pin down leaves no selected tab", not st["activeID"] and not loose(st), st)
+        blank = sv.sp("newTab")["resultID"]
         sv.cmd({"do": "field", "text": "abc"})
         st = sv.sp("closeTab", id=blank)
         t.ok("⌘W on it beside the pin put down keeps it on screen", st["activeID"] == blank, st)

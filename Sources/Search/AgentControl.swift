@@ -1196,7 +1196,7 @@ final class AgentControl: ObservableObject {
             case "close":
                 let tab = try self.tab(request, session, browser, .drive)
                 let handle = request["page"] as? String ?? ""
-                browser.close(tab)
+                browser.close(tab, wakingPins: false)
                 session.own.remove(tab.id)
                 session.forget(handle)
                 answer(["closed": handle])

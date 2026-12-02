@@ -7800,10 +7800,10 @@ enum ExtensionAuth {
         // The popup, when the answer came in one, goes with the flow's tab:
         // left behind, it would hold a redirect that never loads.
         watches.removeValue(forKey: id)?.invalidate()
-        if from.id != entry.tab { browser.close(from) }
+        if from.id != entry.tab { browser.close(from, wakingPins: false) }
         // The flow's tab, in whichever window it is now.
         for home in Browsers.all {
-            if let tab = home.tabs.first(where: { $0.id == entry.tab }) { home.close(tab) }
+            if let tab = home.tabs.first(where: { $0.id == entry.tab }) { home.close(tab, wakingPins: false) }
         }
         return true
     }

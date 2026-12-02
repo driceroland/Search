@@ -48,6 +48,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- The window buttons keep their native shape and shading in gray until the pointer reaches them.
+- Closing the last regular tab selects a pinned tab if one is available, or leaves the window empty when there are no tabs left. Putting away the last open pin leaves the pins available in the sidebar.
+
 - With Settings › Tabs › ⌘S makes the column icons only on, turning the switch off while ⌘S has the column as icons gives it back the layout chosen in Settings: the column stayed icons only, with no ⌘S left to bring the titles back. A layout chosen after ⌘S stays as chosen. `swift test --filter FoldIconsSwitchTests` Thanks [@OnurrUgur](https://github.com/OnurrUgur) ([#1885](https://github.com/driceroland/Search/pull/1885))
 - Music in a tab behind another goes on to the next song by itself: WebKit slows a hidden page's timers to one a second even while it plays, and a player that takes a few dozen timer hops between tracks (Spotify's web player, pinned and kept awake behind another tab) sat silent until you went back to it. A tab playing sound now keeps its timers at full pace, as Chrome does, until ten seconds after its sound stops; a quiet tab behind is slowed as before, and a hidden page still draws nothing. `python3 Tests/background_audio_timers.py` (idea 997)
 - Apps an extension talks to on your Mac (native messaging hosts, like 1Password's helper) no longer pile up: a host connected to an extension that hands its work to a process of its own and exits is now stopped with what it left running when its connection ends (a one-off message's host is still stopped alone, so a player or editor it opened stays open), and every host is stopped when Search quits, as in Chrome. `swift test --filter HostPipeTests`, `python3 Tests/native_host_reap.py`

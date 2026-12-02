@@ -6,9 +6,8 @@ worktree. With Settings › Tabs › Leave a new tab when the last tab closes,
 and only pins left beside it, the tab on screen closed leaves a new tab in
 its place, not a pin; the pins stay, and ⇧⌘T brings the page back. Closed
 in the background, it takes nothing from the pin on screen. With another
-ordinary tab left, the neighbour is picked as before. On unless turned off
-(26 Nov 2026, #1577); with the switch off,
-a pin is picked, as it always was.
+ordinary tab left, the neighbour is picked. Savannah picks a pin by default
+and leaves the window empty when there are no tabs left.
 """
 import sys
 from pathlib import Path
@@ -42,8 +41,14 @@ def only(*keep):
 def main():
     t = sv.T()
     try:
-        # On as it comes (26 Nov 2026, #1577): nothing set.
+        # Default: no setting saved.
         sv.setup(); sv.launch()
+        start = sv.sp("state")["activeID"]
+        sv.cmd({"do": "go", "id": start, "url": f"{sv.BASE}/only"})
+        st = sv.sp("close", id=start)
+        t.ok("closing a lone page leaves zero tabs", not st["tabs"] and not st["activeID"], st)
+        t.ok("the window stays open", len(sv.cmd({"do": "windows"})["windows"]) == 1)
+
         a = sv.page("a"); p = sv.page("p")
         sv.cmd({"do": "pin", "id": a}); sv.cmd({"do": "pin", "id": p})
         b = sv.page("b")
@@ -54,9 +59,8 @@ def main():
 
         # The case in the issue: ⌘W on the last ordinary tab.
         st = sv.sp("close", id=b)
-        now = active(st)
-        t.ok("a new tab is on screen, not a pin",
-             now is not None and st["activeID"] not in st["pins"] and now["blank"], st)
+        t.ok("the last viewed pin is on screen", st["activeID"] == p, st)
+        t.ok("no blank tab is made", not loose(st), st)
         t.ok("the pins are still there", sorted(st["pins"]) == sorted([a, p]), st["pins"])
         t.ok("b is gone", b not in [x["id"] for x in st["tabs"]], st["tabs"])
 
@@ -78,13 +82,15 @@ def main():
         t.ok("with another tab left, that one is picked", st["activeID"] == e, st)
         t.ok("and no new tab is made for it", loose(st) == [e], st["tabs"])
 
-        # The switch turned off: a pin is picked, as before.
-        sv.quit(); sv.setup(**{"tabs.newAfterLast": False}); sv.launch()
+        # An earlier choice to leave a new tab still applies.
+        sv.quit(); sv.setup(**{"tabs.newAfterLast": True}); sv.launch()
         a = sv.page("a"); sv.cmd({"do": "pin", "id": a})
         b = sv.page("b")
         only(b)
         st = sv.sp("close", id=b)
-        t.ok("switch off: the pin is picked, as before", st["activeID"] == a, st)
+        now = active(st)
+        t.ok("explicit preference: a new tab is on screen",
+             now is not None and st["activeID"] not in st["pins"] and now["blank"], st)
     finally:
         t.done(); sv.finish()
     sys.exit(1 if t.failed else 0)

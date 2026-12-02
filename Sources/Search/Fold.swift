@@ -1026,9 +1026,8 @@ struct Fold: View {
         }
     }
 
-    /// The title bar's own view holds the three buttons and the resting
-    /// circles drawn over them while the app is behind (see RestingLights),
-    /// so hiding it hides both, and hidden buttons take no clicks.
+    /// The title bar's own view holds the three buttons. Hiding it hides
+    /// the buttons and takes them out of hit testing.
     private func hideLights() {
         guard let bar = browser.window?.standardWindowButton(.closeButton)?.superview else { return }
         // In full screen the buttons are macOS's to show, in the bar that
