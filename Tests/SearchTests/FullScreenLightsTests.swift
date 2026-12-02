@@ -45,7 +45,9 @@ final class FullScreenLightsTests: XCTestCase {
         let row = SettingsIndex.item("window.lightsFullScreen")
         XCTAssertEqual(row?.advanced, true)
         XCTAssertEqual(row?.page, .appearance)
-        XCTAssertNil(row?.within, "on Appearance's Advanced itself: both layouts have the buttons")
+        // A line of The column, beside the card in full screen: no row of its
+        // own (SettingsIndexTests.testHalfAsLong). That row shows with either layout.
+        XCTAssertEqual(row?.within, "window.column")
         XCTAssertTrue(SettingsIndex.find("traffic lights full screen").contains { $0.id == "window.lightsFullScreen" })
     }
 
