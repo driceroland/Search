@@ -948,7 +948,8 @@ struct ContentView: View {
     /// shrinks to what is left beside them rather than lying under them.
     private var spreads: Bool { browser.spacesSpread && sidebar && browser.showsSpaces }
     private var columnRoom: CGFloat {
-        spreads ? SpacesSpread.width(browser.spaces.count, least: sideWidth, across: across) : sideWidth
+        spreads ? SpacesSpread.width(browser.spaces.count, least: sideWidth, across: across,
+                                     place: browser.spreadShows) : sideWidth
     }
 
     /// The page as a card on the window's ground: with the tabs down the
