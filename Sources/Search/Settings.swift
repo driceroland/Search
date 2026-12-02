@@ -1200,6 +1200,7 @@ struct SettingsPanel: View {
         case "pins.sameTab": Switch(on: $prefs.pinsSameTab)
         case "pins.list": Switch(on: $prefs.listsPins)
         case "pins.folderPeek": Switch(on: $prefs.pinFolderPeek)
+        case "pins.slash": Switch(on: $prefs.pinSlash)
         case "pins.commandNewTab": Switch(on: $prefs.pinCommandOpensTab)
         case "pins.linksNewTab": Switch(on: $prefs.pinLinksOpenTabs)
         case "pins.crossDeletes": Switch(on: $prefs.pinCrossDeletes)

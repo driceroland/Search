@@ -2666,6 +2666,22 @@ private struct SideRow: View, Equatable {
                             // A pinned row away from its page: the icon takes
                             // it back (PinIconHome).
                             .modifier(PinIconHome(browser: browser, tab: tab, enabled: interactive))
+                        // Away from its page, with Settings › Spaces & Pins › A
+                        // slash on a pinned row away from its page: a slash
+                        // between the icon, which is the way back, and where
+                        // the pin is now, as in Arc.
+                        if prefs.pinSlash, PinIconHome.wandered(tab) {
+                            Text("/")
+                                .font(.system(size: prefs.sideTitle + 3, weight: .bold))
+                                .foregroundStyle(colour.opacity(0.4))
+                                .fixedSize()
+                                // A point nearer the title: its first
+                                // letter brings a margin of its own, and
+                                // the slash leans away from it at the foot,
+                                // so even spacing read as wider on the right.
+                                .padding(.trailing, -1)
+                                .accessibilityHidden(true)
+                        }
                     }
                     if tab.bench, !tab.agent {
                         // A script's tab, not yours.

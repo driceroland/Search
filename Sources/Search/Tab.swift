@@ -959,8 +959,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// (Browser.grouped).
     static var membership: UInt64 = 0
     /// For a pin, the page it was pinned at: a double-click on it goes back
-    /// there (Browser.goHome).
-    var home: URL?
+    /// there (Browser.goHome). Said when it moves, and only then: a pinned
+    /// row draws itself by it (PinIconHome), and Replace Pinned Page with
+    /// Current URL, in this window or another, changes nothing else the
+    /// row watches.
+    var home: URL? {
+        willSet { if newValue != home { objectWillChange.send() } }
+    }
     /// For a pin, which of the pins it is, in every window (see Pins.swift).
     var pinID: UUID?
     /// For a pin, the title it is kept with in pins.json (PinDef.title), and

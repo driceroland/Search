@@ -733,6 +733,13 @@ enum SettingsIndex {
               keys: ["pins.folderPeek"],
               words: ["arc", "folder", "folded", "collapsed", "peek", "preview", "hover", "list", "pinned folder", "recent"],
               parent: "pins.list", advanced: true),
+        .init(id: "pins.slash", group: "pins", icon: "slash.circle",
+              title: "A slash on a pinned row away from its page",
+              detail: "Between its icon and its title, while the pin is somewhere else",
+              more: "As in Arc: follow a link in a pinned row, or type another address into it, and the row reads icon, /, then the page you are on, so a pin that has moved is told from one at home. Gone once the pin is back at its page, or once where it is becomes its page. Pinned rows only; the squares are unchanged.",
+              keys: ["pins.slash"],
+              words: ["arc", "slash", "pinned row", "pinned url", "away", "wandered", "navigated", "indicator", "separator"],
+              advanced: true, within: "pins.clicks"),
         .init(id: "pins.commandNewTab", group: "pins", icon: "command",
               title: "⌘-click on a pin opens a new tab",
               detail: "Opens a tab at the pin's site, or moves a wandered page to loose tabs",
@@ -1122,7 +1129,7 @@ enum SettingsIndex {
         case "window.glass.style": return prefs.glass && GlassStyle.liquidAvailable
         // With spaces on they are in the space's Colour…, beside its colour.
         case "window.glass.clear", "window.glass.grain": return prefs.glass && !prefs.usesSpaces
-        case "pins.folders": return prefs.sidebar && prefs.listsPins
+        case "pins.folders", "pins.slash": return prefs.sidebar && prefs.listsPins
         case "pins.folderPeek": return prefs.sidebar && prefs.listsPins && prefs.pinFolders
         case "sidebar.foldIcons", "sidebar.foldStays": return prefs.sidebar && !prefs.sideHides
         case "bookmarks.side": return prefs.sidebar && prefs.bookmarksBar
@@ -1177,7 +1184,7 @@ enum SettingsIndex {
         case "tabs.splitRow": return "Only with Drop a tab onto another to split them on"
         case "launcher.key", "launcher.inSearch": return "Only with the address field from any app on"
         case "bookmarks.side": return "Only with the bookmarks bar shown and the tabs down a side"
-        case "pins.folderPeek": return "Only with Pinned rows on"
+        case "pins.folderPeek", "pins.slash": return "Only with Pinned rows on"
         default: return "Only with the tabs down a side"
         }
     }
