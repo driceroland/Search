@@ -337,7 +337,11 @@ final class DevToolsPackages: ObservableObject {
         return Browsers.all.lazy.compactMap { $0.anyTab(for: web) }.first
     }
 
+    /// Tests only: a package taken as loaded and primary, without one
+    /// installed (DevToolsStageFocusTests).
+    var standIn: SearchDevToolsPlugin?
     var loadedPrimary: SearchDevToolsPlugin? {
+        if let standIn { return standIn }
         guard !loaded.isEmpty, let id = primary?.offer.id else { return nil }
         return loaded[id]
     }
@@ -771,45 +775,61 @@ struct DevToolsStage: ViewModifier {
     @ObservedObject var packages = DevToolsPackages.shared
 
     func body(content: Content) -> some View {
-        if let plugin = packages.loadedPrimary, let web = browser.active?.built {
+        // The page (the whole stage, with a new tab's field on it) keeps one
+        // place in the view tree whatever is around it. It was in one branch
+        // for a tab with a page and another for an empty tab, and one more
+        // with the panel docked: every ⌘T from a page then made the stage
+        // again, its field twice, and the one left standing was not the one
+        // asked for the keys (AddressField.shown), so neither ⌘T nor ⌘L gave
+        // them to it again until Search quit, in every window, from the first
+        // time the tools were opened (#1962). Only the package's loading
+        // changes the tree, once.
+        if let plugin = packages.loadedPrimary {
             let _ = packages.revision
-            let size = plugin.viewportSize(webView: web)?.sizeValue
-            let dock = plugin.dockView(webView: web)
-            let placement = dock == nil ? nil : plugin.dockPlacement(webView: web)
+            let web = browser.active?.built
+            let size = web.flatMap { plugin.viewportSize(webView: $0)?.sizeValue }
+            let dock = web.flatMap { plugin.dockView(webView: $0) }
+            let bar = web.flatMap { plugin.barView(webView: $0) }
+            let placement = dock == nil ? nil : web.flatMap { plugin.dockPlacement(webView: $0) }
             let edge = placement?["edge"] as? String ?? "right"
             let length = CGFloat((placement?["size"] as? NSNumber)?.doubleValue ?? 360)
             GeometryReader { room in
                 let across = edge == "bottom" ? room.size.height : room.size.width
                 // The page keeps a strip it can be dragged back from.
                 let docked = dock == nil ? 0 : min(max(length, 120), max(0, across - 80))
-                let page = VStack(spacing: 0) {
-                    if let bar = plugin.barView(webView: web) {
-                        Hosted(view: bar).frame(height: 32)
-                        Rectangle().fill(Palette.hairline).frame(height: 1)
+                let seam = DockSeam(vertical: edge == "bottom", sign: edge == "right" || edge == "bottom" ? -1 : 1,
+                                    length: docked, resizable: placement != nil) { value in
+                    if let web { plugin.setDockSize(value, webView: web) }
+                }
+                // One layout whichever edge: AnyLayout keeps its children,
+                // the page among them, when it changes.
+                let stack = edge == "bottom" ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                stack {
+                    if let dock, edge == "left" {
+                        Hosted(view: dock).frame(width: docked)
+                        seam
                     }
-                    GeometryReader { inner in
-                        let zoom = web.pageZoom
-                        let wanted = size.map { CGSize(width: min($0.width * zoom, inner.size.width), height: min($0.height * zoom, inner.size.height)) }
-                        content
-                            .frame(width: wanted?.width, height: wanted?.height)
-                            .frame(width: inner.size.width, height: inner.size.height)
+                    VStack(spacing: 0) {
+                        if let bar {
+                            Hosted(view: bar).frame(height: 32)
+                            Rectangle().fill(Palette.hairline).frame(height: 1)
+                        }
+                        GeometryReader { inner in
+                            let zoom = web?.pageZoom ?? 1
+                            let wanted = size.map { CGSize(width: min($0.width * zoom, inner.size.width), height: min($0.height * zoom, inner.size.height)) }
+                            content
+                                .frame(width: wanted?.width, height: wanted?.height)
+                                .frame(width: inner.size.width, height: inner.size.height)
+                        }
                     }
                     .background(size == nil ? .clear : Palette.frame)
-                }
-                Group {
-                    if let dock {
-                        let seam = DockSeam(vertical: edge == "bottom", sign: edge == "right" || edge == "bottom" ? -1 : 1,
-                                            length: docked, resizable: placement != nil) { plugin.setDockSize($0, webView: web) }
-                        switch edge {
-                        case "bottom":
-                            VStack(spacing: 0) { page; seam; Hosted(view: dock).frame(height: docked) }
-                        case "left":
-                            HStack(spacing: 0) { Hosted(view: dock).frame(width: docked); seam; page }
-                        default:
-                            HStack(spacing: 0) { page; seam; Hosted(view: dock).frame(width: docked) }
+                    if let dock, edge != "left" {
+                        seam
+                        if edge == "bottom" {
+                            Hosted(view: dock).frame(height: docked)
+                        } else {
+                            Hosted(view: dock).frame(width: docked)
                         }
-                    } else {
-                        page
                     }
                 }
                 .frame(width: room.size.width, height: room.size.height)
