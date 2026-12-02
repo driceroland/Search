@@ -67,7 +67,6 @@ struct SearchApp: App {
         // windows.json (see Windows.swift).
         Window("Search", id: Browsers.sceneID) {
             SceneRoot(slot: SceneSlot.shared)
-                .frame(minWidth: 640, minHeight: 420)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 780)
@@ -658,7 +657,6 @@ struct ContentView: View {
     @State private var held = WeakWindow()
     private var window: NSWindow? { held.window }
     @State private var resting: RestingLights?
-    @State private var reveal: FullScreenReveal?
     /// The room the page leaves for the column and the strip, set without
     /// animation (see `make(room:after:)`); nil only before the window is up.
     @State private var room: CGSize?
@@ -1256,13 +1254,17 @@ struct ContentView: View {
         ZStack {
             WindowSetup(ready: setUp)
             if let tab = browser.active {
+                // Not the window a view leaving it (Browsers.rehost)
+                // was in: its name and its Handoff are the next browser's.
+                let window = browser.window === window ? window : nil
                 WindowTitle(tab: tab, window: window).id(tab.id)
                 Handoff(tab: tab, prefs: browser.prefs, window: window).id(tab.id)
             }
         }
         // With no tab in front, nothing stays offered from the last one.
         .onChange(of: browser.activeID) { _, id in
-            if id == nil, let window { Handoff.offer(nil, in: window) }
+            // Not from a window this view is leaving (Browsers.rehost).
+            if id == nil, let window, browser.window === window { Handoff.offer(nil, in: window) }
         }
     }
 
@@ -1397,7 +1399,7 @@ struct ContentView: View {
                 SecureInput.scheduleRelease()
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
-                if let window, (note.object as? NSWindow) === window {
+                if ours(note) != nil {
                     Browsers.becameKey(browser)
                     browser.windowReturned()
                 }
@@ -1419,18 +1421,18 @@ struct ContentView: View {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { note in
-                if let window, (note.object as? NSWindow) === window { browser.fullScreen = true; reveal?.entering(); resting?.isHidden = true }
+                if let window = ours(note) { browser.fullScreen = true; FullScreenReveal.of(window, browser: browser).entering(); resting?.isHidden = true }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
-                if let window, (note.object as? NSWindow) === window { browser.fullScreen = false; reveal?.leaving() }
+                if let window = ours(note) { browser.fullScreen = false; FullScreenReveal.of(window, browser: browser).leaving() }
             }
             // And as it is once there, or back: a way in that macOS gave up
             // on half way says so only by where the window ends up.
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
-                if let window, (note.object as? NSWindow) === window { browser.fullScreen = window.styleMask.contains(.fullScreen) }
+                if let window = ours(note) { browser.fullScreen = window.styleMask.contains(.fullScreen) }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
-                if let window, (note.object as? NSWindow) === window { browser.fullScreen = window.styleMask.contains(.fullScreen) }
+                if let window = ours(note) { browser.fullScreen = window.styleMask.contains(.fullScreen) }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 resting?.isHidden = true
@@ -1476,6 +1478,9 @@ struct ContentView: View {
             guard !browser.fieldShowing, browser.editingTab == nil else { return }
             // Search's own pages have no web view to hand the keys to.
             guard browser.active?.page == nil, let web = browser.active?.web, let window = web.window else { return }
+            // Not in a window a trade gave the other browser (Browsers.rehost):
+            // its keys are that one's. Any other, WebKit's full screen too, still.
+            if Browsers.tradedAway(window, from: browser) { return }
             if let responder = window.firstResponder as? NSView,
                responder === web || responder.isDescendant(of: web) { return }
             window.makeFirstResponder(web)
@@ -1625,13 +1630,17 @@ struct ContentView: View {
               let titlebar = close.superview
         else { return }
 
-        let view = resting ?? RestingLights()
+        // The circles of the window this view is in now: one moved here by
+        // a trade (Browsers.rehost) finds those the other browser's view put
+        // there, and its own are the other window's, which taken along
+        // would leave that title bar without them.
+        let view = titlebar.subviews.lazy.compactMap { $0 as? RestingLights }.first ?? RestingLights()
         if view.superview !== titlebar {
             view.frame = titlebar.bounds
             view.autoresizingMask = [.width, .height]
             titlebar.addSubview(view, positioned: .above, relativeTo: nil)
-            resting = view
         }
+        if resting !== view { resting = view }
         view.spots = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
             .compactMap { window.standardWindowButton($0) }
             .map { $0.convert($0.bounds, to: view) }
@@ -1641,9 +1650,20 @@ struct ContentView: View {
     /// The window, once there is one: held, dressed, and named for the page
     /// in front so its name doesn't wait for the next change.
     private func setUp(_ window: NSWindow) {
+        // A view in a window that is another browser's by now (a trade,
+        // Browsers.rehost, moved it on again before this turn came) dresses
+        // nothing there: dressed for it a tucked one, it went out of sight.
+        // Asked of the window rather than of browser.window, which can still
+        // be a closed window's when SwiftUI brings its own back anew.
+        if Browsers.tradedAway(window, from: browser) { return }
         held.window = window
         dress(window)
         if let tab = browser.active { WindowTitle.set(tab, in: window) }
+        // Again for a view a trade moved here (Browsers.rehost): its onAppear
+        // came in the window it left. Safe in any window: each is harmless twice.
+        watchKeys()
+        browser.askFocus()
+        handBack()
     }
 
     private func dress(_ window: NSWindow) {
@@ -1679,9 +1699,11 @@ struct ContentView: View {
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         // A window put back in full screen is so before any notice says it.
-        browser.fullScreen = window.styleMask.contains(.fullScreen)
-        if reveal == nil { reveal = FullScreenReveal(window: window, browser: browser) }
-        if browser.fullScreen { reveal?.entering() }
+        // Not a tucked one's: its browser keeps the layout of the window on
+        // screen, which it comes into at once (OneWindow.fitTucked, rehost).
+        if !browser.tucked { browser.fullScreen = window.styleMask.contains(.fullScreen) }
+        let reveal = FullScreenReveal.of(window, browser: browser)
+        if window.styleMask.contains(.fullScreen) { reveal.entering() }
         browser.paintGround(window)
         WindowCorners.set(window, square: browser.squareCorners, animated: false)
         // The strip does the dragging, so the page underneath can't be grabbed
@@ -1749,7 +1771,7 @@ struct ContentView: View {
                 // A click in this window means a close is no longer the last
                 // thing done (Browser.lastClose). On the way down, so the
                 // close a click on a tab's cross makes, on the way up, is.
-                guard let window, event.window === window else { return event }
+                guard let window = ownWindow, event.window === window else { return event }
                 Browser.lastClose = nil
                 Browser.lastMove = nil
                 // Where a download a click starts sets off from (DownloadFlight).
@@ -1896,6 +1918,22 @@ struct ContentView: View {
         keyHooks[id] = nil
     }
 
+    /// The window a notice is about, if it is this view's and still its
+    /// browser's: a view whose browser traded windows (Browsers.rehost)
+    /// can hear one more before it goes, about a window that now holds the
+    /// other browser, which it would mark full screen or bring forward.
+    private func ours(_ note: Notification) -> NSWindow? {
+        guard let window, (note.object as? NSWindow) === window, browser.window === window else { return nil }
+        return window
+    }
+
+    /// This view's window while it is still its browser's: not one a trade
+    /// (Browsers.rehost) gave the other browser before setUp has heard.
+    private var ownWindow: NSWindow? {
+        guard let window, browser.window === window else { return nil }
+        return window
+    }
+
     /// Whether a key is this window's to act on.
     private func mine(_ event: NSEvent) -> Bool {
         if let window = event.window, let owner = Browsers.browser(for: window) {
@@ -1903,7 +1941,7 @@ struct ContentView: View {
             // behind takes their keys. Not `acting`, which is the popup
             // itself once it has opened in front (#1146), so no monitor took
             // them and Escape left its camera question up.
-            return owner.isPopup ? ContentView.popupKeys === browser : window === self.window
+            return owner.isPopup ? ContentView.popupKeys === browser : window === ownWindow
         }
         return Browsers.acting === browser
     }
@@ -2611,14 +2649,35 @@ private struct UpdateMenuItem: View {
 }
 
 /// SwiftUI's window, around whichever browser it holds now (see SceneSlot):
-/// a fresh one, laid out afresh, when the old one went with its window.
+/// the slot's own AppKit view, whose browsers' views a trade moves in and
+/// out (Browsers.rehost). No smaller than a browser can be laid out in.
 struct SceneRoot: View {
-    @ObservedObject var slot: SceneSlot
+    let slot: SceneSlot
 
     var body: some View {
-        ContentView(browser: slot.browser)
-            .id(ObjectIdentifier(slot.browser))
+        Slot(slot: slot)
+            .ignoresSafeArea()
+            .frame(minWidth: 640, minHeight: 420)
             .onAppear { Browsers.restoreOnce() }
+    }
+
+    /// A view of its own around the one slot: SwiftUI making its window
+    /// again tears the old one's views down, and the slot itself, handed
+    /// over, could be taken out of the new window by then.
+    private struct Slot: NSViewRepresentable {
+        let slot: SceneSlot
+
+        func makeNSView(context: Context) -> NSView {
+            // At the slot's own size, never zero: the browser's live view
+            // inside would lay itself out at nothing before SwiftUI sizes it.
+            let view = NSView(frame: NSRect(origin: .zero, size: slot.frame.size))
+            slot.frame = view.bounds
+            slot.autoresizingMask = [.width, .height]
+            view.addSubview(slot)
+            return view
+        }
+
+        func updateNSView(_ view: NSView, context: Context) {}
     }
 }
 

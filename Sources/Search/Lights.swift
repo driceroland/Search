@@ -38,7 +38,18 @@ final class Lights: NSObject {
         // A freed window's entry goes, and with it the one a new window at
         // the same address would otherwise be taken for.
         kept = kept.filter { $0.value.window != nil }
-        guard kept[ObjectIdentifier(window)] == nil else { return }
+        // A window kept again has been given to another browser (the profiles
+        // trading windows in full screen), so the lights follow the new
+        // closures. The instance stays: its spacing was measured from AppKit's
+        // own layout, which ours has since moved.
+        if let lights = kept[ObjectIdentifier(window)] {
+            lights.centreX = centreX
+            lights.vertical = vertical
+            lights.drop = drop
+            lights.moved = moved
+            lights.place()
+            return
+        }
         kept[ObjectIdentifier(window)] = Lights(window, centreX: centreX, vertical: vertical, drop: drop, moved: moved)
     }
 
@@ -55,10 +66,10 @@ final class Lights: NSObject {
     }
 
     private weak var window: NSWindow?
-    private let moved: () -> Void
-    private let centreX: (NSWindow) -> CGFloat
-    private let vertical: (NSWindow) -> Bool
-    private let drop: (NSWindow) -> CGFloat
+    private var moved: () -> Void
+    private var centreX: (NSWindow) -> CGFloat
+    private var vertical: (NSWindow) -> Bool
+    private var drop: (NSWindow) -> CGFloat
     private var placing = false
     /// A move heard while placing, to be looked at once the pass is over.
     /// Most are the pass's own, so a look follows nearly every pass that

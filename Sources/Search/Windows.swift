@@ -76,18 +76,95 @@ final class Front: ObservableObject {
     }
 }
 
+/// One browser's live view: made once, with its window or the first time
+/// a window shows the browser, and from then on moved, never made again,
+/// when the browser trades windows (Browsers.rehost). Rebuilt, it laid
+/// itself out afresh, favicons and all, at the moment a switch began.
+final class BrowserView: NSHostingView<ContentView> {
+    var browser: Browser { rootView.browser }
+
+    required init(rootView: ContentView) {
+        super.init(rootView: rootView)
+        // Its window's slot sizes it, filling it; the window's least size
+        // is the slot's (see Browsers.open, SceneRoot).
+        sizingOptions = []
+        autoresizingMask = [.width, .height]
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+/// What a browser window shows: the live view of the browser it holds,
+/// and for a turn after a trade in full screen (see Browsers.rehost), the
+/// one leaving, hidden, over it. Each window `open` makes has one as its
+/// content view; SwiftUI's shows its own (SceneSlot) through SceneRoot. A
+/// window keeps its slot, and only the views in it move.
+@MainActor
+class WindowSlot: NSView {
+    private(set) var browser: Browser
+    /// Each browser's view here, bottom to top. Empty while the browser
+    /// this slot holds is still leaving another window, hidden there for a
+    /// turn: its web views can be in one view only.
+    var shown: [BrowserView] { subviews.compactMap { $0 as? BrowserView } }
+    /// The last step of a trade here still to come, if one is: the leaving
+    /// view's move to the window out of sight (Browsers.rehost).
+    fileprivate var move: (() -> Void)?
+
+    init(_ browser: Browser) {
+        self.browser = browser
+        super.init(frame: NSRect(x: 0, y: 0, width: 640, height: 420))
+        put(BrowserView(rootView: ContentView(browser: browser)))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// The trade's move still to come here, if one is, done at once: its
+    /// leaving view where it was going.
+    func endMove() { move?() }
+
+    /// `browser` held from now on, drawn at once: its view here if it has
+    /// one, or a fresh one.
+    func hold(_ browser: Browser) {
+        endMove()
+        let view = shown.first { $0.browser === browser } ?? BrowserView(rootView: ContentView(browser: browser))
+        take(browser)
+        for other in shown where other !== view { other.removeFromSuperview() }
+        if view.superview !== self { put(view) }
+    }
+
+    /// The one place `browser` changes, for the scene's to follow.
+    fileprivate func take(_ browser: Browser) {
+        self.browser = browser
+    }
+
+    /// `browser`'s view, taken out of here to go elsewhere; made now if it
+    /// has none here yet.
+    fileprivate func give(_ browser: Browser) -> BrowserView {
+        let view = shown.first { $0.browser === browser } ?? BrowserView(rootView: ContentView(browser: browser))
+        view.removeFromSuperview()
+        return view
+    }
+
+    /// `view` filling this slot: on top, or under `below`.
+    fileprivate func put(_ view: BrowserView, below: NSView? = nil) {
+        view.frame = bounds
+        addSubview(view, positioned: below == nil ? .above : .below, relativeTo: below)
+    }
+}
+
 /// The browser in SwiftUI's own window. Closed while other windows stay
 /// open, that window's tabs go (⇧⌘T brings them back) and the scene, opened
 /// again, comes with a fresh browser rather than the old one.
 @MainActor
-final class SceneSlot: ObservableObject {
+final class SceneSlot: WindowSlot {
     static let shared = SceneSlot()
-    @Published private(set) var browser: Browser
 
     private init() {
         let browser = Browser()
         browser.inScene = true
-        self.browser = browser
+        super.init(browser)
         Browsers.register(browser)
     }
 
@@ -96,7 +173,17 @@ final class SceneSlot: ObservableObject {
     func refresh() {
         let fresh = Browser(record: WindowRecord(space: Browsers.front?.spaceID ?? Space.firstID))
         fresh.inScene = true
-        browser = fresh
+        hold(fresh)
+    }
+
+    /// `browser` the scene's from now on, in place of the one there, which
+    /// goes on in a window made for it (see Browsers.rehost).
+    override fileprivate func take(_ browser: Browser) {
+        if browser !== self.browser {
+            self.browser.inScene = false
+            browser.inScene = true
+        }
+        super.take(browser)
     }
 }
 
@@ -138,6 +225,12 @@ enum Browsers {
     static func browser(for window: NSWindow?) -> Browser? {
         guard let window else { return nil }
         return all.first { $0.window === window }
+    }
+
+    /// Whether `window` holds a browser other than `mine` by now: a trade
+    /// (rehost) gave it away after a view of `mine` was put in it.
+    static func tradedAway(_ window: NSWindow, from mine: Browser) -> Bool {
+        browser(for: window).map { $0 !== mine } ?? false
     }
 
     /// A window of ours came to the front.
@@ -280,6 +373,7 @@ enum Browsers {
                 return
             }
             browser.tucked = false
+            browser.fullScreen = browser.window?.styleMask.contains(.fullScreen) ?? false
             // Out of sight on its own (see outOfSight): a window like any
             // other from now on.
             browser.window?.isExcludedFromWindowsMenu = false
@@ -366,19 +460,117 @@ enum Browsers {
         return made
     }
 
+    /// What a window made here holds for `browser`: a slot showing its
+    /// ContentView, or a popup's own view, no smaller than it can be laid
+    /// out in.
+    static func host(for browser: Browser) -> NSView {
+        if browser.isPopup {
+            let view = NSHostingView(rootView: PopupWindowView(browser: browser).frame(minWidth: 200, minHeight: 150))
+            view.sizingOptions = [.minSize]
+            return view
+        }
+        return WindowSlot(browser)
+    }
+
+    /// The slot of a browser window: one `open` made, or SwiftUI's.
+    static func slot(of window: NSWindow) -> WindowSlot? {
+        if let slot = window.contentView as? WindowSlot { return slot }
+        return window === SceneSlot.shared.browser.window ? SceneSlot.shared : nil
+    }
+
+    /// `next` and `current` trade windows, each window staying where it is,
+    /// as it is: how one profile's window takes another's place in full
+    /// screen, where ordering one in and the other out would leave a
+    /// full-screen space behind (idea 670). Tucked, merged and folded are
+    /// the browsers' own, and bring's to set; the Window menu, the window's.
+    /// The caller swaps tucked in the same turn: a moved view's dress
+    /// orders a tucked browser's window out, and the one on screen must not be.
+    /// Reached only through bring (discard's included).
+    ///
+    /// Each browser's own view moves, never made again (BrowserView). The
+    /// window on screen shows the coming one at once, as the swap out of
+    /// full screen does: anything slower shows the leaving profile's tabs
+    /// over the coming one's rows as they slide in. The leaving view is
+    /// hidden in the same turn and goes to the window out of sight on the
+    /// next, once the frame is drawn: the move, measured once at about
+    /// 55–114 ms of main-thread work, never holds the switch up. A move
+    /// still to come is done at once first.
+    static func rehost(_ next: Browser, over current: Browser) {
+        guard next !== current else { return }
+        guard let there = current.window, let here = next.window,
+              let onScreen = slot(of: there), let behind = slot(of: here) else {
+            assertionFailure("rehost needs both browsers in windows")
+            return
+        }
+        onScreen.endMove()
+        behind.endMove()
+        let scene = SceneSlot.shared.browser.window
+        // Each one's key monitor compares events to the window its view was
+        // in, which now holds the other browser: gone, and watched again as
+        // each moved view sets itself up in its new window (ContentView.setUp).
+        ContentView.forget(next)
+        ContentView.forget(current)
+        for (browser, window) in [(next, there), (current, here)] {
+            // Now, not a turn later as WindowSetup would: bring and
+            // becameKey look for each browser in its new window at once.
+            browser.window = window
+            // Nothing offered from the other profile's page: the moved view's
+            // Handoff offers again only if this browser has a tab in front.
+            Handoff.offer(nil, in: window)
+            // SwiftUI's window is SwiftUI's to keep, never one of `frames`.
+            frames[ObjectIdentifier(browser)] = window === scene ? nil : window
+        }
+        // The window out of sight at the size of the one on screen first:
+        // each view goes on at the size it had, never laid out again. The
+        // one coming laid out for full screen too, before it is put in: laid
+        // out as a window, it changed size once dressed there, after the
+        // switch. The one leaving keeps its own (dress leaves a tucked one's).
+        OneWindow.fit(here, to: there)
+        next.fullScreen = there.styleMask.contains(.fullScreen)
+        let coming = behind.give(next)
+        behind.take(current)
+        onScreen.take(next)
+        // The one leaving stays where it is, hidden, until its move: taken
+        // out and put back, a hosting view appears again, and current's
+        // view took the keyboard and its key monitor back in a window that
+        // is next's by now.
+        guard let leaving = onScreen.shown.first(where: { $0.browser === current }) else {
+            // Nothing of current's on screen to hide (its view not made
+            // there yet): both at once.
+            let leaving = onScreen.give(current)
+            onScreen.put(coming)
+            behind.put(leaving)
+            return
+        }
+        // Under the one leaving, laid out now at its size, never shown
+        // blank or at another size; the one leaving hidden over it, so the
+        // next frame shows the coming one alone.
+        onScreen.put(coming, below: leaving)
+        coming.layoutSubtreeIfNeeded()
+        leaving.isHidden = true
+        // On screen now: from an event, the next turn's move came before the commit.
+        CATransaction.flush()
+        var over = false
+        let end = {
+            guard !over else { return }
+            over = true
+            onScreen.move = nil
+            behind.move = nil
+            leaving.removeFromSuperview()
+            // Never left hidden: the tucked window would show blank on the next switch.
+            leaving.isHidden = false
+            // Closed meanwhile (a deleted profile's): its view goes nowhere.
+            if all.contains(where: { $0 === current }) { behind.put(leaving) }
+        }
+        onScreen.move = end
+        behind.move = end
+        DispatchQueue.main.async { end() }
+    }
+
     /// A window around `browser`, made here rather than by SwiftUI.
     static func open(_ browser: Browser, frame: NSRect?, foreground: Bool = true) {
         let popup = browser.isPopup
-        let host: NSView
-        if popup {
-            let view = NSHostingView(rootView: PopupWindowView(browser: browser).frame(minWidth: 200, minHeight: 150))
-            view.sizingOptions = [.minSize]
-            host = view
-        } else {
-            let view = NSHostingView(rootView: ContentView(browser: browser).frame(minWidth: 640, minHeight: 420))
-            view.sizingOptions = [.minSize]
-            host = view
-        }
+        let host = Self.host(for: browser)
         // A new window from one in full screen: in full screen of its own,
         // in a Space of its own, as Safari and Chrome do — sized as a window
         // for when it leaves full screen, not as the screen.
@@ -397,6 +589,9 @@ enum Browsers {
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
         window.contentView = host
+        // No smaller than a browser can be laid out in: its slot fills the
+        // window whatever its size (SceneRoot sets the scene's).
+        if !popup { window.contentMinSize = NSSize(width: 640, height: 420) }
         if popup {
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
@@ -612,6 +807,11 @@ enum Browsers {
             if closed.count > 10 { closed.removeFirst(closed.count - 10) }
         }
         all.removeAll { $0 === browser }
+        // Its window's own frame, kept while fitted, goes with it.
+        browser.window.map(OneWindow.dropOwnFrame)
+        // A trade's move still to come through its window is done now: with
+        // the browser out of `all`, a view of its leaving goes nowhere.
+        browser.window.flatMap(slot(of:))?.endMove()
         // Its tabs in small windows (Open in Small Window) stay open: another
         // window of the profile keeps them, and writes them down now.
         if let heir = all.first(where: { $0.isOpen && $0.regularWindow && $0.profileID == browser.profileID }) {
@@ -639,6 +839,9 @@ enum Browsers {
         // The one on screen of a merged window: another of it takes its place.
         if !browser.tucked, let heir = OneWindow.siblings(of: browser).first(where: \.tucked) {
             bring(heir, over: browser)
+            // Traded in full screen (rehost): the move done now, nothing
+            // pending of a browser whose tabs are about to go.
+            heir.window.flatMap(slot(of:))?.endMove()
         }
         let window = browser.window
         retire(browser, remembered: false)
@@ -680,7 +883,8 @@ enum Browsers {
         record.sharedPinOwner = browser.prefs.reusesSharedPins
             ? browser.sharedPinOwner : nil
         record.space = browser.spaceID
-        if let window = browser.window { record.frame = NSStringFromRect(window.frame) }
+        // Its own frame, never the full-screen size a fit gave it meanwhile.
+        if let window = browser.window { record.frame = NSStringFromRect(OneWindow.ownFrame(of: window)) }
         if rows { record.rows = browser.allRows(keeping: keeping) }
         record.merge = browser.mergeID
         record.tucked = browser.tucked ? true : nil
@@ -808,11 +1012,31 @@ enum Browsers {
         for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
             watching.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
                 MainActor.assumeIsolated {
-                    guard browser(for: note.object as? NSWindow) != nil else { return }
+                    let window = note.object as? NSWindow
+                    guard let browser = browser(for: window) else { return }
                     saveSoon()
+                    // A live resize (a split's divider dragged) fits once it ends.
+                    if name == NSWindow.didResizeNotification, window?.inLiveResize == false { OneWindow.fitTucked(around: browser) }
                 }
             })
         }
+        // Once in full screen, the tucked windows at its size (OneWindow.fit),
+        // and again once a live resize of it ends; once out of it, back at
+        // their own.
+        for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didEndLiveResizeNotification] {
+            watching.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+                MainActor.assumeIsolated {
+                    guard let browser = browser(for: note.object as? NSWindow) else { return }
+                    OneWindow.fitTucked(around: browser)
+                }
+            })
+        }
+        watching.append(NotificationCenter.default.addObserver(forName: NSWindow.didExitFullScreenNotification, object: nil, queue: .main) { note in
+            MainActor.assumeIsolated {
+                guard let browser = browser(for: note.object as? NSWindow) else { return }
+                OneWindow.unfitTucked(around: browser)
+            }
+        })
         watching.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
             MainActor.assumeIsolated {
                 guard let window = note.object as? NSWindow else { return }

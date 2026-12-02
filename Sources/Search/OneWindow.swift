@@ -4,15 +4,21 @@ import SwiftUI
 // Profiles in one window (idea 419; #726, #459): off unless turned on in
 // Settings › Spaces & Pins, and only with more than one profile.
 //
-// A window still belongs to one profile for its whole life (Profiles.swift):
-// its pages never end up under another profile's sign-ins. So choosing a
-// space of another profile doesn't change the window's profile. That
-// profile's window takes this one's place instead — the same frame on the
-// same screen, full screen if this one was, its column folded or not as
-// this one's — and this one is ordered out, kept as it is, its pages
-// loaded: coming back is instant and nothing reloads. Together they are
-// one merged window: one of them on screen, the others tucked behind it,
-// out of Mission Control, ⌘` and the Window menu, as if there were one.
+// Each profile still has a window of its own (Profiles.swift): its pages
+// never end up under another profile's sign-ins. So choosing a space of
+// another profile doesn't change the window's profile. That profile's
+// window takes this one's place instead — the same frame on the same
+// screen, its column folded or not as this one's — and this one is
+// ordered out, kept as it is, its pages loaded: coming back is instant
+// and nothing reloads. In full screen it is the browsers that move
+// instead: the window on screen stays, in full screen, and the two
+// profiles trade windows, each browser with its pages as they were —
+// still two windows, never two profiles in one. Ordered out in full
+// screen, a window leaves its full-screen space behind (idea 670), and
+// taking it out of full screen first animated every switch. Together
+// they are one merged window: one of them on screen, the others tucked
+// behind it, out of Mission Control, ⌘` and the Window menu, as if there
+// were one.
 //
 // Closing the one on screen closes the merged window: the tucked ones go
 // with it, and ⇧⌘T brings them back together. The last window closed is
@@ -65,8 +71,74 @@ enum OneWindow {
     static func untuck(_ browser: Browser) {
         browser.tucked = false
         guard let window = browser.window else { return }
+        // Out at its own size and layout, not the full-screen ones a fit gave it.
+        unfit(window)
+        browser.fullScreen = window.styleMask.contains(.fullScreen)
         window.isExcludedFromWindowsMenu = false
         if !(Store.testing && NSApp.isHidden) { onActiveSpace(window, after: nil) { window.orderFront(nil) } }
+    }
+
+    /// Each window `fit` changed, by the frame it had of its own before:
+    /// put back once out of full screen (unfitTucked), and what is written
+    /// down and cascaded from meanwhile (ownFrame). Kept from the first
+    /// fit only; dropped once the window is brought in (place) or closed.
+    private static var ownFrames: [ObjectIdentifier: NSRect] = [:]
+
+    /// `window`, out of sight, at the content size of `onScreen`'s: a merged
+    /// window's tucked ones kept at its size in full screen, so a trade
+    /// (Browsers.rehost) moves each live view on at the size it had —
+    /// relaid out at another, its web view and all, the first frame jolted.
+    /// Never ordered in, never one in full screen; its top left stays
+    /// where it was.
+    static func fit(_ window: NSWindow, to onScreen: NSWindow) {
+        guard window !== onScreen, !window.styleMask.contains(.fullScreen), let size = onScreen.contentView?.frame.size,
+              let content = window.contentView?.frame.size, content != size else { return }
+        let id = ObjectIdentifier(window)
+        if ownFrames[id] == nil { ownFrames[id] = window.frame }
+        var frame = window.frame
+        frame.origin.y += frame.height
+        frame.size.width += size.width - content.width
+        frame.size.height += size.height - content.height
+        frame.origin.y -= frame.height
+        window.setFrame(frame, display: false)
+    }
+
+    /// Every tucked window of `browser`'s merged window at its size, while
+    /// it is on screen in full screen: once there, and as it changes size.
+    static func fitTucked(around browser: Browser) {
+        guard !browser.tucked, let window = browser.window, window.styleMask.contains(.fullScreen) else { return }
+        for sibling in siblings(of: browser) where sibling.tucked {
+            guard let tucked = sibling.window, !tucked.styleMask.contains(.fullScreen) else { continue }
+            fit(tucked, to: window)
+            // Its layout the full-screen one it will come into.
+            sibling.fullScreen = true
+        }
+    }
+
+    /// Out of full screen: every tucked window of `browser`'s merged window
+    /// back at its own frame, as it was before any fit.
+    static func unfitTucked(around browser: Browser) {
+        for sibling in siblings(of: browser) where sibling.tucked {
+            guard let window = sibling.window else { continue }
+            unfit(window)
+            sibling.fullScreen = window.styleMask.contains(.fullScreen)
+        }
+    }
+
+    /// `window` back at the frame it had before `fit`, if fit changed it.
+    static func unfit(_ window: NSWindow) {
+        guard let frame = ownFrames.removeValue(forKey: ObjectIdentifier(window)) else { return }
+        window.setFrame(frame, display: false)
+    }
+
+    /// `window`'s own frame: the one it had before a fit, while fitted.
+    static func ownFrame(of window: NSWindow) -> NSRect {
+        ownFrames[ObjectIdentifier(window)] ?? window.frame
+    }
+
+    /// `window` no longer fitted: brought in at another's frame, or closed.
+    static func dropOwnFrame(_ window: NSWindow) {
+        ownFrames[ObjectIdentifier(window)] = nil
     }
 
     /// `show` orders `window` in on the desktop (macOS Space) you are
@@ -101,21 +173,27 @@ enum OneWindow {
     }
 
     /// The windows' side of a profile switch (Browsers.bring): `window`
-    /// takes `old`'s place, at its frame, full screen if `old` was, and
-    /// `old` goes out of sight. `leaving`: `old`'s browser is still the one
-    /// tucked away; `coming`: `window`'s is still the one on screen — both
-    /// asked again once macOS has finished a turn into or out of full
-    /// screen, since another switch may have come meanwhile.
+    /// takes `old`'s place, at its frame, and `old` goes out of sight.
+    /// `leaving`: `old`'s browser is still the one tucked away; `coming`:
+    /// `window`'s is still the one on screen — both asked again once macOS
+    /// has finished a turn into or out of full screen, since another
+    /// switch may have come meanwhile.
     ///
     /// A window is never ordered out in full screen: it would keep its
     /// full-screen space, black in Mission Control, and a swipe went from
-    /// one profile's to the next as windows apart (idea 670). The one
-    /// leaving comes out of full screen first, on screen, and the one coming
-    /// goes into it in its place: one full-screen space.
-    static func swap(_ window: NSWindow, over old: NSWindow?, leaving: @escaping () -> Bool, coming: @escaping () -> Bool) {
+    /// one profile's to the next as windows apart (idea 670). So with `old`
+    /// in full screen nothing is ordered in or out: `rehost` trades the
+    /// browsers between the two windows (Browsers.rehost), and `old` stays
+    /// on screen, in full screen, with `window`'s browser in it — no
+    /// animation, no second full-screen space. Without `rehost`, the
+    /// fallback: the one leaving comes out of full screen first, on
+    /// screen, and the one coming goes into it in its place, macOS's
+    /// animation both ways.
+    static func swap(_ window: NSWindow, over old: NSWindow?, leaving: @escaping () -> Bool, coming: @escaping () -> Bool, rehost: (() -> Void)? = nil) {
         guard let old, old.styleMask.contains(.fullScreen) else {
             return place(window, over: old, full: false, leaving: leaving)
         }
+        if let rehost { return rehost() }
         FullScreenTurn.after(old, entering: false) {
             // Switched back meanwhile: it stays, out of full screen.
             guard leaving() else { return }
@@ -129,6 +207,8 @@ enum OneWindow {
     /// into full screen; a window still in it (from before idea 670) comes
     /// out of it otherwise.
     private static func place(_ window: NSWindow, over old: NSWindow?, full: Bool, leaving: @escaping () -> Bool) {
+        // At old's frame from now on, not the one it had before a fit.
+        dropOwnFrame(window)
         let isFull = window.styleMask.contains(.fullScreen)
         if let old, !isFull { window.setFrame(old.frame, display: false) }
         // On the desktop `old` is on, not the one `window` was last on.
@@ -224,15 +304,25 @@ extension Browsers {
             return
         }
         let old = current.window
+        let probe = Store.testing && NSApp.isHidden
+        // In full screen the browsers trade windows (OneWindow.swap): `old`
+        // stays on screen, next's from now on, in the Window menu.
+        let trade = !probe && old?.styleMask.contains(.fullScreen) == true
+        // Out of full screen, in at its own window's layout: never a
+        // full-screen one kept from while it was tucked (no room left for
+        // the title bar). A trade lays it out for full screen (rehost).
+        if !trade { next.fullScreen = window.styleMask.contains(.fullScreen) }
+        let (onScreen, behind) = trade ? (old, window) : (window, old)
         window.animationBehavior = .none
-        window.isExcludedFromWindowsMenu = false
+        onScreen?.isExcludedFromWindowsMenu = false
         old?.animationBehavior = .none
-        old?.isExcludedFromWindowsMenu = true
-        if Store.testing && NSApp.isHidden {
+        behind?.isExcludedFromWindowsMenu = true
+        if probe {
             // A hidden probe: nothing is ordered in (see show), only out.
             old?.orderOut(nil)
         } else {
-            OneWindow.swap(window, over: old, leaving: { current.tucked }, coming: { !next.tucked })
+            OneWindow.swap(window, over: old, leaving: { current.tucked }, coming: { !next.tucked },
+                           rehost: trade ? { rehost(next, over: current) } : nil)
         }
         becameKey(next)
         save()
@@ -247,6 +337,8 @@ extension Browsers {
                 browser.tucked = false
                 continue
             }
+            // From its own frame, not the full-screen size a fit gave it.
+            OneWindow.unfit(window)
             window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: window.frame.minX, y: window.frame.maxY)))
             OneWindow.untuck(browser)
         }

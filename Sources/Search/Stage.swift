@@ -977,8 +977,10 @@ struct WindowSetup: NSViewRepresentable {
             super.viewDidMoveToWindow()
             guard let window else { return }
             // The window is still being put together at this point; anything
-            // set now gets overwritten a moment later.
-            DispatchQueue.main.async { self.ready(window) }
+            // set now gets overwritten a moment later. Only if the view is
+            // still in it then: a window traded away again in the meantime
+            // (Browsers.rehost) belongs to another browser's view by now.
+            DispatchQueue.main.async { if self.window === window { self.ready(window) } }
         }
     }
 }

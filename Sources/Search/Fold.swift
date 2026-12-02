@@ -728,6 +728,9 @@ struct Fold: View {
         // A column folded for good is folded before there is a window to
         // hide the lights of; they go once there is one.
         .background(WindowSetup { window in
+            // Not a window a trade (Browsers.rehost) has given the other
+            // browser since: its buttons and pointer are that one's.
+            if Browsers.tradedAway(window, from: browser) { return }
             window.standardWindowButton(.closeButton)?.superview?.isHidden = lightsOff && !window.styleMask.contains(.fullScreen)
             pointer.window = window
             watch()

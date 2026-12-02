@@ -113,4 +113,18 @@ final class LightsTests: XCTestCase {
 
         XCTAssertEqual(Bench.lights(of: window), placed, "the three are back where Lights put them")
     }
+
+    /// A window kept again, as when the profiles trade windows in full
+    /// screen: the lights follow the second keep's closures.
+    func testKeepAgainRebindsTheWindow() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        Lights.keep(window, centreX: { _ in 100 }, moved: {})
+        Lights.keep(window, centreX: { _ in 300 }, moved: {})
+        Lights.refresh(window)
+        let close = try XCTUnwrap(window.standardWindowButton(.closeButton))
+        XCTAssertEqual(close.frame.midX, 300, accuracy: 1, "the second keep's centre wins")
+    }
 }

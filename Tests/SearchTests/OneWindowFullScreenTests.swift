@@ -66,6 +66,17 @@ final class OneWindowFullScreenTests: XCTestCase {
         XCTAssertTrue(next.shown && next.full)
     }
 
+    func testInFullScreenTheBrowsersTradeWindows() {
+        let old = Stand(true, full: true), next = Stand(false)
+        var traded = 0
+        OneWindow.swap(next, over: old, leaving: { true }, coming: { true }, rehost: { traded += 1 })
+        XCTAssertEqual(traded, 1)
+        XCTAssertTrue(old.turns.isEmpty && next.turns.isEmpty, "no full-screen animation")
+        XCTAssertTrue(old.shown && old.full, "the full-screen window stays")
+        XCTAssertFalse(next.shown, "the other stays out of sight")
+        XCTAssertFalse(old.outWhileFull)
+    }
+
     func testTheOneLeavingWaitsForItsTurnToEnd() {
         let old = Stand(true, full: true), next = Stand(false)
         old.holding = true
