@@ -3255,6 +3255,13 @@ final class PageView: WKWebView {
 
     var draftFrames: [WKFrameInfo] = []
 
+    /// The page's document is in, WebKit's DOMContentLoaded: from here on
+    /// the page is there to read, and what it still loads is its images,
+    /// scripts and trackers. The loading line ends here, rather than waiting
+    /// on them a third of the way along (LoadingLine). Set by the navigation
+    /// delegate; watched, so `dynamic`.
+    @objc dynamic var documentIn = false
+
     /// In the room off every screen (PageRoom), and seen there.
     private var inRoom = false
 

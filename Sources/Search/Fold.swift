@@ -1479,8 +1479,11 @@ final class FoldCover: NSView {
 /// Settings › The column folded away › A loading line (idea 269): with the
 /// tabs out of sight nothing said a page was coming, since the ring is on
 /// its tab. A hairline along the page's top, as far as WebKit says the page
-/// has come, only while it is loading. Drawn by a layer watching the view,
-/// so the page's progress never makes SwiftUI lay anything out again.
+/// has come, only until its document is in (PageView.documentIn): WebKit's
+/// own measure sits at a third from the document's arrival until its last
+/// image or tracker, and a page already there to read read as stuck. Drawn
+/// by a layer watching the view, so the page's progress never makes SwiftUI
+/// lay anything out again.
 struct LoadingLine: NSViewRepresentable {
     let web: WKWebView?
 
@@ -1517,13 +1520,21 @@ struct LoadingLine: NSViewRepresentable {
             web = next
             guard let next else { show(false, 0, animated: false); return }
             let changed: (WKWebView) -> Void = { [weak self] web in
-                MainActor.assumeIsolated { self?.show(web.isLoading, web.estimatedProgress, animated: true) }
+                MainActor.assumeIsolated { self?.show(Self.loading(web), web.estimatedProgress, animated: true) }
             }
             watched = [
                 next.observe(\.estimatedProgress, options: [.new]) { web, _ in changed(web) },
                 next.observe(\.isLoading, options: [.new]) { web, _ in changed(web) },
             ]
-            show(next.isLoading, next.estimatedProgress, animated: false)
+            if let page = next as? PageView {
+                watched.append(page.observe(\.documentIn, options: [.new]) { web, _ in changed(web) })
+            }
+            show(Self.loading(next), next.estimatedProgress, animated: false)
+        }
+
+        /// Loading, as far as the line goes: until the document is in.
+        private static func loading(_ web: WKWebView) -> Bool {
+            web.isLoading && (web as? PageView)?.documentIn != true
         }
 
         override func layout() {
@@ -1533,6 +1544,9 @@ struct LoadingLine: NSViewRepresentable {
 
         private func show(_ loading: Bool, _ progress: Double, animated: Bool) {
             let was = shown
+            // Already stopped: the page's progress goes on after its document
+            // is in, and must not cut the line's run to the end short.
+            if !loading, !was, animated { return }
             fraction = loading ? max(0.08, progress) : (was ? 1 : 0)
             shown = loading
             CATransaction.begin()
