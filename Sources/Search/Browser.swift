@@ -11130,7 +11130,9 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // has the devices named before Meet lists them (MeetPiP.page).
         // Anywhere else, "prompt": WebKit names no device before the page
         // has one, and a blank list read as none (idea 1440).
-        case true?: completionHandler(MeetPiP.applies(webView.url) ? .grant : .prompt)
+        // Meet's own origin only, in Meet's tab: a frame of another site
+        // inside Meet's page hears "prompt" as it would anywhere else.
+        case true?: completionHandler(MeetPiP.grants(page: webView.url, asker: site) ? .grant : .prompt)
         case nil: completionHandler(.prompt)
         }
     }

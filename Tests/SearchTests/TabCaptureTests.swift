@@ -178,6 +178,22 @@ final class TabCaptureTests: XCTestCase {
         XCTAssertEqual(offStates, ["prompt", "prompt"])
     }
 
+    /// Only Meet's own origin on Meet's page: a frame of another site in
+    /// Meet, or Meet's origin framed elsewhere, is not "granted".
+    func testMeetGrantIsForMeetsOwnOriginOnItsPage() {
+        let wasOn = MeetPiP.on
+        MeetPiP.on = true
+        defer { MeetPiP.on = wasOn }
+        let meet = URL(string: "https://meet.google.com/abc-defg-hij")
+        XCTAssertTrue(MeetPiP.grants(page: meet, asker: "https://meet.google.com"))
+        XCTAssertFalse(MeetPiP.grants(page: meet, asker: "https://example.com"))
+        XCTAssertFalse(MeetPiP.grants(page: meet, asker: "https://meet.google.com.example.com"))
+        XCTAssertFalse(MeetPiP.grants(page: meet, asker: "http://meet.google.com"))
+        XCTAssertFalse(MeetPiP.grants(page: URL(string: "https://example.com/"), asker: "https://meet.google.com"))
+        MeetPiP.on = false
+        XCTAssertFalse(MeetPiP.grants(page: meet, asker: "https://meet.google.com"))
+    }
+
     /// A refusal stays a refusal: still no device, nothing called granted.
     func testRememberedRefusalStaysRefused() async throws {
         browser.setSitePermission(false, kind: .cameraAndMicrophone, origin: "http://localhost")

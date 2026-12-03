@@ -69,6 +69,11 @@ try:
         subprocess.run(["defaults", "write", sv.SUITE, f"capture.{sv.BASE}|{kind}", "-bool", "true"])
     sv.launch()
 
+    # Meet's home page holds no call: nothing is taken to name the devices.
+    home = sv.sp("open", url=f"{sv.BASE}/")["resultID"]; time.sleep(0.7)
+    q = states(home)
+    t.ok("Meet's home page: 'granted', but no device taken to name them", q == {"camera": "granted", "microphone": "granted", "named": False}, q)
+
     meet = sv.page("meet")
     q = states(meet)
     t.ok("Meet, always allowed both: 'granted' for both, and its list of devices named before it asks", q == {"camera": "granted", "microphone": "granted", "named": True}, q)
