@@ -129,8 +129,11 @@ struct ApplePairingCard: View {
                 .strokeBorder(Palette.hairline, lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.14), radius: 22, y: 8)
-        .offset(x: pairing.spot.minX, y: pairing.spot.maxY + 6)
+        // Measured inside the offset, so where it is drawn, not laid out:
+        // measured after it, the host took clicks at the page's corner and
+        // a click on the card went to the page.
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(FromTopLeft<ApplePairingCard>.space)) }) { onFrame?($0) }
+        .offset(x: pairing.spot.minX, y: pairing.spot.maxY + 6)
         .onExitCommand { browser.endApplePairing(paired: false) }
         .onAppear { if apple.state == .code { typing = true } }
         .onChange(of: apple.state) { _, state in
@@ -167,49 +170,65 @@ struct ApplePairingCard: View {
 
 /// The box the six-digit code goes in: as wide as the words above it, the
 /// digits large and in two threes, as the Passwords window shows them, so
-/// what is typed reads against what is shown at a glance. Only digits go
-/// in; the sixth sends the code.
+/// what is typed reads against what is shown at a glance. The digits are
+/// drawn here, the places still to fill as faint zeros, with no caret; a
+/// field nobody sees takes the keys, so only digits ever land and a click
+/// anywhere on the box gives it the keys again. The sixth digit sends.
 struct PairingCodeField: View {
     @Binding var code: String
     var checking: Bool
     var focus: FocusState<Bool>.Binding
     var send: () -> Void
+    /// What the unseen field holds: put back to the digits at once, so a
+    /// letter never stays in it to be deleted later.
+    @State private var typed = ""
 
     var body: some View {
         ZStack {
-            // Drawn behind, not as the field's prompt: AppKit sets a prompt
-            // at the left whatever the field's alignment.
-            if code.isEmpty {
-                Text("000 000").foregroundStyle(Palette.faint)
-            }
-            TextField("", text: grouped)
+            TextField("", text: $typed)
                 .textFieldStyle(.plain)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Palette.ink)
                 .focused(focus)
                 .disabled(checking)
                 .onSubmit(send)
+                .opacity(0)
+                .accessibilityHidden(true)
+            shown
+                .font(.system(size: 24, design: .monospaced))
+                .accessibilityHidden(true)
         }
-        .font(.system(size: 24, design: .monospaced))
         .frame(maxWidth: .infinity)
         .padding(.vertical, 7)
         .background(Palette.wash, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            // With no caret, the edge says the box has the keys.
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(focus.wrappedValue && !checking ? 0.7 : 0), lineWidth: 1.5)
+        )
         .opacity(checking ? 0.6 : 1)
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .onTapGesture { if !checking { focus.wrappedValue = true } }
+        .accessibilityElement()
         .accessibilityLabel("Verification code")
+        .accessibilityValue(code.isEmpty ? "Empty" : code.map(String.init).joined(separator: " "))
+        .onChange(of: typed) { _, now in
+            let digits = String(now.filter { $0.isASCII && $0.isNumber }.prefix(6))
+            if digits != now { typed = digits }
+            if digits != code { code = digits }
+        }
         .onChange(of: code) { _, digits in
+            if typed != digits { typed = digits }
             if digits.count == 6 { send() }
         }
     }
 
-    /// The code as shown, with a space after the third digit; what is typed
-    /// keeps its digits alone, six at most.
-    private var grouped: Binding<String> {
-        Binding(
-            get: { code.count > 3 ? code.prefix(3) + " " + code.dropFirst(3) : code },
-            set: { typed in
-                let digits = String(typed.filter { $0.isASCII && $0.isNumber }.prefix(6))
-                if digits != code { code = digits }
-            }
-        )
+    /// The typed digits in ink, the rest as faint zeros, a space after the third.
+    private var shown: Text {
+        let all = Array(code.prefix(6)) + Array(repeating: Character("0"), count: max(0, 6 - code.count))
+        var ink = Text(""), faint = Text("")
+        for (at, digit) in all.enumerated() {
+            let piece = at == 3 ? " \(digit)" : String(digit)
+            if at < code.count { ink = ink + Text(piece) } else { faint = faint + Text(piece) }
+        }
+        return ink.foregroundColor(Palette.ink) + faint.foregroundColor(Palette.faint)
     }
 }
