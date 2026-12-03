@@ -51,6 +51,15 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
+    func testFullURLSettingIsFindableByAddressAndProtocol() {
+        let row = SettingsIndex.item("address.shown")
+        XCTAssertEqual(row?.title, "Always show the full URL")
+        XCTAssertEqual(row?.group, "window")
+        for word in ["full URL", "address bar", "HTTPS", "protocol"] {
+            XCTAssertTrue(SettingsIndex.find(word).contains { $0.id == "address.shown" }, word)
+        }
+    }
+
     func testOldSectionNames() {
         XCTAssertEqual(SettingsPanel.Page.named("shortcuts"), .keyboard)
         XCTAssertEqual(SettingsPanel.Page.named("downloads"), .general)
