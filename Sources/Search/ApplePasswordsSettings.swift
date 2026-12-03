@@ -173,7 +173,8 @@ struct ApplePairingCard: View {
 /// what is typed reads against what is shown at a glance. The digits are
 /// drawn here, the places still to fill as faint zeros, with no caret; a
 /// field nobody sees takes the keys, so only digits ever land and a click
-/// anywhere on the box gives it the keys again. The sixth digit sends.
+/// anywhere on the box gives it the keys again. The sixth digit sends, a
+/// moment after it shows.
 struct PairingCodeField: View {
     @Binding var code: String
     var checking: Bool
@@ -217,7 +218,14 @@ struct PairingCodeField: View {
         }
         .onChange(of: code) { _, digits in
             if typed != digits { typed = digits }
-            if digits.count == 6 { send() }
+        }
+        // The sixth digit is seen before the card goes: sent 200ms after it,
+        // and not at all if it is taken back meanwhile (the task is
+        // cancelled as the code changes).
+        .task(id: code) {
+            guard code.count == 6 else { return }
+            try? await Task.sleep(for: .milliseconds(200))
+            if !Task.isCancelled, code.count == 6 { send() }
         }
     }
 
