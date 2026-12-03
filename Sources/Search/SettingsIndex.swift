@@ -202,6 +202,9 @@ enum SettingsIndex {
               more: "Search watches the folder your Mac saves screenshots to (the Desktop, unless you chose another in ⇧⌘5 › Options) and lists each new one as it lands. Nothing already there is listed, the files stay where they are, and nothing leaves your Mac. macOS may ask once whether Search can see that folder.",
               keys: [Screenshots.key],
               words: ["screenshot", "screen shot", "capture", "library", "arc", "desktop", "drag", "upload", "image"], advanced: true, within: "downloads.extras"),
+        .init(id: "downloads.icons", group: "downloads", icon: "finder",
+              title: "Icons for Show in Finder and Remove", detail: "A finished download's buttons as a Finder icon and a red ✕",
+              keys: ["downloads.icons"], words: ["show in finder", "remove", "icon", "icons", "x", "cross", "delete", "buttons", "symbols"], advanced: true),
         .init(id: "downloads.open", group: "downloads", icon: "tray.and.arrow.down",
               title: "Open Downloads", detail: "From its button, ⇧⌘J and History › Downloads",
               more: "In a tab, as the side panel's card floating by the downloads button, or in the side panel beside the page.",
@@ -1500,6 +1503,9 @@ extension SettingsIndex {
         case "sidebar.slides":
             guard let on = value as? Bool else { return false }
             prefs.slidesColumn = on
+        case "downloads.icons":
+            guard let on = value as? Bool else { return false }
+            prefs.downloadIcons = on
         case "sidebar.floating":
             guard let on = value as? Bool else { return false }
             prefs.floatingColumn = on

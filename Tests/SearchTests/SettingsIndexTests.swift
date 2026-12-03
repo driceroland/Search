@@ -441,4 +441,24 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertTrue(Preferences().floatingColumn)
         XCTAssertTrue(browser.columnFloats, "Folded sidebar floats as a rounded card in Edge to edge mode when enabled")
     }
+
+    func testDownloadIconsAreOffByDefaultAndFindable() {
+        let saved = Store.settings.object(forKey: "downloads.icons")
+        defer { Store.settings.set(saved, forKey: "downloads.icons") }
+        Store.settings.removeObject(forKey: "downloads.icons")
+
+        let prefs = Preferences()
+        XCTAssertFalse(prefs.downloadIcons, "Show in Finder and Remove keep their words unless asked")
+        XCTAssertNil(Store.settings.object(forKey: "downloads.icons"))
+
+        let row = SettingsIndex.item("downloads.icons")
+        XCTAssertEqual(row?.page, .general)
+        XCTAssertEqual(row?.advanced, true)
+        XCTAssertTrue(SettingsIndex.find("show in finder icon").contains { $0.id == "downloads.icons" })
+        XCTAssertTrue(SettingsIndex.find("remove x").contains { $0.id == "downloads.icons" })
+
+        XCTAssertTrue(SettingsIndex.apply("downloads.icons", true, to: prefs))
+        XCTAssertTrue(prefs.downloadIcons)
+        XCTAssertTrue(Preferences().downloadIcons, "kept across launches")
+    }
 }
