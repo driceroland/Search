@@ -105,6 +105,8 @@ enum FolderPeek {
         let rect = window.convertToScreen(view.convert(view.bounds, to: nil))
         let onRight = browser.prefs.sidePosition == .right
         var origin = NSPoint(x: onRight ? rect.minX - 6 - size.width : rect.maxX + 6, y: rect.maxY - size.height + 6)
+        // Tabs along the top have no column: the list hangs below the heading.
+        if !browser.prefs.sidebar { origin = NSPoint(x: rect.minX, y: rect.minY - 6 - size.height) }
         if let visible = window.screen?.visibleFrame {
             origin.y = max(visible.minY + 4, min(origin.y, visible.maxY - size.height - 4))
             origin.x = max(visible.minX + 4, min(origin.x, visible.maxX - size.width - 4))

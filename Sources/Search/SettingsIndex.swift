@@ -732,10 +732,10 @@ enum SettingsIndex {
               title: "Clicks on pins", detail: "⌘-click opens a tab, and links from a pin open beside it",
               kind: .wide, advanced: true),
         .init(id: "pins.folderPeek", group: "pins", icon: "folder.badge.questionmark",
-              title: "Peek into folded folders", detail: "Rest the pointer on a folded folder for a list of its pages",
-              more: "After half a second, a small list beside the column shows the pages in the folder itself, not in the folders inside it, the one opened last at the top and any not opened yet after them, in the folder's order. A click opens one and the folder stays folded. Live folders are left out.",
+              title: "Peek into folded folders and groups", detail: "Rest the pointer on a folded folder or tab group for a list of its pages",
+              more: "After half a second, a small list beside the column shows the pages in the folder itself, not in the folders inside it, the one opened last at the top and any not opened yet after them, in the folder's order. A click opens one and the folder stays folded. Live folders are left out. A folded tab group's heading does the same, listing the group's tabs, below the heading when the tabs are along the top.",
               keys: ["pins.folderPeek"],
-              words: ["arc", "folder", "folded", "collapsed", "peek", "preview", "hover", "list", "pinned folder", "recent"],
+              words: ["arc", "folder", "folded", "collapsed", "peek", "preview", "hover", "list", "pinned folder", "recent", "tab group", "group"],
               parent: "pins.list", advanced: true),
         .init(id: "pins.slash", group: "pins", icon: "slash.circle",
               title: "A slash on a pinned row away from its page",
@@ -1147,7 +1147,7 @@ enum SettingsIndex {
         // With spaces on they are in the space's Colour…, beside its colour.
         case "window.glass.clear", "window.glass.grain": return prefs.glass && !prefs.usesSpaces
         case "pins.folders", "pins.slash": return prefs.sidebar && prefs.listsPins
-        case "pins.folderPeek": return prefs.sidebar && prefs.listsPins && prefs.pinFolders
+        case "pins.folderPeek": return prefs.sidebar || prefs.usesTabGroups
         case "sidebar.foldIcons", "sidebar.foldStays": return prefs.sidebar && !prefs.sideHides
         case "bookmarks.side": return prefs.sidebar && prefs.bookmarksBar
         // Icons only: on the bar above the page or in the column alike.
@@ -1202,7 +1202,8 @@ enum SettingsIndex {
         case "tabs.splitRow": return "Only with Drop a tab onto another to split them on"
         case "launcher.key", "launcher.inSearch": return "Only with the address field from any app on"
         case "bookmarks.side": return "Only with the bookmarks bar shown and the tabs down a side"
-        case "pins.folderPeek", "pins.slash": return "Only with Pinned rows on"
+        case "pins.folderPeek": return "Only with the tabs down a side or tab groups on"
+        case "pins.slash": return "Only with Pinned rows on"
         default: return "Only with the tabs down a side"
         }
     }
