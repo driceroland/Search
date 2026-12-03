@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// A look into a folded pin folder (#1585): rest the pointer on its heading
+// A look into a folded pin folder or tab group (#1585): rest the pointer on its heading
 // and a small list beside the column shows the folder's own pages, the one
 // looked at last first (PinTree.peek). A click on one goes to it as its row
 // would, and the folder stays folded, the page under its heading as the
@@ -63,10 +63,11 @@ enum FolderPeek {
     /// once the list is up, it is the click on one of its rows.
     static func refusal(_ id: UUID, in browser: Browser, opening: Bool = true) -> String? {
         if !browser.prefs.pinFolderPeek { return "off" }
-        guard let folder = browser.pinFolders.first(where: { $0.id == id }), folder.collapsed, !folder.isLive
-        else { return "not a folded folder" }
-        if browser.editingPinFolder == id { return "being renamed" }
-        if browser.folderPeek(id).isEmpty { return "no pages" }
+        let foldedFolder = browser.pinFolders.first { $0.id == id }.map { $0.collapsed && !$0.isLive } ?? false
+        let foldedGroup = browser.tabGroups.first { $0.id == id }?.collapsed ?? false
+        guard foldedFolder || foldedGroup else { return "not a folded folder" }
+        if browser.editingPinFolder == id || browser.editingGroupID == id { return "being renamed" }
+        if pages(id, in: browser).isEmpty { return "no pages" }
         if browser.folded && !browser.peeking { return "column away" }
         if opening, NSEvent.pressedMouseButtons != 0 { return "a button is down" }
         guard let window = browser.window, window.isVisible, window.isKeyWindow, NSApp.isActive else {
@@ -75,11 +76,16 @@ enum FolderPeek {
         return nil
     }
 
+    /// A pin folder's pages, or else a tab group's.
+    static func pages(_ id: UUID, in browser: Browser) -> [Tab] {
+        browser.pinFolders.contains { $0.id == id } ? browser.folderPeek(id) : browser.groupPeek(id)
+    }
+
     private static func show(_ id: UUID, view: NSView, in browser: Browser) {
         guard refusal(id, in: browser) == nil, let window = view.window, window === browser.window else { return }
         hide()
-        let tabs = browser.folderPeek(id)
-        let name = browser.pinFolders.first { $0.id == id }?.name ?? ""
+        let tabs = pages(id, in: browser)
+        let name = browser.pinFolders.first { $0.id == id }?.name ?? browser.tabGroups.first { $0.id == id }?.name ?? ""
         let host = Host(rootView: AnyView(FolderPeekList(browser: browser, name: name, pages: tabs)))
         let size = host.fittingSize
         host.frame = NSRect(origin: .zero, size: size)
@@ -129,7 +135,7 @@ enum FolderPeek {
         let work = DispatchWorkItem {
             MainActor.assumeIsolated {
                 guard let panel, let browser, let folder else { return hide() }
-                guard refusal(folder, in: browser, opening: false) == nil, browser.folderPeek(folder).map(\.id) == pages
+                guard refusal(folder, in: browser, opening: false) == nil, pages(folder, in: browser).map(\.id) == pages
                 else { return hide() }
                 let pointer = NSEvent.mouseLocation
                 let now = ProcessInfo.processInfo.systemUptime
@@ -262,5 +268,22 @@ private struct FolderPeekRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tab.label)
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+extension Browser {
+    /// A folded tab group's pages as its peek lists them, the one looked at
+    /// last first, as folderPeek does. None while the peek is off, with no
+    /// sidebar, or for a group that is open or gone.
+    func groupPeek(_ id: UUID) -> [Tab] {
+        guard prefs.pinFolderPeek, prefs.sidebar, tabGroups.first(where: { $0.id == id })?.collapsed == true else { return [] }
+        let members = tabs.filter { $0.groupID == id }
+        let visible = visibleTabIDs
+        let now = Date()
+        let order = PinTree.lookedFirst(members.map { tab in
+            (tab.id, visible.contains(tab.id) ? now : (tab.looked ? tab.touched : nil))
+        })
+        let byID = Dictionary(members.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return order.compactMap { byID[$0] }
     }
 }
