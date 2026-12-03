@@ -46,6 +46,19 @@ final class GroupPeekTests: XCTestCase {
         XCTAssertEqual(PinTree.lookedFirst([(a, t), (b, nil), (c, t.addingTimeInterval(60)), (d, nil), (e, t)]), [c, a, e, b, d])
     }
 
+    func testAFoldedGroupPeeksWithTabsOnTop() throws {
+        let browser = makeBrowser()
+        browser.prefs.sidebar = false
+        browser.prefs.pinFolderPeek = true
+        let tabs = Array(browser.tabs.suffix(2))
+        let group = browser.addTabGroup(containing: tabs[0])
+        browser.editingGroupID = nil
+        browser.move(tabs[1], toGroup: group)
+        browser.toggleTabGroup(group)
+        XCTAssertEqual(Set(browser.groupPeek(group).map(\.id)), Set(tabs.map(\.id)))
+        XCTAssertEqual(FolderPeek.refusal(group, in: browser), "window not in front")
+    }
+
     func testAFoldedGroupsPeek() throws {
         let browser = makeBrowser()
         let tabs = Array(browser.tabs.suffix(3))

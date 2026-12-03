@@ -275,10 +275,11 @@ private struct FolderPeekRow: View {
 
 extension Browser {
     /// A folded tab group's pages as its peek lists them, the one looked at
-    /// last first, as folderPeek does. None while the peek is off, with no
-    /// sidebar, or for a group that is open or gone.
+    /// last first, as folderPeek does. None while the peek is off, or for a
+    /// group that is open or gone. With the tabs on top it lists too: the
+    /// list hangs below the heading.
     func groupPeek(_ id: UUID) -> [Tab] {
-        guard prefs.pinFolderPeek, prefs.sidebar, tabGroups.first(where: { $0.id == id })?.collapsed == true else { return [] }
+        guard prefs.pinFolderPeek, tabGroups.first(where: { $0.id == id })?.collapsed == true else { return [] }
         let members = tabs.filter { $0.groupID == id }
         let visible = visibleTabIDs
         let now = Date()
