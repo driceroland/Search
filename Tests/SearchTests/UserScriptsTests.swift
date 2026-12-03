@@ -297,6 +297,26 @@ final class UserScriptsTests: XCTestCase {
         XCTAssertEqual(store.skipped.count, 1)
     }
 
+    /// The list loads in the background, so tabs restored at launch may arm
+    /// before it is there: the first scan's end is announced (Browser re-arms
+    /// every tab on it, for its next load, never reloading a page), with the
+    /// scripts already in place when it fires.
+    func testFirstScanAnnouncesItselfOnceTheScriptsAreThere() async throws {
+        let folder = tempDir.appendingPathComponent("Scripts", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try "// ==UserScript==\n// @match https://example.com/*\n// ==/UserScript==\n".write(
+            to: folder.appendingPathComponent("a.js"), atomically: true, encoding: .utf8)
+        let store = UserScripts(folder: folder)
+        var seen: [Int] = []
+        let watch = store.changed.sink { seen.append(store.loaded.count) }
+        defer { watch.cancel() }
+        store.on = true
+        XCTAssertTrue(store.loaded.isEmpty, "read in the background")
+        try await wait { !seen.isEmpty }
+        XCTAssertEqual(seen, [1], "announced once, after the scan, with the script loaded")
+        XCTAssertEqual(store.scripts(for: URL(string: "https://example.com/")).count, 1)
+    }
+
     func testPreferenceOffByDefaultAndFindableInSettings() {
         let key = "sites.scripts"
         let saved = Store.settings.object(forKey: key)
@@ -325,5 +345,13 @@ final class UserScriptsTests: XCTestCase {
         XCTAssertTrue(prefs.userScripts)
         XCTAssertTrue(UserScripts.shared.on)
         XCTAssertTrue(Preferences().userScripts)
+    }
+
+    private func wait(_ condition: () -> Bool) async throws {
+        for _ in 0..<500 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Timed out waiting for the scripts folder")
     }
 }
