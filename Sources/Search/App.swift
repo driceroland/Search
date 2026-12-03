@@ -5,7 +5,16 @@ import Combine
 // A window, a row of titles, and a field. Typing an address gets you a page;
 // there is nothing else to learn and nothing else to press.
 
+/// Where the program starts: as the keeper of a pairing with Apple Passwords
+/// (AppleKeeper.swift), before anything of the app is made, or as Search.
 @main
+enum Start {
+    static func main() {
+        if #available(macOS 15.4, *) { AppleKeeper.runIfAsked() }
+        SearchApp.main()
+    }
+}
+
 struct SearchApp: App {
     /// The window in front's browser, for the menus (see Windows.swift).
     @StateObject private var front = Front.shared

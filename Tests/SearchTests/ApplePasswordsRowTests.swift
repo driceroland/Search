@@ -76,7 +76,6 @@ final class ApplePasswordsRowTests: XCTestCase {
 
 /// A helper macOS stops the instant it starts (a launch constraint): the
 /// first message still goes into the pipe, then its output closes.
-@MainActor
 private final class KilledHelper: AppleLink {
     var onMessage: (([String: Any]) -> Void)?
     var onEnd: (() -> Void)?
@@ -86,7 +85,6 @@ private final class KilledHelper: AppleLink {
 }
 
 /// A helper that runs but never answers.
-@MainActor
 private final class SlowHelper: AppleLink {
     var onMessage: (([String: Any]) -> Void)?
     var onEnd: (() -> Void)?

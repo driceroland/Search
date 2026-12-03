@@ -1239,6 +1239,15 @@ struct SettingsPanel: View {
         case "passwords.fill.prove": Switch(on: $prefs.asksBeforeFilling)
         case "passkeys": Switch(on: $prefs.passkeys)
         case "passwords.apple": Switch(on: $prefs.applePasswords)
+        case "passwords.apple.keep":
+            Picker("", selection: $prefs.appleKeep) {
+                ForEach(AppleKeep.allCases) { keep in
+                    Text(keep.title).tag(keep)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
         // Turned on, macOS is asked whether Search may read Contacts; a no,
         // or no card of yours, leaves it off and says why.
         case "contacts.fill":
