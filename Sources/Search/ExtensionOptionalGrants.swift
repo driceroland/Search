@@ -70,14 +70,32 @@ enum ExtensionOptionalGrants {
         let saved = kept(id, in: defaults)
         let required = Set(found.requestedPermissions.map(\.rawValue))
         let optional = Set(found.optionalPermissions.map(\.rawValue))
-        for name in optionalOnly(saved.permissions, required: required, optional: optional) {
+        let names = optionalOnly(saved.permissions, required: required, optional: optional)
+        let patterns = optionalOnly(saved.origins.compactMap { try? WKWebExtension.MatchPattern(string: $0) },
+                                    required: found.allRequestedMatchPatterns, optional: found.optionalPermissionMatchPatterns)
+        // What this version no longer names as optional is struck off, so a
+        // later version naming it again asks again rather than finding an
+        // old yes.
+        let still = Kept(permissions: names, origins: patterns.map(\.string))
+        if Set(still.permissions) != Set(saved.permissions) || Set(still.origins) != Set(saved.origins) {
+            save(still, for: id, in: defaults)
+        }
+        for name in names {
             context.setPermissionStatus(.grantedExplicitly, for: WKWebExtension.Permission(rawValue: name))
         }
         guard access.mode == .all else { return }
-        let patterns = saved.origins.compactMap { try? WKWebExtension.MatchPattern(string: $0) }
-        for pattern in optionalOnly(patterns, required: found.allRequestedMatchPatterns, optional: found.optionalPermissionMatchPatterns) {
+        for pattern in patterns {
             Extensions.grant(pattern, in: context)
         }
+    }
+
+    /// "Runs on" narrowed: the sites it was given are struck off, loaded or
+    /// not, so going back to All sites doesn't bring an older yes back.
+    static func forgetSites(_ id: String, in defaults: UserDefaults = Store.settings) {
+        var saved = kept(id, in: defaults)
+        guard !saved.origins.isEmpty else { return }
+        saved.origins = []
+        save(saved, for: id, in: defaults)
     }
 
     // MARK: while it runs

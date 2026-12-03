@@ -94,5 +94,22 @@ final class ExtensionOptionalGrantsTests: XCTestCase {
         let next = context(updated)
         ExtensionOptionalGrants.restore(next, access: SiteAccess(mode: .all, hosts: []), in: store)
         XCTAssertNotEqual(next.permissionStatus(for: .scripting), .grantedExplicitly)
+        XCTAssertNil(store.dictionary(forKey: ExtensionOptionalGrants.key(next.uniqueIdentifier)),
+                     "struck off, so a later version naming it again asks again")
+    }
+
+    func testNarrowingRunsOnForgetsSitesEvenWhenNotLoaded() async throws {
+        let (folder, ext) = try await fixture()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = defaults()
+        let running = context(ext)
+        ExtensionOptionalGrants.changed(running, permissions: ["scripting"], patterns: [try pattern("https://*/*")], granted: true, in: store)
+        ExtensionOptionalGrants.forgetSites(running.uniqueIdentifier, in: store)
+        let kept = ExtensionOptionalGrants.kept(running.uniqueIdentifier, in: store)
+        XCTAssertEqual(kept.permissions, ["scripting"])
+        XCTAssertEqual(kept.origins, [])
+        let next = context(ext)
+        ExtensionOptionalGrants.restore(next, access: SiteAccess(mode: .all, hosts: []), in: store)
+        XCTAssertFalse(next.grantedPermissionMatchPatterns.keys.contains { $0.string == "https://*/*" })
     }
 }

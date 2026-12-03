@@ -267,6 +267,7 @@ extension Extensions {
     func setSiteAccess(_ id: String, _ access: SiteAccess) {
         access.save(id)
         if !access.restricted { clickGrants[id] = nil }
+        if access.restricted { ExtensionOptionalGrants.forgetSites(id) }
         if let context = contexts[id] {
             Extensions.apply(access, to: context, keeping: Array((clickGrants[id] ?? [:]).values))
         }
