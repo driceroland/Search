@@ -375,6 +375,7 @@ struct DownloadsPanel: View {
                                     if index > 0 { Rule() }
                                     FetchRow(
                                         entry: entry,
+                                        prefs: browser.prefs,
                                         pause: { browser.pauseDownload(entry) },
                                         resume: { browser.resumeDownload(entry) },
                                         retry: { browser.retryDownload(entry) },
@@ -467,6 +468,7 @@ struct DownloadsPanel: View {
 
     private struct FetchRow: View {
         @ObservedObject var entry: FetchEntry
+        @ObservedObject var prefs: Preferences
         let pause: () -> Void
         let resume: () -> Void
         let retry: () -> Void
@@ -578,12 +580,12 @@ struct DownloadsPanel: View {
             case .paused:
                 HStack(spacing: 4) {
                     if entry.canResume {
-                        Quick("Resume", act: resume)
+                        resumeButton
                     } else if entry.canRetry {
                         Quick("Retry", act: retry)
                             .help("Start the download again from the beginning")
                     }
-                    Quick("Remove", act: cancel)
+                    removeButton
                 }
             case .resuming:
                 HStack(spacing: 4) {
@@ -593,13 +595,33 @@ struct DownloadsPanel: View {
                 }
             case .failed:
                 HStack(spacing: 4) {
-                    if entry.canResume { Quick("Resume", act: resume) }
+                    if entry.canResume { resumeButton }
                     if entry.canRetry {
                         Quick("Retry", act: retry)
                             .help("Start the download again from the beginning")
                     }
-                    Quick("Remove", act: cancel)
+                    removeButton
                 }
+            }
+        }
+
+        /// Resume and Remove as ▶ and a red ✕ with Settings' icons on, as a
+        /// finished download's buttons are (KeptRow).
+        @ViewBuilder
+        private var resumeButton: some View {
+            if prefs.downloadIcons {
+                QuickIcon("play.fill", "Resume", act: resume)
+            } else {
+                Quick("Resume", act: resume)
+            }
+        }
+
+        @ViewBuilder
+        private var removeButton: some View {
+            if prefs.downloadIcons {
+                QuickIcon("xmark", "Remove", tint: .red, act: cancel)
+            } else {
+                Quick("Remove", act: cancel)
             }
         }
     }

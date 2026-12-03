@@ -448,7 +448,7 @@ final class SettingsIndexTests: XCTestCase {
         Store.settings.removeObject(forKey: "downloads.icons")
 
         let prefs = Preferences()
-        XCTAssertFalse(prefs.downloadIcons, "Show in Finder and Remove keep their words unless asked")
+        XCTAssertFalse(prefs.downloadIcons, "a download's buttons keep their words unless asked")
         XCTAssertNil(Store.settings.object(forKey: "downloads.icons"))
 
         let row = SettingsIndex.item("downloads.icons")
@@ -456,6 +456,7 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertEqual(row?.advanced, true)
         XCTAssertTrue(SettingsIndex.find("show in finder icon").contains { $0.id == "downloads.icons" })
         XCTAssertTrue(SettingsIndex.find("remove x").contains { $0.id == "downloads.icons" })
+        XCTAssertTrue(SettingsIndex.find("resume icon").contains { $0.id == "downloads.icons" })
 
         XCTAssertTrue(SettingsIndex.apply("downloads.icons", true, to: prefs))
         XCTAssertTrue(prefs.downloadIcons)
