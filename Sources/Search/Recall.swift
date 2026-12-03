@@ -656,7 +656,7 @@ struct DownloadsPanel: View {
                 if hovering {
                     if prefs.downloadIcons {
                         HStack(spacing: 2) {
-                            if keep.stillThere { QuickIcon("finder", "Show in Finder", act: reveal) }
+                            if keep.stillThere { QuickIcon("folder", "Show in Finder", act: reveal) }
                             QuickIcon("xmark", "Remove", tint: .red, act: forget)
                         }
                     } else {

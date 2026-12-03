@@ -1442,7 +1442,7 @@ final class Preferences: ObservableObject {
     @Published var alwaysShowsDownloads: Bool {
         didSet { store.set(alwaysShowsDownloads, forKey: "downloads.button") }
     }
-    /// A download's Show in Finder, Resume and Remove as a Finder icon, ▶
+    /// A download's Show in Finder, Resume and Remove as a folder, ▶
     /// and a red ✕, not words (see DownloadsPanel). Off unless asked for.
     @Published var downloadIcons: Bool {
         didSet { store.set(downloadIcons, forKey: "downloads.icons") }
