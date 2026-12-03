@@ -164,7 +164,11 @@ enum YouTubeAds {
               id = id || videoOf(o.playerResponse);
               if (youtubes(o.playerResponse)) hold(o.playerResponse);
             }
-            if (cut && id) later(id);
+            if (cut && id) {
+              rememberStripped(id);
+              later(id);
+            }
+            return cut;
           }
           // Whatever happens in here, the page gets back what it asked for.
           function prune(value) {
@@ -293,6 +297,9 @@ enum YouTubeAds {
           } catch (e) {}
           // The first page's data is a script's `var ytInitial… = {…}`: a
           // setter already there is what that assignment goes through.
+          // Stripped once inside prune() so later(id) and stripped[id] always
+          // record it even if ytInitialPlayerResponse arrives after
+          // DOMContentLoaded (#2028).
           var cutFirst = false;
           ['ytInitialPlayerResponse', 'ytInitialData'].forEach(function (name) {
             try {
@@ -302,9 +309,11 @@ enum YouTubeAds {
                 get: function () { return held; },
                 set: function (value) {
                   if (name === 'ytInitialPlayerResponse') {
-                    try { if (strip(value)) cutFirst = true; } catch (e) {}
+                    try { if (one(value)) cutFirst = true; } catch (e) {}
+                    held = value;
+                  } else {
+                    held = prune(value);
                   }
-                  held = prune(value);
                 },
                 enumerable: true, configurable: true
               });
@@ -314,6 +323,17 @@ enum YouTubeAds {
           // started again by the player itself: once per video, and not
           // again for a minute (when, and which video, it last was).
           var kicked = Object.create(null), watching = Object.create(null);
+          var stripped = Object.create(null), strippedOrder = [];
+          function rememberStripped(id) {
+            if (!stripped[id]) {
+              strippedOrder.push(id);
+              if (strippedOrder.length > 64) {
+                var oldest = strippedOrder.shift();
+                if (oldest) delete stripped[oldest];
+              }
+            }
+            stripped[id] = Date.now();
+          }
           function kickedLately(id) { return kicked[id] && Date.now() - kicked[id] < 60000; }
           function seconds(t) {
             if (!t) return 0;
@@ -321,30 +341,72 @@ enum YouTubeAds {
             var m = /^(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?$/.exec(t);
             return m ? (+(m[1] || 0)) * 3600 + (+(m[2] || 0)) * 60 + (+(m[3] || 0)) : 0;
           }
+          function videoPlaying(video) {
+            return !!(video && !video.paused && video.readyState >= 2 && video.currentTime > 0
+                      && (video.videoWidth === undefined || video.videoWidth > 0));
+          }
+          function currentWatchId() {
+            try {
+              if (location.pathname !== '/watch') return null;
+              return new URLSearchParams(location.search).get('v');
+            } catch (e) { return null; }
+          }
           try {
             document.addEventListener('DOMContentLoaded', function () {
               try {
-                if (!cutFirst || location.pathname !== '/watch' || location.hostname.indexOf('music.') === 0) return;
+                if (location.pathname !== '/watch' || location.hostname.indexOf('music.') === 0) return;
                 var query = new URLSearchParams(location.search), id = query.get('v');
                 if (!id || query.get('list')) return;
+                if (!cutFirst && !stripped[id]) return;
                 var at = seconds(query.get('t') || query.get('start')), href = location.href;
-                var until = Date.now() + 10000;
+                var until = Date.now() + 10000, retried = false, kickAt = 0;
                 (function look() {
-                  if (location.href !== href || Date.now() > until || kickedLately(id)) return;
+                  if (location.href !== href || Date.now() > until) return;
                   var player = document.getElementById('movie_player');
                   if (player && typeof player.loadVideoById === 'function') {
-                    // Already playing: nothing held.
                     var video = player.querySelector('video');
-                    if (video && !video.paused && video.currentTime > 0) return;
-                    kicked[id] = Date.now();
-                    try { player.loadVideoById(id, at); } catch (e) {}
-                    return;
+                    if (videoPlaying(video)) return;
+                    var data = typeof player.getVideoData === 'function' ? player.getVideoData() : null;
+                    // Wait until the player has bound this video (when it reports one)
+                    // so Polymer's own initial setup doesn't immediately overwrite the kick (#2028).
+                    if (data && data.video_id && data.video_id !== id) { setTimeout(look, 100); return; }
+                    if (!kickAt) {
+                      if (kickedLately(id)) return;
+                      kicked[id] = Date.now();
+                      kickAt = Date.now();
+                      try { player.loadVideoById(id, at); } catch (e) {}
+                      setTimeout(look, 100);
+                      return;
+                    }
+                    // If the initial full-load kick was swallowed while the player
+                    // was still booting and the video is still black 2.5s later, retry once.
+                    // Paused by the person meanwhile: theirs, never restarted.
+                    // A video held black stays paused === false (#2051 review).
+                    if (video && video.paused && video.currentTime > 0) return;
+                    if (!retried && Date.now() - kickAt >= 2500) {
+                      retried = true;
+                      kicked[id] = Date.now();
+                      try { player.loadVideoById(id, at); } catch (e) {}
+                      return;
+                    }
+                    if (retried) return;
                   }
                   setTimeout(look, 100);
                 })();
               } catch (e) {}
             }, { once: true });
           } catch (e) {}
+          // On in-page navigation to a watch page whose player response was
+          // prefetched and stripped earlier (e.g. >15s ago on Home or Related),
+          // re-arm later(id) immediately (#2028).
+          function checkNav() {
+            try {
+              var id = currentWatchId();
+              if (id && stripped[id]) later(id);
+            } catch (e) {}
+          }
+          try { document.addEventListener('yt-navigate-finish', checkNav); } catch (e) {}
+          try { window.addEventListener('popstate', checkNav); } catch (e) {}
           // The videos opened inside the page after the first: a video
           // clicked in the results, beside a video or on the home page. The
           // player asks /youtubei/v1/player for it, and its pre-roll taken
@@ -359,11 +421,24 @@ enum YouTubeAds {
             if (kickedLately(id) || watching[id]) return;
             // Shorts and the next video fetched ahead never get a watch page.
             if (location.pathname.indexOf('/shorts') === 0) return;
-            if (Object.keys(watching).length >= 3) return;
-            watching[id] = true;
-            var until = Date.now() + 15000, since = 0;
+            // Never drop the video the user actually navigated to because
+            // prefetched thumbnails filled the watch cap: evict the oldest
+            // non-current entry instead (#2028).
+            var keys = Object.keys(watching);
+            if (keys.length >= 3) {
+              var active = currentWatchId(), drop = null;
+              for (var i = 0; i < keys.length; i++) {
+                if (keys[i] !== active) { drop = keys[i]; break; }
+              }
+              if (!drop) return;
+              delete watching[drop];
+            }
+            var token = {};
+            watching[id] = token;
+            var until = Date.now() + 15000, since = 0, playingSince = 0;
             (function look() {
               try {
+                if (watching[id] !== token) return;
                 if (kickedLately(id) || Date.now() > until) { delete watching[id]; return; }
                 var query = new URLSearchParams(location.search);
                 var player = document.getElementById('movie_player');
@@ -372,8 +447,24 @@ enum YouTubeAds {
                     && typeof player.loadVideoById === 'function') {
                   if (query.get('list') || location.hostname.indexOf('music.') === 0) { delete watching[id]; return; }
                   var video = player.querySelector('video');
-                  // Playing this video: nothing held.
-                  if (video && !video.paused && video.readyState >= 2 && video.currentTime > 0) { delete watching[id]; return; }
+                  // Playing this video: require sustained playback (~300ms) so a
+                  // reused <video> transiently holding the previous video's
+                  // currentTime/readyState on a related click never aborts the watch (#2028).
+                  if (videoPlaying(video)) {
+                    if (!playingSince) playingSince = Date.now();
+                    if (Date.now() - playingSince >= 300) { delete watching[id]; return; }
+                    setTimeout(look, 100);
+                    return;
+                  }
+                  // Played, then paused by the person: nothing held, and
+                  // never started again from under them (#2051 review).
+                  // Only on the way out of playing: reset every look, since
+                  // would never reach its second.
+                  if (playingSince) {
+                    if (video && video.paused) { delete watching[id]; return; }
+                    playingSince = 0;
+                    since = 0;
+                  }
                   // A video starts within a second of the player having it;
                   // one held stays black for 5 or more. Only one still not
                   // playing a second after the player has it is started again, at
