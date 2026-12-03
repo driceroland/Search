@@ -321,10 +321,18 @@ enum Metrics {
     static let fieldWidth: CGFloat = 560
     /// The column of titles down the left, in the way that has one.
     static let side: CGFloat = 232
-    static let sideMin: CGFloat = 176
-    /// Narrower than this, with Narrow to icons on, the column is the strip
-    /// of icons (Preferences.narrowStrip).
-    static let narrowLine: CGFloat = 200
+    /// The least the column with titles is pulled to, as Chrome's vertical
+    /// tabs go: a site's mark and a few letters of its title. Narrower than
+    /// the lights with back, forward and reload beside them, those three go
+    /// down to a row of their own under the lights (SideBar.helmBelow).
+    /// It was 176, and with Narrow to icons on 200: the column was either
+    /// wide or the strip, with nothing between.
+    static let sideMin: CGFloat = 120
+    /// Pulled this far under sideMin, with Narrow to icons on, the column is
+    /// the strip of icons (Preferences.narrowStrip). Between the two it stays
+    /// at sideMin, so the least width with titles can be held and let go at
+    /// without the strip coming at the slightest move.
+    static let narrowLine: CGFloat = sideMin - 24
     static let sideMax: CGFloat = 440
 }
 
