@@ -375,6 +375,7 @@ struct DownloadsPanel: View {
                                     if index > 0 { Rule() }
                                     FetchRow(
                                         entry: entry,
+                                        prefs: browser.prefs,
                                         pause: { browser.pauseDownload(entry) },
                                         resume: { browser.resumeDownload(entry) },
                                         retry: { browser.retryDownload(entry) },
@@ -393,6 +394,7 @@ struct DownloadsPanel: View {
                                     if index > 0 { Rule() }
                                     KeptRow(
                                         keep: keep,
+                                        prefs: browser.prefs,
                                         open: { loot.open(keep) },
                                         reveal: { loot.reveal(keep) },
                                         forget: { loot.forget(keep) }
@@ -466,6 +468,7 @@ struct DownloadsPanel: View {
 
     private struct FetchRow: View {
         @ObservedObject var entry: FetchEntry
+        @ObservedObject var prefs: Preferences
         let pause: () -> Void
         let resume: () -> Void
         let retry: () -> Void
@@ -549,16 +552,50 @@ struct DownloadsPanel: View {
                     }
                     // Beside the text, the buttons left it a few letters
                     // wide; under it, the name and status read whole.
-                    controls
-                        .padding(.top, 4)
+                    if hasControls {
+                        controls
+                            .padding(.top, 4)
+                    }
                 }
                 Spacer(minLength: 0)
+                // Icons are narrow enough to sit to the right, where a
+                // finished download's are (KeptRow), level with the name
+                // and status.
+                if iconsBeside {
+                    HStack(spacing: 2) {
+                        if entry.canResume { QuickIcon("play", "Resume", act: resume) }
+                        QuickIcon("xmark", "Remove", tint: .red, act: cancel)
+                    }
+                    .padding(.top, 6)
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .contentShape(Rectangle())
             .contextMenu { if let address = entry.address { CopyAddress(address: address) } }
         }
+
+        /// Resume and Remove as an outlined ▶ and a red ✕ to the right of
+        /// the text, with Settings' icons on, for a paused or failed download.
+        private var iconsBeside: Bool {
+            guard prefs.downloadIcons else { return false }
+            switch entry.state {
+            case .paused, .failed: return true
+            case .downloading, .pausing, .resuming: return false
+            }
+        }
+
+        /// Retry keeps its word under the text; with the icons beside it, a
+        /// download that can resume has nothing left to put there.
+        private var retryShown: Bool {
+            switch entry.state {
+            case .paused: return !entry.canResume && entry.canRetry
+            case .failed: return entry.canRetry
+            case .downloading, .pausing, .resuming: return false
+            }
+        }
+
+        private var hasControls: Bool { !iconsBeside || retryShown }
 
         @ViewBuilder
         private var controls: some View {
@@ -574,15 +611,14 @@ struct DownloadsPanel: View {
                         .disabled(true)
                     Quick("Cancel", act: cancel)
                 }
-            case .paused:
+            case .paused, .failed:
                 HStack(spacing: 4) {
-                    if entry.canResume {
-                        Quick("Resume", act: resume)
-                    } else if entry.canRetry {
+                    if !iconsBeside, entry.canResume { Quick("Resume", act: resume) }
+                    if retryShown {
                         Quick("Retry", act: retry)
                             .help("Start the download again from the beginning")
                     }
-                    Quick("Remove", act: cancel)
+                    if !iconsBeside { Quick("Remove", act: cancel) }
                 }
             case .resuming:
                 HStack(spacing: 4) {
@@ -590,21 +626,13 @@ struct DownloadsPanel: View {
                         .disabled(true)
                     Quick("Cancel", act: cancel)
                 }
-            case .failed:
-                HStack(spacing: 4) {
-                    if entry.canResume { Quick("Resume", act: resume) }
-                    if entry.canRetry {
-                        Quick("Retry", act: retry)
-                            .help("Start the download again from the beginning")
-                    }
-                    Quick("Remove", act: cancel)
-                }
             }
         }
     }
 
     private struct KeptRow: View {
         let keep: Keep
+        @ObservedObject var prefs: Preferences
         let open: () -> Void
         let reveal: () -> Void
         let forget: () -> Void
@@ -630,8 +658,15 @@ struct DownloadsPanel: View {
                 }
                 Spacer(minLength: 8)
                 if hovering {
-                    if keep.stillThere { Quick("Show in Finder", act: reveal) }
-                    Quick("Remove", tint: .red.opacity(0.75), act: forget)
+                    if prefs.downloadIcons {
+                        HStack(spacing: 2) {
+                            if keep.stillThere { QuickIcon("folder", "Show in Finder", act: reveal) }
+                            QuickIcon("xmark", "Remove", tint: .red, act: forget)
+                        }
+                    } else {
+                        if keep.stillThere { Quick("Show in Finder", act: reveal) }
+                        Quick("Remove", tint: .red.opacity(0.75), act: forget)
+                    }
                 }
             }
             .padding(.horizontal, 14)

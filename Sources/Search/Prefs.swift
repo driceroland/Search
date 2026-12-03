@@ -1442,6 +1442,11 @@ final class Preferences: ObservableObject {
     @Published var alwaysShowsDownloads: Bool {
         didSet { store.set(alwaysShowsDownloads, forKey: "downloads.button") }
     }
+    /// A download's Show in Finder, Resume and Remove as a folder, ▶
+    /// and a red ✕, not words (see DownloadsPanel). Off unless asked for.
+    @Published var downloadIcons: Bool {
+        didSet { store.set(downloadIcons, forKey: "downloads.icons") }
+    }
     /// Where Downloads opens, from its button, ⇧⌘J or the menu (see
     /// Browser.showDownloads). A tab unless asked for.
     @Published var downloadsOpening: DownloadsOpening {
@@ -2183,6 +2188,7 @@ final class Preferences: ObservableObject {
         bookmarksFromMenu = store.bool(forKey: "bookmarks.fromMenu")
         goToSelection = store.object(forKey: "menu.goToSelection") as? Bool ?? true
         alwaysShowsDownloads = store.bool(forKey: "downloads.button")
+        downloadIcons = store.bool(forKey: "downloads.icons")
         downloadsOpening = store.string(forKey: "downloads.open").flatMap(DownloadsOpening.init(rawValue:)) ?? .tab
         let links = store.object(forKey: "links.show") as? Bool ?? true
         showsLinks = links
