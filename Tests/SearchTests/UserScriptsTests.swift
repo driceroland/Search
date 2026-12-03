@@ -97,7 +97,7 @@ final class UserScriptsTests: XCTestCase {
         XCTAssertFalse(script.matches(URL(string: "file:///tmp/test.html")))
     }
 
-    func testFolderLoadingSafetyAndIsolation() throws {
+    func testFolderLoadingSafetyAndIsolation() async throws {
         let scriptsFolder = tempDir.appendingPathComponent("Scripts", isDirectory: true)
         try FileManager.default.createDirectory(at: scriptsFolder, withIntermediateDirectories: true)
 
@@ -148,6 +148,7 @@ final class UserScriptsTests: XCTestCase {
 
         // Turning on scans the folder.
         store.on = true
+        await store.reload().value
         XCTAssertEqual(store.loaded.map(\.id), ["01-clean.js", "02-hook.js"])
         XCTAssertEqual(store.skipped.map(\.id), ["03-no-match.js", "04-huge.js", "05-escape.js"])
 
@@ -161,8 +162,10 @@ final class UserScriptsTests: XCTestCase {
         XCTAssertEqual(store.loaded[1].world, .page)
         XCTAssertTrue(store.loaded[1].world.contentWorld === WKContentWorld.page)
         XCTAssertFalse(store.loaded[1].world.contentWorld === Web.world)
-        XCTAssertEqual(store.loaded[1].script.injectionTime, .atDocumentEnd)
-        XCTAssertFalse(store.loaded[1].script.isForMainFrameOnly)
+        // A page-world script at document-end: checked at document start,
+        // before the page's own script, and only in the main frame.
+        XCTAssertEqual(store.loaded[1].script.injectionTime, .atDocumentStart)
+        XCTAssertTrue(store.loaded[1].script.isForMainFrameOnly)
 
         // Matching normal tab returns cached WKUserScript instances (identity stability for Tab.arm).
         let first = store.scripts(for: url)
@@ -216,6 +219,82 @@ final class UserScriptsTests: XCTestCase {
         XCTAssertEqual(run(protocol: "https:", host: "example.com", path: "/watch/blocked"), 0, "excluded path must not run")
         XCTAssertEqual(run(protocol: "https:", host: "checkout.stripe.com", path: "/watch"), 0, "cross-origin subframe must not run")
         XCTAssertEqual(run(protocol: "search:", host: "example.com", path: "/watch"), 0, "internal protocol must not run")
+    }
+
+    func testPageWorldScriptsStayInTheMainFrameUnlessAtDocumentStart() {
+        func header(_ lines: String) -> UserScript.Header {
+            UserScript.parseHeader(from: "// ==UserScript==\n// @match https://example.com/*\n\(lines)// ==/UserScript==\n")
+        }
+        func script(_ lines: String) -> WKUserScript {
+            UserScript(id: "t.js", file: tempDir.appendingPathComponent("t.js"), header: header(lines), source: "1;").script
+        }
+        // Page world: main frame only at document-end or -idle, every frame at start.
+        XCTAssertTrue(script("// @inject-into page\n").isForMainFrameOnly)
+        XCTAssertTrue(script("// @inject-into page\n// @run-at document-idle\n").isForMainFrameOnly)
+        XCTAssertFalse(script("// @inject-into page\n// @run-at document-start\n").isForMainFrameOnly)
+        XCTAssertTrue(script("// @inject-into page\n// @run-at document-start\n// @noframes\n").isForMainFrameOnly)
+        // Its own world: every frame unless @noframes, at the time it asked for.
+        XCTAssertFalse(script("").isForMainFrameOnly)
+        XCTAssertEqual(script("").injectionTime, .atDocumentEnd)
+        XCTAssertTrue(script("// @noframes\n").isForMainFrameOnly)
+    }
+
+    /// A page that replaces RegExp.prototype.test or Array.prototype.some
+    /// after the check can't make a page-world script run where it doesn't match.
+    func testPageWorldGuardTakesItsBuiltInsBeforeThePage() throws {
+        let source = "// ==UserScript==\n// @match https://example.com/*\n// @inject-into page\n// ==/UserScript==\nglobalThis.__ran = (globalThis.__ran || 0) + 1;"
+        let header = UserScript.parseHeader(from: source)
+        let wrapped = UserScript.wrap(source, matches: header.matches, excludes: header.excludes, deferred: true)
+
+        func run(host: String) -> Int {
+            let ctx = JSContext()!
+            var jsError: String?
+            ctx.exceptionHandler = { _, exc in jsError = exc?.toString() }
+            ctx.evaluateScript("""
+            var location = { protocol: 'https:', hostname: \(SiteStyles.literal(host)), pathname: '/', search: '' };
+            var __ran = 0, __later = [];
+            function EventTarget() {}
+            EventTarget.prototype.addEventListener = function (type, fn) { if (type === 'DOMContentLoaded') __later.push(fn); };
+            var document = Object.create(EventTarget.prototype);
+            document.readyState = 'loading';
+            """)
+            // Document start: the check runs now.
+            ctx.evaluateScript(wrapped)
+            // Then the page's own script replaces the built-ins.
+            ctx.evaluateScript("""
+            RegExp.prototype.test = function () { return true; };
+            RegExp.prototype.exec = function () { return []; };
+            Array.prototype.some = function () { return true; };
+            String.prototype.toLowerCase = function () { return 'https:'; };
+            """)
+            XCTAssertEqual(ctx.evaluateScript("__ran")?.toInt32(), 0, "waits for DOMContentLoaded")
+            ctx.evaluateScript("for (var i = 0; i < __later.length; i++) __later[i]();")
+            XCTAssertNil(jsError, "wrapped script threw: \(jsError ?? "")")
+            return Int(ctx.evaluateScript("__ran")?.toInt32() ?? 0)
+        }
+        XCTAssertEqual(run(host: "example.com"), 1)
+        XCTAssertEqual(run(host: "evil.example.org"), 0, "a frame or page it doesn't match never runs it")
+    }
+
+    func testReloadReadsAtMostAHundredFilesOffTheMainThread() async throws {
+        let folder = tempDir.appendingPathComponent("Scripts", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for n in 1...(UserScripts.fileLimit + 5) {
+            try "// ==UserScript==\n// @match https://example.com/*\n// ==/UserScript==\n".write(
+                to: folder.appendingPathComponent(String(format: "s%03d.js", n)), atomically: true, encoding: .utf8)
+        }
+        XCTAssertEqual(UserScripts.fileLimit, 100)
+        let (found, skipped) = await Task.detached { UserScripts.scan(folder) }.value
+        XCTAssertEqual(found.count, 100)
+        XCTAssertEqual(found.first?.id, "s001.js")
+        XCTAssertEqual(found.last?.id, "s100.js")
+        XCTAssertEqual(skipped.map(\.id), ["5 more files"])
+
+        let store = UserScripts(folder: folder)
+        store.on = true
+        await store.reload().value
+        XCTAssertEqual(store.loaded.count, 100)
+        XCTAssertEqual(store.skipped.count, 1)
     }
 
     func testPreferenceOffByDefaultAndFindableInSettings() {

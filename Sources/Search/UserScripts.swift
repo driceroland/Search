@@ -204,13 +204,26 @@ final class UserScript: Identifiable {
         self.noFrames = header.noFrames
         self.world = header.world
         self.source = source
-        self.wrapped = Self.wrap(source, matches: header.matches, excludes: header.excludes)
+        // A page-world script shares the page's built-ins, which the page can
+        // replace once its own scripts run. So its @match check always runs
+        // at document start, before any of the page's script, with the
+        // built-ins it needs taken then; one asking for document-end or
+        // -idle then waits for DOMContentLoaded, and runs in the main frame
+        // only, never in another site's frame.
+        let deferred = header.world == .page && header.runAt != .documentStart
+        self.wrapped = Self.wrap(source, matches: header.matches, excludes: header.excludes, deferred: deferred)
         self.script = WKUserScript(
             source: self.wrapped,
-            injectionTime: header.runAt.injectionTime,
-            forMainFrameOnly: header.noFrames,
+            injectionTime: deferred ? .atDocumentStart : header.runAt.injectionTime,
+            forMainFrameOnly: Self.mainFrameOnly(header),
             in: header.world.contentWorld
         )
+    }
+
+    /// Main frame only with @noframes, and for a page-world script unless it
+    /// runs at document start (where its check runs before the page's script).
+    nonisolated static func mainFrameOnly(_ header: Header) -> Bool {
+        header.noFrames || (header.world == .page && header.runAt != .documentStart)
     }
 
     /// Whether this script should run on `url`.
@@ -270,23 +283,43 @@ final class UserScript: Identifiable {
     /// Wraps user code with a runtime `location` check so cross-origin subframes
     /// and server redirects never execute a script outside its declared @match
     /// and @exclude rules, and isolates top-level declarations in a function scope.
-    nonisolated static func wrap(_ source: String, matches: [UserScriptPattern], excludes: [UserScriptPattern]) -> String {
+    ///
+    /// The check takes the built-ins it uses (RegExp, its test, Reflect.apply,
+    /// toLowerCase, addEventListener) first thing and calls only those, with
+    /// plain loops rather than Array methods, so a page that replaces them
+    /// later can't change the answer. `deferred`: the check runs now (document
+    /// start) and the script itself at DOMContentLoaded, for page-world
+    /// scripts that asked for document-end or -idle.
+    nonisolated static func wrap(_ source: String, matches: [UserScriptPattern], excludes: [UserScriptPattern],
+                                 deferred: Bool = false) -> String {
         let matchJSON = jsonArray(matches.map(\.regexPattern))
         let excludeJSON = jsonArray(excludes.map(\.regexPattern))
         return """
         (function () {
-          var __p = (location.protocol || '').toLowerCase();
+          var __R = RegExp, __test = RegExp.prototype.test, __apply = Reflect.apply,
+              __lower = String.prototype.toLowerCase;
+          var __on = typeof EventTarget === 'function' ? EventTarget.prototype.addEventListener : null;
+          var __any = function (list, u) {
+            for (var i = 0; i < list.length; i++) { if (__apply(__test, new __R(list[i]), [u])) return true; }
+            return false;
+          };
+          var __p = __apply(__lower, '' + (location.protocol || ''), []);
           if (__p !== 'http:' && __p !== 'https:') return;
-          var __h = (location.hostname || '').toLowerCase();
+          var __h = __apply(__lower, '' + (location.hostname || ''), []);
           if (!__h) return;
           var __u = __p + '//' + __h + (location.pathname || '/') + (location.search || '');
-          var __m = \(matchJSON);
-          var __e = \(excludeJSON);
-          if (!__m.some(function (r) { return new RegExp(r).test(__u); })) return;
-          if (__e.some(function (r) { return new RegExp(r).test(__u); })) return;
-          (function () {
+          if (!__any(\(matchJSON), __u)) return;
+          if (__any(\(excludeJSON), __u)) return;
+          var __run = function () {
+            (function () {
         \(source)
-          })();
+            })();
+          };
+          if (\(deferred ? "true" : "false") && typeof document === 'object' && document.readyState === 'loading' && __on) {
+            __apply(__on, document, ['DOMContentLoaded', __run, { once: true, capture: true }]);
+          } else {
+            __run();
+          }
         })();
         """
     }
@@ -315,9 +348,9 @@ final class UserScripts: ObservableObject {
     static let world = WKContentWorld.world(name: "Search User Scripts")
 
     /// Maximum size of a single user script file (1 MiB).
-    static let sizeLimit = 1_048_576
+    nonisolated static let sizeLimit = 1_048_576
 
-    struct Skipped: Identifiable, Equatable {
+    struct Skipped: Identifiable, Equatable, Sendable {
         let id: String
         let reason: String
     }
@@ -348,23 +381,51 @@ final class UserScripts: ObservableObject {
         self.directory = folder
     }
 
-    /// Scans `directory` for `.js` files with valid `@match` headers.
-    func reload() {
+    /// At most this many `.js` files are read from the folder; the rest are
+    /// listed as one skipped line.
+    nonisolated static let fileLimit = 100
+
+    /// One file read and parsed off the main thread, before its WKUserScript is made.
+    struct Found: Sendable {
+        let id: String
+        let file: URL
+        let header: UserScript.Header
+        let source: String
+    }
+
+    /// Bumped on every reload, so a slower, older scan never lands over a newer one.
+    private var generation = 0
+
+    /// Scans `directory` for `.js` files with valid `@match` headers, off the
+    /// main thread (at most `fileLimit` files), then swaps the list in.
+    /// Awaiting the returned task waits for the swap (tests).
+    @discardableResult
+    func reload() -> Task<Void, Never> {
+        generation += 1
+        let mine = generation
         guard on else {
             loaded = []
             skipped = []
             changed.send()
-            return
+            return Task {}
         }
+        let directory = directory
+        return Task { [weak self] in
+            let (found, skippedNow) = await Task.detached(priority: .utility) {
+                Self.scan(directory)
+            }.value
+            guard let self, self.on, self.generation == mine else { return }
+            self.loaded = found.map { UserScript(id: $0.id, file: $0.file, header: $0.header, source: $0.source) }
+            self.skipped = skippedNow
+            self.changed.send()
+        }
+    }
 
+    /// Reads the folder: no main actor, no UI.
+    nonisolated static func scan(_ directory: URL) -> ([Found], [Skipped]) {
         let fm = FileManager.default
         var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: directory.path, isDirectory: &isDir), isDir.boolValue else {
-            loaded = []
-            skipped = []
-            changed.send()
-            return
-        }
+        guard fm.fileExists(atPath: directory.path, isDirectory: &isDir), isDir.boolValue else { return ([], []) }
 
         let rootResolved = directory.resolvingSymlinksInPath().standardizedFileURL.path
         let rootPrefix = rootResolved.hasSuffix("/") ? rootResolved : rootResolved + "/"
@@ -375,49 +436,52 @@ final class UserScripts: ObservableObject {
             options: [.skipsHiddenFiles]
         )) ?? []
 
-        let sorted = urls.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        let scripts = urls
+            .filter { $0.pathExtension.lowercased() == "js" }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
 
-        var nextLoaded: [UserScript] = []
-        var nextSkipped: [Skipped] = []
+        var found: [Found] = []
+        var skipped: [Skipped] = []
 
-        for file in sorted {
+        for file in scripts.prefix(fileLimit) {
             let name = file.lastPathComponent
-            guard file.pathExtension.lowercased() == "js" else { continue }
 
             let resolved = file.resolvingSymlinksInPath().standardizedFileURL
             guard resolved.path.hasPrefix(rootPrefix) else {
-                nextSkipped.append(Skipped(id: name, reason: "Link points outside Scripts folder"))
+                skipped.append(Skipped(id: name, reason: "Link points outside Scripts folder"))
                 continue
             }
 
             let values = try? resolved.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
             guard values?.isRegularFile == true else { continue }
 
-            if let size = values?.fileSize, size > Self.sizeLimit {
-                nextSkipped.append(Skipped(id: name, reason: "Larger than 1 MB"))
+            if let size = values?.fileSize, size > sizeLimit {
+                skipped.append(Skipped(id: name, reason: "Larger than 1 MB"))
                 continue
             }
 
             guard let data = try? Data(contentsOf: resolved),
-                  data.count <= Self.sizeLimit,
+                  data.count <= sizeLimit,
                   let source = String(data: data, encoding: .utf8)
             else {
-                nextSkipped.append(Skipped(id: name, reason: "Couldn't read as UTF-8 text"))
+                skipped.append(Skipped(id: name, reason: "Couldn't read as UTF-8 text"))
                 continue
             }
 
             let header = UserScript.parseHeader(from: source)
             guard !header.matches.isEmpty else {
-                nextSkipped.append(Skipped(id: name, reason: "No valid @match rule"))
+                skipped.append(Skipped(id: name, reason: "No valid @match rule"))
                 continue
             }
 
-            nextLoaded.append(UserScript(id: name, file: resolved, header: header, source: source))
+            found.append(Found(id: name, file: resolved, header: header, source: source))
         }
-
-        loaded = nextLoaded
-        skipped = nextSkipped
-        changed.send()
+        if scripts.count > fileLimit {
+            let more = scripts.count - fileLimit
+            skipped.append(Skipped(id: "\(more) more file\(more == 1 ? "" : "s")",
+                                   reason: "Only the first \(fileLimit) scripts are read"))
+        }
+        return (found, skipped)
     }
 
     /// Matching `WKUserScript`s for a non-private tab loading `url`.
