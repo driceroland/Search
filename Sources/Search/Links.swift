@@ -8,6 +8,12 @@ import AppKit
 // been built, so they wait here until the browser says it is ready for them.
 
 final class Links: NSObject, NSApplicationDelegate {
+    /// A keeper's socket left from an earlier Search (AppleKeeper.swift).
+    private static var leftoverKeeper: Bool {
+        guard #available(macOS 15.4, *) else { return false }
+        return FileManager.default.fileExists(atPath: AppleKeeper.socket.path)
+    }
+
     /// Where an address goes once there is somewhere for it to go.
     private static var deliver: ((URL) -> Void)?
     /// Addresses that arrived first.
@@ -210,6 +216,15 @@ final class Links: NSObject, NSApplicationDelegate {
             FullScreenReturn.start()
             // The Mac's screenshots in Downloads, once asked for (Screenshots.swift).
             if Shared.prefs.screenshotsInDownloads { Screenshots.shared.watch(true) }
+            // The pairing with Apple Passwords the last Search kept, picked
+            // up with no code while its helper still runs (AppleKeeper.swift),
+            // or let go if Apple Passwords has been turned off since: a kept
+            // pairing has no time limit, so none is left behind.
+            // A leftover keeper's socket is checked too, both switches off.
+            if Shared.prefs.applePasswords || Shared.prefs.appleStaysConnected
+                || Self.leftoverKeeper {
+                Task { await ApplePasswords.shared.resume() }
+            }
         }
         let plain = notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool ?? true
         if !plain {

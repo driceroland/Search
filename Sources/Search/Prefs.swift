@@ -1087,11 +1087,28 @@ final class Preferences: ObservableObject {
             FormRelay.contacts = fillsContacts
         }
     }
+    /// Cards and addresses saved in Search, under a checkout's boxes
+    /// (Cards.swift, #2013). Off unless turned on.
+    @Published var fillsCards: Bool {
+        didSet {
+            store.set(fillsCards, forKey: "cards.fill")
+            FormRelay.cards = fillsCards
+            if !fillsCards { CardProof.forget() }
+        }
+    }
     /// Accounts from the Mac's Passwords app under the sign-in box too, by
     /// Apple's helper for its Chrome extension (ApplePasswords.swift). Off
     /// unless turned on: unofficial, and it pairs with a code.
     @Published var applePasswords: Bool {
         didSet { store.set(applePasswords, forKey: "passwords.apple") }
+    }
+    /// The pairing with Apple Passwords outlives Search's quits (#1515):
+    /// a keeper of Search's own holds Apple's helper until you disconnect,
+    /// turn Apple Passwords off, or the Mac restarts (AppleKeeper.swift), so
+    /// a relaunch asks for no code. Off unless chosen: no keeper, no second
+    /// process, the pairing ends with Search.
+    @Published var appleStaysConnected: Bool {
+        didSet { store.set(appleStaysConnected, forKey: "passwords.apple.keep") }
     }
     /// The first launch has been walked through. Until then the welcome
     /// stands over the window.
@@ -2066,9 +2083,13 @@ final class Preferences: ObservableObject {
         fillsPasswords = store.object(forKey: "passwords.fill") as? Bool ?? true
         asksBeforeFilling = store.bool(forKey: "passwords.fill.prove")
         applePasswords = store.bool(forKey: "passwords.apple")
+        appleStaysConnected = store.bool(forKey: "passwords.apple.keep")
         let contacts = store.bool(forKey: "contacts.fill")
         fillsContacts = contacts
         FormRelay.contacts = contacts
+        let cards = store.bool(forKey: "cards.fill")
+        fillsCards = cards
+        FormRelay.cards = cards
         // Anyone who already has a session was here before the welcome
         // existed; they are not asked to sit through it.
         welcomed = store.bool(forKey: "welcomed") || store.object(forKey: "glyph") != nil

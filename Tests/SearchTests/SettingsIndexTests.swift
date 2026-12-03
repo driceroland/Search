@@ -15,7 +15,8 @@ final class SettingsIndexTests: XCTestCase {
                            "pins.home", "pins.peek", "links.peek", "links.peekClick", "pages.120", "pages.120.mode",
                            "swipe.history", "tabs.address", "links.show", "float.flicks", "spaces", "pins.list",
                            "newtab.floating", "search.shift", "search.shiftCustom", "tabs.swipeBackCloses",
-                           "tabs.memory", "fold.loadingLine", "pins.colours", "pins.sameTab"]
+                           "tabs.memory", "fold.loadingLine", "pins.colours", "pins.sameTab",
+                           "passwords.apple", "passwords.apple.keep"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -110,6 +111,32 @@ final class SettingsIndexTests: XCTestCase {
             }
             XCTAssertTrue(SettingsIndex.apply(key, true, to: prefs))
             XCTAssertTrue(Preferences().pinsSameTab)
+        }
+    }
+
+    /// Stay connected after Search quits (#1515): No unless chosen, with
+    /// nothing written for it, so an idle Search starts no second process;
+    /// a row under Apple Passwords' switch, there while it is on.
+    func testStayConnectedAfterQuitIsOffUnlessChosen() {
+        fresh {
+            let key = "passwords.apple.keep"
+            XCTAssertFalse(Preferences().appleStaysConnected)
+            XCTAssertNil(Store.settings.object(forKey: key), "nothing written for the default")
+            let prefs = Preferences()
+            prefs.appleStaysConnected = true
+            XCTAssertTrue(Preferences().appleStaysConnected, "turned on, it stands")
+
+            let row = SettingsIndex.item(key)
+            XCTAssertEqual(row?.keys, [key])
+            XCTAssertEqual(row?.within, "passwords.apple", "a line under Apple Passwords' switch")
+            XCTAssertEqual(row?.page, .passwords)
+            if let row {
+                prefs.applePasswords = false
+                XCTAssertFalse(SettingsIndex.applies(row, prefs))
+                prefs.applePasswords = true
+                XCTAssertTrue(SettingsIndex.applies(row, prefs))
+            }
+            XCTAssertTrue(SettingsIndex.find("apple passwords code").contains { $0.id == key })
         }
     }
 

@@ -3971,6 +3971,65 @@ final class Bench {
             answer(["asking": browser.asking.map { "\($0.host) \($0.wants)" } ?? "", "locationAnswered": Browser.locationAnswered ?? "",
                     "displayAnswered": Browser.displayAnswered as Any? ?? NSNull()])
 
+        case "cards":
+            // Saved cards and addresses (Cards.swift), test runs only: their
+            // shelf is the run's memory, never a keychain. "on": the switch.
+            // "add": a made-up card {number, exp, holder}; "address": one
+            // {name, street, city, postalCode, country}. "paymentOrigin": an
+            // origin to count as a payment service's (a local frame standing
+            // in for Stripe's). "forget": every card, address and yes gone.
+            // "proofAge": the last yes that many seconds old. "pick": the
+            // list's card row by number. "keep"/"drop"/"never": the save
+            // question's buttons. The answer: the cards (titles only), the
+            // list's card and address rows, the question's card, and how
+            // many times a fill asked for Touch ID (answered as `ui confirm`
+            // says).
+            guard Store.testing else { answer(["error": "cards only works on a --test run"]); return }
+            if let on = request["on"] as? Bool { browser.prefs.fillsCards = on }
+            if let origin = request["paymentOrigin"] as? String { CardGate.testPaymentOrigins.insert(origin) }
+            if request["forget"] as? Bool == true {
+                CardKeeper.shelf.cards().forEach { CardKeeper.shelf.remove(card: $0.id) }
+                CardKeeper.shelf.addresses().forEach { CardKeeper.shelf.remove(address: $0.id) }
+                CardKeeper.never = []
+                CardProof.forget()
+                CardGate.testPaymentOrigins = []
+                browser.dropCardOffer()
+            }
+            if let age = request["proofAge"] as? Double { age == 0 ? CardProof.forget() : CardProof.age(age) }
+            if let add = request["add"] as? [String: String] {
+                guard let number = add["number"].flatMap(CardNumber.clean), let expiry = add["exp"].flatMap(CardExpiry.parse),
+                      CardKeeper.shelf.keep(CardSecret(number: number, holder: add["holder"] ?? "", expiry: expiry),
+                                            nickname: add["nickname"] ?? "", replacing: nil) != nil
+                else { answer(["error": "not a card"]); return }
+            }
+            if let add = request["address"] as? [String: String] {
+                let place = SavedAddress(name: add["name"] ?? "", street: add["street"] ?? "", city: add["city"] ?? "",
+                                         postalCode: add["postalCode"] ?? "", country: add["country"] ?? "",
+                                         countryName: SavedAddress.countryName(add["country"] ?? ""), email: add["email"] ?? "")
+                CardKeeper.shelf.keep(place)
+            }
+            if request["keep"] as? Bool == true { browser.keepCardOffer() }
+            if request["drop"] as? Bool == true { browser.dropCardOffer() }
+            if request["never"] as? Bool == true { browser.neverCardOffer() }
+            if let pick = request["pick"] as? Int {
+                guard let list = browser.suggesting, list.cards.indices.contains(pick) else { answer(["error": "no card row \(pick)"]); return }
+                browser.choose(list.cards[pick])
+            }
+            let list = browser.suggesting
+            answer([
+                "on": browser.prefs.fillsCards,
+                "cards": CardKeeper.shelf.cards().map(\.title),
+                "addresses": CardKeeper.shelf.addresses().count,
+                "shown": list != nil,
+                "rows": list?.cards.map(\.title) ?? [],
+                "contacts": list?.contacts.map(\.title) ?? [],
+                "framed": list?.frame != nil,
+                "offer": browser.cardOffering?.title ?? "",
+                "never": CardKeeper.never.sorted(),
+                "proofs": CardProof.asked,
+                "asking": CardProof.asking,
+            ])
+
         case "accounts":
             // The list under the sign-in box the caret is in — passkeys, then
             // passwords — and, with "pick", a click on its row by number,

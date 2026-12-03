@@ -425,7 +425,34 @@ final class ShortcutStore: ObservableObject {
         // What the manifest asked for, while no key of Search's is in the
         // way: checked each time, so moving or resetting one of Search's
         // commands frees or takes an extension's key at once.
-        return manifest[id]?.key.flatMap { keepsFromExtensions($0) ? nil : $0 }
+        return manifest[id]?.key.flatMap { extensionKey(asking: $0, for: id) }
+    }
+
+    /// The key an extension's command gets for the one its manifest asks
+    /// for. A manifest's "Ctrl" is ⌘ on a Mac, as Chrome reads it and WebKit
+    /// with it: Raindrop.io's Ctrl+Shift+S asks for ⇧⌘S, Show Tabs in
+    /// Sidebar here, and kept from it, its Save page had no key at all —
+    /// neither ⇧⌘S nor the ⌃⇧S its manifest spells out did anything. When
+    /// Search or the Mac has the ⌘ key, the command gets the same key with ⌃
+    /// instead, as the manifest wrote it, if nobody has that one either.
+    ///
+    /// Only with ⇧ or ⌥ kept: a plain ⌃ letter (⌃A, ⌃E, ⌃K…) is how text
+    /// fields move and delete on a Mac, and an extension asking for Ctrl+A
+    /// must not take it from every field by accident. Nor when another
+    /// extension has the ⌃ key, set in Settings or asked for in its manifest,
+    /// or asks for the same ⌘ key and comes first by id: one key, one command.
+    func extensionKey(asking combo: KeyCombo, for id: String? = nil) -> KeyCombo? {
+        if !keepsFromExtensions(combo) { return combo }
+        guard combo.command, !combo.control, combo.shift || combo.option else { return nil }
+        var control = combo
+        control.command = false
+        control.control = true
+        if keepsFromExtensions(control) { return nil }
+        if let id {
+            if changed.contains(where: { $0.key != id && $0.key.hasPrefix("ext:") && $0.value.key == control }) { return nil }
+            if manifest.contains(where: { $0.key != id && ($0.value.key == control || ($0.value.key == combo && $0.key < id)) }) { return nil }
+        }
+        return control
     }
 
     func isChanged(_ id: String) -> Bool { changed[id] != nil }
@@ -595,8 +622,9 @@ extension ShortcutStore {
     /// An extension just loaded: the keys it came with noted, and yours
     /// put in their place. A key its manifest asks for that is the Mac's,
     /// or that one of Search's commands has, it doesn't get — as in Chrome,
-    /// an extension never has a key the browser uses. Its command is left
-    /// without one, for you to give it one in Settings if you like.
+    /// an extension never has a key the browser uses. Its command gets the
+    /// same key with ⌃ for ⌘ if that one is free (extensionKey), else none,
+    /// for you to give it one in Settings › Keyboard & Mouse › Shortcuts.
     func adopt(_ context: WKWebExtensionContext, id ext: String) {
         for command in context.commands {
             let id = "ext:\(ext):\(command.id)"
