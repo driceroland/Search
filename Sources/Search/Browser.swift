@@ -7202,16 +7202,27 @@ final class Browser: NSObject, ObservableObject {
     /// reopens with those, as Move to Space does. Not a pin: pins are
     /// already in every window.
     func moveToWindow(_ tab: Tab, _ target: Browser?, at point: NSPoint? = nil) {
-        guard target.map({ acceptsMove(of: tab, to: $0) }) ?? !privateWindow else { return }
-        guard tab.pin == nil, !tab.bench, target !== self, tabs.contains(where: { $0.id == tab.id }),
-              target != nil || tabs.count > 1 || !tab.isBlank
+        moveToWindow([tab], target, at: point)
+    }
+
+    /// Several tabs carried together: receive all of them before opening the
+    /// new window, so one drag makes one destination and keeps their order.
+    func moveToWindow(_ moving: [Tab], _ target: Browser?, at point: NSPoint? = nil) {
+        guard !moving.isEmpty,
+              target.map({ destination in moving.allSatisfy { acceptsMove(of: $0, to: destination) } }) ?? !privateWindow
+        else { return }
+        guard moving.allSatisfy({ tab in
+            tab.pin == nil && !tab.bench && tabs.contains(where: { $0.id == tab.id })
+        }), target !== self, target != nil || tabs.count > 1 || moving.contains(where: { !$0.isBlank })
         else { return }
         let destination = target ?? Browser(record: WindowRecord(space: spaceID))
-        // With Same tabs in every window, it is there already: that window
-        // goes to it, and this one keeps it (see Twins.swift).
-        if !showTwin(tab, in: destination) {
-            detach(tab)
-            destination.receive(tab)
+        for tab in moving {
+            // With Same tabs in every window, it is there already: that window
+            // goes to it, and this one keeps it (see Twins.swift).
+            if !showTwin(tab, in: destination) {
+                detach(tab)
+                destination.receive(tab)
+            }
         }
         if target == nil {
             // Dragged out: the new window where the tab was let go, its row
@@ -7245,18 +7256,26 @@ final class Browser: NSObject, ObservableObject {
         guard tab.pin == nil, !tab.bench, !privateWindow else { return false }
         let past = isPastEdge(point)
         guard past || tearing else { return false }
-        // A window that can't take it is passed over, as a popup is. Over
+        // The tabs picked with it go along (#2042); a tab alone goes alone,
+        // its split's other page staying here as before (carried would bring it).
+        let picked = pickedTabs
+        let moving = picked.count > 1 && picked.contains(where: { $0.id == tab.id })
+            ? carried(with: tab).filter { $0.pin == nil && !$0.bench } : [tab]
+        guard !moving.isEmpty else { return false }
+        let takes = { (destination: Browser) in moving.allSatisfy { self.acceptsMove(of: $0, to: destination) } }
+        // A window that can't take them is passed over, as a popup is. Over
         // this one, only a window in front of it at that point counts.
         let over: Browser?
         if past {
-            over = Browsers.all.first { $0.isOpen && acceptsMove(of: tab, to: $0) && $0.window?.frame.contains(point) == true }
+            over = Browsers.all.first { $0.isOpen && takes($0) && $0.window?.frame.contains(point) == true }
         } else {
             over = Browser.front(at: point, among: Browsers.all.filter { $0.isOpen && $0.window?.frame.contains(point) == true })
-                .flatMap { $0 !== self && acceptsMove(of: tab, to: $0) ? $0 : nil }
+                .flatMap { $0 !== self && takes($0) ? $0 : nil }
         }
-        guard over != nil || tabs.count > 1 else { return false }
+        // Torn off into a new window, something stays behind, as with one tab.
+        guard over != nil || tabs.count > moving.count else { return false }
         // After the drag has let go, not inside it.
-        DispatchQueue.main.async { [weak self] in self?.moveToWindow(tab, over, at: point) }
+        DispatchQueue.main.async { [weak self] in self?.moveToWindow(moving, over, at: point) }
         return true
     }
 
