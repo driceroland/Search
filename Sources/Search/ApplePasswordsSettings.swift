@@ -116,7 +116,7 @@ struct ApplePairingCard: View {
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 Pill("Cancel") { browser.endApplePairing(paired: false) }
-                if apple.state == .idle {
+                if !apple.refused, apple.state == .idle {
                     Pill("Try again", filled: true) { Task { await apple.connect() } }
                 }
             }
