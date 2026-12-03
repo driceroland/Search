@@ -61,6 +61,23 @@ final class AddressTests: XCTestCase {
         }
     }
 
+    func testCopyingAWholeSimplifiedAddressUsesTheFullURL() {
+        let page = URL(string: "https://example.com/article?q=one#part")!
+        let shown = Address.editable(page)
+        XCTAssertEqual(shown, "example.com/article?q=one#part")
+        XCTAssertEqual(Address.copied(shown, selection: NSRange(location: 0, length: (shown as NSString).length), from: page),
+                       page.absoluteString)
+        XCTAssertNil(Address.copied(shown, selection: NSRange(location: 0, length: 11), from: page),
+                     "A partial selection keeps native copy behavior")
+        XCTAssertNil(Address.copied("search words", selection: NSRange(location: 0, length: 12), from: page),
+                     "Typed text is not an address to expand")
+
+        let home = URL(string: "https://example.com/")!
+        XCTAssertEqual(Address.editable(home), "example.com")
+        XCTAssertEqual(Address.copied("example.com", selection: NSRange(location: 0, length: 11), from: home),
+                       home.absoluteString)
+    }
+
     func testLocalHostnamesIgnoreCase() {
         let addresses = [
             "LOCALHOST:3000/Status?item=ABC#Top",

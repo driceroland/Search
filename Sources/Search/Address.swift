@@ -149,6 +149,14 @@ enum Address {
         return full
     }
 
+    /// The full address when the whole field shows its shortened form. A
+    /// partial selection, or text the person has changed, keeps native copy.
+    static func copied(_ text: String, selection: NSRange, from page: URL?) -> String? {
+        guard let page, text == editable(page), selection.location == 0,
+              selection.length == (text as NSString).length else { return nil }
+        return page.absoluteString
+    }
+
     /// An address as a row shows it: without a leading www.
     static func withoutWWW(_ address: String) -> String {
         address.lowercased().hasPrefix("www.") ? String(address.dropFirst(4)) : address
