@@ -475,6 +475,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // A new document: whatever the old one waited for under its field
         // went with it.
         if let built { Passkeys.shared.forget(built) }
+        // What was paused from the tab went with the old page's tracks.
+        cameraPaused = false
+        microphonePaused = false
         // Its videos too: the new one says when one of its own plays.
         playingVideo = false
         // about:blank too: a document another page wrote into (an opener
@@ -705,15 +708,41 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// The camera paused, or live again: the page keeps it, its picture
     /// black meanwhile, as a call's own camera button does. Only a camera
     /// the page holds.
+    ///
+    /// A pause holds until it is undone from the tab: the page asking for
+    /// the camera again, even after stopping what it had, gets it paused
+    /// (keepPaused). It goes with the document, as the page's tracks do.
     func pauseCamera(_ paused: Bool) {
         guard let built, built.cameraCaptureState != .none else { return }
+        cameraPaused = paused
         built.setCameraCaptureState(paused ? .muted : .active) {}
     }
 
     /// The microphone paused, or live again, the same way.
     func pauseMicrophone(_ paused: Bool) {
         guard let built, built.microphoneCaptureState != .none else { return }
+        microphonePaused = paused
         built.setMicrophoneCaptureState(paused ? .muted : .active) {}
+    }
+
+    /// Paused from the tab, and not resumed there yet.
+    private var cameraPaused = false
+    private var microphonePaused = false
+
+    /// A device paused from the tab that WebKit made live again (the page
+    /// asked for it again, already allowed), muted again at once; the marks
+    /// never show it live meanwhile.
+    private func keepPaused(_ web: WKWebView) -> Capture {
+        var held = Capture(camera: web.cameraCaptureState, microphone: web.microphoneCaptureState)
+        if cameraPaused, held.camera == .active {
+            web.setCameraCaptureState(.muted) {}
+            held.camera = .muted
+        }
+        if microphonePaused, held.microphone == .active {
+            web.setMicrophoneCaptureState(.muted) {}
+            held.microphone = .muted
+        }
+        return held
     }
 
     /// A sideways swipe in progress, for the disc that shows it. Kept apart
@@ -1321,7 +1350,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             guard let self, let web, web === self.built else { return }
             let now = StageView.onCall(web)
             if self.onCall != now { self.onCall = now }
-            let held = Capture(camera: web.cameraCaptureState, microphone: web.microphoneCaptureState)
+            let held = self.keepPaused(web)
             if self.capture != held { self.capture = held }
             self.settleAwake()
         }
@@ -2998,6 +3027,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         callWatch = nil
         if onCall { onCall = false }
         if capture.any { capture = Capture() }
+        cameraPaused = false
+        microphonePaused = false
         NativePiP.keepAwake(for: self, active: false)
         guard let web = built else {
             pausedOcclusion = false

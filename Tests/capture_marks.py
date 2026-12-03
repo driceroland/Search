@@ -10,6 +10,9 @@ site: nothing shown, no sound, no question asked.
 - the page has both: both marks live;
 - paused from the tab: the mark says paused and the page's track is muted,
   while the other stays live; resumed: live again, the track unmuted;
+- a pause holds until it is undone from the tab: the page asking again,
+  already allowed, gets its new tracks paused, even after stopping what it
+  had; a new page starts with nothing paused;
 - the page stops its tracks: the marks go;
 - a tab closed while capturing ends it (its marks with it).
 """
@@ -43,6 +46,21 @@ def marks(id):
     return tab.get("camera"), tab.get("microphone")
 
 
+def stays(cond, within=2):
+    end = time.time() + within
+    while time.time() < end:
+        if not cond():
+            return False
+        time.sleep(0.2)
+    return True
+
+
+def asks(id):
+    sv.ev(id, "window.got = null; 1")
+    sv.ev(id, GET)
+    return until(lambda: sv.ev(id, "window.got") == "ok")
+
+
 def muted(id):
     return json.loads(sv.ev(id, "JSON.stringify(window.S ? [S.getVideoTracks()[0].muted, S.getAudioTracks()[0].muted] : null)"))
 
@@ -73,12 +91,28 @@ try:
     sv.cmd({"do": "pause-capture", "id": page, "device": "microphone", "paused": True})
     t.ok("microphone paused too", until(lambda: marks(page) == ("muted", "muted")), marks(page))
 
+    t.ok("both paused, the page asks again and gets them, with no question", asks(page), sv.ev(page, "window.got"))
+    t.ok("the pause holds: both marks stay paused",
+         stays(lambda: marks(page) == ("muted", "muted")), marks(page))
+    t.ok("and the new tracks are muted", until(lambda: muted(page) == [True, True]), muted(page))
+
     sv.cmd({"do": "pause-capture", "id": page, "device": "camera", "paused": False})
     t.ok("camera resumed: live again", until(lambda: marks(page) == ("active", "muted")), marks(page))
     t.ok("and its track unmuted", until(lambda: muted(page) == [False, True]), muted(page))
 
     sv.ev(page, "S.getTracks().forEach(function (x) { x.stop(); }); 1")
     t.ok("the page stops its tracks: the marks go", until(lambda: marks(page) == ("none", "none")), marks(page))
+    t.ok("and asks again: the microphone comes back paused, the camera live",
+         asks(page) and stays(lambda: marks(page) == ("active", "muted")), marks(page))
+    t.ok("its new microphone track muted", until(lambda: muted(page) == [False, True]), muted(page))
+
+    sv.ev(page, "location.reload(); 1")
+    t.ok("a new page: the marks go", until(lambda: marks(page) == ("none", "none")), marks(page))
+    sv.cmd({"do": "mute", "id": page})
+    t.ok("and nothing it asks for is paused",
+         until(lambda: asks(page)) and until(lambda: marks(page) == ("active", "active")), marks(page))
+    sv.ev(page, "S.getTracks().forEach(function (x) { x.stop(); }); 1")
+    until(lambda: marks(page) == ("none", "none"))
 
     other = sv.page("again")
     sv.cmd({"do": "mute", "id": other})
