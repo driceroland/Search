@@ -1411,8 +1411,8 @@ final class Preferences: ObservableObject {
     }
     nonisolated static let spreadDoorKey = "spaces.spread"
     var showsSpreadDoor: Bool { spreadDoor && usesSpaces }
-    /// With the spaces out side by side, Bookmarks, Downloads and Settings
-    /// shown beside the tray, in the panels' room, rather than in a tab
+    /// With the spaces out side by side, Bookmarks, Downloads, Settings,
+    /// History and Archived Tabs shown beside the tray, in the panels' room, rather than in a tab
     /// (SpacesSpread.swift, #1958). Off unless asked for: it changes where
     /// ⌘, ⇧⌘J and the bookmarks list come up while the spaces are out.
     @Published var spreadPages: Bool {

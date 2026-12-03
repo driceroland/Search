@@ -168,7 +168,16 @@ extension Browser {
     /// History › Archived Tabs…, in a tab.
     var archiving: Bool {
         get { pageTab(.archive) != nil }
-        set { if newValue { show(InternalPage(.archive)) } else { putAway(.archive) } }
+        set {
+            if newValue {
+                // With the spaces out and Settings › Spaces' switch on,
+                // beside the tray instead (SpacesSpread.swift).
+                if !takenBySpread(.archive) { show(InternalPage(.archive)) }
+            } else {
+                leaveSpread(.archive)
+                putAway(.archive)
+            }
+        }
     }
 }
 

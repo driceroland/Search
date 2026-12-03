@@ -2187,7 +2187,16 @@ final class Browser: NSObject, ObservableObject {
     /// History, in a tab.
     var recalling: Bool {
         get { pageTab(.history) != nil }
-        set { if newValue { show(InternalPage(.history)) } else { putAway(.history) } }
+        set {
+            if newValue {
+                // With the spaces out and Settings › Spaces' switch on,
+                // beside the tray instead (SpacesSpread.swift).
+                if !takenBySpread(.history) { show(InternalPage(.history)) }
+            } else {
+                leaveSpread(.history)
+                putAway(.history)
+            }
+        }
     }
     /// Downloads, in a tab.
     var hoarding: Bool {

@@ -30,7 +30,7 @@ struct SpreadDoor: View {
 /// What the room beside the tray shows: every space's panel, or one of
 /// Search's own pages, alone, in a single panel where theirs were.
 enum SpreadPlace: Equatable {
-    case spaces, bookmarks, downloads, settings
+    case spaces, bookmarks, downloads, settings, history, archive
 
     /// The least the page's panel is drawn: Settings can't be narrower than
     /// about 540 points (InternalPageView), the lists read well from 420.
@@ -40,6 +40,8 @@ enum SpreadPlace: Equatable {
         case .bookmarks: return 460
         case .downloads: return 420
         case .settings: return 600
+        case .history: return 480
+        case .archive: return 460
         }
     }
 }
@@ -49,10 +51,13 @@ extension Browser {
     /// Search's own in their room.
     func showInSpread(_ place: SpreadPlace) {
         guard spreadShows != place else { return }
+        // History comes up on its list, not its clearing controls, as a
+        // History tab opening afresh does (Browser.show).
+        if place == .history { recallMode = .history }
         withAnimation(Motion.glide) { spreadShows = place }
     }
 
-    /// Settings, Bookmarks or Downloads asked for (the menus, their keys,
+    /// Settings, Bookmarks, Downloads, History or Archived Tabs asked for (the menus, their keys,
     /// the buttons) while the spaces are out: shown beside the tray rather
     /// than in a tab behind them. False when they aren't out.
     func takenBySpread(_ place: SpreadPlace) -> Bool {
@@ -661,6 +666,8 @@ private struct SpreadTray: View {
                 TrayButton(icon: "bookmark", label: "Bookmarks", on: shows(.bookmarks)) { browser.showInSpread(.bookmarks) }
                 TrayButton(icon: "arrow.down.circle", label: "Downloads", on: shows(.downloads)) { browser.showInSpread(.downloads) }
                 TrayButton(icon: "gearshape", label: "Settings", on: shows(.settings)) { browser.showInSpread(.settings) }
+                TrayButton(icon: "clock", label: "History", on: shows(.history)) { browser.showInSpread(.history) }
+                TrayButton(icon: "archivebox", label: "Archive", on: shows(.archive)) { browser.showInSpread(.archive) }
             } else {
                 // The panels are the spaces, so it is the one picked; a click
                 // is the spaces' menu, as the space's button at the foot gives.
@@ -668,6 +675,8 @@ private struct SpreadTray: View {
                 TrayButton(icon: "bookmark", label: "Bookmarks") { open(.bookmarks) }
                 TrayButton(icon: "arrow.down.circle", label: "Downloads") { open(.downloads) }
                 TrayButton(icon: "gearshape", label: "Settings") { open(.settings) }
+                TrayButton(icon: "clock", label: "History") { open(.history) }
+                TrayButton(icon: "archivebox", label: "Archive") { open(.archive) }
             }
             Spacer(minLength: 0)
             Door(icon: "rectangle.split.3x1", on: true, help: "Put the spaces away") {
@@ -772,6 +781,10 @@ private struct SpreadPagePanel: View {
             DownloadsPanel(browser: browser, loot: browser.loot, close: { browser.showInSpread(.spaces) })
         case .settings:
             SettingsPanel(browser: browser, prefs: browser.prefs, asked: browser.settingsPage.rawValue)
+        case .history:
+            HistoryPanel(browser: browser)
+        case .archive:
+            ArchivePanel(browser: browser, archive: browser.archive)
         }
     }
 }
