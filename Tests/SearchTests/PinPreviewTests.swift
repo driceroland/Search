@@ -33,7 +33,11 @@ final class PinPreviewTests: XCTestCase {
         XCTAssertTrue(Preferences().pinPreviews)
         store.set(false, forKey: "pins.preview")
         XCTAssertFalse(Preferences().pinPreviews)
-        XCTAssertNotNil(SettingsIndex.items.first { $0.id == "pins.preview" })
+        // A switch of its own, under the peek's row, not a retired one.
+        let item = SettingsIndex.items.first { $0.id == "pins.preview" }
+        XCTAssertEqual(item?.within, "pins.folderPeek")
+        XCTAssertEqual(item?.findOnly, false)
+        XCTAssertFalse(Retired.switches.contains { $0.key == "pins.preview" })
         // Screenshots in Downloads stays off.
         XCTAssertFalse(Preferences().screenshotsInDownloads)
     }

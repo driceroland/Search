@@ -207,7 +207,11 @@ struct IconTile: View {
         .modifier(ModifiedTabClick { if interactive { browser.extendTabSelection(to: tab, modifiers: $0) } })
         .modifier(OptionClick { if interactive { browser.optionClick(tab) } })
         .overlay { if interactive { MiddleClick(act: close) } }
-        .onHover { over in hovering = over }
+        .onHover { over in
+            hovering = over
+            // A glance at its page, as a row in the column has (PinPreview.swift).
+            if interactive { PinPreview.hover(over, tab: tab, in: browser) }
+        }
         .task(id: closable && !middle && (hovering || overCross)) {
             guard closable && !middle && (hovering || overCross) else { dwelled = false; return }
             try? await Task.sleep(for: Self.crossDwell)
@@ -250,7 +254,8 @@ struct IconTile: View {
         }
         // The title, after the system's tooltip delay. Nothing else comes
         // out under the pointer: no title sliding out, no column widening.
-        .help(tip)
+        // The glance says its name; the tab in front has none, so it keeps its tip.
+        .help(prefs.pinPreviews && !live ? "" : tip)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tip)
         .accessibilityAddTraits(.isButton)
