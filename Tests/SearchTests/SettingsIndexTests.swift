@@ -393,6 +393,8 @@ final class SettingsIndexTests: XCTestCase {
         // Under Advanced, or a line of a row of several, still found.
         XCTAssertTrue(SettingsIndex.find("middle button").contains { $0.id == "autoscroll" })
         XCTAssertTrue(SettingsIndex.find("liquid glass").contains { $0.id == "tabs.liquid" })
+        XCTAssertTrue(SettingsIndex.find("glass on pinned").contains { $0.id == "tabs.liquid.pins" })
+        XCTAssertTrue(SettingsIndex.lines(of: "tabs.liquid").contains { $0.id == "tabs.liquid.pins" })
         XCTAssertTrue(SettingsIndex.find("double click rename").contains { $0.id == "tabs.clickRenames" })
         XCTAssertTrue(SettingsIndex.find("backspace").contains { $0.id == "keys.backspaceBack" })
         XCTAssertTrue(SettingsIndex.find("smooth scrolling").contains { $0.id == "wheel.smooth" && $0.advanced && $0.within == "mouse.habits" })

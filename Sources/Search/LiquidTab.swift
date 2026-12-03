@@ -16,9 +16,10 @@ import SwiftUI
 // scrolled out of sight takes its glass with it, never over the pins or
 // the foot.
 //
-// Only the tabs of the column with titles and of the row across the top:
-// a pinned square, the column as icons only and two pages split keep the
-// grey they have.
+// The tabs of the column with titles, of the row across the top and the
+// pinned squares (unless Glass on pinned squares is off), which have a pane
+// of their own over the grid. A pinned square in colour keeps its own
+// ground, as do the column as icons only and two pages split.
 //
 // Both panes are moved by one spring of their own (LensMotion) rather than
 // by an animation: what they have is a speed, and the speed shows. The
@@ -48,6 +49,11 @@ enum LiquidTab {
         if #available(macOS 26, *) { return true }
         return false
     }
+
+    /// A live pinned square stands on glass instead of its grey when the
+    /// glass is on and Glass on pinned squares with it; in colour (Arc's
+    /// look) it keeps its own ground and border.
+    static func glassOnPin(liquid: Bool, pins: Bool, colours: Bool) -> Bool { liquid && pins && !colours }
 }
 
 /// Where a live tab's ground is, said by the ground itself.

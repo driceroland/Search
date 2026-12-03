@@ -37,6 +37,10 @@ struct SideBar: View {
     /// StateObject, each frame the glass moved (every frame of a scroll)
     /// drew the whole column again, every space's page of the map with it.
     @State private var lens = LensMotion()
+    /// The same for the live pinned square, whose glass is held to the
+    /// pins' grid: the rows' room is clipped under it, so the rows' lens
+    /// would never see the square's mark.
+    @State private var pinLens = LensMotion()
 
     @State private var landing = false
     /// The width the column had when the edge was picked up.
@@ -1294,6 +1298,7 @@ struct SideBar: View {
             }
         } }
         .coordinateSpace(name: "pins")
+        .liveLens(browser, motion: pinLens)
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("column")) }) { [frames] in frames.grid = $0 }
     }
 
@@ -2239,7 +2244,7 @@ struct LiveMatch: ViewModifier {
     let space: Namespace.ID
     /// The live tab, for the pane of Liquid Glass laid under it instead
     /// (LiquidTab.swift): its ground says where it is. Nil where the grey
-    /// stays, as on a pinned square.
+    /// stays, as on a pinned square in colour.
     let tab: AnyHashable?
 
     init(id: String, in space: Namespace.ID, tab: AnyHashable? = nil) {
@@ -2351,6 +2356,7 @@ private struct PinSquare: View, Equatable {
     /// Drawn in the map of every space's rows, not the column (see SideRow's
     /// editing): its letter is never changed there.
     @Environment(\.inSpaceMap) private var inMap
+    @Environment(\.liquidTabs) private var liquid
     let browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject var tab: Tab
@@ -2406,6 +2412,10 @@ private struct PinSquare: View, Equatable {
     /// ground, as in Arc, so its icon and border stand out.
     private var liveGround: Color { colours ? Palette.ground : greys.pinLive }
 
+    /// Under a pane of Liquid Glass the live square leaves its grey out;
+    /// in colour it keeps its own ground and border (LiquidTab.glassOnPin).
+    private var glass: Bool { LiquidTab.glassOnPin(liquid: liquid, pins: prefs.liquidPins, colours: colours) }
+
     /// The square's grey, as `background` paints it: the unread badge's ring.
     private var squareGround: Color {
         live ? liveGround : selected ? greys.wash : hovering ? greys.tileHover : greys.tile
@@ -2454,7 +2464,7 @@ private struct PinSquare: View, Equatable {
                     // row is darker than the white it sits on (Drice: the live
                     // pin barely showed among the others).
                     RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous)
-                        .fill(liveGround)
+                        .fill(glass ? Color.clear : liveGround)
                         // The border under Increase contrast's edge, which marks the live square.
                         .overlay {
                             if colours {
@@ -2462,8 +2472,8 @@ private struct PinSquare: View, Equatable {
                                           scale: scale, hovering: hovering)
                             }
                         }
-                        .overlay { LiveContrastEdge(radius: scale * 9 / 34) }
-                        .modifier(LiveMatch(id: LivePill.id(browser), in: pill))
+                        .overlay { if !glass { LiveContrastEdge(radius: scale * 9 / 34) } }
+                        .modifier(LiveMatch(id: LivePill.id(browser), in: pill, tab: glass ? tab.id : nil))
                 } else {
                     RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous)
                         .fill(selected ? greys.wash :
