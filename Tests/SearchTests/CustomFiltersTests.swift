@@ -68,6 +68,54 @@ final class CustomFiltersTests: XCTestCase {
         XCTAssertTrue(filters.listTrouble.isEmpty)
     }
 
+    func testUpdateNowPreparesOnceAfterDownloadingBothSubscriptions() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let suite = "shield-custom-\(UUID())"
+        let settings = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { settings.removePersistentDomain(forName: suite) }
+        let urls = ["https://example.invalid/one.js", "https://example.invalid/two.js"]
+        settings.set(true, forKey: "shield.custom")
+        settings.set(urls, forKey: "shield.lists")
+        let store = try XCTUnwrap(WKContentRuleListStore(url: directory))
+        let shield = Shield(store: store, settings: settings)
+        let cache = directory.appendingPathComponent("filters")
+        var downloads: [String] = []
+        var secondDownload: CheckedContinuation<Void, Never>?
+        var preparations = 0
+        weak var observedFilters: CustomFilters?
+        let filters = CustomFilters(settings: settings, cache: cache, store: store, shield: shield, onPrepare: {
+            preparations += 1
+            XCTAssertEqual(observedFilters?.compiling, true)
+            XCTAssertEqual(observedFilters?.lastUpdated.count, 2)
+        }, fetch: { url in
+            downloads.append(url.absoluteString)
+            if url.absoluteString == urls[1] {
+                await withCheckedContinuation { secondDownload = $0 }
+            }
+            return Data(url.lastPathComponent.utf8)
+        })
+        observedFilters = filters
+        defer {
+            filters.setEnabled(false)
+            secondDownload?.resume()
+        }
+
+        XCTAssertFalse(filters.compiling)
+        filters.updateNow()
+        try await wait { secondDownload != nil }
+        XCTAssertTrue(filters.refreshing)
+        XCTAssertFalse(filters.compiling)
+        XCTAssertEqual(preparations, 0)
+        secondDownload?.resume()
+        secondDownload = nil
+
+        try await wait { filters.ruleCount == 2 && !filters.refreshing && !filters.compiling }
+        XCTAssertEqual(downloads, urls)
+        XCTAssertEqual(preparations, 1)
+    }
+
     func testStartupRestoresTheManifestWithoutPreparingAndRebuildsAfterChanges() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let cache = directory.appendingPathComponent("filters")

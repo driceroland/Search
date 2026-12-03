@@ -88,7 +88,8 @@ struct ShieldSettings: View {
             }
             Rule()
             Line("\(custom.ruleCount) rules, \(custom.skippedCount) skipped",
-                 custom.trouble ?? (custom.refreshing ? "Updating subscriptions…" : nil)) {
+                 custom.trouble ?? (custom.refreshing ? "Updating subscriptions…"
+                    : (custom.compiling ? "Preparing filters, this can take a few minutes…" : nil))) {
                 Pill("Update now") { custom.updateNow() }
                     .disabled(custom.lists.isEmpty || custom.refreshing)
             }
