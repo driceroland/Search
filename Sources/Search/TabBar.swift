@@ -2309,18 +2309,15 @@ struct TabMenu: View {
         Button("Site Information…") { browser.showSiteInformation(tab) }
             .disabled(!Browser.offersSiteInformation(tab))
         Button("Copy Address") {
-            browser.select(tab)
-            browser.copyAddress()
+            browser.copyAddress(of: tab)
         }
         .disabled(!tab.isWeb)
         Button("Copy as Markdown Link") {
-            browser.select(tab)
-            browser.copyMarkdownLink()
+            browser.copyMarkdownLink(of: tab)
         }
         .disabled(!tab.isWeb)
         Button("Copy Clean Link") {
-            browser.select(tab)
-            browser.copyCleanLink()
+            browser.copyCleanLink(of: tab)
         }
         .disabled(!tab.isWeb)
         Button("Share…") { browser.share(tab, atPointer: true) }
