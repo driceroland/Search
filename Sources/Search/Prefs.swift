@@ -514,7 +514,7 @@ final class Preferences: ObservableObject {
     /// and not with the column kept folded, where ⌘S is what brings it out
     /// to stay (see Fold.swift).
     var shrinks: Bool { sidebar && foldsToIcons && !sideHides }
-    /// Pulled narrower than Metrics.narrowLine, the column becomes a strip
+    /// Pulled past its least width (Metrics.narrowLine), the column becomes a strip
     /// of the sites' marks with its buttons, and pulled back out it has its
     /// titles again: under that width the rows' titles, the lights' row and
     /// the foot ran into each other. Off unless asked for; Settings ›
@@ -535,9 +535,9 @@ final class Preferences: ObservableObject {
     var iconColumn: Bool { sidebar && sideIcons && !iconsOpened || narrowStrip }
     /// The column's width as drawn: fixed with icons only, pulled by its
     /// edge otherwise (the width pulled is kept for when titles come back),
-    /// and never under the line while narrowing to the strip is on.
+    /// and never under the least width while narrowing to the strip is on.
     var columnWidth: CGFloat {
-        iconColumn ? Metrics.iconColumn : narrowsToIcons ? max(Metrics.narrowLine, sideWidth) : sideWidth
+        iconColumn ? Metrics.iconColumn : narrowsToIcons ? max(Metrics.sideMin, sideWidth) : sideWidth
     }
     /// The column's width as the page beside it is laid out: the icons'
     /// while they are opened over the page (iconsOpened).

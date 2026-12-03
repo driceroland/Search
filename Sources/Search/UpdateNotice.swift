@@ -75,8 +75,14 @@ struct UpdateNoticeRow: View {
                         title(shown.kind)
                     }
                     title(shown.kind)
-                    // Narrowest of all: the button says the rest.
+                    // Narrower: the button says the rest.
                     title("Update")
+                    // Narrowest of all, as the column goes down to
+                    // Metrics.sideMin: the icon alone rather than a lone "…";
+                    // the words are in the row's help.
+                    Image(systemName: "arrow.down.circle")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Palette.muted)
                 }
                 Spacer(minLength: 0)
                 if hovering {

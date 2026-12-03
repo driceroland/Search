@@ -111,7 +111,14 @@ final class NarrowColumnTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(500))
                 let shot = try picture(host, width: width)
                 let label = "space buttons \(buttons), fold door \(fold), width \(Int(width))\(letGo ? " let go" : "")"
-                let row = try XCTUnwrap(shot.span(56), "\(label): the tab's row is drawn")
+                // Under about 176, back, forward and reload go down to a row
+                // of their own under the lights, and the rows with them.
+                let below = SideBar.helmBelow(width, lightsAway: false, prefs: prefs)
+                if let folder = ProcessInfo.processInfo.environment["NARROW_SHOTS"] {
+                    let name = "\(folder)/b\(buttons ? 1 : 0)f\(fold ? 1 : 0)-\(Int(width))\(letGo ? "-letgo" : "").png"
+                    try shot.rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: name))
+                }
+                let row = try XCTUnwrap(shot.span(56 + (below ? SideBar.helmRow : 0)), "\(label): the tab's row is drawn")
                 let lead = row.lowerBound, trail = width - row.upperBound
                 print(String(format: "%@: row lead %.1f trail %.1f, first door %.1f (zoom ends %.1f), foot %.1f–%.1f",
                              label, lead, trail, shot.span(26)?.lowerBound ?? -1, zoom,
@@ -124,10 +131,23 @@ final class NarrowColumnTests: XCTestCase {
                     XCTAssertEqual(lead, trail, accuracy: 1, "\(label): at the usual width the insets match")
                 }
                 // The first door's glyph, at least 4 in from its box: the box
-                // clear of the zoom button.
-                let door = try XCTUnwrap(shot.span(26), "\(label): the lights' row has its doors")
-                XCTAssertGreaterThanOrEqual(door.lowerBound, zoom + 4, "\(label): the first door is clear of the zoom button")
-                XCTAssertLessThanOrEqual(door.upperBound, width - 6, "\(label): and the last inside the column")
+                // clear of the zoom button. Gone down, back, forward and
+                // reload start at the rows' own inset, inside the column, and
+                // the lights' row keeps only the fold door, where it fits.
+                if below {
+                    let helm = try XCTUnwrap(shot.span(Metrics.strip + 13), "\(label): back, forward and reload have their row")
+                    XCTAssertGreaterThanOrEqual(helm.lowerBound, 10, "\(label): back starts at the rows' inset")
+                    XCTAssertLessThanOrEqual(helm.upperBound, width - 6, "\(label): reload ends inside the column")
+                    if let door = shot.span(26) {
+                        XCTAssertTrue(fold, "\(label): only the fold door stays beside the lights")
+                        XCTAssertGreaterThanOrEqual(door.lowerBound, zoom + 4, "\(label): the fold door is clear of the zoom button")
+                        XCTAssertLessThanOrEqual(door.upperBound, width - 6, "\(label): and inside the column")
+                    }
+                } else {
+                    let door = try XCTUnwrap(shot.span(26), "\(label): the lights' row has its doors")
+                    XCTAssertGreaterThanOrEqual(door.lowerBound, zoom + 4, "\(label): the first door is clear of the zoom button")
+                    XCTAssertLessThanOrEqual(door.upperBound, width - 6, "\(label): and the last inside the column")
+                }
                 if let foot = shot.span(Self.height - 23) {
                     XCTAssertGreaterThanOrEqual(foot.lowerBound, 8, "\(label): the foot starts inside the column")
                     XCTAssertLessThanOrEqual(foot.upperBound, width - 8, "\(label): and ends inside it")
@@ -176,11 +196,14 @@ final class NarrowColumnTests: XCTestCase {
             window.setFrame(NSRect(x: -20_000, y: -20_000, width: width, height: Self.height), display: false)
             try await Task.sleep(for: .milliseconds(400))
             let shot = try picture(host, width: width)
-            let pill = try XCTUnwrap(shot.span(56), "width \(Int(width)): the tab's row is drawn")
+            // Back, forward and reload gone down under the lights, the row
+            // with them.
+            let down = SideBar.helmBelow(width, lightsAway: false, prefs: prefs) ? SideBar.helmRow : 0
+            let pill = try XCTUnwrap(shot.span(56 + down), "width \(Int(width)): the tab's row is drawn")
             // The title's ink: what is far darker than the row's grey.
-            let ground = shot.colour(Int((pill.lowerBound + 3) * shot.scale), 66)
+            let ground = shot.colour(Int((pill.lowerBound + 3) * shot.scale), 66 + down)
             var last = -1
-            for y in stride(from: 58.0, through: 74.0, by: 0.5) {
+            for y in stride(from: 58.0 + down, through: 74.0 + down, by: 0.5) {
                 for x in Int((pill.lowerBound + 30) * shot.scale)..<Int((pill.upperBound - 1) * shot.scale) {
                     let c = shot.colour(x, CGFloat(y))
                     if abs(c.redComponent - ground.redComponent) + abs(c.greenComponent - ground.greenComponent)
@@ -192,7 +215,10 @@ final class NarrowColumnTests: XCTestCase {
             print(String(format: "width %.0f: title ends %.1f from the row's end", width, trail))
             // The icon sits 10 in; the ellipsis ends within part of a letter of
             // that (19.5 to 25 before, as the Spacer's spacing held it off).
-            XCTAssertLessThanOrEqual(trail, 10 + 5, "width \(Int(width)): the title runs as near the right as the icon the left")
+            // Down to Metrics.sideMin the next letter that didn't fit is now
+            // and then a wide one: 16.5 at 148, the same before and after the
+            // column went under 176.
+            XCTAssertLessThanOrEqual(trail, 10 + 7, "width \(Int(width)): the title runs as near the right as the icon the left")
         }
     }
 
@@ -208,7 +234,7 @@ final class NarrowColumnTests: XCTestCase {
         return Lights.centre.x - close.width / 2 + (zoom.minX - close.minX) + zoom.width
     }
 
-    private struct Shot {
+    struct Shot {
         let rep: NSBitmapImageRep
         let scale: CGFloat
         let ground: NSColor
