@@ -7011,9 +7011,8 @@ final class Browser: NSObject, ObservableObject {
     /// reopens with those, as Move to Space does. Not a pin: pins are
     /// already in every window.
     func moveToWindow(_ tab: Tab, _ target: Browser?, at point: NSPoint? = nil) {
-        guard target.map({ acceptsMove(of: tab, to: $0) }) ?? !privateWindow else { return }
-        guard tab.pin == nil, !tab.bench, target !== self, tabs.contains(where: { $0.id == tab.id }),
-              target != nil || tabs.count > 1 || !tab.isBlank
+        guard canMoveToWindow(tab, to: target),
+              target.map({ acceptsMove(of: tab, to: $0) }) ?? true
         else { return }
         let destination = target ?? Browser(record: WindowRecord(space: spaceID))
         // With Same tabs in every window, it is there already: that window
@@ -7035,15 +7034,24 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
+    /// Whether this tab can leave this row for `target`, or a new window
+    /// when target is nil. A lone blank tab stays put, but a real page can
+    /// be the first tab in a new window.
+    func canMoveToWindow(_ tab: Tab, to target: Browser?) -> Bool {
+        !privateWindow && tab.pin == nil && !tab.bench && target !== self
+            && tabs.contains(where: { $0.id == tab.id })
+            && (target != nil || tabs.count > 1 || !tab.isBlank)
+    }
+
     /// A tab dragged out of the row and let go outside this window: into
     /// the window it was let go over, or a new one there, as in Chrome and
     /// Safari. False when it was let go over this window, where the drag
     /// keeps its meaning, or can't leave (a pin).
     func dragOut(_ tab: Tab, at point: NSPoint = NSEvent.mouseLocation) -> Bool {
-        guard tab.pin == nil, !tab.bench, !privateWindow, isPastEdge(point) else { return false }
+        guard isPastEdge(point) else { return false }
         // A window that can't take it is passed over, as a popup is.
         let over = Browsers.all.first { $0.isOpen && acceptsMove(of: tab, to: $0) && $0.window?.frame.contains(point) == true }
-        guard over != nil || tabs.count > 1 else { return false }
+        guard canMoveToWindow(tab, to: over) else { return false }
         // After the drag has let go, not inside it.
         DispatchQueue.main.async { [weak self] in self?.moveToWindow(tab, over, at: point) }
         return true
