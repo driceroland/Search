@@ -67,7 +67,7 @@ enum FolderPeek {
         let foldedGroup = browser.tabGroups.first { $0.id == id }?.collapsed ?? false
         guard foldedFolder || foldedGroup else { return "not a folded folder" }
         if browser.editingPinFolder == id || browser.editingGroupID == id { return "being renamed" }
-        if pages(id, in: browser).isEmpty { return "no pages" }
+        if listed(id, in: browser).isEmpty { return "no pages" }
         if browser.folded && !browser.peeking { return "column away" }
         if opening, NSEvent.pressedMouseButtons != 0 { return "a button is down" }
         guard let window = browser.window, window.isVisible, window.isKeyWindow, NSApp.isActive else {
@@ -77,14 +77,14 @@ enum FolderPeek {
     }
 
     /// A pin folder's pages, or else a tab group's.
-    static func pages(_ id: UUID, in browser: Browser) -> [Tab] {
+    static func listed(_ id: UUID, in browser: Browser) -> [Tab] {
         browser.pinFolders.contains { $0.id == id } ? browser.folderPeek(id) : browser.groupPeek(id)
     }
 
     private static func show(_ id: UUID, view: NSView, in browser: Browser) {
         guard refusal(id, in: browser) == nil, let window = view.window, window === browser.window else { return }
         hide()
-        let tabs = pages(id, in: browser)
+        let tabs = listed(id, in: browser)
         let name = browser.pinFolders.first { $0.id == id }?.name ?? browser.tabGroups.first { $0.id == id }?.name ?? ""
         let host = Host(rootView: AnyView(FolderPeekList(browser: browser, name: name, pages: tabs)))
         let size = host.fittingSize
@@ -135,7 +135,7 @@ enum FolderPeek {
         let work = DispatchWorkItem {
             MainActor.assumeIsolated {
                 guard let panel, let browser, let folder else { return hide() }
-                guard refusal(folder, in: browser, opening: false) == nil, pages(folder, in: browser).map(\.id) == pages
+                guard refusal(folder, in: browser, opening: false) == nil, listed(folder, in: browser).map(\.id) == pages
                 else { return hide() }
                 let pointer = NSEvent.mouseLocation
                 let now = ProcessInfo.processInfo.systemUptime

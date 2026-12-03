@@ -68,8 +68,9 @@ final class GroupPeekTests: XCTestCase {
         XCTAssertEqual(FolderPeek.refusal(group, in: browser), "not a folded folder")
 
         browser.toggleTabGroup(group)
-        XCTAssertEqual(Set(browser.groupPeek(group).map(\.id)), [one.id, two.id], "the group's own, not the third")
-        XCTAssertEqual(FolderPeek.pages(group, in: browser).count, 2)
+        XCTAssertFalse(browser.visibleTabIDs.contains(one.id) || browser.visibleTabIDs.contains(two.id), "none on screen, so touched decides")
+        XCTAssertEqual(browser.groupPeek(group).map(\.id), [two.id, one.id], "the group's own, not the third, the last touched first")
+        XCTAssertEqual(FolderPeek.listed(group, in: browser).count, 2)
         XCTAssertEqual(FolderPeek.refusal(group, in: browser), "window not in front")
     }
 
