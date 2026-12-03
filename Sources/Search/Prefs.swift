@@ -925,7 +925,7 @@ final class Preferences: ObservableObject {
         didSet { store.set(developerLocal, forKey: DevMode.localKey) }
     }
     /// A card with a picture of a pin's page, and what it says is waiting,
-    /// when the pointer rests on the pin (PinPreview.swift). On unless
+    /// when the pointer rests on the tab (PinPreview.swift). On unless
     /// turned off.
     @Published var pinPreviews: Bool {
         didSet { store.set(pinPreviews, forKey: "pins.preview") }

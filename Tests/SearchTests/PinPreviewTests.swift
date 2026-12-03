@@ -52,8 +52,10 @@ final class PinPreviewTests: XCTestCase {
         XCTAssertEqual(PinPreview.refusal(tab, in: browser), "off")
     }
 
-    func testHidingAPeekHidesTheCard() {
-        FolderPeek.hide()
-        XCTAssertFalse(PinPreview.isShown)
+    func testACardGoesWithItsOwnWindowOnly() {
+        let peek = NSWindow(), other = NSWindow()
+        XCTAssertTrue(PinPreview.hangs(from: peek, in: peek))
+        XCTAssertFalse(PinPreview.hangs(from: other, in: peek))
+        XCTAssertFalse(PinPreview.hangs(from: nil, in: peek))
     }
 }

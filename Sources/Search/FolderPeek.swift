@@ -10,7 +10,7 @@ import SwiftUI
 // the pointer has been off the heading and the list a moment, at a key or
 // a click elsewhere, as the folder opens or changes, as the column folds
 // away and as Search goes to the back. Settings › Spaces & Pins › Peek
-// into folded folders; off unless turned on.
+// into folded folders and groups; off unless turned on.
 
 @MainActor
 enum FolderPeek {
@@ -164,7 +164,7 @@ enum FolderPeek {
     }
 
     static func hide() {
-        PinPreview.hide()
+        if let panel { PinPreview.hide(ifIn: panel) }
         waiting?.cancel()
         waiting = nil
         watching?.cancel()
