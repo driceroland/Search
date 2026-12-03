@@ -5670,6 +5670,41 @@ final class Browser: NSObject, ObservableObject {
         focusRequest += 1
     }
 
+    /// The sidebar's + New Tab. Never a tab of its own: a blank tab in front
+    /// already is the new tab, so its field is put up over it. Otherwise the
+    /// floating field is raised over the page whatever New tab in a floating
+    /// field says, and the + row is the one highlighted. Return makes the tab;
+    /// Escape puts the field away and nothing is made.
+    func launchFromSidebar() {
+        comeBackIfShut()
+        if launching { putAway(); return }
+        if let tab = active, tab.isBlank {
+            editing = true
+            focusRequest += 1
+            return
+        }
+        guard let tab = active, !tab.isBlank, !tab.shy, !privateWindow, !peekInFront,
+              !prefs.newTabsArePrivate else {
+            launch()
+            return
+        }
+        if #available(macOS 15.4, *), Extensions.shared.newTabPage != nil {
+            launch()
+            return
+        }
+        let words = wordsToCarry ?? launchDraft
+        launchDraft = ""
+        inlineEdit = false
+        reviewing = false
+        cancelTabEdit()
+        summoning = false
+        siteChip = nil
+        editing = true
+        launching = true
+        typed = words
+        focusRequest += 1
+    }
+
     /// ⌘T from a regular tab with New tabs are private: a private tab, in
     /// this window or the private one.
     private func launchPrivate() {

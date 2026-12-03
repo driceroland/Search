@@ -1088,7 +1088,7 @@ struct SideBar: View {
     private var rowsHeight: CGFloat {
         let displayed = browser.displayedTabs
         let listed = browser.listedPins.count
-        let ungrouped = browser.looseRow.count
+        let ungrouped = looseTabs.count
         let listBlock = listedHeight(listed)
             + (showsLine(kept: keptCount, listed: listed, loose: ungrouped) ? KeepLine.height + SideBar.gap : 0)
         let grouped = prefs.usesTabGroups ? browser.tabGroups.map { browser.visibleTabs(in: $0) } : []
@@ -1172,7 +1172,14 @@ struct SideBar: View {
     // MARK: - the pinned squares
 
     private var pinnedTabs: [Tab] { browser.squarePins }
-    private var looseTabs: [Tab] { browser.looseRow }
+    /// The loose tabs, less blank ones: a new tab is the + row, never a row
+    /// of its own (launchFromSidebar).
+    private var looseTabs: [Tab] { browser.looseRow.filter { !$0.isBlank } }
+    /// The tab the sidebar shows as in front: none while a new tab is being
+    /// raised, so the + row alone is highlighted.
+    private var highlightID: Tab.ID? { browser.launching ? nil : browser.activeID }
+    /// The + row is highlighted while a new tab is raised or a blank tab is in front.
+    private var newTabSelected: Bool { browser.launching || browser.active?.isBlank == true }
 
     /// The line between what is kept and what comes and goes, with the
     /// pinned rows on: over the tabs Clear would close, or under rows with
@@ -1277,7 +1284,7 @@ struct SideBar: View {
                     browser: browser,
                     prefs: prefs,
                     tab: tab,
-                    live: tab.id == browser.activeID,
+                    live: tab.id == highlightID,
                     pill: pill,
                     width: cells[index].width,
                     height: cells[index].height
@@ -1361,7 +1368,7 @@ struct SideBar: View {
                         }
                 case .pin(let tab, let depth):
                     // A split pinned whole as a split, as among the tabs.
-                    rowItem(tab, tabs: browser.tabs, splits: browser.splits, activeID: browser.activeID,
+                    rowItem(tab, tabs: browser.tabs, splits: browser.splits, activeID: highlightID,
                             interactive: true, pill: pill, close: { browser.close(tab) })
                         .padding(.leading, icons ? 0 : CGFloat(depth) * PinFolderHeading.indent)
                     .overlay(alignment: drop?.after == true ? .bottom : .top) {
@@ -1481,7 +1488,7 @@ struct SideBar: View {
                 if ghost == index, let carried = crossingTab {
                     RowGhost(tab: carried, height: rowHeight, size: prefs.sideTitle)
                 }
-                rowItem(tab, tabs: browser.tabs, splits: browser.splits, activeID: browser.activeID,
+                rowItem(tab, tabs: browser.tabs, splits: browser.splits, activeID: highlightID,
                         interactive: true, pill: pill, close: { browser.close(tab) })
                     .modifier(Carried(index: index, steps: pinSteps, vertical: true,
                                       space: "listed",
@@ -1572,7 +1579,7 @@ struct SideBar: View {
     /// groups and loose rows, in the plan's space: nil when it is a pin,
     /// or in a folded group that hides it.
     private func activeRect(_ plan: ColumnPlan) -> CGRect? {
-        guard let id = browser.activeSplit?.left ?? browser.activeID else { return nil }
+        guard !browser.launching, let id = browser.activeSplit?.left ?? browser.activeID else { return nil }
         let heading = icons ? GroupHeading.compactHeight : GroupHeading.height
         for unit in plan.units {
             switch unit.kind {
@@ -1773,7 +1780,7 @@ struct SideBar: View {
     private func looseRow(_ row: LooseRow, steps looseSteps: [CGFloat], place: CGFloat) -> some View {
         let index = row.index, tab = row.tab
         return rowItem(tab, tabs: browser.tabs, splits: browser.splits,
-                       activeID: browser.activeID, interactive: true, pill: pill,
+                       activeID: highlightID, interactive: true, pill: pill,
                        close: { browser.close(tab) })
             // Positions here are among the loose rows; the pinned block
             // sits in front of them in the real list.
@@ -1838,7 +1845,7 @@ struct SideBar: View {
         return VStack(spacing: SideBar.gap) {
             ForEach(Array(members.enumerated()), id: \.element.id) { index, tab in
                 rowItem(tab, tabs: browser.tabs, splits: browser.splits,
-                        activeID: browser.activeID, interactive: true, pill: pill,
+                        activeID: highlightID, interactive: true, pill: pill,
                         close: { browser.close(tab) })
                     .padding(.leading, icons ? 0 : 14)
                     .padding(.trailing, inset)
@@ -2036,13 +2043,13 @@ struct SideBar: View {
     @ViewBuilder
     private var newTab: some View {
         if icons {
-            Quiet(icon: "plus", title: "", height: rowHeight, size: prefs.sideTitle, centred: true) { browser.launch() }
+            Quiet(icon: "plus", title: "", height: rowHeight, size: prefs.sideTitle, centred: true, selected: newTabSelected) { browser.launchFromSidebar() }
                 .shortcutHelp("New Tab", "file.newTab")
                 // The column's menu on a right-click, as round it.
                 .overlay { RightClick(menu: columnMenu) }
                 .padding(.top, SideBar.gap)
         } else {
-            Quiet(icon: "plus", title: "New tab", height: rowHeight, size: prefs.sideTitle) { browser.launch() }
+            Quiet(icon: "plus", title: "New tab", height: rowHeight, size: prefs.sideTitle, selected: newTabSelected) { browser.launchFromSidebar() }
                 .shortcutHelp("New Tab", "file.newTab")
                 .overlay { RightClick(menu: columnMenu) }
                 .padding(.top, SideBar.gap)
@@ -2915,6 +2922,8 @@ struct Quiet: View {
     var size: CGFloat = 12.5
     /// The icon alone, in the middle: the column of icons' new tab.
     var centred = false
+    /// Drawn as highlighted, as the row of the tab in front is.
+    var selected = false
     let act: () -> Void
 
     @State private var hovering = false
@@ -2932,13 +2941,13 @@ struct Quiet: View {
                 }
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(hovering ? Palette.ink.opacity(0.7) : greys.faint)
+            .foregroundStyle(hovering || selected ? Palette.ink.opacity(0.7) : greys.faint)
             .padding(.leading, centred ? 0 : 10)
             .frame(height: height)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(hovering ? greys.hover : .clear)
+                    .fill(hovering || selected ? greys.hover : .clear)
             )
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         }
