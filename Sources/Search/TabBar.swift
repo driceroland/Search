@@ -498,7 +498,8 @@ struct TabBar: View {
                               space: "strip", onDropTab: { source, point in drop(source, at: point) },
                               groupDestination: { source, point in destination(source, at: point) },
                               loose: group == nil && browser.prefs.usesTabGroups && tab.pin == nil ? looseFrames : nil,
-                              outside: { browser.dragOut(tab) }, browser: browser, tab: tab,
+                              outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) },
+                              browser: browser, tab: tab,
                               holding: { carrying = $0 }) {
                 if browser.prefs.usesTabGroups && tab.pin == nil {
                     browser.move(tab, within: group, to: $0)
@@ -1406,9 +1407,10 @@ struct Carried: ViewModifier {
     /// Given to a tab in no group: where it is drawn is kept there, for a
     /// tab carried out of a group to land beside it (#1009).
     var loose: LooseFrames? = nil
-    /// Let go outside the window: true when the tab was taken elsewhere —
-    /// another window, or a new one (see Browser.dragOut).
-    var outside: (() -> Bool)? = nil
+    /// Let go outside the window, or lifted off the row across the top
+    /// (true) and let go over the page: true when the tab was taken
+    /// elsewhere — another window, or a new one (see Browser.dragOut).
+    var outside: ((_ lifted: Bool) -> Bool)? = nil
     var browser: Browser? = nil
     var tab: Tab? = nil
     /// Carried over another block that would take it — the pins, for a
@@ -1553,7 +1555,7 @@ struct Carried: ViewModifier {
                                     }
                                 case .outside:
                                     catchUp(browser: browser, at: value.location)
-                                    if !browser.dragOut(source, at: finished.point) {
+                                    if !browser.dragOut(source, at: finished.point, tearing: lifted && !vertical) {
                                         if let onDropTab { onDropTab(source, value.location) }
                                         else if source.id == tab.id { onDrop?(value.location) }
                                     }
@@ -1561,7 +1563,7 @@ struct Carried: ViewModifier {
                                     if reordered { move(from) }
                                 }
                             }
-                        } else if land?(value.location) != true, outside?() != true {
+                        } else if land?(value.location) != true, outside?(lifted && !vertical) != true {
                             if let onDropTab, let tab { onDropTab(tab, value.location) }
                             else { onDrop?(value.location) }
                         }
