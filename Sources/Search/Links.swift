@@ -211,8 +211,12 @@ final class Links: NSObject, NSApplicationDelegate {
             // The Mac's screenshots in Downloads, once asked for (Screenshots.swift).
             if Shared.prefs.screenshotsInDownloads { Screenshots.shared.watch(true) }
             // The pairing with Apple Passwords the last Search kept, picked
-            // up with no code while its helper still runs (AppleKeeper.swift).
-            if Shared.prefs.applePasswords { Task { await ApplePasswords.shared.resume() } }
+            // up with no code while its helper still runs (AppleKeeper.swift),
+            // or let go if Apple Passwords has been turned off since: a kept
+            // pairing has no time limit, so none is left behind.
+            if Shared.prefs.applePasswords || Shared.prefs.appleStaysConnected {
+                Task { await ApplePasswords.shared.resume() }
+            }
         }
         let plain = notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool ?? true
         if !plain {

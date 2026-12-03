@@ -19,14 +19,12 @@ import Security
 //
 // - Only when chosen in Settings › Passwords › Stay connected after Search
 //   quits: otherwise the helper is Search's own child, as it always was.
-// - The keeper waits for Search for as long as was chosen there (2 minutes,
-//   enough for a relaunch or an update's, an hour or a day), and then ends
-//   with the helper: nothing is left running once Search is closed for
-//   longer.
-// - Only once paired is the keeper kept: a pairing given up on, Disconnect,
-//   the switch turned off, the helper ending, or the helper saying Passwords
-//   is off or signed out each end the keeper and the helper with it, and
-//   forget the key.
+// - Only once paired is the keeper kept, and then with no time limit:
+//   re-typing a code is the pain it is there to spare. A pairing given up
+//   on, Disconnect, Apple Passwords or Stay connected turned off (at the
+//   next launch too), the helper ending or saying Passwords is off or signed
+//   out, or Search no longer on the Mac each end the keeper and the helper
+//   with it, and forget the key.
 // - The socket is in a folder of this user's, 0700, and the keeper checks
 //   whoever connects is signed as Search itself (its designated
 //   requirement): nothing else can drive the helper through it. Search
@@ -64,7 +62,11 @@ final class AppleKeeper {
         // an update moves them aside and deletes them.
         Signature.settle()
         MainActor.assumeIsolated {
-            let keeper = AppleKeeper(helper: HelperLink(program: program), admits: Signature.isSearch)
+            // Where Search is now: an update puts the new one at the same
+            // place, an uninstall leaves nothing there.
+            let home = Bundle.main.bundlePath
+            let keeper = AppleKeeper(helper: HelperLink(program: program), admits: Signature.isSearch,
+                                     installed: { FileManager.default.fileExists(atPath: home) })
             kept = keeper
             Task { @MainActor in
                 guard await keeper.start() else { exit(1) }
@@ -90,12 +92,16 @@ final class AppleKeeper {
     /// How long a keeper waits for the Search that started it to connect,
     /// and for any Search once one goes before pairing.
     nonisolated static let waitsForSearch: TimeInterval = 120
-    /// The longest Search may ask it to wait once paired (AppleKeep).
-    nonisolated static let longest = TimeInterval(AppleKeep.day.rawValue)
-    /// How long it waits for Search to come back: as chosen in Settings,
-    /// said with every keep.
-    private(set) var waits: TimeInterval
+    /// How long it waits for a Search before it is kept: once kept, it
+    /// waits for as long as the pairing lasts.
+    private let waits: TimeInterval
     private var away: DispatchSourceTimer?
+    /// Whether it is waiting for a Search with a time limit (for tests).
+    var waitsWithALimit: Bool { away != nil }
+    /// Whether Search is still on the Mac, asked while Search is away: one
+    /// moved to the Trash takes its keeper with it.
+    private let installed: () -> Bool
+    private var missing = 0
     /// While Search is away the keeper does Search's keep-alive (#1122),
     /// or the helper may drop a session left quiet that long.
     private let nudgeEvery: TimeInterval
@@ -113,6 +119,7 @@ final class AppleKeeper {
     init(helper: AppleLink, admits: @escaping (Int32) -> Bool, folder: URL = AppleKeeper.folder,
          socket: URL = AppleKeeper.socket, waitsForSearch: TimeInterval = AppleKeeper.waitsForSearch,
          nudgeEvery: TimeInterval = ApplePasswords.keepAliveEvery,
+         installed: @escaping () -> Bool = { true },
          onEnd: @escaping () -> Void = { HostPipe.stopAll(within: HostPipe.killGrace); exit(0) }) {
         self.helper = helper
         self.admits = admits
@@ -120,6 +127,7 @@ final class AppleKeeper {
         self.path = socket
         self.waits = waitsForSearch
         self.nudgeEvery = nudgeEvery
+        self.installed = installed
         self.onEnd = onEnd
     }
 
@@ -169,7 +177,7 @@ final class AppleKeeper {
             guard let self, let channel, self.client === channel else { return }
             self.client = nil
             guard self.keeping else { return self.end("Search went, with nothing to keep") }
-            self.waitForSearch()
+            // Kept: no time limit, until the pairing is let go.
             self.nudgeWhileAway()
         }
         client = channel
@@ -188,13 +196,18 @@ final class AppleKeeper {
     }
 
     /// The same plain tab event Search sends: it carries nothing secret.
+    /// And each time, whether Search is still on the Mac: missing twice in a
+    /// row (not just mid-update), the keeper ends.
     private func nudgeWhileAway() {
         nudging?.cancel()
+        missing = 0
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(wallDeadline: .now() + nudgeEvery, repeating: nudgeEvery)
         timer.setEventHandler { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.missing = self.installed() ? 0 : self.missing + 1
+                guard self.missing < 2 else { return self.end("Search isn't on the Mac any more") }
                 do { try self.helper.send(AppleMessages.tabEvent(tab: 1)) } catch { self.end("the helper couldn't be written to") }
             }
         }
@@ -218,13 +231,9 @@ final class AppleKeeper {
                 if let given = (message["secret"] as? String).flatMap({ Data(base64Encoded: $0) }) {
                     secret = SymmetricKey(data: given)
                 }
-                // And how long to wait for the next Search, as chosen now:
-                // never longer than the longest choice.
-                if let given = message["waits"] as? Double, given > 0 {
-                    waits = min(given, Self.longest)
-                }
                 keeping = true
-            case "release": keeping = false
+            case "release":
+                keeping = false
             case "stop": end("Search let go of the pairing")
             default: break
             }
@@ -393,24 +402,24 @@ final class KeeperLink: AppleLink {
         guard let channel, channel.send(message) else { throw ApplePasswordsError.gone }
     }
 
-    /// Paired: the keeper outlives Search from now on, by `waits`, and
+    /// Paired: the keeper outlives Search from now on, until let go, and
     /// knows `secret` when given.
-    func keep(_ secret: Data?, waits: TimeInterval) {
-        var message: [String: Any] = ["keeper": "keep", "waits": waits]
+    func keep(_ secret: Data?) {
+        var message: [String: Any] = ["keeper": "keep"]
         if let secret { message["secret"] = secret.base64EncodedString() }
         channel?.send(message)
     }
 
-    /// Stay connected set back to No while paired: the keeper ends with
-    /// this Search.
+    /// Stay connected switched off while paired: the keeper ends with this
+    /// Search.
     func release() {
         channel?.send(["keeper": "release"])
     }
 
     /// Search quitting with the pairing kept: the keeper and its helper go
-    /// on, for `waits` as chosen now.
-    func detach(waits: TimeInterval) {
-        channel?.send(["keeper": "keep", "waits": waits])
+    /// on until the pairing is let go.
+    func detach() {
+        channel?.send(["keeper": "keep"])
         channel?.onEnd = nil
         channel?.close()
         channel = nil
@@ -433,15 +442,14 @@ protocol KeptLink: AppleLink {
     @MainActor func identified(within seconds: TimeInterval) async -> String?
     /// Whether the keeper proved it holds the secret kept with the pairing.
     func proves(_ secret: Data) -> Bool
-    /// Paired: the keeper outlives Search from now on, waiting `waits` for
-    /// the next one, and is given the secret it will prove to it (nil:
-    /// the one it has).
-    func keep(_ secret: Data?, waits: TimeInterval)
+    /// Paired: the keeper outlives Search from now on, until let go, and
+    /// is given the secret it will prove to the next one (nil: the one it
+    /// has).
+    func keep(_ secret: Data?)
     /// The keeper no longer outlives this Search.
     func release()
-    /// Search quitting: the keeper and its helper go on without it, for
-    /// `waits`.
-    func detach(waits: TimeInterval)
+    /// Search quitting: the keeper and its helper go on without it.
+    func detach()
 }
 
 @available(macOS 15.4, *)

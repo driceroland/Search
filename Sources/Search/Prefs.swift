@@ -50,38 +50,6 @@ enum PeekClick: String, CaseIterable {
     }
 }
 
-/// How long a pairing with Apple Passwords outlives Search (#1515): its
-/// helper held for that long after Search quits by a keeper of Search's own
-/// (AppleKeeper.swift), so a relaunch within it asks for no code. Off unless
-/// chosen: no keeper, no second process, the pairing ends with Search.
-/// Counted in seconds.
-enum AppleKeep: Int, CaseIterable, Identifiable {
-    case off = 0, twoMinutes = 120, hour = 3600, day = 86400
-
-    var id: Int { rawValue }
-    /// Nil when the pairing ends with Search.
-    var interval: TimeInterval? { self == .off ? nil : TimeInterval(rawValue) }
-
-    var title: String {
-        switch self {
-        case .off: return "No"
-        case .twoMinutes: return "For 2 minutes"
-        case .hour: return "For an hour"
-        case .day: return "For a day"
-        }
-    }
-
-    /// As in "until Search has been closed for …".
-    var span: String {
-        switch self {
-        case .off: return ""
-        case .twoMinutes: return "2 minutes"
-        case .hour: return "an hour"
-        case .day: return "a day"
-        }
-    }
-}
-
 /// How long a tab you aren't keeping stays open once you leave it (see
 /// Closing.swift): never, or one of Arc's four choices, counted in hours.
 enum TabLife: Int, CaseIterable, Identifiable {
@@ -1125,9 +1093,13 @@ final class Preferences: ObservableObject {
     @Published var applePasswords: Bool {
         didSet { store.set(applePasswords, forKey: "passwords.apple") }
     }
-    /// How long the pairing with Apple Passwords outlives Search (AppleKeep).
-    @Published var appleKeep: AppleKeep {
-        didSet { store.set(appleKeep.rawValue, forKey: "passwords.apple.keep") }
+    /// The pairing with Apple Passwords outlives Search's quits (#1515):
+    /// a keeper of Search's own holds Apple's helper until you disconnect,
+    /// turn Apple Passwords off, or the Mac restarts (AppleKeeper.swift), so
+    /// a relaunch asks for no code. Off unless chosen: no keeper, no second
+    /// process, the pairing ends with Search.
+    @Published var appleStaysConnected: Bool {
+        didSet { store.set(appleStaysConnected, forKey: "passwords.apple.keep") }
     }
     /// The first launch has been walked through. Until then the welcome
     /// stands over the window.
@@ -2099,7 +2071,7 @@ final class Preferences: ObservableObject {
         fillsPasswords = store.object(forKey: "passwords.fill") as? Bool ?? true
         asksBeforeFilling = store.bool(forKey: "passwords.fill.prove")
         applePasswords = store.bool(forKey: "passwords.apple")
-        appleKeep = AppleKeep(rawValue: store.integer(forKey: "passwords.apple.keep")) ?? .off
+        appleStaysConnected = store.bool(forKey: "passwords.apple.keep")
         let contacts = store.bool(forKey: "contacts.fill")
         fillsContacts = contacts
         FormRelay.contacts = contacts

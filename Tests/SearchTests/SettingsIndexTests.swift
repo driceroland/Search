@@ -120,15 +120,11 @@ final class SettingsIndexTests: XCTestCase {
     func testStayConnectedAfterQuitIsOffUnlessChosen() {
         fresh {
             let key = "passwords.apple.keep"
-            XCTAssertEqual(Preferences().appleKeep, .off)
-            XCTAssertNil(Preferences().appleKeep.interval)
+            XCTAssertFalse(Preferences().appleStaysConnected)
             XCTAssertNil(Store.settings.object(forKey: key), "nothing written for the default")
-            XCTAssertEqual(AppleKeep.allCases.compactMap(\.interval), [120, 3600, 86400])
             let prefs = Preferences()
-            prefs.appleKeep = .hour
-            XCTAssertEqual(Preferences().appleKeep, .hour, "chosen, it stands")
-            Store.settings.set(7, forKey: key)
-            XCTAssertEqual(Preferences().appleKeep, .off, "a value that isn't a choice reads as No")
+            prefs.appleStaysConnected = true
+            XCTAssertTrue(Preferences().appleStaysConnected, "turned on, it stands")
 
             let row = SettingsIndex.item(key)
             XCTAssertEqual(row?.keys, [key])

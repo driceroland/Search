@@ -718,9 +718,12 @@ final class ApplePasswordsTests: XCTestCase {
         private(set) var ended = false
         var keeper: AppleKeeper!
 
-        init(_ fake: FakeHelper, waits: TimeInterval = 3600, nudgeEvery: TimeInterval = 3600) {
+        /// `installed`: whether Search is still on the Mac.
+        init(_ fake: FakeHelper, waits: TimeInterval = 3600, nudgeEvery: TimeInterval = 3600,
+             installed: @escaping () -> Bool = { true }) {
             keeper = AppleKeeper(helper: fake, admits: { _ in true }, folder: folder, socket: socket,
-                                 waitsForSearch: waits, nudgeEvery: nudgeEvery, onEnd: { [weak self] in self?.ended = true })
+                                 waitsForSearch: waits, nudgeEvery: nudgeEvery, installed: installed,
+                                 onEnd: { [weak self] in self?.ended = true })
         }
 
         func link() -> KeeperLink { KeeperLink(socket: socket, admits: { _ in true }, launch: nil) }
@@ -731,9 +734,9 @@ final class ApplePasswordsTests: XCTestCase {
             return (try? await link.start()) == nil ? nil : link
         }
 
-        /// `keepFor`: as chosen in Settings, an hour unless said.
-        func apple(_ pairings: Pairings, keepFor: @escaping () -> TimeInterval? = { 3600 }) -> ApplePasswords {
-            ApplePasswords(makeLink: { self.link() }, pairings: pairings, findKept: { await self.found() }, keepFor: keepFor)
+        /// `keeps`: Stay connected after Search quits, on unless said.
+        func apple(_ pairings: Pairings, keeps: @escaping () -> Bool = { true }) -> ApplePasswords {
+            ApplePasswords(makeLink: { self.link() }, pairings: pairings, findKept: { await self.found() }, keeps: keeps)
         }
 
         deinit { try? FileManager.default.removeItem(at: folder) }
@@ -781,33 +784,90 @@ final class ApplePasswordsTests: XCTestCase {
         XCTAssertNil(pairings.kept)
     }
 
-    /// Search closed for longer than was chosen: the keeper and the helper
-    /// end, nothing is left running. Back in time, it goes on.
+    /// A kept pairing has no time limit (Drice, 3 Dec: re-typing the code
+    /// is the pain): Search away, the keeper waits with no timer, and goes
+    /// on through quit after quit until the pairing is let go.
     @available(macOS 15.4, *)
     @MainActor
-    func testTheKeeperWaitsForSearchOnlySoLong() async {
+    func testAKeptPairingHasNoTimeLimit() async {
+        let fake = FakeHelper(code: "246810")
+        let kept = Keeping(fake, waits: 0.3)
+        let started = await kept.keeper.start()
+        XCTAssertTrue(started)
+        let pairings = Pairings()
+        let first = kept.apple(pairings)
+        await first.connect()
+        await first.enter("246810")
+        XCTAssertEqual(first.state, .paired, first.trouble ?? "")
+        _ = await settle { kept.keeper.keeping }
+
+        var last = first
+        for round in 1...3 {
+            last.quitting()
+            // Far past the 0.3 s a keeper not yet kept waits.
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            XCTAssertFalse(kept.ended, "round \(round): kept past the quit")
+            XCTAssertFalse(kept.keeper.waitsWithALimit, "round \(round): no timer once kept")
+            let next = kept.apple(pairings)
+            await next.resume()
+            XCTAssertEqual(next.state, .paired, "round \(round): no code")
+            last = next
+        }
+        XCTAssertEqual(fake.handshakes, 1, "one code for all of them")
+        last.disconnect()
+        let ended = await settle { kept.ended }
+        XCTAssertTrue(ended, "let go: the keeper ends")
+        XCTAssertTrue(fake.stopped, "and the helper with it")
+        XCTAssertNil(pairings.kept)
+    }
+
+    /// Search moved to the Trash: the keeper, holding the helper for it,
+    /// ends once it finds Search gone twice in a row (not just mid-update).
+    @available(macOS 15.4, *)
+    @MainActor
+    func testAKeeperEndsOnceSearchIsGone() async {
+        let fake = FakeHelper(code: "246810")
+        var there = true
+        var asked = 0
+        let kept = Keeping(fake, nudgeEvery: 0.15, installed: { asked += 1; return there })
+        let started = await kept.keeper.start()
+        XCTAssertTrue(started)
+        let pairings = Pairings()
+        let apple = kept.apple(pairings)
+        await apple.connect()
+        await apple.enter("246810")
+        _ = await settle { kept.keeper.keeping }
+        apple.quitting()
+        let checked = await settle { asked >= 2 }
+        XCTAssertTrue(checked, "asked while Search is away")
+        XCTAssertFalse(kept.ended, "Search still there")
+        there = false
+        let ended = await settle { kept.ended }
+        XCTAssertTrue(ended, "Search gone: the keeper ends")
+        XCTAssertTrue(fake.stopped)
+    }
+
+    /// A keeper still running with no pairing kept for it (its Search
+    /// crashed before saying) is let go by the next Search: it would
+    /// otherwise wait with no time limit.
+    @available(macOS 15.4, *)
+    @MainActor
+    func testAKeeperWithNothingKeptIsLetGo() async {
         let fake = FakeHelper(code: "246810")
         let kept = Keeping(fake)
         let started = await kept.keeper.start()
         XCTAssertTrue(started)
-        let pairings = Pairings()
-        let first = kept.apple(pairings, keepFor: { 1 })
-        await first.connect()
-        await first.enter("246810")
-        _ = await settle { kept.keeper.keeping }
-
-        first.quitting()
-        try? await Task.sleep(nanoseconds: 300_000_000)
-        let second = kept.apple(pairings, keepFor: { 1 })
-        await second.resume()
-        XCTAssertEqual(second.state, .paired, "back in time: no code")
-        try? await Task.sleep(nanoseconds: 1_200_000_000)
-        XCTAssertFalse(kept.ended, "the wait ends once Search is back")
-
-        second.quitting()
+        guard let link = await kept.found() else { return XCTFail("no keeper") }
+        link.keep(Data(repeating: 3, count: 32))
+        link.detach()
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertFalse(kept.ended)
+        let next = kept.apple(Pairings())
+        await next.resume()
+        XCTAssertEqual(next.state, .idle)
         let ended = await settle { kept.ended }
-        XCTAssertTrue(ended, "Search away too long: the keeper ends")
-        XCTAssertTrue(fake.stopped, "and the helper with it")
+        XCTAssertTrue(ended)
+        XCTAssertTrue(fake.stopped)
     }
 
     /// A keeper no Search ever reaches (the one that started it gave up
@@ -835,9 +895,9 @@ final class ApplePasswordsTests: XCTestCase {
         let old = Data(repeating: 1, count: 32), new = Data(repeating: 2, count: 32)
         for secret in [old, new] {
             guard let link = await kept.found() else { return XCTFail("no keeper") }
-            link.keep(secret, waits: 3600)
+            link.keep(secret)
             try? await Task.sleep(nanoseconds: 100_000_000)
-            link.detach(waits: 3600)
+            link.detach()
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
         guard let next = await kept.found() else { return XCTFail("no keeper") }
@@ -868,7 +928,7 @@ final class ApplePasswordsTests: XCTestCase {
         first.quitting()
 
         let updated = ApplePasswords(makeLink: { kept.link() }, pairings: pairings,
-                                     findKept: { await kept.found(signed: false) }, keepFor: { 3600 })
+                                     findKept: { await kept.found(signed: false) }, keeps: { true })
         await updated.resume()
         XCTAssertEqual(updated.state, .paired, "no code asked for after an update")
         XCTAssertEqual(fake.handshakes, 1)
@@ -896,7 +956,7 @@ final class ApplePasswordsTests: XCTestCase {
                                     fillsCodes: saved.fillsCodes, keeper: Data(repeating: 7, count: 32))
 
         let next = ApplePasswords(makeLink: { kept.link() }, pairings: pairings,
-                                  findKept: { await kept.found(signed: false) }, keepFor: { 3600 })
+                                  findKept: { await kept.found(signed: false) }, keeps: { true })
         await next.resume()
         XCTAssertEqual(next.state, .idle)
         XCTAssertNil(pairings.kept)
@@ -1038,7 +1098,7 @@ final class ApplePasswordsTests: XCTestCase {
         let started = await kept.keeper.start()
         XCTAssertTrue(started)
         let pairings = Pairings()
-        let apple = kept.apple(pairings, keepFor: { nil })
+        let apple = kept.apple(pairings, keeps: { false })
         await apple.connect()
         await apple.enter("246810")
         XCTAssertEqual(apple.state, .paired)
@@ -1052,62 +1112,32 @@ final class ApplePasswordsTests: XCTestCase {
         XCTAssertTrue(fake.stopped)
     }
 
-    /// The keeper waits as long as is chosen when Search quits, a choice
-    /// changed while paired included, and never longer than a day,
-    /// whatever it is told.
-    @available(macOS 15.4, *)
-    @MainActor
-    func testTheKeeperWaitsAsLongAsChosen() async {
-        let fake = FakeHelper(code: "246810")
-        let kept = Keeping(fake)
-        let started = await kept.keeper.start()
-        XCTAssertTrue(started)
-        let pairings = Pairings()
-        var chosen: TimeInterval? = 30 * 86400
-        let apple = kept.apple(pairings, keepFor: { chosen })
-        await apple.connect()
-        await apple.enter("246810")
-        XCTAssertTrue(apple.kept)
-        let told = await settle { kept.keeper.waits == AppleKeeper.longest }
-        XCTAssertTrue(told, "a day at most")
-        XCTAssertEqual(AppleKeeper.longest, AppleKeep.day.interval)
-
-        chosen = 0.4
-        apple.quitting()
-        try? await Task.sleep(nanoseconds: 100_000_000)
-        XCTAssertFalse(kept.ended, "kept past the quit")
-        XCTAssertEqual(kept.keeper.waits, 0.4, "for what is chosen at the quit")
-        let ended = await settle { kept.ended }
-        XCTAssertTrue(ended)
-        XCTAssertTrue(fake.stopped)
-    }
-
-    /// Set back to No while paired, or before the next Search: the keeper
+    /// Switched off while paired, or before the next Search: the keeper
     /// ends with Search, or as the next one starts, and the pairing is
     /// forgotten.
     @available(macOS 15.4, *)
     @MainActor
-    func testSetBackToNoTheKeeperEnds() async {
+    func testSwitchedOffTheKeeperEnds() async {
         for when in ["paired", "next launch"] {
             let fake = FakeHelper(code: "246810")
             let kept = Keeping(fake)
             let started = await kept.keeper.start()
             XCTAssertTrue(started)
             let pairings = Pairings()
-            var chosen: TimeInterval? = 3600
-            let first = kept.apple(pairings, keepFor: { chosen })
+            var chosen = true
+            let first = kept.apple(pairings, keeps: { chosen })
             await first.connect()
             await first.enter("246810")
             XCTAssertNotNil(pairings.kept, when)
             _ = await settle { kept.keeper.keeping }
             if when == "paired" {
-                chosen = nil
+                chosen = false
                 first.quitting()
             } else {
                 first.quitting()
                 try? await Task.sleep(nanoseconds: 100_000_000)
                 XCTAssertFalse(kept.ended, when)
-                let next = kept.apple(pairings, keepFor: { nil })
+                let next = kept.apple(pairings, keeps: { false })
                 await next.resume()
                 XCTAssertEqual(next.state, .idle, when)
             }
@@ -1151,41 +1181,36 @@ final class ApplePasswordsTests: XCTestCase {
         second.disconnect(because: "test")
     }
 
-    /// Stay connected changed while paired reaches the keeper at once, so a
-    /// Search that crashes leaves it waiting only as long as chosen now; set
-    /// to No it ends with this Search and the pairing is forgotten.
+    /// Stay connected switched while paired reaches the keeper at once:
+    /// off, it ends with this Search and the pairing is forgotten; on
+    /// again, the pairing is kept again.
     @available(macOS 15.4, *)
     @MainActor
-    func testStayConnectedChangedWhilePairedReachesTheKeeper() async {
+    func testStayConnectedSwitchedWhilePairedReachesTheKeeper() async {
         let fake = FakeHelper(code: "246810")
         let kept = Keeping(fake)
         let started = await kept.keeper.start()
         XCTAssertTrue(started)
         let pairings = Pairings()
-        var chosen: TimeInterval? = 3600
-        let apple = kept.apple(pairings, keepFor: { chosen })
+        var chosen = true
+        let apple = kept.apple(pairings, keeps: { chosen })
         await apple.connect()
         await apple.enter("246810")
         XCTAssertEqual(apple.state, .paired, apple.trouble ?? "")
         _ = await settle { kept.keeper.keeping }
 
-        chosen = 120
-        apple.keepChanged()
-        let told = await settle { kept.keeper.waits == 120 }
-        XCTAssertTrue(told, "the keeper hears the new time while paired")
-
-        chosen = nil
+        chosen = false
         apple.keepChanged()
         let released = await settle { !kept.keeper.keeping }
-        XCTAssertTrue(released, "set to No: the keeper ends with this Search")
+        XCTAssertTrue(released, "off: the keeper ends with this Search")
         XCTAssertNil(pairings.kept)
         XCTAssertFalse(apple.kept)
         XCTAssertEqual(apple.state, .paired, "still paired until Search quits")
 
-        chosen = 3600
+        chosen = true
         apple.keepChanged()
         let again = await settle { kept.keeper.keeping }
-        XCTAssertTrue(again, "chosen again: kept again")
+        XCTAssertTrue(again, "on again: kept again")
         XCTAssertNotNil(pairings.kept)
         XCTAssertTrue(apple.kept)
         apple.disconnect(because: "test")
