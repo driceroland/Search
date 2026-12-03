@@ -242,6 +242,61 @@ final class RowCarryTests: XCTestCase {
         try await settle()
     }
 
+    /// Pulled down off the row across the top and let go over the window's
+    /// own page: a window of its own, as in Chrome and Safari (#734). A
+    /// window that fills the screen has no outside to let go in.
+    func testATabPulledOffTheTopRowAndLetGoOverThePageGetsAWindow() async throws {
+        let browser = makeBrowser()
+        let before = Set(Browsers.all.map(ObjectIdentifier.init))
+        addTeardownBlock { @MainActor in
+            for other in Browsers.all where !before.contains(ObjectIdentifier(other)) {
+                other.window?.close()
+                other.closeAll()
+            }
+        }
+        let count = browser.tabs.count
+        let window = try await liftOffTheTopRow(browser)
+        browser.window = window
+        let carried = try XCTUnwrap(TabLift.shared.shown)
+        // Let go over this window, not past its edge.
+        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        XCTAssertFalse(browser.isPastEdge(TabDrag.testPointer!))
+        try await send(.leftMouseUp, at: NSPoint(x: 400, y: -40), in: window)
+        try await settle()
+        XCTAssertEqual(browser.tabs.count, count - 1, "gone from its row")
+        XCTAssertFalse(browser.tabs.contains { $0.id == carried })
+        let made = Browsers.all.filter { !before.contains(ObjectIdentifier($0)) }
+        XCTAssertEqual(made.count, 1, "one new window")
+        XCTAssertEqual(made.first?.tabs.map(\.id), [carried], "holding the tab")
+    }
+
+    /// Let go back on the row it came from: it stays, and nothing opens.
+    func testATabLiftedAndPutBackOnTheRowStays() async throws {
+        let browser = makeBrowser()
+        let windowsBefore = Browsers.all.count
+        let count = browser.tabs.count
+        let window = try await liftOffTheTopRow(browser)
+        browser.window = window
+        try await send(.leftMouseDragged, at: NSPoint(x: 400, y: Metrics.strip / 2), in: window)
+        XCTAssertFalse(TabLift.shared.carrying, "back on the row")
+        try await send(.leftMouseUp, at: NSPoint(x: 400, y: Metrics.strip / 2), in: window)
+        try await settle()
+        XCTAssertEqual(browser.tabs.count, count)
+        XCTAssertEqual(Browsers.all.count, windowsBefore)
+    }
+
+    /// The new window is kept on the screen it lands on.
+    func testANewWindowIsKeptInsideItsScreen() {
+        let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let low = Browser.keep(NSRect(x: 600, y: -500, width: 1180, height: 780), in: screen)
+        XCTAssertEqual(low.origin, NSPoint(x: 260, y: 0))
+        let inside = NSRect(x: 100, y: 50, width: 800, height: 600)
+        XCTAssertEqual(Browser.keep(inside, in: screen), inside)
+        let tall = Browser.keep(NSRect(x: -50, y: -300, width: 1000, height: 1200), in: screen)
+        XCTAssertEqual(tall.minX, 0)
+        XCTAssertEqual(tall.maxY, screen.maxY, "its top on the screen")
+    }
+
     /// A pin can't leave its window (Browser.dragOut), so nothing says it could.
     func testAPinCarriedOffTheRowDoesNotLift() async throws {
         let browser = makeBrowser()

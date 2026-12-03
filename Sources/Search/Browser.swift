@@ -7027,7 +7027,12 @@ final class Browser: NSObject, ObservableObject {
             // under the hand.
             let frame = point.map { p -> NSRect in
                 let size = window?.frame.size ?? NSSize(width: 1180, height: 780)
-                return NSRect(x: p.x - 120, y: p.y - size.height + 20, width: size.width, height: size.height)
+                let placed = NSRect(x: p.x - 120, y: p.y - size.height + 20, width: size.width, height: size.height)
+                // Inside the screen it lands on: let go over a page near the
+                // bottom of the screen, a window this size hung off it.
+                guard let screen = (NSScreen.screens.first { $0.frame.contains(p) } ?? window?.screen)?.visibleFrame
+                else { return placed }
+                return Browser.keep(placed, in: screen)
             }
             Browsers.open(destination, frame: frame)
         } else {
@@ -7039,14 +7044,47 @@ final class Browser: NSObject, ObservableObject {
     /// the window it was let go over, or a new one there, as in Chrome and
     /// Safari. False when it was let go over this window, where the drag
     /// keeps its meaning, or can't leave (a pin).
-    func dragOut(_ tab: Tab, at point: NSPoint = NSEvent.mouseLocation) -> Bool {
-        guard tab.pin == nil, !tab.bench, !privateWindow, isPastEdge(point) else { return false }
-        // A window that can't take it is passed over, as a popup is.
-        let over = Browsers.all.first { $0.isOpen && acceptsMove(of: tab, to: $0) && $0.window?.frame.contains(point) == true }
+    ///
+    /// `tearing`: pulled down out of the row across the top, and let go over
+    /// this window's own page: a window of its own there too, as Chrome and
+    /// Safari do (#734). A window that fills the screen has no outside to
+    /// let go in, so before, a tab couldn't leave it by dragging at all.
+    /// Another Search window in front of the page there takes it instead.
+    func dragOut(_ tab: Tab, at point: NSPoint = NSEvent.mouseLocation, tearing: Bool = false) -> Bool {
+        guard tab.pin == nil, !tab.bench, !privateWindow else { return false }
+        let past = isPastEdge(point)
+        guard past || tearing else { return false }
+        // A window that can't take it is passed over, as a popup is. Over
+        // this one, only a window in front of it at that point counts.
+        let over: Browser?
+        if past {
+            over = Browsers.all.first { $0.isOpen && acceptsMove(of: tab, to: $0) && $0.window?.frame.contains(point) == true }
+        } else {
+            over = Browser.front(at: point, among: Browsers.all.filter { $0.isOpen && $0.window?.frame.contains(point) == true })
+                .flatMap { $0 !== self && acceptsMove(of: tab, to: $0) ? $0 : nil }
+        }
         guard over != nil || tabs.count > 1 else { return false }
         // After the drag has let go, not inside it.
         DispatchQueue.main.async { [weak self] in self?.moveToWindow(tab, over, at: point) }
         return true
+    }
+
+    /// Of the windows at a point, the one in front.
+    static func front(at point: NSPoint, among browsers: [Browser]) -> Browser? {
+        let order = NSApp.orderedWindows
+        return browsers.min { a, b in
+            (a.window.flatMap { order.firstIndex(of: $0) } ?? .max) < (b.window.flatMap { order.firstIndex(of: $0) } ?? .max)
+        }
+    }
+
+    /// A window's frame moved as little as it takes to sit inside `screen`;
+    /// one larger than the screen keeps its top left corner on it.
+    nonisolated static func keep(_ frame: NSRect, in screen: NSRect) -> NSRect {
+        var kept = frame
+        kept.origin.x = min(max(frame.minX, screen.minX), max(screen.minX, screen.maxX - frame.width))
+        kept.origin.y = max(min(frame.minY, screen.maxY - frame.height), screen.minY)
+        if kept.maxY > screen.maxY { kept.origin.y = screen.maxY - frame.height }
+        return kept
     }
 
     /// Out of this window, with a little slack: a tab let go there leaves it.
