@@ -31,16 +31,20 @@ final class AgentCardTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// "Claude Code" fits whole beside Stop in the narrowest column, roomy
-    /// rows or not: column inset, card insets, gap, Stop; the icon only
-    /// where there is room for it too (ViewThatFits).
+    /// "Claude Code" fits whole beside Stop down to 176, the column's least
+    /// before it went down to Metrics.sideMin, roomy rows or not: column
+    /// inset, card insets, gap, Stop; the icon only where there is room for
+    /// it too (ViewThatFits). Narrower, the icon alone stands for it, never
+    /// a cut name, and still fits beside Stop at the least.
     func testTheNameIsNeverCut() {
+        let stop = ("Stop" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium)]).width + 14
         for size in [CGFloat(12.5), 14] {
             let name = ("Claude Code" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size)]).width
-            let stop = ("Stop" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium)]).width + 14
-            let room = Metrics.sideMin - 20 - 10 - 6 - 8 - stop
+            let room = 176 - 20 - 10 - 6 - 8 - stop
             XCTAssertLessThan(name, room, "\(size) pt: \(name) wide in \(room)")
         }
+        let least = Metrics.sideMin - 20 - 10 - 6 - 8 - stop
+        XCTAssertGreaterThanOrEqual(least, 16, "the icon fits beside Stop in the narrowest column")
     }
 
     func testDrawn() async throws {
