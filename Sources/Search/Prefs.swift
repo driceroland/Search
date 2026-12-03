@@ -1292,6 +1292,9 @@ final class Preferences: ObservableObject {
     @Published var splitControls: Bool {
         didSet { store.set(splitControls, forKey: "split.controls") }
     }
+    @Published var singleKeyNavigation: Bool {
+        didSet { store.set(singleKeyNavigation, forKey: "keys.singleNavigation") }
+    }
     /// ⌫ goes back a page and ⇧⌫ forward, as Safari once had it: only when
     /// no field or editable text has the keys and nothing else is held,
     /// which WebKit decides (see Web.backspace). Off unless asked for, as
@@ -2137,6 +2140,7 @@ final class Preferences: ObservableObject {
         splitsOnDrop = store.bool(forKey: "tabs.dropOnto")
         splitsSideBySide = store.bool(forKey: "tabs.splitRow")
         splitControls = store.bool(forKey: "split.controls")
+        singleKeyNavigation = store.bool(forKey: "keys.singleNavigation")
         backspaceGoesBack = store.bool(forKey: Preferences.backspaceKey)
         escapeStopsLoading = store.bool(forKey: "keys.escapeStops")
         keepsMediaKeys = store.bool(forKey: "media.keepKeys")

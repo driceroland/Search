@@ -696,7 +696,7 @@ struct ContentView: View {
                 // says how far along the page is (#1650, idea 1281). Only
                 // with its switch on (Settings › Appearance), off by default.
                 .overlay(alignment: .top) {
-                    if browser.prefs.showsLoadingLine, fullscreenTab == nil, let tab = browser.active {
+                    if browser.prefs.showsLoadingLine, !hidesChrome, let tab = browser.active {
                         TabLoadingLine(tab: tab)
                             .padding(.horizontal, cardCorner)
                     }
@@ -725,7 +725,7 @@ struct ContentView: View {
             // The column of tabs is Fold's, in its place beside the page or
             // folded away (see Fold.swift).
 
-            if !browser.prefs.sidebar, !browser.folded, fullscreenTab == nil {
+            if !browser.prefs.sidebar, !browser.folded, !hidesChrome {
                 TabBar(browser: browser)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -783,6 +783,9 @@ struct ContentView: View {
         .onAppear {
             if room == nil { room = chrome }
             if farRoom == nil { farRoom = farGap }
+        }
+        .onChange(of: browser.prefs.singleKeyNavigation) { _, enabled in
+            if !enabled { browser.pageFocusMode = false }
         }
         .onChange(of: chrome) { old, new in make(room: new, after: old) }
         // The column's edge let go where it was: the page its room at last.
@@ -933,7 +936,7 @@ struct ContentView: View {
     /// side, the column out or folded away, the switch on, and neither the
     /// window nor a page filling the screen (see Browser.asCards).
     private var cards: Bool {
-        browser.asCards && fullscreenTab == nil
+        browser.asCards && !hidesChrome
     }
 
     /// The card's gap on the side away from the column, and along the bottom.
@@ -942,7 +945,7 @@ struct ContentView: View {
     /// The side panel is up: an extension's page in it, the tab in front one
     /// that extension may see, and no page filling the screen.
     private var panelUp: Bool {
-        browser.sidePanelShown && browser.sidePanel != nil && !browser.sidePanelHeld && fullscreenTab == nil
+        browser.sidePanelShown && browser.sidePanel != nil && !browser.sidePanelHeld && !hidesChrome
     }
 
     /// The side panel's width as drawn: as you left it, or narrower in a
@@ -979,13 +982,13 @@ struct ContentView: View {
     /// and the page isn't filling the screen.
     private var barShown: Bool {
         browser.bookmarksBarForTab && !browser.prefs.sideBookmarks && !browser.bookmarks.isEmpty
-            && fullscreenTab == nil
+            && !hidesChrome
     }
 
     /// The row above the page is up (Preferences.toolbar): not while a page
     /// fills the screen.
     private var toolbarShown: Bool {
-        browser.prefs.toolbar && fullscreenTab == nil
+        browser.prefs.toolbar && !hidesChrome
     }
 
     private var toolbarHeight: CGFloat {
@@ -1242,7 +1245,7 @@ struct ContentView: View {
         window_
             // The column folded away, and out again at the edge (see Fold.swift).
             .overlay(alignment: sideOnRight ? .trailing : .leading) {
-                if fullscreenTab == nil {
+                if !hidesChrome {
                     Fold(browser: browser, prefs: browser.prefs, onDrag: { [edges] in edges.side = $0 })
                 }
             }
@@ -1543,15 +1546,19 @@ struct ContentView: View {
 
     /// True while the tabs are down the left, and not folded away (see Fold.swift).
     private var sidebar: Bool {
-        browser.prefs.sidebar && !browser.folded && fullscreenTab == nil
+        browser.prefs.sidebar && !browser.folded && !hidesChrome
     }
 
     /// The column has its own corner for the lights, so the page beside it
     /// starts at the very top; the strip needs a band.
     private var band: CGFloat {
-        guard fullscreenTab == nil else { return 0 }
+        guard !hidesChrome else { return 0 }
         // Folded, the strip is out of the window and the page has its height.
         return browser.prefs.sidebar || browser.folded ? 0 : Metrics.strip
+    }
+
+    private var hidesChrome: Bool {
+        fullscreenTab != nil || (browser.pageFocusMode && browser.active?.isWeb == true)
     }
 
     /// Either visible pane may give its page to WebKit's fullscreen window.
@@ -1801,7 +1808,7 @@ struct ContentView: View {
                 if !event.modifierFlags.contains(.command) { browser.landSummon() }
                 return event
             }
-            ContentView.keyed(event)
+            keyed(event)
             // Escape while a page holds the pointer (a game, see PointerLock)
             // is the page's, which lets the pointer go on it, ahead of the
             // find bar, the field, or a full screen's Esc twice.
@@ -1868,17 +1875,20 @@ struct ContentView: View {
             return take(event) ? nil : event
         }
         ContentView.keyHooks[id] = { event in
-            ContentView.keyed(event)
+            keyed(event)
             return take(event) ? nil : event
         }
     }
 
-    /// Any key but ⌘Z itself means a close is no longer the last thing
-    /// done, and ⌘Z no longer undoes it (Browser.lastClose). Before anything
-    /// acts on the key: ⌘W's own close is then the last.
-    private static func keyed(_ event: NSEvent) {
+    /// Clear the previous undo before a new command can create its own.
+    private func keyed(_ event: NSEvent) {
+        guard Browser.lastClose != nil || Browser.lastMove != nil else { return }
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        if flags != .command || event.shortcutCharacters != "z" { Browser.lastClose = nil; Browser.lastMove = nil }
+        if flags == .command, event.shortcutCharacters == "z" { return }
+        if browser.prefs.singleKeyNavigation, event.isARepeat || event.characters == "z",
+           modernBinding(for: event) != nil { return }
+        Browser.lastClose = nil
+        Browser.lastMove = nil
     }
 
     /// Each browser's key monitor. Kept here rather than in the view, so
@@ -2065,11 +2075,14 @@ struct ContentView: View {
         guard let window, event.window === window else { return false }
         // Settings, History and the rest are tabs, and ⌃Tab goes to and
         // from them like any other.
-        return !browser.welcoming &&
-            !browser.reviewing && browser.styling == nil && !browser.bookmarksOpen &&
-            !browser.veiling && !browser.summoning && !browser.makingSpace &&
-            !browser.peekInFront && browser.editingTab == nil &&
-            browser.asking == nil && browser.offering == nil && browser.suggesting == nil
+        return browser.allowsTabSwitcher
+    }
+
+    private func modernBinding(for event: NSEvent) -> ModernKeys.Binding? {
+        guard browser.prefs.singleKeyNavigation, let page = event.window?.firstResponder as? PageView,
+              let binding = ModernKeys.binding(for: event, in: browser),
+              ModernKeys.browser(for: page) === browser else { return nil }
+        return binding
     }
 
     /// The keys of the top row, by where they sit rather than what they type.
@@ -2113,6 +2126,11 @@ struct ContentView: View {
         // ⌃Tab, or the key Settings › Shortcuts gave the switcher instead,
         // and whether ⇧ sends it back.
         let recent = ShortcutStore.shared.recentSwitch(event)
+
+        if modernBinding(for: event) != nil, let page = event.window?.firstResponder as? PageView {
+            page.keyDown(with: event)
+            return true
+        }
 
         // While the tab switcher is up, ⌃ and the arrows move through it and
         // ⌃Tab goes on below; any other key puts it away, and Escape does
@@ -2247,6 +2265,10 @@ struct ContentView: View {
                let back = browser.tabs.filter({ $0.id != blank.id }).max(by: { $0.touched < $1.touched }) {
                 browser.select(back)
                 browser.close(blank)
+                return true
+            }
+            if browser.pageFocusMode && !browser.fieldShowing {
+                browser.pageFocusMode = false
                 return true
             }
             guard browser.editing, browser.active?.isBlank == false else { return browser.escapeStops() }

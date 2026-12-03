@@ -203,6 +203,11 @@ final class Browser: NSObject, ObservableObject {
     }
 
     let tabSwitcher = TabSwitcher()
+
+    var allowsTabSwitcher: Bool {
+        !welcoming && !reviewing && styling == nil && !bookmarksOpen && !veiling && !summoning &&
+        !makingSpace && !peekInFront && editingTab == nil && asking == nil && offering == nil && suggesting == nil
+    }
     private(set) var tabJumps = TabJumps()
 
     /// The tab whose page is currently out in the little window. Nothing
@@ -427,6 +432,8 @@ final class Browser: NSObject, ObservableObject {
         }
         return searchURL(for: typed)
     }
+
+    @Published var pageFocusMode = false
 
     /// ⌘S: the column folded away, and slid out over the page for a look
     /// while it is (see Fold.swift). Written down with the window, so it is
@@ -7513,9 +7520,29 @@ final class Browser: NSObject, ObservableObject {
                shown.contains(active) {
                 selectedTabIDs.insert(active)
             }
-            if !selectedTabIDs.insert(tab.id).inserted { selectedTabIDs.remove(tab.id) }
-            selectionAnchor = tab.id
+            toggleSelection(of: tab)
         }
+    }
+
+    func toggleCurrentTabSelection() {
+        guard let tab = active, selectableTabs.contains(where: { $0.id == tab.id }) else { return }
+        toggleSelection(of: tab)
+    }
+
+    /// J and K move the keyboard selection cursor while X marks tabs along the way.
+    func stepKeepingSelection(_ direction: Int) {
+        let selected = selectedTabIDs
+        let anchor = selectionAnchor
+        step(direction)
+        if !selected.isEmpty {
+            selectedTabIDs = selected
+            selectionAnchor = anchor
+        }
+    }
+
+    private func toggleSelection(of tab: Tab) {
+        if !selectedTabIDs.insert(tab.id).inserted { selectedTabIDs.remove(tab.id) }
+        selectionAnchor = tab.id
     }
 
     private var selectableTabs: [Tab] {

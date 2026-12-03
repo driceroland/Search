@@ -54,6 +54,35 @@ final class MovePickedTests: XCTestCase {
         browser.tabs.map { "\($0.id)/\($0.groupID?.uuidString ?? "")" } + browser.tabGroups.map(\.id.uuidString)
     }
 
+    func testMovePageMenuUsesTheSelectionAndAvailableSpaces() {
+        let browser = makeBrowser()
+        let usesSpaces = browser.prefs.usesSpaces
+        defer { browser.prefs.usesSpaces = usesSpaces }
+        browser.prefs.usesSpaces = true
+        let destination = Space(id: UUID(), name: "Research", colour: 0)
+        browser.spaces.append(destination)
+        let page = browser.tabs[0]
+        browser.select(page)
+        let newWindowTitles: Set<String> = ["Move to New Window", "New Window"]
+        XCTAssertFalse(newWindowTitles.isDisjoint(with: browser.movePageMenu().items.map(\.title)))
+        browser.extendTabSelection(to: browser.tabs[1], modifiers: .command)
+        let titles = browser.movePageMenu().items.map(\.title)
+        XCTAssertTrue(titles.contains(destination.name))
+        XCTAssertFalse(titles.contains(browser.space.name))
+        XCTAssertTrue(newWindowTitles.isDisjoint(with: titles))
+        browser.prefs.usesSpaces = false
+        XCTAssertFalse(browser.movePageMenu().items.map(\.title).contains(destination.name))
+    }
+
+    func testMoveShortcutOffersTheContextMenusGroupForMarkedTabs() throws {
+        let (browser, tabs, work, marked) = setUpPicked()
+        browser.renameTabGroup(work, to: "Work")
+        let menu = browser.movePageMenu()
+        let group = try XCTUnwrap(menu.item(withTitle: "Work"))
+        menu.performActionForItem(at: menu.index(of: group))
+        XCTAssertEqual(browser.tabs(in: work).map(\.id), ([tabs[0]] + marked).map(\.id))
+    }
+
     func testTheMenuMovesThemAllInOrderAndOneUndoBringsThemBack() {
         let (browser, t, work, five) = setUpPicked()
         let before = state(browser)
