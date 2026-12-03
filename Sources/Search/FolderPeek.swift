@@ -164,6 +164,7 @@ enum FolderPeek {
     }
 
     static func hide() {
+        PinPreview.hide()
         waiting?.cancel()
         waiting = nil
         watching?.cancel()
@@ -250,6 +251,7 @@ private struct FolderPeekRow: View {
     let browser: Browser
     @ObservedObject var tab: Tab
     @State private var hovering = false
+    @State private var spot = FolderPeek.Spot()
 
     var body: some View {
         HStack(spacing: 8) {
@@ -265,7 +267,8 @@ private struct FolderPeekRow: View {
         .frame(height: FolderPeekList.row)
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering ? Palette.hover : .clear))
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .background(FolderPeek.Holder(spot: spot))
+        .onHover { hovering = $0; PinPreview.hover($0, tab: tab, in: browser, anchor: spot.view) }
         .onTapGesture { FolderPeek.open(tab, in: browser) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tab.label)

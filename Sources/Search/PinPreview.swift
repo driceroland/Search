@@ -57,12 +57,14 @@ enum PinPreview {
 
     static var isShown: Bool { panel != nil }
 
-    /// The pointer onto a tab's square or row (`on`) or off it.
-    static func hover(_ on: Bool, tab: Tab, in browser: Browser) {
+    /// The pointer onto a tab's square or row (`on`) or off it. `anchor` is
+    /// the view the card hangs from when the tab is not in the column, as in
+    /// a peek list.
+    static func hover(_ on: Bool, tab: Tab, in browser: Browser, anchor: NSView? = nil) {
         waiting?.cancel()
         waiting = nil
         guard on else {
-            // A moment's grace, for the pointer going from one pin to the
+            // A moment's grace, for the pointer going from one tab to the
             // next: the card is taken by the next one, not put away first.
             let away = DispatchWorkItem { MainActor.assumeIsolated { hide() } }
             leaving = away
@@ -73,10 +75,10 @@ enum PinPreview {
         leaving?.cancel()
         leaving = nil
         let delay = panel == nil ? firstDelay : nextDelay
-        let work = DispatchWorkItem { [weak tab, weak browser] in
+        let work = DispatchWorkItem { [weak tab, weak browser, weak anchor] in
             MainActor.assumeIsolated {
                 guard let tab, let browser else { return }
-                show(tab, in: browser)
+                show(tab, in: browser, anchor: anchor)
             }
         }
         waiting = work
@@ -98,8 +100,8 @@ enum PinPreview {
         return nil
     }
 
-    private static func show(_ tab: Tab, in browser: Browser) {
-        let why = refusal(tab, in: browser)
+    private static func show(_ tab: Tab, in browser: Browser, anchor: NSView?) {
+        let why = refusal(tab, in: browser, anchor: anchor)
         last = ["tab": tab.id.uuidString, "shown": why == nil, "why": why ?? "",
                 "unread": glance(tab) ?? "", "picture": tab.keptPicture != nil || !tab.asleep]
         guard why == nil else { return }
@@ -108,11 +110,11 @@ enum PinPreview {
         // kept for a sleeping page, or the page as it is. A private tab's
         // page is never pictured outside it.
         asked = tab.id
-        guard !tab.shy else { return present(tab, picture: nil, in: browser) }
-        tab.preview(width: PinPreviewCard.width) { [weak tab, weak browser] image in
+        guard !tab.shy else { return present(tab, picture: nil, in: browser, anchor: anchor) }
+        tab.preview(width: PinPreviewCard.width) { [weak tab, weak browser, weak anchor] image in
             MainActor.assumeIsolated {
                 guard let tab, let browser, asked == tab.id else { return }
-                present(tab, picture: image, in: browser)
+                present(tab, picture: image, in: browser, anchor: anchor)
             }
         }
     }
@@ -120,10 +122,11 @@ enum PinPreview {
     /// The pin a picture is on its way for.
     private static var asked: UUID?
 
-    private static func present(_ tab: Tab, picture: NSImage?, in browser: Browser) {
-        // Still on it, and still nothing in the way.
-        guard refusal(tab, in: browser) == nil, let window = browser.window,
-              let square = SiteCardPanel.pin(for: tab.id, in: window) else { return }
+    private static func present(_ tab: Tab, picture: NSImage?, in browser: Browser, anchor: NSView?) {
+        // Still on it, and still nothing in the way. A weak anchor that has
+        // gone (its list closed) is a refusal too.
+        guard refusal(tab, in: browser, anchor: anchor) == nil, let window = browser.window,
+              let square = anchor ?? SiteCardPanel.pin(for: tab.id, in: window) else { return }
         hide()
         shownTab = tab
         last["pictured"] = picture != nil
@@ -144,8 +147,9 @@ enum PinPreview {
 
         // Beside the square, on the page's side of it, its top in line with
         // the square's; kept on the screen.
-        let rect = square.window.map { _ in square.convert(square.bounds, to: nil) } ?? .zero
-        let onScreen = window.convertToScreen(rect)
+        // The anchor may sit in another window (the peek list's own panel),
+        // so it is converted through its own.
+        let onScreen = square.window.map { $0.convertToScreen(square.convert(square.bounds, to: nil)) } ?? .zero
         let pageOnRight = onScreen.midX < window.frame.midX
         var origin = NSPoint(x: pageOnRight ? onScreen.maxX + 10 : onScreen.minX - 10 - size.width,
                              y: onScreen.maxY - size.height + 4)
