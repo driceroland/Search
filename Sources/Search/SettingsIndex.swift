@@ -686,7 +686,7 @@ enum SettingsIndex {
               keys: [Preferences.spreadDoorKey],
               words: ["spaces", "all", "overview", "expand", "side by side", "columns", "panels", "spread", "footer", "bottom"], advanced: true, within: "spaces.extras"),
         .init(id: "spaces.spreadPages", group: "spaces", icon: "sidebar.left",
-              title: "Search's own pages beside the spaces", detail: "With every space side by side, the tray's Bookmarks, Downloads, Settings, History and Archive show in the panels' place",
+              title: "Search's own pages beside the spaces", detail: "Bookmarks, Downloads, Settings, History and Archive in the panels' place",
               more: "⌘, ⇧⌘J, History, Archived Tabs and the bookmarks list come up there too while the spaces are out, rather than in a tab behind them. Spaces brings the panels back.",
               keys: [Preferences.spreadPagesKey],
               words: ["spaces", "side by side", "tray", "bookmarks", "downloads", "settings", "history", "archive", "panel", "spread"], advanced: true, within: "spaces.extras"),
