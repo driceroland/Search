@@ -106,6 +106,10 @@ final class AppleKeeper {
     /// moved to the Trash takes its keeper with it.
     private let installed: () -> Bool
     private var missing = 0
+    /// The socket file as bound: one deleted or replaced since (a listen()
+    /// elsewhere unlinks it) leaves no way to tell this keeper to stop, so
+    /// it ends instead.
+    private var bound: (dev: dev_t, ino: ino_t)?
     /// While Search is away the keeper does Search's keep-alive (#1122),
     /// or the helper may drop a session left quiet that long.
     private let nudgeEvery: TimeInterval
@@ -141,6 +145,7 @@ final class AppleKeeper {
             return false
         }
         listener = fd
+        bound = Self.identity(of: path)
         helper.onMessage = { [weak self] in self?.fromHelper($0) }
         helper.onEnd = { [weak self] in self?.end("the helper ended") }
         do {
@@ -210,6 +215,7 @@ final class AppleKeeper {
         timer.setEventHandler { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                guard self.socketIsOurs() else { return self.end("socket gone") }
                 self.missing = self.installed() ? 0 : self.missing + 1
                 guard self.missing < 2 else { return self.end("Search isn't on the Mac any more") }
                 do { try self.helper.send(AppleMessages.tabEvent(tab: 1)) } catch { self.end("the helper couldn't be written to") }
@@ -217,6 +223,19 @@ final class AppleKeeper {
         }
         timer.resume()
         nudging = timer
+    }
+
+    /// The file at `path`, never through a link: device and inode.
+    nonisolated static func identity(of path: URL) -> (dev: dev_t, ino: ino_t)? {
+        var info = stat()
+        guard lstat(path.path, &info) == 0, info.st_mode & S_IFMT == S_IFSOCK else { return nil }
+        return (info.st_dev, info.st_ino)
+    }
+
+    /// Whether the socket file is still the one this keeper bound.
+    func socketIsOurs() -> Bool {
+        guard let bound, let now = Self.identity(of: path) else { return false }
+        return now.dev == bound.dev && now.ino == bound.ino
     }
 
     private func fromSearch(_ message: [String: Any]) {
@@ -263,7 +282,8 @@ final class AppleKeeper {
         // The source's cancel handler closes the listener.
         if let accepting { accepting.cancel() } else if listener >= 0 { close(listener) }
         accepting = nil
-        if listener >= 0 { unlink(path.path) }
+        // Only its own socket: one put there since is another keeper's.
+        if listener >= 0, socketIsOurs() { unlink(path.path) }
         listener = -1
         client?.close()
         client = nil

@@ -847,6 +847,41 @@ final class ApplePasswordsTests: XCTestCase {
         XCTAssertTrue(fake.stopped)
     }
 
+    /// A keeper whose socket file is deleted, or replaced by another's,
+    /// can't be told to stop any more: it ends at its next keep-alive, and
+    /// leaves a replacement where it is.
+    @available(macOS 15.4, *)
+    @MainActor
+    func testAKeeperWhoseSocketIsGoneEnds() async throws {
+        for how in ["deleted", "replaced"] {
+            let fake = FakeHelper(code: "246810")
+            let kept = Keeping(fake, nudgeEvery: 0.15)
+            let started = await kept.keeper.start()
+            XCTAssertTrue(started, how)
+            let pairings = Pairings()
+            let apple = kept.apple(pairings)
+            await apple.connect()
+            await apple.enter("246810")
+            _ = await settle { kept.keeper.keeping }
+            apple.quitting()
+            XCTAssertTrue(kept.keeper.socketIsOurs(), how)
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            XCTAssertFalse(kept.ended, "\(how): its socket still there")
+            unlink(kept.socket.path)
+            var other: Int32 = -1
+            if how == "replaced" {
+                other = try XCTUnwrap(AgentControl.listen(folder: kept.folder, socket: kept.socket))
+            }
+            let ended = await settle { kept.ended }
+            XCTAssertTrue(ended, how)
+            XCTAssertTrue(fake.stopped, how)
+            if how == "replaced" {
+                XCTAssertNotNil(AppleKeeper.identity(of: kept.socket), "the other socket is left alone")
+                close(other)
+            }
+        }
+    }
+
     /// A keeper still running with no pairing kept for it (its Search
     /// crashed before saying) is let go by the next Search: it would
     /// otherwise wait with no time limit.
