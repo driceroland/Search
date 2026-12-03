@@ -368,11 +368,31 @@ struct CursorGround: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
-private final class CursorGroundView: NSView {
+final class CursorGroundView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .arrow)
+    }
+
+    // Track cursorUpdate alongside cursor rects so exiting an NSTextView
+    // field editor (which sets the I-beam via tracking-area cursorUpdate) onto
+    // a SwiftUI surface like the New Tab page immediately resets to the arrow
+    // from every edge (#2039).
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(
+            rect: .zero,
+            options: [.cursorUpdate, .activeInActiveApp, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
+        window?.invalidateCursorRects(for: self)
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        NSCursor.arrow.set()
     }
 
     // Re-arm the rect each time this view joins a window or changes size, so

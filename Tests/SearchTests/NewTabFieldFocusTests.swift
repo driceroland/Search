@@ -118,6 +118,46 @@ final class NewTabFieldFocusTests: XCTestCase {
         XCTAssertNotNil(field.currentEditor(), "plain new tab field must get keys back via keepsKeys")
     }
 
+    /// CursorGroundView resets the cursor to the arrow on cursorUpdate and
+    /// registers a tracking area without intercepting clicks (#2039).
+    func testCursorGroundResetsIBeamToArrowAndPassesHitsThrough() throws {
+        _ = NSApplication.shared
+        activationPolicy = NSApp.activationPolicy()
+        NSApp.setActivationPolicy(.prohibited)
+
+        let window = NSWindow(
+            contentRect: NSRect(x: -30_000, y: -30_000, width: 800, height: 600),
+            styleMask: [.titled, .closable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+
+        let ground = CursorGroundView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        window.contentView?.addSubview(ground)
+        ground.updateTrackingAreas()
+
+        XCTAssertNil(ground.hitTest(NSPoint(x: 100, y: 100)), "CursorGroundView must let clicks pass through")
+        XCTAssertTrue(ground.trackingAreas.contains { $0.options.contains(.cursorUpdate) },
+                      "CursorGroundView must install a cursorUpdate tracking area")
+
+        NSCursor.iBeam.set()
+        let event = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .mouseMoved,
+            location: NSPoint(x: 100, y: 100),
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 0,
+            pressure: 0
+        ))
+        ground.cursorUpdate(with: event)
+        XCTAssertEqual(NSCursor.current, NSCursor.arrow, "leaving the address field onto CursorGround must restore the arrow cursor")
+    }
+
     // MARK: - Helpers
 
     private func makePlainNewTabBrowser() -> Browser {

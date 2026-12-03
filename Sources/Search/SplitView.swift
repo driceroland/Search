@@ -212,6 +212,11 @@ private struct PaneLayers: View {
             Page(tab: tab, holdsPage: false, corner: corner, squareTop: squareTop, browser: browser)
 
             if focused {
+                if browser.fieldShowing {
+                    CursorGround()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .ignoresSafeArea()
+                }
                 if tab.isBlank { HomeGrid(browser: browser) }
                 // Over a peek the window draws the field, above the panel
                 // that would cover this one (see fieldOverPeek).
