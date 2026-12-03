@@ -127,6 +127,10 @@ final class ShortcutTests: XCTestCase {
         store.assign(KeyCombo("s", shift: true, option: true), to: "view.sidebar")
         XCTAssertEqual(store.extensionKey(asking: raindrop), raindrop)
         store.reset("view.sidebar")
+        // A plain Ctrl+letter (⌘A is the Mac's) never falls back to ⌃A,
+        // the text fields' line start.
+        XCTAssertNil(store.extensionKey(asking: KeyCombo("a")))
+        XCTAssertNil(store.extensionKey(asking: KeyCombo("t")))
     }
 
     func testSpaceKeysCanMoveClearResetAndReload() {

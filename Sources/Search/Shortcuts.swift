@@ -425,7 +425,7 @@ final class ShortcutStore: ObservableObject {
         // What the manifest asked for, while no key of Search's is in the
         // way: checked each time, so moving or resetting one of Search's
         // commands frees or takes an extension's key at once.
-        return manifest[id]?.key.flatMap(extensionKey(asking:))
+        return manifest[id]?.key.flatMap { extensionKey(asking: $0, for: id) }
     }
 
     /// The key an extension's command gets for the one its manifest asks
@@ -435,13 +435,24 @@ final class ShortcutStore: ObservableObject {
     /// neither ⇧⌘S nor the ⌃⇧S its manifest spells out did anything. When
     /// Search or the Mac has the ⌘ key, the command gets the same key with ⌃
     /// instead, as the manifest wrote it, if nobody has that one either.
-    func extensionKey(asking combo: KeyCombo) -> KeyCombo? {
+    ///
+    /// Only with ⇧ or ⌥ kept: a plain ⌃ letter (⌃A, ⌃E, ⌃K…) is how text
+    /// fields move and delete on a Mac, and an extension asking for Ctrl+A
+    /// must not take it from every field by accident. Nor when another
+    /// extension has the ⌃ key, set in Settings or asked for in its manifest,
+    /// or asks for the same ⌘ key and comes first by id: one key, one command.
+    func extensionKey(asking combo: KeyCombo, for id: String? = nil) -> KeyCombo? {
         if !keepsFromExtensions(combo) { return combo }
-        guard combo.command, !combo.control else { return nil }
+        guard combo.command, !combo.control, combo.shift || combo.option else { return nil }
         var control = combo
         control.command = false
         control.control = true
-        return keepsFromExtensions(control) ? nil : control
+        if keepsFromExtensions(control) { return nil }
+        if let id {
+            if changed.contains(where: { $0.key != id && $0.key.hasPrefix("ext:") && $0.value.key == control }) { return nil }
+            if manifest.contains(where: { $0.key != id && ($0.value.key == control || ($0.value.key == combo && $0.key < id)) }) { return nil }
+        }
+        return control
     }
 
     func isChanged(_ id: String) -> Bool { changed[id] != nil }
