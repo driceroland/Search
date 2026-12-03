@@ -65,8 +65,19 @@ final class ColumnCarryTests: XCTestCase {
 
     func testLeftColumnGoingRightStaysInTheColumn() {
         let (browser, slot) = shown()
+        let width = browser.prefs.columnWidth
         XCTAssertTrue(ColumnCarry.start(browser, step: -1, speed: nil))
-        assertClipped(slot, to: CGRect(x: 0, y: 0, width: browser.prefs.columnWidth, height: 600))
+        assertClipped(slot, to: CGRect(x: 0, y: 0, width: width - 1, height: 600))
+    }
+
+    /// The hairline on the column's inner edge stays put: it is never
+    /// under the picture, so none of it slides across.
+    func testTheInnerEdgeStaysOutOfThePicture() throws {
+        let (browser, slot) = shown()
+        let width = browser.prefs.columnWidth
+        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        let clip = try XCTUnwrap(overlays(slot).first)
+        XCTAssertEqual(clip.frame.maxX, width - 1, "the hairline's point, width - 1 ..< width, is bare")
     }
 
     func testRightColumnGoingLeftStaysInTheColumn() {
@@ -74,7 +85,7 @@ final class ColumnCarryTests: XCTestCase {
         let (browser, slot) = shown()
         let width = browser.prefs.columnWidth
         XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
-        assertClipped(slot, to: CGRect(x: 800 - width, y: 0, width: width, height: 600))
+        assertClipped(slot, to: CGRect(x: 800 - width + 1, y: 0, width: width - 1, height: 600))
     }
 
     /// The turn before the switch: another ⌃N or menu pick does nothing.
@@ -124,7 +135,7 @@ final class ColumnCarryTests: XCTestCase {
         let layer = try XCTUnwrap(overlays(slot).first)
         XCTAssertEqual(overlays(slot).count, 1)
         let width = browser.prefs.columnWidth
-        XCTAssertEqual(layer.bounds.size, CGSize(width: width, height: 600))
+        XCTAssertEqual(layer.bounds.size, CGSize(width: width - 1, height: 600))
         XCTAssertNotNil(picture(slot)?.contents)
         XCTAssertEqual(browser.spaceSwipe, -1 * 4 * SpaceSwipe.page(browser))
         XCTAssertTrue(ColumnCarry.sliding)
@@ -142,7 +153,7 @@ final class ColumnCarryTests: XCTestCase {
         XCTAssertEqual(spring.duration, spring.settlingDuration)
         let width = browser.prefs.columnWidth
         XCTAssertEqual(spring.initialVelocity, 400 / width, accuracy: 0.0001, "the fingers' speed, toward the step")
-        XCTAssertEqual(layer.position.x, width / 2 - width, accuracy: 0.5, "past the column, the -step side")
+        XCTAssertEqual(layer.position.x, (width - 1) / 2 - width, accuracy: 0.5, "past the column, the -step side")
         XCTAssertEqual(layer.superlayer?.frame.minX ?? -1, 0, accuracy: 0.5)
     }
 
@@ -192,8 +203,8 @@ final class ColumnCarryTests: XCTestCase {
         let clip = try XCTUnwrap(overlays(slot).first)
         let layer = try XCTUnwrap(picture(slot))
         let width = browser.prefs.columnWidth
-        XCTAssertEqual(clip.frame, CGRect(x: 800 - width, y: 0, width: width, height: 600))
-        XCTAssertEqual(layer.position.x, width / 2 + width, accuracy: 0.5, "out past the right edge")
+        XCTAssertEqual(clip.frame, CGRect(x: 800 - width + 1, y: 0, width: width - 1, height: 600))
+        XCTAssertEqual(layer.position.x, (width - 1) / 2 + width, accuracy: 0.5, "out past the right edge")
         XCTAssertEqual(browser.spaceSwipe, 4 * SpaceSwipe.page(browser))
     }
 
