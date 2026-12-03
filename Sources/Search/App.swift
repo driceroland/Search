@@ -450,6 +450,16 @@ struct SearchApp: App {
                 Button("Close Other Tabs") { if let tab = browser.active { browser.closeOthers(but: tab) } }
                     .shortcut("tabs.closeOthers")
                     .disabled(browser.tabs.count < 2)
+                Button(browser.prefs.sidebar ? "Close Tabs Above" : "Close Tabs to the Left") {
+                    if let tab = browser.active { browser.closeTabsAbove(tab) }
+                }
+                .shortcut("tabs.closeAbove")
+                .disabled(browser.active.map { browser.tabsAbove($0).isEmpty } ?? true)
+                Button(browser.prefs.sidebar ? "Close Tabs Below" : "Close Tabs to the Right") {
+                    if let tab = browser.active { browser.closeTabsBelow(tab) }
+                }
+                .shortcut("tabs.closeBelow")
+                .disabled(browser.active.map { browser.tabsBelow($0).isEmpty } ?? true)
                 // The right-click menu's Put to Sleep, for the tab in front,
                 // where App Shortcuts and Settings › Shortcuts can reach it
                 // (#1729). Why a tab stays awake is said when it's chosen.

@@ -121,11 +121,33 @@ final class SpaceSwipe {
     /// that kind over the tabs is taken the same way, whoever sends it.
     private func pressed(_ event: NSEvent) -> Bool {
         switch event.type {
-        case .otherMouseDown where event.buttonNumber == 3: return go(-1, event)
-        case .otherMouseDown where event.buttonNumber == 4: return go(1, event)
-        case .swipe where event.deltaX != 0: return swiped(event.deltaX, event)
+        case .otherMouseDown where event.buttonNumber == 3:
+            return go(-1, event) || Self.ownPageStep(Browsers.browser(for: window(of: event)), back: true)
+        case .otherMouseDown where event.buttonNumber == 4:
+            return go(1, event) || Self.ownPageStep(Browsers.browser(for: window(of: event)), back: false)
+        case .swipe where event.deltaX != 0:
+            return swiped(event.deltaX, event) || Self.ownPageStep(Browsers.browser(for: window(of: event)), back: event.deltaX > 0)
         default: return false
         }
+    }
+
+    /// The mouse's back and forward buttons (or Logi Options+'s swipe for
+    /// them) away from the tabs, on one of Search's own pages, Settings,
+    /// History and the rest: Back and Forward between them, as the arrows
+    /// by reload go. Those pages have no PageView to take the buttons, so
+    /// they went nowhere. Not with the page in a pair or under a peek,
+    /// where the pointer may be over the other page. True when it stepped.
+    static func ownPageStep(_ browser: Browser?, back: Bool) -> Bool {
+        guard let browser, !browser.peekInFront, let tab = browser.active, tab.page != nil,
+              browser.split(for: tab) == nil else { return false }
+        if back {
+            guard tab.canGoBack else { return false }
+            browser.back()
+        } else {
+            guard tab.canGoForward else { return false }
+            browser.forward()
+        }
+        return true
     }
 
     /// A swipe between pages. The same stroke over the tabs, sent again as

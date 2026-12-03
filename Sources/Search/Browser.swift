@@ -6464,6 +6464,27 @@ final class Browser: NSObject, ObservableObject {
         return tabs.dropFirst(end + 1).filter { $0.pin == nil }
     }
 
+    /// The loose tabs above this one (to its left with tabs across the top),
+    /// as tabsBelow's are below: pins stay, and so do both pages of the
+    /// clicked split.
+    func tabsAbove(_ tab: Tab) -> [Tab] {
+        guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return [] }
+        let members = split(for: tab)?.tabs ?? []
+        let start = members.compactMap { id in tabs.firstIndex { $0.id == id } }.min().map { min(index, $0) } ?? index
+        return tabs.prefix(start).filter { $0.pin == nil }
+    }
+
+    /// Close Tabs Above (Close Tabs to the Left across the top), as Close
+    /// Tabs Below: one step for ⇧⌘T.
+    func closeTabsAbove(_ tab: Tab) {
+        let going = tabsAbove(tab)
+        guard !going.isEmpty else { return }
+        closingTogether(.tabs) { _ in
+            if going.contains(where: { $0.id == activeID }) { select(tab) }
+            closeGoing(going)
+        }
+    }
+
     func closeTabsBelow(_ tab: Tab) {
         let going = tabsBelow(tab)
         guard !going.isEmpty else { return }
