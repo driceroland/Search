@@ -1625,6 +1625,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if let style = SiteStyles.shared.css(on: SiteStyles.host(of: url ?? pageAddress)) {
             add(SiteStyles.script(style), .atDocumentStart, mainFrameOnly: true, in: Web.world)
         }
+        // Your own page scripts from Store.folder/Scripts (UserScripts.swift):
+        // off by default, never in private tabs, isolated from Web.world.
+        scripts += UserScripts.shared.scripts(for: url ?? pageAddress, shy: shy)
         // A woken page's sessionStorage, back before its scripts (KeptSession).
         if let kept = KeptSession.script(for: self) {
             add(kept, .atDocumentStart, mainFrameOnly: true, in: Web.world)

@@ -4185,6 +4185,16 @@ final class Browser: NSObject, ObservableObject {
             .sink { [weak self] host in self?.restyle(host) }
             .store(in: &bag)
 
+        // Your own page scripts (UserScripts.swift): toggled or reloaded.
+        UserScripts.shared.changed
+            .sink { [weak self] in
+                guard let self else { return }
+                for tab in tabs + parkedTabs {
+                    tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
+                }
+            }
+            .store(in: &bag)
+
         // Dark pages (see Dusk.swift), turned on or off, paused, or switched
         // for a site: every tab's next page, and the page each is showing now.
         Dusk.shared.$revision
