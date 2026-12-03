@@ -2414,7 +2414,7 @@ private struct PinSquare: View, Equatable {
 
     /// Under a pane of Liquid Glass the live square leaves its grey out;
     /// in colour it keeps its own ground and border (LiquidTab.glassOnPin).
-    private var glass: Bool { LiquidTab.glassOnPin(liquid: liquid, colours: colours) }
+    private var glass: Bool { LiquidTab.glassOnPin(liquid: liquid, pins: prefs.liquidPins, colours: colours) }
 
     /// The square's grey, as `background` paints it: the unread badge's ring.
     private var squareGround: Color {

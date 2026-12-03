@@ -636,6 +636,11 @@ final class Preferences: ObservableObject {
     @Published var liquidTabs: Bool {
         didSet { store.set(liquidTabs, forKey: "tabs.liquid") }
     }
+    /// The live pinned square on the glass too, once the glass is on. On
+    /// unless turned off.
+    @Published var liquidPins: Bool {
+        didSet { store.set(liquidPins, forKey: "tabs.liquid.pins") }
+    }
     /// Frosted, the Mac's blur since Big Sur, or Liquid Glass, from macOS 26.
     @Published var glassStyle: GlassStyle {
         didSet { store.set(glassStyle.rawValue, forKey: "window.glass.style") }
@@ -1949,6 +1954,7 @@ final class Preferences: ObservableObject {
         glassClear = (store.object(forKey: "window.glass.clear") as? Double).map { min(1, max(0, $0)) } ?? 0.5
         glassStyle = store.string(forKey: "window.glass.style").flatMap(GlassStyle.init) ?? .frosted
         liquidTabs = store.bool(forKey: "tabs.liquid")
+        liquidPins = store.object(forKey: "tabs.liquid.pins") as? Bool ?? true
         glyph = store.string(forKey: "glyph").flatMap(Glyph.init) ?? Glyph.standard
         engine = store.string(forKey: "search.engine").flatMap(Engine.init) ?? .standard
         customEngine = store.string(forKey: "search.custom") ?? ""
@@ -2340,6 +2346,7 @@ final class Preferences: ObservableObject {
         take(\.glassClear, "window.glass.clear", (store.object(forKey: "window.glass.clear") as? Double).map { min(1, max(0, $0)) }, or: 0.5)
         take(\.glassStyle, "window.glass.style", store.string(forKey: "window.glass.style").flatMap(GlassStyle.init), or: .frosted)
         take(\.liquidTabs, store.bool(forKey: "tabs.liquid"))
+        take(\.liquidPins, store.object(forKey: "tabs.liquid.pins") as? Bool ?? true)
         take(\.bounces, Retired.off("pages.bounce", store))
         Swipe.bounces = bounces
         take(\.glyph, "glyph", store.string(forKey: "glyph").flatMap(Glyph.init), or: Glyph.standard)
