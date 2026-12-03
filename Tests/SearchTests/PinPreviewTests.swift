@@ -38,7 +38,7 @@ final class PinPreviewTests: XCTestCase {
         XCTAssertFalse(Preferences().screenshotsInDownloads)
     }
 
-    func testRefusedOffAndForAPlainTab() {
+    func testAPlainTabIsPreviewedToo() {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
         let tab = Tab()
@@ -46,7 +46,7 @@ final class PinPreviewTests: XCTestCase {
         let was = prefs.pinPreviews
         defer { prefs.pinPreviews = was }
         prefs.pinPreviews = true
-        XCTAssertEqual(PinPreview.refusal(tab, in: browser), "not a pin")
+        XCTAssertEqual(PinPreview.refusal(tab, in: browser), "window not in front")
         prefs.pinPreviews = false
         XCTAssertEqual(PinPreview.refusal(tab, in: browser), "off")
     }

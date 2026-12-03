@@ -35,8 +35,8 @@ enum SiteCardPanel {
     /// brought back at launch, the one you are on, or one put down — and
     /// Site Information… did nothing on them (idea 1118).
     private static var squares: [Tab.ID: (frame: CGRect, owner: UUID)] = [:]
-    /// Where each pinned row is, the same way: only a pin's glance hangs
-    /// from one (PinPreview.swift, #1834). Kept apart from the squares, as
+    /// Where each row is, the same way: only a tab's glance hangs from
+    /// one (PinPreview.swift, #1834). Kept apart from the squares, as
     /// Site Information… on a row opens under its address instead.
     private static var rows: [Tab.ID: (frame: CGRect, owner: UUID)] = [:]
     /// What the card hangs from under a square: a view of no size to speak
@@ -49,7 +49,7 @@ enum SiteCardPanel {
         spot(squares[id]?.frame, in: window)
     }
 
-    /// A pin's square, or its row: what its glance hangs from.
+    /// A tab's square, or its row: what its glance hangs from.
     static func pin(for id: Tab.ID, in window: NSWindow?) -> NSView? {
         square(for: id, in: window) ?? spot(rows[id]?.frame, in: window)
     }

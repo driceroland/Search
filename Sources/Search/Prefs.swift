@@ -220,7 +220,7 @@ enum Retired {
         .init(key: "float.minimize", icon: "minus.circle", title: "Minimize the floating video", builtIn: true),
         .init(key: "pins.folders", icon: "folder", title: "Folders in pinned rows", builtIn: true),
         .init(key: "pins.keep", icon: "pin.circle", title: "Pins keep their site", builtIn: true),
-        .init(key: "pins.preview", icon: "rectangle.on.rectangle", title: "Preview pins on hover", builtIn: true),
+        .init(key: "pins.preview", icon: "rectangle.on.rectangle", title: "Preview tabs on hover", builtIn: true),
         .init(key: "commandbar", icon: "chevron.right.square", title: "Address bar commands", builtIn: true),
         .init(key: "newtab.recent", icon: "clock.arrow.circlepath", title: "Recent places in the new tab", builtIn: true),
         .init(key: "sidebar.player", icon: "play.circle", title: "What's playing in other tabs", builtIn: true),

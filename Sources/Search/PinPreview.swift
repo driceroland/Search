@@ -1,11 +1,11 @@
 import AppKit
 import SwiftUI
 
-// A glance at a pin (idea 1205): rest the pointer on a pinned Gmail, Calendar
-// or any other pin in the column, square or row (#1834) and, after a moment, a small card beside it
-// shows a picture of its page, its title and, for a mailbox, how many are
+// A glance at a tab (idea 1205): rest the pointer on any tab in the column,
+// a pinned square or a row (#1834), and, after a moment, a small card beside
+// it shows a picture of its page, its title and, for a mailbox, how many are
 // unread — the way Chrome's tab hover cards and Arc's previews do, without
-// going to it. Moving along the pins while one is up shows the next at once.
+// going to it. Moving along the tabs while one is up shows the next at once.
 //
 // Only what is already there is shown: a page that is loaded is pictured as
 // it is, one asleep by the picture kept for its waking, and one never opened
@@ -13,7 +13,7 @@ import SwiftUI
 //
 // The card is drawn only: clicks go through it, and it goes as the pointer
 // leaves the pin, at a click, or as Search goes to the back. Settings ›
-// Spaces › Pins › Preview pins on hover; on unless turned off.
+// Spaces › Pins › Preview tabs on hover; on unless turned off.
 
 /// What a page's title says is waiting, beyond the "(3) …" at its front
 /// that Unread reads: a mailbox's own way of saying it, "Inbox (3) – … –
@@ -57,7 +57,7 @@ enum PinPreview {
 
     static var isShown: Bool { panel != nil }
 
-    /// The pointer onto a pin's square (`on`) or off it.
+    /// The pointer onto a tab's square or row (`on`) or off it.
     static func hover(_ on: Bool, tab: Tab, in browser: Browser) {
         waiting?.cancel()
         waiting = nil
@@ -84,16 +84,17 @@ enum PinPreview {
     }
 
     /// Why a card for `tab` would not be shown now, nil when it would.
-    static func refusal(_ tab: Tab, in browser: Browser) -> String? {
+    /// `anchor`, when given, is the place the card hangs from, in place of
+    /// the tab's own square or row.
+    static func refusal(_ tab: Tab, in browser: Browser, anchor: NSView? = nil) -> String? {
         if !browser.prefs.pinPreviews { return "off" }
-        if tab.pin == nil { return "not a pin" }
         if browser.active === tab { return "the pin in front" }
         if browser.editingPin == tab.id { return "being renamed" }
         if NSEvent.pressedMouseButtons != 0 { return "a button is down" }
         guard let window = browser.window, window.isVisible, window.isKeyWindow, NSApp.isActive else {
             return "window not in front"
         }
-        if SiteCardPanel.pin(for: tab.id, in: window) == nil { return "no square" }
+        if anchor == nil, SiteCardPanel.pin(for: tab.id, in: window) == nil { return "no place" }
         return nil
     }
 
