@@ -1107,6 +1107,9 @@ struct ContentView: View {
             if let offer = browser.offering {
                 PasswordOffer(browser: browser, offer: offer)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let offer = browser.cardOffering {
+                CardSaveOffer(browser: browser, offer: offer)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             StoreOffer(browser: browser)
             if browser.veiling {
@@ -1118,6 +1121,7 @@ struct ContentView: View {
         .animation(Motion.settle, value: browser.veiling)
         .animation(Motion.settle, value: browser.asking)
         .animation(Motion.settle, value: browser.offering)
+        .animation(Motion.settle, value: browser.cardOffering)
     }
 
     /// The address field: raised over a page by ⌘L or ⌘K, and standing on its
@@ -2078,7 +2082,7 @@ struct ContentView: View {
             !browser.reviewing && browser.styling == nil && !browser.bookmarksOpen &&
             !browser.veiling && !browser.summoning && !browser.makingSpace &&
             !browser.peekInFront && browser.editingTab == nil &&
-            browser.asking == nil && browser.offering == nil && browser.suggesting == nil
+            browser.asking == nil && browser.offering == nil && browser.cardOffering == nil && browser.suggesting == nil
     }
 
     /// The keys of the top row, by where they sit rather than what they type.

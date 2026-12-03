@@ -146,13 +146,17 @@ struct AccountList: View {
                 browser.choose(contact, alone: NSEvent.modifierFlags.contains(.shift))
             }
             .help("Fills the form. Shift-click fills only this box.")
+        case .card(let card):
+            // Touch ID first, then the form's card boxes; never the code.
+            Row(mark: .symbol("creditcard"), name: card.title, detail: card.detail, lit: lit) { browser.choose(card) }
+                .help("Asks for Touch ID, then fills the card. Type the security code yourself.")
         }
     }
 
     /// Nothing but the offer: no footer under it, the row says it all.
     private var offerOnly: Bool {
         asked.appleOffer != nil && asked.logins.isEmpty && asked.passkeys.isEmpty && asked.apple.isEmpty && asked.codes.isEmpty && !asked.appleConnect
-            && asked.contacts.isEmpty
+            && asked.contacts.isEmpty && asked.cards.isEmpty
     }
 
     /// Nothing but your card's rows.
@@ -162,7 +166,8 @@ struct AccountList: View {
     }
 
     private var footer: String {
-        if contactsOnly { return "From your card in Contacts" }
+        if !asked.cards.isEmpty { return "Saved in Search · Touch ID to fill" }
+        if contactsOnly { return asked.contacts.allSatisfy { $0.id.hasPrefix("saved-") } ? "Saved in Search" : "From your card in Contacts" }
         if asked.logins.isEmpty && asked.apple.isEmpty && asked.codes.isEmpty && !asked.appleConnect { return "Passkeys on this Mac" }
         if asked.logins.isEmpty { return "From Apple Passwords" }
         return asked.apple.isEmpty ? "From your keychain" : "From your keychain and Apple Passwords"
@@ -296,6 +301,7 @@ extension Browser.Suggesting {
         /// "Use your Apple passwords?"
         case offer
         case contact(MeCard.Offer)
+        case card(SavedCard)
     }
 
     /// The rows top to bottom, as drawn and as ↓ walks them.
@@ -303,6 +309,7 @@ extension Browser.Suggesting {
         passkeys.map(Choice.passkey) + ownLogins.map(Choice.login) + ownApple.map(Choice.apple)
             + siteLogins.map(Choice.login) + siteApple.map(Choice.apple) + codes.map(Choice.code)
             + (appleConnect ? [.connect] : []) + (appleOffer != nil ? [.offer] : []) + contacts.map(Choice.contact)
+            + cards.map(Choice.card)
     }
 
     /// Where "Other accounts on …" goes, before the first of the rest of the

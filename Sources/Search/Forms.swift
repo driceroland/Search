@@ -20,6 +20,10 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
     /// pages up when it changes.
     static let contactsOn = "window.__officeContacts = true;"
     static func contacts(_ on: Bool) -> String { "window.__officeContacts = \(on);" }
+    /// Cards and addresses saved in Search is on (Prefs.fillsCards): the
+    /// form script looks at boxes for a card (CardRelay.core). Off, it
+    /// doesn't, and costs the pages nothing.
+    @MainActor static var cards = false
 
     weak var tab: Tab?
 
@@ -39,6 +43,10 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                 guard kind == "focus", Self.sameOrigin(message.frameInfo.securityOrigin, as: tab?.pageAddress) else { return }
             }
             switch kind {
+            case "cardSent":
+                // A form went out from the page with a card typed in, or a
+                // payment frame's card may be (Tab.cardSent asks it).
+                tab?.cardSent(body["card"] as? [String: Any])
             case "form":
                 tab?.foundSignIn()
             case "submit":
@@ -60,6 +68,18 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                 // A box of a name and password, or one the page marks for
                 // passkeys alone ("webauthn"), which takes no password.
                 tab?.fieldFrameHost = message.frameInfo.isMainFrame ? nil : message.frameInfo.securityOrigin.host
+                // The page's own word: the box with the caret is here, not in
+                // a payment frame of another origin (CardRelay).
+                let card = body["card"] as? String
+                if body["rect"] is [String: Double] || card != nil { tab?.cardFrameLeft() }
+                // A payment frame has the caret: the page's "nothing here"
+                // is about the frame's element, and isn't heard.
+                if !(body["rect"] is [String: Double]), tab?.cardFrameFocused == true {
+                    let typing = body["typing"] as? Bool ?? false
+                    if tab?.typing != typing { tab?.typing = typing }
+                    break
+                }
+                tab?.fieldFrame = card != nil ? message.frameInfo : nil
                 if let rect = body["rect"] as? [String: Double],
                    let x = rect["x"], let y = rect["y"], let w = rect["w"], let h = rect["h"] {
                     // `wide`: a box that is clearly a sign-in's, offered the
@@ -72,7 +92,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                     tab?.fieldFocused(CGRect(x: x, y: y, width: w, height: h), passwords: body["passwords"] as? Bool ?? true,
                                       name: body["name"] as? Bool ?? false, wide: body["wide"] as? Bool ?? true,
                                       code: body["code"] as? Bool ?? false,
-                                      fill: (body["contact"] as? String).map { .contact($0, box: body["box"] as? Int ?? 0) })
+                                      fill: card.map { .card($0, box: body["box"] as? Int ?? 0) }
+                                        ?? (body["contact"] as? String).map { .contact($0, box: body["box"] as? Int ?? 0) })
                 } else {
                     tab?.fieldFocused(nil)
                 }
@@ -750,6 +771,21 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // the caret out of it.
       var codeAt = null;
 
+      // A payment card's boxes (CardRelay.core), looked at only with Cards
+      // and addresses saved in Search on (__officeCards, set by Tab).
+      \(CardRelay.core)
+      var cards = null;
+      function cardsOn() {
+        if (window.__officeCards !== true) return null;
+        if (!cards) {
+          cards = searchCardsCore(keepSecret);
+          try { Object.defineProperty(cards, Symbol.for('search.cards'), { value: true }); } catch (e) {}
+          window.__searchCards = cards;
+        }
+        return cards;
+      }
+      cardsOn();
+
       // A box for something on your own card in Contacts (MeCard): a name,
       // an email, a phone number, a part of an address. What the page says
       // it is (autocomplete) counts first; a page that says "off", or
@@ -1111,7 +1147,17 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         // Unless something did a moment ago: a page that swaps the
         // password for a hash of it before sending would have the hash
         // saved instead.
-        sent: function () { if (Date.now() - offered > 2000) offer(); }
+        sent: function () { if (Date.now() - offered > 2000) offer(); cardSent(); },
+        // Where the frame the caret is in sits on the page, for a list to
+        // hang from a payment frame's box (CardRelay).
+        frameBox: function () {
+          var a = active();
+          if (!isFrame(a)) return null;
+          var r = a.getBoundingClientRect(), s = getComputedStyle(a);
+          return { x: r.left + a.clientLeft + (parseFloat(s.paddingLeft) || 0), y: r.top + a.clientTop + (parseFloat(s.paddingTop) || 0) };
+        },
+        // What a box is offered of a card, for the tests: a kind or null.
+        cardVerdict: function (el) { var c = cardsOn(); return c ? c.verdict(el || active()) : null; }
       };
       try { Object.defineProperty(window.__officeForms, mark, { value: true }); } catch (err) {}
 
@@ -1149,12 +1195,27 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       }
 
       document.addEventListener('submit', offer, true);
+      // A form with a card going out: the card typed into the page (Luhn
+      // checked), or word that a payment frame may hold one. Saved only
+      // once you say so (Browser.cardOffering).
+      var cardSaid = '', cardAt = 0;
+      function cardSent() {
+        var c = framed ? null : cardsOn();
+        if (!c) return;
+        var found = c.found();
+        var key = found ? JSON.stringify(found) : '';
+        if (key === cardSaid && Date.now() - cardAt < 3000) return;
+        cardSaid = key; cardAt = Date.now();
+        window.webkit.messageHandlers.officeForms.postMessage({ kind: 'cardSent', card: found });
+      }
+      document.addEventListener('submit', cardSent, true);
       // offer() does nothing in a frame: a frame's Enter and clicks aren't
       // looked into at all. Looking meant laying the frame out again on
       // every Enter a page's script sent (Speedometer's TodoMVC: 100 a run).
       document.addEventListener('keydown', function (e) {
         if (framed || e.key !== 'Enter') return;
         var el = active(), both = pair(el);
+        if (cards && cards.kindOf(el)) cardSent();
         if (both && (el === both.pass || el === both.user)) offer();
         else if (!both && nameBox(el)) offer();
       }, true);
@@ -1164,6 +1225,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         if (framed || !el || !el.closest) return;
         if (el.closest('button, input[type="submit"], [role="button"]')) {
           setTimeout(offer, 0);
+          if (cards) setTimeout(cardSent, 0);
         }
       }, true);
 
@@ -1242,7 +1304,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       }
       // What the box the caret is in was judged to be: judged again when the
       // caret moves, not on every frame of a scroll, which only moves it.
-      var judged = { el: null, verdict: null, code: false, sure: false, contact: null };
+      var judged = { el: null, verdict: null, code: false, sure: false, contact: null, card: null };
       // Where a frame's boxes are on the page: its frames' places added up.
       function offset() {
         var x = 0, y = 0;
@@ -1268,8 +1330,10 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         if (scrolled !== true || judged.el !== el) {
           var seen = judge(el);
           var coded = !seen && codeBox(el);
-          judged = { el: el, verdict: seen, code: coded, sure: coded && sureCode(el),
-                     contact: !seen && !coded && window.__officeContacts === true ? contactBox(el) : null };
+          var c = !seen && !coded ? cardsOn() : null;
+          var card = c ? c.verdict(el) : null;
+          judged = { el: el, verdict: seen, code: coded, sure: coded && sureCode(el), card: card,
+                     contact: !seen && !coded && !card && window.__officeContacts === true ? contactBox(el) : null };
           if (coded) codeAt = el;
         }
         var verdict = judged.verdict;
@@ -1277,13 +1341,15 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         // A box for your name, email, phone or address: your card's
         // details hang from it.
         var contact = judged.contact;
+        // A box for a payment card: the cards saved in Search hang from it.
+        var card = judged.card;
         var rect = null;
         // A first step's name box: the accounts hang from it as from a
         // name box beside a password, and a pick puts in the name alone.
         var passwords = !!verdict;
         var name = !!(verdict && verdict.name);
         var wide = code ? judged.sure : !verdict || verdict.wide;
-        if (passwords || code || contact || forPasskeys(el)) {
+        if (passwords || code || contact || card || forPasskeys(el)) {
           var r = el.getBoundingClientRect(), at = framed ? offset() : { x: 0, y: 0 };
           if (at && r.width > 0 && r.height > 0) rect = { x: r.left + at.x, y: r.top + at.y, w: r.width, h: r.height };
         }
@@ -1291,7 +1357,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         // A frame the caret has left says nothing: where it went speaks,
         // and would be talked over.
         if (framed && !rect && !document.hasFocus()) return;
-        var now = typing + (rect ? ' ' + passwords + ' ' + name + ' ' + wide + ' ' + code + ' ' + contact + ' ' + rect.x + ' ' + rect.y + ' ' + rect.w + ' ' + rect.h : '');
+        var now = typing + (rect ? ' ' + passwords + ' ' + name + ' ' + wide + ' ' + code + ' ' + contact + ' ' + card + ' ' + rect.x + ' ' + rect.y + ' ' + rect.w + ' ' + rect.h : '');
         if (scrolled === true && now === said) return;
         said = now;
         if (rect && hungFrom && hungFrom !== el && contactScope(hungFrom) !== contactScope(el)) {
@@ -1307,7 +1373,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           wide: wide,
           code: code,
           contact: contact,
-          box: contact ? boxId(el) : null
+          card: card,
+          box: card ? cards.idOf(el) : contact ? boxId(el) : null
         });
       }
 

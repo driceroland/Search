@@ -30,7 +30,8 @@ enum Web {
     @MainActor static func release(_ controller: WKUserContentController) {
         for name in [ScrollRelay.name, VeilRelay.name, FormRelay.name, ImageRelay.name, MediaKeys.name,
                      StoreRelay.name, PasskeyRelay.name, MiddleRelay.name, IconRelay.name, PopupGestureRelay.name, DuskRelay.name,
-                     TranslateRelay.name, PageDrafts.name, MeetPiPRelay.name, SelectionRelay.name, YouTubeAmbient.name] {
+                     TranslateRelay.name, PageDrafts.name, MeetPiPRelay.name, SelectionRelay.name, YouTubeAmbient.name,
+                     CardRelay.name] {
             controller.removeScriptMessageHandler(forName: name, contentWorld: world)
             controller.removeScriptMessageHandler(forName: name, contentWorld: .page)
         }
@@ -806,6 +807,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         /// autocomplete names it ("email", "postal-code"…), and the page's
         /// number for the box, which a pick has to find the caret still in.
         case contact(String, box: Int)
+        /// A payment card's box (CardRelay.core): its kind ("cc-number",
+        /// "cc-exp"…) and the page's number for it.
+        case card(String, box: Int)
     }
     /// The site the sign-in was sent from — not the one it landed on —
     /// then the name and the password, and whether that page came over
@@ -858,6 +862,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private let relay = ScrollRelay()
     private let veils_ = VeilRelay()
     private let forms = FormRelay()
+    private let cardRelay = CardRelay()
     private let images = ImageRelay()
     private let selections = SelectionRelay()
     private let media = MediaKeys()
@@ -1310,6 +1315,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         controller.add(shop, contentWorld: Web.world, name: StoreRelay.name)
         controller.add(iconChanges, contentWorld: Web.world, name: IconRelay.name)
         controller.add(forms, contentWorld: Web.world, name: FormRelay.name)
+        controller.add(cardRelay, contentWorld: Web.world, name: CardRelay.name)
         controller.add(PageDrafts.shared, contentWorld: Web.world, name: PageDrafts.name)
         controller.add(YouTubeAmbient.shared, contentWorld: Web.world, name: YouTubeAmbient.name)
         controller.addScriptMessageHandler(passkeyRelay, contentWorld: Web.world, name: PasskeyRelay.name)
@@ -1407,6 +1413,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         relay.tab = self
         veils_.tab = self
         forms.tab = self
+        cardRelay.tab = self
         images.tab = self
         selections.tab = self
         media.tab = self
@@ -1495,8 +1502,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         add(FormRelay.script, .atDocumentEnd, mainFrameOnly: false, in: Web.world)
         // The form script looks at boxes for your card only with Fill in
         // your contact details on.
-        if FormRelay.contacts {
+        if FormRelay.contacts || FormRelay.cards {
             add(FormRelay.contactsOn, .atDocumentStart, mainFrameOnly: true, in: Web.world)
+        }
+        // Cards and addresses saved in Search: the form script looks at
+        // boxes for a card, and a payment frame of another origin runs its
+        // own small script (CardRelay). Nothing of it with that off.
+        if FormRelay.cards {
+            add(CardRelay.cardsOn, .atDocumentStart, mainFrameOnly: false, in: Web.world)
+            add(CardRelay.frameScript, .atDocumentEnd, mainFrameOnly: false, in: Web.world)
         }
         add(IconRelay.script, .atDocumentEnd, mainFrameOnly: true, in: Web.world)
         if AutoScroll.on {
@@ -1671,6 +1685,136 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// isn't the page itself: an offer is only made from the page's own site
     /// (ApplePasswordsOffer). Set before `fieldFocused` by FormRelay.
     var fieldFrameHost: String?
+
+    // MARK: cards (Cards.swift)
+
+    /// The frame the card box with the caret is in: the page's own (nil
+    /// frame info means the page) or a payment frame CardRelay let through.
+    /// A pick fills that frame and no other.
+    var fieldFrame: WKFrameInfo?
+    /// A payment frame of another origin has the caret in a card box: the
+    /// page's own "no box here", about the frame's element, isn't heard.
+    private(set) var cardFrameFocused = false
+    /// Payment frames that had the caret in a card box, newest last: asked
+    /// for the card typed in when the page sends its form (cardSent).
+    private var cardFrames: [WKFrameInfo] = []
+    /// A card typed into the page (or a payment frame) and sent: the site,
+    /// then the card's details by kind. Browser offers to save it.
+    var onCardSent: ((Tab, String, [String: String]) -> Void)?
+
+    func cardFrameLeft() { cardFrameFocused = false }
+
+    /// A payment frame's word about its card box (CardRelay): where it is in
+    /// the frame, or nil once the caret has left it.
+    func cardFrameFocus(_ frame: WKFrameInfo, body: [String: Any]) {
+        let origin = frame.securityOrigin
+        let gate = CardGate.Frame(scheme: origin.protocol, host: origin.host, port: origin.port)
+        guard FormRelay.cards,
+              CardGate.offers(page: pageAddress, privateTab: shy, agent: agent, frame: gate,
+                              extra: Store.testing ? CardGate.testPaymentOrigins : [], site: Vault.registrable)
+        else { return }
+        guard let inner = body["rect"] as? [String: Double], let kind = body["card"] as? String,
+              let x = inner["x"], let y = inner["y"], let w = inner["w"], let h = inner["h"]
+        else {
+            guard cardFrameFocused else { return }
+            cardFrameFocused = false
+            fieldFrame = nil
+            fieldFocused(nil)
+            return
+        }
+        cardFrameFocused = true
+        // The same frame, told by its origin and address (a message brings a
+        // new WKFrameInfo each time).
+        let same: (WKFrameInfo) -> Bool = { $0.securityOrigin.host == origin.host && $0.securityOrigin.port == origin.port
+            && $0.securityOrigin.protocol == origin.protocol && $0.request.url == frame.request.url }
+        cardFrames = Array((cardFrames.filter { !same($0) } + [frame]).suffix(4))
+        let box = body["box"] as? Int ?? 0
+        // Where the frame sits on the page, asked of the page: a frame of
+        // another origin can't see it.
+        built?.evaluateInSearch("window.__officeForms && window.__officeForms.frameBox()") { [weak self] at in
+            MainActor.assumeIsolated {
+                guard let self, self.cardFrameFocused else { return }
+                let place = at as? [String: Double]
+                self.fieldFrameHost = origin.host
+                self.fieldFrame = frame
+                self.fieldFocused(CGRect(x: x + (place?["x"] ?? 0), y: y + (place?["y"] ?? 0), width: w, height: h),
+                                  passwords: false, wide: false, fill: .card(kind, box: box))
+            }
+        }
+    }
+
+    /// A form went out. `card`: what the page's own boxes held, or nil, and
+    /// then the payment frames that had a card box are asked (in their own
+    /// frame, Search's world) for theirs. Each answer is the frame's alone:
+    /// a number from one frame of one origin goes with an expiry from
+    /// another frame of that same origin only.
+    func cardSent(_ card: [String: Any]?) {
+        guard FormRelay.cards, !shy, !agent, let page = pageAddress, let host = page.host()?.lowercased() else { return }
+        func strings(_ any: [String: Any]?) -> [String: String] {
+            (any ?? [:]).compactMapValues { $0 as? String }.filter { $0.key == "number" || $0.key.hasPrefix("cc-") }
+        }
+        let own = strings(card)
+        if own["number"] != nil {
+            onCardSent?(self, host, own)
+            return
+        }
+        guard let built else { return }
+        let frames = cardFrames
+        var found: [String: [String: String]] = [:]
+        var waiting = frames.count
+        guard waiting > 0 else { return }
+        for frame in frames {
+            let origin = frame.securityOrigin
+            let key = CardGate.origin(scheme: origin.protocol, host: origin.host, port: origin.port)
+            built.callAsyncJavaScript("""
+                if (location.origin !== origin) return null;
+                var c = window.__searchCards;
+                return c && c.found ? c.found() : null;
+                """, arguments: ["origin": key], in: frame, in: Web.world) { [weak self] result in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if let got = try? result.get() as? [String: Any] {
+                        found[key, default: [:]].merge(strings(got)) { mine, _ in mine }
+                    }
+                    waiting -= 1
+                    guard waiting == 0, self.pageAddress.flatMap(Tab.origin(of:)) == Tab.origin(of: page) else { return }
+                    if let whole = found.values.first(where: { $0["number"] != nil }) {
+                        self.onCardSent?(self, host, whole)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The kinds of card box the form of the box the list hung from has,
+    /// asked of `frame` (nil: the page) still on `origin`.
+    func cardKinds(box: Int?, frame: WKFrameInfo?, origin: String, done: @escaping ([String]) -> Void) {
+        guard let built else { done([]); return }
+        built.callAsyncJavaScript("""
+            if (location.origin !== origin) return [];
+            var c = window.__searchCards;
+            return c ? c.kinds(box) : [];
+            """, arguments: ["origin": origin, "box": box.map { $0 as Any } ?? NSNull()], in: frame, in: Web.world) { result in
+            done(((try? result.get()) as? [String]) ?? [])
+        }
+    }
+
+    /// A card's details into the form of the box the list hung from, in
+    /// `frame` (nil: the page), only if it is still on `origin`. `done`
+    /// hears how many boxes took one (0 or less: none).
+    func fillCard(_ values: [String: String], box: Int?, frame: WKFrameInfo?, origin: String, flash: Bool,
+                  done: @escaping (Int) -> Void) {
+        guard let built else { done(-1); return }
+        let tint: Any = flash ? MeCard.tint : NSNull()
+        built.callAsyncJavaScript("""
+            if (location.origin !== origin) return -1;
+            var c = window.__searchCards;
+            return c ? c.fill(values, box, tint) : -1;
+            """, arguments: ["origin": origin, "values": values, "box": box.map { $0 as Any } ?? NSNull(), "tint": tint],
+            in: frame, in: Web.world) { result in
+            done(((try? result.get()) as? Int) ?? -1)
+        }
+    }
 
     /// `wide`: clearly a sign-in's box, so accounts kept for the site's
     /// other hosts (its registrable domain) may come; otherwise only this
