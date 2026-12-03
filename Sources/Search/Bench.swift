@@ -554,6 +554,20 @@ final class Bench {
                 answer(["positions": seen, "last": seen.last?[1] ?? -1, "smooth": WheelGlide.on])
             }
 
+        case "pause-capture":
+            // A tab's camera or microphone mark pressed, or its menu item
+            // chosen (CaptureSign.swift): "device" camera or microphone,
+            // "paused" true or false. Only on a SEARCH_PROBE run.
+            guard Store.testing else { answer(["error": "pause-capture only works on a --test run"]); return }
+            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            let paused = request["paused"] as? Bool ?? true
+            switch request["device"] as? String {
+            case "camera": tab.pauseCamera(paused)
+            case "microphone": tab.pauseMicrophone(paused)
+            default: answer(["error": "pause-capture needs a device: camera or microphone"]); return
+            }
+            answer(["ok": true])
+
         case "mute":
             // The tab's speaker turned off, as its button would: for probes,
             // whose media must never be heard. Only on a SEARCH_PROBE run.
@@ -7826,6 +7840,10 @@ final class Bench {
             "noisy": tab.noisy,
             "stilled": tab.stilled,
             "muted": tab.muted,
+            // The camera and the microphone the page has: "none", "active"
+            // or "muted" (CaptureSign.swift).
+            "camera": Bench.said(tab.capture.camera),
+            "microphone": Bench.said(tab.capture.microphone),
             // Darkened by Search, as the page last said, and what the page
             // was seen to be: dark by itself, light, or not looked at (see
             // Dusk.swift).
@@ -7920,6 +7938,15 @@ final class Bench {
 
     /// Shared with coding agents (PageRoom, in PageHands.swift).
     private var room: NSWindow? { PageRoom.shared.window }
+
+    /// A capture state as the bench says it.
+    static func said(_ state: WKMediaCaptureState) -> String {
+        switch state {
+        case .active: return "active"
+        case .muted: return "muted"
+        default: return "none"
+        }
+    }
 
     // MARK: - nothing on a screen
 

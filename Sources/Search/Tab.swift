@@ -690,7 +690,31 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Whether the page is using the camera, the microphone or the screen
     /// (StageView.onCall), kept current by `callWatch`.
     @Published private(set) var onCall = false
+    /// The camera and the microphone the page holds, each live, paused or
+    /// not in use: what the tab's marks show (CaptureSign), kept current by
+    /// `callWatch` with `onCall`.
+    @Published private(set) var capture = Capture()
     private var callWatch: CallWatch?
+
+    struct Capture: Equatable {
+        var camera: WKMediaCaptureState = .none
+        var microphone: WKMediaCaptureState = .none
+        var any: Bool { camera != .none || microphone != .none }
+    }
+
+    /// The camera paused, or live again: the page keeps it, its picture
+    /// black meanwhile, as a call's own camera button does. Only a camera
+    /// the page holds.
+    func pauseCamera(_ paused: Bool) {
+        guard let built, built.cameraCaptureState != .none else { return }
+        built.setCameraCaptureState(paused ? .muted : .active) {}
+    }
+
+    /// The microphone paused, or live again, the same way.
+    func pauseMicrophone(_ paused: Bool) {
+        guard let built, built.microphoneCaptureState != .none else { return }
+        built.setMicrophoneCaptureState(paused ? .muted : .active) {}
+    }
 
     /// A sideways swipe in progress, for the disc that shows it. Kept apart
     /// from the rest of the tab, as the meter is: it changes with every event
@@ -1297,6 +1321,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             guard let self, let web, web === self.built else { return }
             let now = StageView.onCall(web)
             if self.onCall != now { self.onCall = now }
+            let held = Capture(camera: web.cameraCaptureState, microphone: web.microphoneCaptureState)
+            if self.capture != held { self.capture = held }
             self.settleAwake()
         }
         if !shy { PageNotifications.provide(web) }
@@ -2971,6 +2997,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         callWatch?.stop()
         callWatch = nil
         if onCall { onCall = false }
+        if capture.any { capture = Capture() }
         NativePiP.keepAwake(for: self, active: false)
         guard let web = built else {
             pausedOcclusion = false
