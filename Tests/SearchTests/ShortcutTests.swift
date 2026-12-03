@@ -107,6 +107,28 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(store.tip("Bookmarks", nil), "Bookmarks")
     }
 
+    /// An extension's manifest "Ctrl" is ⌘ on a Mac (Chrome, WebKit). When
+    /// Search has the ⌘ key — Raindrop.io's Ctrl+Shift+S is ⇧⌘S, Show Tabs
+    /// in Sidebar — the command gets ⌃ in its place rather than no key.
+    func testExtensionKeyFallsBackToControlWhenSearchHasCommand() {
+        let store = ShortcutStore()
+        let raindrop = KeyCombo("s", shift: true)
+        XCTAssertEqual(store.key(for: "view.sidebar"), raindrop)
+        XCTAssertEqual(store.extensionKey(asking: raindrop), KeyCombo("s", command: false, shift: true, control: true))
+        // A key nobody has stays as asked.
+        let free = KeyCombo("j", command: false, shift: true, option: true)
+        XCTAssertEqual(store.extensionKey(asking: free), free)
+        XCTAssertEqual(store.extensionKey(asking: KeyCombo(".")), KeyCombo("."))
+        // Both taken: ⌘Space is the browser's, ⌃Space the Mac's.
+        XCTAssertNil(store.extensionKey(asking: KeyCombo("space")))
+        // A ⌃ key already (MacCtrl) that the Mac has gets nothing else.
+        XCTAssertNil(store.extensionKey(asking: KeyCombo("space", command: false, control: true)))
+        // Moved off Show Tabs in Sidebar, ⇧⌘S is the extension's as asked.
+        store.assign(KeyCombo("s", shift: true, option: true), to: "view.sidebar")
+        XCTAssertEqual(store.extensionKey(asking: raindrop), raindrop)
+        store.reset("view.sidebar")
+    }
+
     func testSpaceKeysCanMoveClearResetAndReload() {
         let store = ShortcutStore()
         let original = KeyCombo("1", command: false, control: true)
