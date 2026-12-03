@@ -1,0 +1,250 @@
+import JavaScriptCore
+import WebKit
+import XCTest
+@testable import Search
+
+/// User scripts (UserScripts.swift, #2019): off by default, header parsing,
+/// @match / @exclude evaluation, world isolation, symlink/size/missing-match
+/// safety checks, runtime JS URL guard, and Settings integration.
+@MainActor
+final class UserScriptsTests: XCTestCase {
+    private var tempDir: URL!
+
+    override class func setUp() {
+        TestWorld.enter()
+        super.setUp()
+    }
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("search-userscripts-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        if let tempDir { try? FileManager.default.removeItem(at: tempDir) }
+        try super.tearDownWithError()
+    }
+
+    func testHeaderParsingAndDefaults() {
+        let source = """
+        // ==UserScript==
+        // @name         Video Ad Skip
+        // @description  Skips mid-roll ads
+        // @match        https://*.example.com/watch*
+        // @match        *://video.example.org/*
+        // @exclude-match https://example.com/watch/settings*
+        // @exclude      *login*
+        // @run-at       document-start
+        // @noframes
+        // @inject-into  page
+        // ==/UserScript==
+        window.__ran = true;
+        """
+
+        let header = UserScript.parseHeader(from: source)
+        XCTAssertEqual(header.name, "Video Ad Skip")
+        XCTAssertEqual(header.description, "Skips mid-roll ads")
+        XCTAssertEqual(header.matches.count, 2)
+        XCTAssertEqual(header.excludes.count, 2)
+        XCTAssertEqual(header.runAt, .documentStart)
+        XCTAssertTrue(header.noFrames)
+        XCTAssertEqual(header.world, .page)
+
+        let minimal = UserScript.parseHeader(from: "// ==UserScript==\n// @match https://example.com/*\n// ==/UserScript==\n")
+        XCTAssertNil(minimal.name)
+        XCTAssertEqual(minimal.runAt, .documentEnd)
+        XCTAssertFalse(minimal.noFrames)
+        XCTAssertEqual(minimal.world, .content)
+    }
+
+    func testMatchPatternsAndExclusions() throws {
+        let scriptFile = tempDir.appendingPathComponent("adskip.js")
+        let source = """
+        // ==UserScript==
+        // @match        https://*.example.com/watch*
+        // @match        *://plain.test/*
+        // @exclude-match https://sub.example.com/watch/private*
+        // @exclude      *token=secret*
+        // ==/UserScript==
+        console.log('ok');
+        """
+        let header = UserScript.parseHeader(from: source)
+        let script = UserScript(id: "adskip.js", file: scriptFile, header: header, source: source)
+
+        XCTAssertEqual(script.name, "adskip", "falls back to filename without .js")
+        XCTAssertTrue(script.matches(URL(string: "https://example.com/watch?v=1")))
+        XCTAssertTrue(script.matches(URL(string: "https://www.example.com/watch/123")))
+        XCTAssertTrue(script.matches(URL(string: "https://A.B.EXAMPLE.COM/watch")))
+        XCTAssertFalse(script.matches(URL(string: "http://example.com/watch?v=1")), "scheme mismatch")
+        XCTAssertFalse(script.matches(URL(string: "https://notexample.com/watch")), "suffix host must not match")
+        XCTAssertFalse(script.matches(URL(string: "https://example.com/home")), "path mismatch")
+
+        // Empty path normalizes to `/` so `*://plain.test/*` matches bare origin.
+        XCTAssertTrue(script.matches(URL(string: "http://plain.test")))
+        XCTAssertTrue(script.matches(URL(string: "https://plain.test/a/b")))
+
+        // Exclusions win over matches.
+        XCTAssertFalse(script.matches(URL(string: "https://sub.example.com/watch/private/1")))
+        XCTAssertFalse(script.matches(URL(string: "https://example.com/watch?token=secret")))
+
+        // Non-web schemes never match.
+        XCTAssertNil(UserScriptPattern.match("file:///*"))
+        XCTAssertNil(UserScriptPattern.match("search://settings/*"))
+        XCTAssertNil(UserScriptPattern.match("javascript://*"))
+        XCTAssertFalse(script.matches(URL(string: "search://settings")))
+        XCTAssertFalse(script.matches(URL(string: "file:///tmp/test.html")))
+    }
+
+    func testFolderLoadingSafetyAndIsolation() throws {
+        let scriptsFolder = tempDir.appendingPathComponent("Scripts", isDirectory: true)
+        try FileManager.default.createDirectory(at: scriptsFolder, withIntermediateDirectories: true)
+
+        // Valid content-world script.
+        try """
+        // ==UserScript==
+        // @name   Clean Site
+        // @match  https://example.com/*
+        // @run-at document-start
+        // @noframes
+        // ==/UserScript==
+        document.documentElement.dataset.clean = '1';
+        """.write(to: scriptsFolder.appendingPathComponent("01-clean.js"), atomically: true, encoding: .utf8)
+
+        // Valid page-world script.
+        try """
+        // ==UserScript==
+        // @name        Fetch Hook
+        // @match       https://example.com/*
+        // @inject-into page
+        // ==/UserScript==
+        window.__hooked = true;
+        """.write(to: scriptsFolder.appendingPathComponent("02-hook.js"), atomically: true, encoding: .utf8)
+
+        // Missing @match rule -> skipped.
+        try "console.log('no header');".write(to: scriptsFolder.appendingPathComponent("03-no-match.js"), atomically: true, encoding: .utf8)
+
+        // Oversized script (> 1 MiB) -> skipped.
+        let huge = "// ==UserScript==\n// @match https://example.com/*\n// ==/UserScript==\n//" + String(repeating: "a", count: UserScripts.sizeLimit)
+        try huge.write(to: scriptsFolder.appendingPathComponent("04-huge.js"), atomically: true, encoding: .utf8)
+
+        // Symlink escaping Scripts folder -> skipped.
+        let outside = tempDir.appendingPathComponent("outside.js")
+        try "// ==UserScript==\n// @match *://*/*\n// ==/UserScript==\n".write(to: outside, atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(at: scriptsFolder.appendingPathComponent("05-escape.js"), withDestinationURL: outside)
+
+        // Non-.js and hidden files -> ignored silently.
+        try "readme".write(to: scriptsFolder.appendingPathComponent("README.txt"), atomically: true, encoding: .utf8)
+        try "// ==UserScript==\n// @match *://*/*\n// ==/UserScript==\n".write(to: scriptsFolder.appendingPathComponent(".hidden.js"), atomically: true, encoding: .utf8)
+
+        let store = UserScripts(folder: scriptsFolder)
+        let url = URL(string: "https://example.com/page")!
+
+        // Off by default: nothing loaded or returned.
+        XCTAssertFalse(store.on)
+        XCTAssertTrue(store.loaded.isEmpty)
+        XCTAssertTrue(store.scripts(for: url).isEmpty)
+
+        // Turning on scans the folder.
+        store.on = true
+        XCTAssertEqual(store.loaded.map(\.id), ["01-clean.js", "02-hook.js"])
+        XCTAssertEqual(store.skipped.map(\.id), ["03-no-match.js", "04-huge.js", "05-escape.js"])
+
+        // World isolation: never Web.world.
+        XCTAssertEqual(store.loaded[0].world, .content)
+        XCTAssertTrue(store.loaded[0].world.contentWorld === UserScripts.world)
+        XCTAssertFalse(store.loaded[0].world.contentWorld === Web.world)
+        XCTAssertEqual(store.loaded[0].script.injectionTime, .atDocumentStart)
+        XCTAssertTrue(store.loaded[0].script.isForMainFrameOnly)
+
+        XCTAssertEqual(store.loaded[1].world, .page)
+        XCTAssertTrue(store.loaded[1].world.contentWorld === WKContentWorld.page)
+        XCTAssertFalse(store.loaded[1].world.contentWorld === Web.world)
+        XCTAssertEqual(store.loaded[1].script.injectionTime, .atDocumentEnd)
+        XCTAssertFalse(store.loaded[1].script.isForMainFrameOnly)
+
+        // Matching normal tab returns cached WKUserScript instances (identity stability for Tab.arm).
+        let first = store.scripts(for: url)
+        let second = store.scripts(for: url)
+        XCTAssertEqual(first.count, 2)
+        XCTAssertTrue(first.elementsEqual(second, by: ===))
+
+        // Private (shy) tabs never receive user scripts.
+        XCTAssertTrue(store.scripts(for: url, shy: true).isEmpty)
+
+        // Non-matching site receives none.
+        XCTAssertTrue(store.scripts(for: URL(string: "https://other.example.org/")).isEmpty)
+
+        // Turning off clears loaded scripts and stops injection.
+        store.on = false
+        XCTAssertTrue(store.loaded.isEmpty)
+        XCTAssertTrue(store.scripts(for: url).isEmpty)
+    }
+
+    func testWrappedRuntimeGuardInJavaScriptCore() throws {
+        let source = """
+        // ==UserScript==
+        // @match   https://*.example.com/watch*
+        // @exclude https://example.com/watch/blocked*
+        // ==/UserScript==
+        globalThis.__ran = (globalThis.__ran || 0) + 1; // trailing comment with no newline
+        """.trimmingCharacters(in: .newlines)
+
+        let header = UserScript.parseHeader(from: source)
+        let wrapped = UserScript.wrap(source, matches: header.matches, excludes: header.excludes)
+
+        func run(protocol proto: String, host: String, path: String, search: String = "") -> Int {
+            let ctx = JSContext()!
+            var jsError: String?
+            ctx.exceptionHandler = { _, exc in jsError = exc?.toString() }
+            ctx.evaluateScript("""
+            var location = {
+              protocol: \(SiteStyles.literal(proto)),
+              hostname: \(SiteStyles.literal(host)),
+              pathname: \(SiteStyles.literal(path)),
+              search: \(SiteStyles.literal(search))
+            };
+            var __ran = 0;
+            """)
+            ctx.evaluateScript(wrapped)
+            XCTAssertNil(jsError, "wrapped script threw: \(jsError ?? "")")
+            return Int(ctx.objectForKeyedSubscript("__ran")?.toInt32() ?? 0)
+        }
+
+        XCTAssertEqual(run(protocol: "https:", host: "www.example.com", path: "/watch", search: "?v=42"), 1)
+        XCTAssertEqual(run(protocol: "https:", host: "example.com", path: "/watch/blocked"), 0, "excluded path must not run")
+        XCTAssertEqual(run(protocol: "https:", host: "checkout.stripe.com", path: "/watch"), 0, "cross-origin subframe must not run")
+        XCTAssertEqual(run(protocol: "search:", host: "example.com", path: "/watch"), 0, "internal protocol must not run")
+    }
+
+    func testPreferenceOffByDefaultAndFindableInSettings() {
+        let key = "sites.scripts"
+        let saved = Store.settings.object(forKey: key)
+        let savedOn = UserScripts.shared.on
+        defer {
+            Store.settings.set(saved, forKey: key)
+            UserScripts.shared.on = savedOn
+        }
+        Store.settings.removeObject(forKey: key)
+
+        let prefs = Preferences()
+        XCTAssertFalse(prefs.userScripts)
+        XCTAssertFalse(UserScripts.shared.on)
+        XCTAssertNil(Store.settings.object(forKey: key), "nothing written until turned on")
+
+        let row = SettingsIndex.item(key)
+        XCTAssertEqual(row?.keys, [key])
+        XCTAssertEqual(row?.within, "pages.extras")
+        XCTAssertEqual(row?.advanced, true)
+        XCTAssertEqual(row?.group, "pages")
+        for word in ["userscript", "greasemonkey", "tampermonkey", "page scripts"] {
+            XCTAssertTrue(SettingsIndex.find(word).contains { $0.id == key }, word)
+        }
+
+        XCTAssertTrue(SettingsIndex.apply(key, true, to: prefs))
+        XCTAssertTrue(prefs.userScripts)
+        XCTAssertTrue(UserScripts.shared.on)
+        XCTAssertTrue(Preferences().userScripts)
+    }
+}

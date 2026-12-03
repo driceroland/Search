@@ -637,7 +637,7 @@ enum SettingsIndex {
               more: "Drag across an area, click an element, or choose Whole Page; Esc cancels. The picture is copied and saved as a PNG in your downloads folder (unless Copy captures only is on), and goes nowhere else.",
               keys: ["pages.capture"], words: ["screenshot", "capture", "snapshot", "picture", "png", "arc"], kind: .note, findOnly: true),
         .init(id: "pages.extras", group: "pages", icon: "camera.viewfinder",
-              title: "Capture and Hide Elements", detail: "Copy captures only, and move or resize what you hide",
+              title: "Capture, Hide Elements and page scripts", detail: "Copy captures only, move or resize hidden things, and run your own scripts",
               kind: .wide, advanced: true),
         .init(id: "pages.capture.copyOnly", group: "pages", icon: "doc.on.clipboard",
               title: "Copy captures only", detail: "The picture is copied, and no file is saved in Downloads",
@@ -646,6 +646,10 @@ enum SettingsIndex {
               title: "Move and resize with Hide Elements", detail: "Drag what is outlined to move it, its right or bottom edge to resize it",
               more: "Kept for the site like a hidden thing, listed in Hidden on This Site and put back the same way; ⌘Z takes the last change back. A click still hides.",
               keys: ["hiding.shapes"], words: ["hide elements", "move", "resize", "drag", "size", "position", "zap", "arc", "boost"], advanced: true, within: "pages.extras"),
+        .init(id: "sites.scripts", group: "pages", icon: "chevron.left.forwardslash.chevron.right",
+              title: "Run your own page scripts", detail: "JavaScript files in your Scripts folder that declare where to run",
+              more: "Off by default. Put .js files with a @match header in Application Support/Search/Scripts. Scripts never run in private tabs or on Search's own pages.",
+              keys: ["sites.scripts"], words: ["userscript", "user script", "user scripts", "greasemonkey", "tampermonkey", "violentmonkey", "javascript", "js", "script", "scripts", "match", "inject", "custom script"], kind: .wide, advanced: true, within: "pages.extras"),
         .init(id: "sites.styles", group: "pages", icon: "paintbrush",
               title: "Your own style for a site", detail: "Change how a site looks with rules of your own: View › Edit Site Style…",
               more: "Applied as you type, to every page of that site, as Arc's Boosts. CSS only: Search never runs script you write in a page. Off, every style is kept but none is worn.",
@@ -1435,6 +1439,7 @@ extension SettingsIndex {
             "keys.backspaceBack": prefs.backspaceGoesBack,
             "keys.escapeStops": prefs.escapeStopsLoading,
             "media.keepKeys": prefs.keepsMediaKeys,
+            "sites.scripts": prefs.userScripts,
             "tabs.newEveryTime": prefs.newTabEveryTime,
             "links.peek": prefs.peekChoice.rawValue,
             "pages.120": prefs.fastPages.rawValue,
@@ -1501,6 +1506,9 @@ extension SettingsIndex {
         case "media.keepKeys":
             guard let on = value as? Bool else { return false }
             prefs.keepsMediaKeys = on
+        case "sites.scripts":
+            guard let on = value as? Bool else { return false }
+            prefs.userScripts = on
         case "tabs.newEveryTime":
             guard let on = value as? Bool else { return false }
             prefs.newTabEveryTime = on

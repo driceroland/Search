@@ -1194,6 +1194,15 @@ final class Preferences: ObservableObject {
         }
     }
 
+    /// Your own page scripts from `Store.folder/Scripts` (see UserScripts.swift).
+    /// Off unless turned on; off, nothing is read or injected.
+    @Published var userScripts: Bool {
+        didSet {
+            store.set(userScripts, forKey: "sites.scripts")
+            UserScripts.shared.on = userScripts
+        }
+    }
+
     /// Chrome's colors on the Web Inspector (see Inspector.swift). Off
     /// unless asked for, so the inspector stays as it comes.
     @Published var inspectorChrome: Bool {
@@ -2210,6 +2219,9 @@ final class Preferences: ObservableObject {
         let styles = Retired.on("sites.styles", store)
         sitesStyles = styles
         SiteStyles.shared.on = styles
+        let scripts = store.bool(forKey: "sites.scripts")
+        userScripts = scripts
+        UserScripts.shared.on = scripts
         inspectorChrome = store.bool(forKey: "inspector.chrome")
         inspectorDark = store.bool(forKey: "inspector.dark")
         let scrolls = store.bool(forKey: "autoscroll")
