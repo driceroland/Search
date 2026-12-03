@@ -461,6 +461,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     func didCommit() {
         documentGeneration &+= 1
+        if let page = built, page.navigationRevision != 0 { page.navigationMode = nil }
         lastHeard = nil
         built?.draftFrames.removeAll()
         popupGesture.clear()
@@ -1496,6 +1497,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Every frame: the Return that picks a composed word (Chinese,
         // Japanese input) isn't a page's "send" (CompositionReturn.swift).
         add(CompositionReturn.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
+        add(ModernKeys.pageScript, .atDocumentStart, mainFrameOnly: true, in: Web.world)
         // Every frame: one of the page's own origin offers its sign-in's
         // boxes the page's accounts; any other returns at once (see the
         // script's first lines).
@@ -3982,14 +3984,19 @@ final class PageView: WKWebView {
 
     // MARK: - keys the page didn't use
 
+    /// nil after a navigation that could restore an older document with its own enabled keys.
+    fileprivate var navigationMode: ModernKeys.Mode? = .off {
+        didSet { navigationRevision &+= 1 }
+    }
+    private(set) var navigationRevision = 0
+
     /// The keys lately handed to the page. WebKit sends a key the page didn't
     /// use back up the responder chain — the same event, a second time —
     /// where nothing takes it and macOS plays its "can't do that" sound.
     /// Editors that put the text in themselves (X's reply box, anything built
     /// on Draft.js) leave WebKit thinking their keys unused, and so does a
     /// game that moves on the arrows without saying so (#402). Safari keeps
-    /// those quiet, and so does this view. The app's own shortcuts never get
-    /// this far: its key monitor takes them before the page sees the key.
+    /// those quiet, and so does this view.
     ///
     /// Several, not the last one: WebKit answers a moment later, and keys
     /// pressed quickly — or held, repeating — arrive before the answer for
@@ -4010,6 +4017,13 @@ final class PageView: WKWebView {
         let now = event.timestamp
         handed.removeAll { now - $0.timestamp > 2 }
         if handed.count > 32 { handed.removeFirst(handed.count - 32) }
+        let mode: ModernKeys.Mode = Shared.prefs.singleKeyNavigation
+            ? ModernKeys.browser(for: self).map(ModernKeys.Mode.init) ?? .off : .off
+        if mode != navigationMode {
+            navigationMode = mode
+            callInSearch("globalThis.__searchModernKeys = {keys: new Set(keys), revision}",
+                         arguments: ["keys": mode.keys, "revision": navigationRevision])
+        }
         super.keyDown(with: event)
     }
 

@@ -2009,26 +2009,35 @@ struct TabMenu: View {
         if browser.isPickedAmongOthers(tab) { manyMenu } else { singleMenu }
     }
 
+    private var moves: TabMoves { TabMoves(browser: browser, tab: tab) }
+
     @ViewBuilder
-    private var groupMenu: some View {
-        if browser.prefs.usesTabGroups && tab.pin == nil && !tab.shy && !tab.bench {
-            // Right-clicked among tabs picked in the column: all of them, as
-            // a drag onto a group takes them (see carried).
-            let moving = browser.carried(with: tab)
-            Menu("Move to Group") {
-                // All of them at once, in their order: one step for ⌘Z.
-                Button("New Group") { browser.addTabGroup(containing: [tab] + moving.filter { $0 !== tab }) }
-                if !browser.tabGroups.isEmpty { Divider() }
-                ForEach(browser.tabGroups) { group in
-                    Button(group.name) { browser.move(moving, toGroup: group.id) }
-                        .disabled(moving.allSatisfy { $0.groupID == group.id })
-                }
-                if moving.contains(where: { $0.groupID != nil }) {
-                    Divider()
-                    Button("Remove from Group") { browser.move(moving, toGroup: nil) }
-                }
+    private func moveItems(_ items: [TabMoves.Item]) -> some View {
+        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+            if item.divider { Divider() }
+            Button(action: item.run) {
+                if let symbol = item.symbol { Label(item.title, systemImage: symbol) }
+                else { Text(item.title) }
             }
+            .disabled(!item.enabled)
         }
+    }
+
+    @ViewBuilder
+    private func moveMenu(_ title: String, _ items: [TabMoves.Item]) -> some View {
+        if !items.isEmpty { Menu(title) { moveItems(items) } }
+    }
+
+    @ViewBuilder
+    private var windowMenu: some View {
+        let items = moves.windows
+        if items.count == 1, !browser.isPickedAmongOthers(tab) { moveItems(items) }
+        else { moveMenu("Move to Window", items) }
+    }
+
+    private var spaceMenu: some View {
+        moveMenu("Move to Space", moves.spaces)
+            .help("Pages moved to a Space with different sign-ins reopen there.")
     }
 
     /// The menu for several picked tabs. An action shows only when every
@@ -2038,7 +2047,7 @@ struct TabMenu: View {
     private var manyMenu: some View {
         let picked = browser.pickedTabs
         let count = picked.count
-        if picked.allSatisfy({ $0.pin == nil && !$0.shy && !$0.bench }) { groupMenu }
+        moveMenu("Move to Group", moves.groups)
         if picked.allSatisfy({ $0.pin == nil && $0.isWeb && !$0.shy }) {
             Button("Pin \(count) Tabs") { for each in picked { browser.pin(each) } }
             if browser.prefs.showsPinRows {
@@ -2048,42 +2057,12 @@ struct TabMenu: View {
             Button("Unpin \(count) Tabs") { for each in picked { browser.unpin(each) } }
             pickedFolderMenu(picked)
         }
-        if browser.showsSpaces, picked.allSatisfy({ !$0.bench && !$0.everywhere
-               && $0.address.flatMap({ Browser.extensionHost(of: $0) }) == nil }) {
-            Menu("Move to Space") {
-                ForEach(browser.spaces.filter { $0.id != browser.spaceID }) { space in
-                    Button {
-                        browser.move(picked, toSpace: space.id)
-                    } label: {
-                        Label(space.name, systemImage: space.symbol)
-                    }
-                }
-                if browser.spaces.count > 1 { Divider() }
-                Button("New Space…") {
-                    browser.askForSpace { space in
-                        browser.move(picked, toSpace: space.id) {
-                            browser.switchSpace(to: space.id)
-                        }
-                    }
-                }
-            }
-            .help("Pages moved to a Space with different sign-ins reopen there.")
-        }
+        spaceMenu
         if browser.prefs.splitView && !browser.pickedTabsArePaired {
             Button("Open \(count) Tabs in Split View") { browser.pairPickedTabs(focus: tab) }
                 .disabled(browser.pickedSplit == nil)
         }
-        // Into a window already open, as Move to Window lists them.
-        let others = Browsers.all.filter { other in
-            other.isOpen && picked.allSatisfy { browser.acceptsMove(of: $0, to: other) }
-        }
-        if !others.isEmpty, picked.allSatisfy({ $0.pin == nil && !$0.bench }) {
-            Menu("Move to Window") {
-                ForEach(Array(others.enumerated()), id: \.offset) { _, other in
-                    Button(other.windowName) { for each in picked { browser.moveToWindow(each, other) } }
-                }
-            }
-        }
+        windowMenu
         Divider()
         Button("Copy Addresses") { browser.copySelectedTabLinks() }
             .disabled(browser.selectedTabLinkCount == 0)
@@ -2115,25 +2094,13 @@ struct TabMenu: View {
             Button(allPinned ? "New Folder with \(picked.count) Pins" : "New Folder with \(picked.count) Tabs") {
                 _ = browser.newPinFolder(holding: picked)
             }
-            let folders = browser.pinFolders
-            if !folders.isEmpty {
-                Menu("Move to Folder") {
-                    ForEach(PinFolderMenu.entries(folders), id: \.folder.id) { entry in
-                        Button(entry.title) { browser.putInFolder(picked, into: entry.folder.id) }
-                            .disabled(picked.allSatisfy { $0.pinFolder == entry.folder.id })
-                    }
-                    if picked.contains(where: { $0.pinFolder != nil }) {
-                        Divider()
-                        Button("Remove from Folder") { browser.movePins(picked, into: nil) }
-                    }
-                }
-            }
+            moveMenu("Move to Folder", moves.folders)
         }
     }
 
     @ViewBuilder
     private var singleMenu: some View {
-        groupMenu
+        moveMenu("Move to Group", moves.groups)
         let rows = browser.prefs.showsPinRows
         if tab.pin == nil {
             // A page in Split View pins the whole split, kept together, as
@@ -2163,19 +2130,7 @@ struct TabMenu: View {
             if browser.prefs.showsPinFolders && browser.takesFolder(tab) {
                 Button("New Folder") { browser.undoableMove { browser.newPinFolder(holding: tab) } }
                 Button("New Live Folder…") { LiveFolders.ask(for: browser, in: tab.pinFolder) }
-                let folders = browser.pinFolders
-                if !folders.isEmpty {
-                    Menu("Move to Folder") {
-                        ForEach(PinFolderMenu.entries(folders), id: \.folder.id) { entry in
-                            Button(entry.title) { browser.movePin(tab, into: entry.folder.id) }
-                                .disabled(tab.pinFolder == entry.folder.id)
-                        }
-                        if tab.pinFolder != nil {
-                            Divider()
-                            Button("Remove from Folder") { browser.movePin(tab, into: nil) }
-                        }
-                    }
-                }
+                moveMenu("Move to Folder", moves.folders)
             }
             // A row wears its title, not its letter; and a click on it is
             // the address, so the way home a square's double-click is
@@ -2203,28 +2158,7 @@ struct TabMenu: View {
             // with its pins taken off (see unpin).
             Button("Delete") { browser.deletePin(tab) }
         }
-        // A shared pin is in every space already: nowhere to move it.
-        if browser.showsSpaces, !tab.bench, !tab.everywhere,
-           tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil {
-            Menu("Move to Space") {
-                ForEach(browser.spaces.filter { $0.id != browser.spaceID }) { space in
-                    Button {
-                        browser.move(tab, toSpace: space.id)
-                    } label: {
-                        Label(space.name, systemImage: space.symbol)
-                    }
-                }
-                if browser.spaces.count > 1 { Divider() }
-                Button("New Space…") {
-                    browser.askForSpace { space in
-                        browser.move(tab, toSpace: space.id) {
-                            browser.switchSpace(to: space.id)
-                        }
-                    }
-                }
-            }
-            .help("Pages moved to a Space with different sign-ins reopen there.")
-        }
+        spaceMenu
         // Settings › Spaces & Pins › Send links to a space, from here: the
         // tab's site to the space it is in, or back out of it.
         if browser.prefs.usesSpaces, browser.prefs.sendsLinksToSpaces, !tab.shy, !tab.bench,
@@ -2261,24 +2195,7 @@ struct TabMenu: View {
             }
         }
         if tab.pin == nil, !tab.bench {
-            // Another window, or a new one (see Browser.moveToWindow). Never
-            // out of the private window (see acceptsMove).
-            let others = Browsers.all.filter { $0.isOpen && browser.acceptsMove(of: tab, to: $0) }
-            if browser.privateWindow {
-                EmptyView()
-            } else if others.isEmpty {
-                Button("Move to New Window") { browser.moveToWindow(tab, nil) }
-                    .disabled(browser.tabs.count < 2)
-            } else {
-                Menu("Move to Window") {
-                    Button("New Window") { browser.moveToWindow(tab, nil) }
-                        .disabled(browser.tabs.count < 2)
-                    Divider()
-                    ForEach(Array(others.enumerated()), id: \.offset) { _, other in
-                        Button(other.windowName) { browser.moveToWindow(tab, other) }
-                    }
-                }
-            }
+            windowMenu
             if browser.prefs.littleLinks {
                 Button("Open in Small Window") { browser.openInLittleWindow(tab) }
                     .disabled(!browser.liftable(tab))

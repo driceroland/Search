@@ -43,6 +43,13 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                 guard kind == "focus", Self.sameOrigin(message.frameInfo.securityOrigin, as: tab?.pageAddress) else { return }
             }
             switch kind {
+            case "navigationKey":
+                guard message.frameInfo.isMainFrame, let key = body["key"] as? String,
+                      let page = message.webView as? PageView, tab?.built === page,
+                      body["revision"] as? Int == page.navigationRevision,
+                      let browser = ModernKeys.browser(for: page),
+                      let binding = ModernKeys.binding(for: key, in: browser) else { return }
+                binding.run(browser)
             case "cardSent":
                 // A form went out from the page with a card typed in, or a
                 // payment frame's card may be (Tab.cardSent asks it).
