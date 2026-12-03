@@ -72,7 +72,11 @@ final class AppleKeeper {
                 guard await keeper.start() else { exit(1) }
             }
         }
-        dispatchMain()
+        // The main thread's run loop drains the main queue, not
+        // dispatchMain(): that one ends the main thread and hands the queue
+        // to a worker, where MainActor.assumeIsolated traps on the first
+        // connection (found by a process-level probe, 3 Dec).
+        while true { RunLoop.main.run() }
     }
     private static var kept: AppleKeeper?
 
