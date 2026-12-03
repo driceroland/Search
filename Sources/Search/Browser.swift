@@ -7011,16 +7011,27 @@ final class Browser: NSObject, ObservableObject {
     /// reopens with those, as Move to Space does. Not a pin: pins are
     /// already in every window.
     func moveToWindow(_ tab: Tab, _ target: Browser?, at point: NSPoint? = nil) {
-        guard target.map({ acceptsMove(of: tab, to: $0) }) ?? !privateWindow else { return }
-        guard tab.pin == nil, !tab.bench, target !== self, tabs.contains(where: { $0.id == tab.id }),
-              target != nil || tabs.count > 1 || !tab.isBlank
+        moveToWindow([tab], target, at: point)
+    }
+
+    /// Several tabs carried together: receive all of them before opening the
+    /// new window, so one drag makes one destination and keeps their order.
+    func moveToWindow(_ moving: [Tab], _ target: Browser?, at point: NSPoint? = nil) {
+        guard !moving.isEmpty,
+              target.map({ destination in moving.allSatisfy { acceptsMove(of: $0, to: destination) } }) ?? !privateWindow
+        else { return }
+        guard moving.allSatisfy({ tab in
+            tab.pin == nil && !tab.bench && tabs.contains(where: { $0.id == tab.id })
+        }), target !== self, target != nil || tabs.count > 1 || moving.contains(where: { !$0.isBlank })
         else { return }
         let destination = target ?? Browser(record: WindowRecord(space: spaceID))
-        // With Same tabs in every window, it is there already: that window
-        // goes to it, and this one keeps it (see Twins.swift).
-        if !showTwin(tab, in: destination) {
-            detach(tab)
-            destination.receive(tab)
+        for tab in moving {
+            // With Same tabs in every window, it is there already: that window
+            // goes to it, and this one keeps it (see Twins.swift).
+            if !showTwin(tab, in: destination) {
+                detach(tab)
+                destination.receive(tab)
+            }
         }
         if target == nil {
             // Dragged out: the new window where the tab was let go, its row
@@ -7041,11 +7052,16 @@ final class Browser: NSObject, ObservableObject {
     /// keeps its meaning, or can't leave (a pin).
     func dragOut(_ tab: Tab, at point: NSPoint = NSEvent.mouseLocation) -> Bool {
         guard tab.pin == nil, !tab.bench, !privateWindow, isPastEdge(point) else { return false }
+        let moving = carried(with: tab).filter { $0.pin == nil && !$0.bench }
+        guard !moving.isEmpty else { return false }
         // A window that can't take it is passed over, as a popup is.
-        let over = Browsers.all.first { $0.isOpen && acceptsMove(of: tab, to: $0) && $0.window?.frame.contains(point) == true }
+        let over = Browsers.all.first { destination in
+            destination.isOpen && moving.allSatisfy { acceptsMove(of: $0, to: destination) }
+                && destination.window?.frame.contains(point) == true
+        }
         guard over != nil || tabs.count > 1 else { return false }
         // After the drag has let go, not inside it.
-        DispatchQueue.main.async { [weak self] in self?.moveToWindow(tab, over, at: point) }
+        DispatchQueue.main.async { [weak self] in self?.moveToWindow(moving, over, at: point) }
         return true
     }
 
