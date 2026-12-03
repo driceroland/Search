@@ -40,8 +40,37 @@ final class ColumnCarryTests: XCTestCase {
         slot.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
         slot.shown.first?.frame = slot.bounds
         browser.window = window
+        browser.columnRows = nil
         addTeardownBlock { ColumnCarry.cancel(in: slot) }
         return (browser, slot)
+    }
+
+    func testOnlyTheRowsBandIsPictured() throws {
+        let (browser, slot) = shown()
+        browser.columnRows = CGRect(x: 10, y: 100, width: 200, height: 300)
+        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        let clip = try XCTUnwrap(overlays(slot).first)
+        let width = browser.prefs.columnWidth
+        // The view fills the slot; flipped or not, the band is 100 down from the top.
+        XCTAssertEqual(clip.frame, CGRect(x: 0, y: slot.isFlipped ? 100 : 600 - 400, width: width - 1, height: 300))
+    }
+
+    func testTheRowsBandOnTheRight() throws {
+        Shared.prefs.sidePosition = .right
+        let (browser, slot) = shown()
+        browser.columnRows = CGRect(x: 600, y: 100, width: 200, height: 300)
+        XCTAssertTrue(ColumnCarry.start(browser, step: -1, speed: nil))
+        let clip = try XCTUnwrap(overlays(slot).first)
+        let width = browser.prefs.columnWidth
+        XCTAssertEqual(clip.frame, CGRect(x: 800 - width + 1, y: slot.isFlipped ? 100 : 200, width: width - 1, height: 300))
+    }
+
+    func testNoRowsBandMeansTheWholeColumn() throws {
+        let (browser, slot) = shown()
+        browser.columnRows = CGRect(x: 0, y: 40, width: 200, height: 0)
+        XCTAssertTrue(ColumnCarry.start(browser, step: 1, speed: nil))
+        let clip = try XCTUnwrap(overlays(slot).first)
+        XCTAssertEqual(clip.frame.height, 600)
     }
 
     private func overlays(_ slot: WindowSlot) -> [CALayer] {
