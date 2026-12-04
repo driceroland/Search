@@ -7,7 +7,8 @@ import XCTest
 /// it doing nothing): the press opens the tab, so the page under the hand
 /// was the tab itself. The page that was on screen before the press comes
 /// back once the hand is over the page, and the split is shown and made
-/// with it. Hosted as PairSeparateTests does, far off every screen, the
+/// with it. Let go over the page with no split shown, the tab leaves for a
+/// window of its own, as from the row across the top (#734). Hosted as PairSeparateTests does, far off every screen, the
 /// column beside a stand-in for the page that carries the stage's marker.
 @MainActor
 final class SidebarSplitDragTests: XCTestCase {
@@ -15,6 +16,9 @@ final class SidebarSplitDragTests: XCTestCase {
     private var windows: [NSWindow] = []
     private var restorePreferences: (() -> Void)?
     private var activationPolicy: NSApplication.ActivationPolicy?
+    /// The windows there were before the test, so the ones a tab left for
+    /// are closed after it.
+    private var before: Set<ObjectIdentifier> = []
 
     override class func setUp() {
         TestWorld.enter()
@@ -33,6 +37,10 @@ final class SidebarSplitDragTests: XCTestCase {
         TabDrag.testPointer = nil
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.window = nil; browser.closeAll() }
+        for other in Browsers.all where !before.contains(ObjectIdentifier(other)) {
+            other.window?.close()
+            other.closeAll()
+        }
         restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
@@ -58,7 +66,7 @@ final class SidebarSplitDragTests: XCTestCase {
         XCTAssertEqual(browser.activeID, t[2].id, "the carried tab has the keys, as with any drop onto a page")
     }
 
-    func testCarriedOntoTheMiddleChangesOnlyThePage() async throws {
+    func testCarriedOntoTheMiddleGetsAWindow() async throws {
         let (browser, t, window) = try await setUp()
         try await carry(row: 2, toPage: 0.5, in: window)
         try await rest()
@@ -67,6 +75,8 @@ final class SidebarSplitDragTests: XCTestCase {
         try await settle()
         XCTAssertTrue(browser.splits.isEmpty, "no pair")
         XCTAssertEqual(browser.activeID, t[0].id, "the page from before stays, as when tabs opened on letting go")
+        XCTAssertEqual(browser.tabs.map(\.id), [t[0], t[1], t[3]].map(\.id), "gone from the column")
+        XCTAssertEqual(made().map { $0.tabs.map(\.id) }, [[t[2].id]], "in a window of its own")
     }
 
     func testCarriedAlongTheColumnStillOpensAndReorders() async throws {
@@ -95,7 +105,8 @@ final class SidebarSplitDragTests: XCTestCase {
         for _ in 0..<20 { hand.y -= 6; try await send(.leftMouseDragged, at: hand, in: window) }
         try await send(.leftMouseUp, at: hand, in: window)
         try await settle()
-        XCTAssertEqual(browser.tabs.map(\.id), t.map(\.id))
+        XCTAssertEqual(browser.tabs.map(\.id), [t[0], t[1], t[3]].map(\.id), "the others where they were")
+        XCTAssertEqual(made().map { $0.tabs.map(\.id) }, [[t[2].id]], "the carried tab in a window of its own")
     }
 
     func testTheTabAlreadyOnScreenCarriedOntoItsPageSplitsNothing() async throws {
@@ -106,7 +117,12 @@ final class SidebarSplitDragTests: XCTestCase {
         try await send(.leftMouseUp, at: pagePoint(0.95, in: window), in: window)
         try await settle()
         XCTAssertTrue(browser.splits.isEmpty)
-        XCTAssertEqual(browser.activeID, t[0].id)
+        XCTAssertEqual(made().map { $0.tabs.map(\.id) }, [[t[0].id]], "nothing to split with: a window of its own")
+    }
+
+    /// The windows made since the test began.
+    private func made() -> [Browser] {
+        Browsers.all.filter { !before.contains(ObjectIdentifier($0)) }
     }
 
     /// The column and the page mid-carry, for looking at by eye: only when
@@ -140,6 +156,7 @@ final class SidebarSplitDragTests: XCTestCase {
         }
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
+        before = Set(Browsers.all.map(ObjectIdentifier.init))
         browser.prefs.sidebar = true
         browser.prefs.usesTabGroups = false
         browser.prefs.splitView = true

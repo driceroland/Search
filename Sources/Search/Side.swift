@@ -1785,7 +1785,7 @@ struct SideBar: View {
             .modifier(Carried(index: index, steps: looseSteps, vertical: true,
                               space: "rows", onDropTab: { source, point in drop(source, at: point) },
                               groupDestination: { source, point in destination(source, at: point) },
-                              outside: { _ in browser.dragOut(tab) }, browser: browser, tab: tab,
+                              outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) }, browser: browser, tab: tab,
                               cross: { cross(tab, $0, from: .rows) },
                               land: { land(tab, $0) }, faded: crossing?.tab == tab.id, place: place) {
                 if prefs.usesTabGroups {
@@ -1850,7 +1850,7 @@ struct SideBar: View {
                     .modifier(Carried(index: index, steps: memberSteps, vertical: true,
                                       space: "rows", onDropTab: { source, point in drop(source, at: point) },
                                       groupDestination: { source, point in destination(source, at: point) },
-                                      outside: { _ in browser.dragOut(tab) }, browser: browser, tab: tab,
+                                      outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) }, browser: browser, tab: tab,
                                       cross: { cross(tab, $0, from: .rows) },
                                       land: { land(tab, $0) }, faded: crossing?.tab == tab.id,
                                       reportsGroup: false) {

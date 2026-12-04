@@ -7271,9 +7271,9 @@ final class Browser: NSObject, ObservableObject {
     /// Safari. False when it was let go over this window, where the drag
     /// keeps its meaning, or can't leave (a pin).
     ///
-    /// `tearing`: pulled down out of the row across the top, and let go over
-    /// this window's own page: a window of its own there too, as Chrome and
-    /// Safari do (#734). A window that fills the screen has no outside to
+    /// `tearing`: pulled down out of the row across the top, or out to the
+    /// side of the column, and let go over this window's own page: a window
+    /// of its own there too, as Chrome and Safari do (#734). A window that fills the screen has no outside to
     /// let go in, so before, a tab couldn't leave it by dragging at all.
     /// Another Search window in front of the page there takes it instead.
     func dragOut(_ tab: Tab, at point: NSPoint = NSEvent.mouseLocation, tearing: Bool = false) -> Bool {
