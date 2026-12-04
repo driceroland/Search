@@ -33,12 +33,16 @@ final class PinPreviewTests: XCTestCase {
         XCTAssertTrue(Preferences().pinPreviews)
         store.set(false, forKey: "pins.preview")
         XCTAssertFalse(Preferences().pinPreviews)
-        XCTAssertNotNil(SettingsIndex.items.first { $0.id == "pins.preview" })
+        // A switch of its own, under the peek's row, not a retired one.
+        let item = SettingsIndex.items.first { $0.id == "pins.preview" }
+        XCTAssertEqual(item?.within, "pins.folderPeek")
+        XCTAssertEqual(item?.findOnly, false)
+        XCTAssertFalse(Retired.switches.contains { $0.key == "pins.preview" })
         // Screenshots in Downloads stays off.
         XCTAssertFalse(Preferences().screenshotsInDownloads)
     }
 
-    func testRefusedOffAndForAPlainTab() {
+    func testAPlainTabIsPreviewedToo() {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
         let tab = Tab()
@@ -46,8 +50,16 @@ final class PinPreviewTests: XCTestCase {
         let was = prefs.pinPreviews
         defer { prefs.pinPreviews = was }
         prefs.pinPreviews = true
-        XCTAssertEqual(PinPreview.refusal(tab, in: browser), "not a pin")
+        XCTAssertEqual(PinPreview.refusal(tab, in: browser), "window not in front")
+        XCTAssertEqual(PinPreview.refusal(tab, in: browser, anchor: NSView()), "window not in front")
         prefs.pinPreviews = false
         XCTAssertEqual(PinPreview.refusal(tab, in: browser), "off")
+    }
+
+    func testACardGoesWithItsOwnWindowOnly() {
+        let peek = NSWindow(), other = NSWindow()
+        XCTAssertTrue(PinPreview.hangs(from: peek, in: peek))
+        XCTAssertFalse(PinPreview.hangs(from: other, in: peek))
+        XCTAssertFalse(PinPreview.hangs(from: nil, in: peek))
     }
 }

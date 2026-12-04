@@ -234,7 +234,13 @@ enum PinTree {
     /// folder that is open, live, or gone.
     static func peek(_ id: UUID, pins: [(id: UUID, folder: UUID?, looked: Date?)], folders: [PinFolder]) -> [UUID] {
         guard let folder = sanitized(folders).first(where: { $0.id == id }), folder.collapsed, !folder.isLive else { return [] }
-        return pins.enumerated().filter { $0.element.folder == id }.sorted { a, b in
+        return lookedFirst(pins.filter { $0.folder == id }.map { ($0.id, $0.looked) })
+    }
+
+    /// The ids with the one looked at last first. One with no look to go by
+    /// comes after every one that has, in the order given, as do ties.
+    static func lookedFirst(_ items: [(id: UUID, looked: Date?)]) -> [UUID] {
+        items.enumerated().sorted { a, b in
             switch (a.element.looked, b.element.looked) {
             case let (x?, y?) where x != y: return x > y
             case (.some, nil): return true

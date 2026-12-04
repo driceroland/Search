@@ -220,7 +220,6 @@ enum Retired {
         .init(key: "float.minimize", icon: "minus.circle", title: "Minimize the floating video", builtIn: true),
         .init(key: "pins.folders", icon: "folder", title: "Folders in pinned rows", builtIn: true),
         .init(key: "pins.keep", icon: "pin.circle", title: "Pins keep their site", builtIn: true),
-        .init(key: "pins.preview", icon: "rectangle.on.rectangle", title: "Preview pins on hover", builtIn: true),
         .init(key: "commandbar", icon: "chevron.right.square", title: "Address bar commands", builtIn: true),
         .init(key: "newtab.recent", icon: "clock.arrow.circlepath", title: "Recent places in the new tab", builtIn: true),
         .init(key: "sidebar.player", icon: "play.circle", title: "What's playing in other tabs", builtIn: true),
@@ -289,7 +288,6 @@ extension Preferences {
         case "float.minimize": return \.floatMinimizes
         case "pins.folders": return \.pinFolders
         case "pins.keep": return \.pinsKeepSite
-        case "pins.preview": return \.pinPreviews
         case "commandbar": return \.commandBar
         case "newtab.recent": return \.recentInNewTab
         case "sidebar.player": return \.showsPlayer
@@ -930,7 +928,7 @@ final class Preferences: ObservableObject {
         didSet { store.set(developerLocal, forKey: DevMode.localKey) }
     }
     /// A card with a picture of a pin's page, and what it says is waiting,
-    /// when the pointer rests on the pin (PinPreview.swift). On unless
+    /// when the pointer rests on the tab (PinPreview.swift). On unless
     /// turned off.
     @Published var pinPreviews: Bool {
         didSet { store.set(pinPreviews, forKey: "pins.preview") }
@@ -2040,7 +2038,7 @@ final class Preferences: ObservableObject {
         // On by default, but off in test runs unless a test asks, so no
         // other probe's pages on 127.0.0.1 wear the bar.
         developerLocal = store.object(forKey: DevMode.localKey) as? Bool ?? !Store.testing
-        pinPreviews = Retired.on("pins.preview", store)
+        pinPreviews = store.object(forKey: "pins.preview") as? Bool ?? true
         screenshotsInDownloads = store.bool(forKey: Screenshots.key)
         highContrastText = store.bool(forKey: "tabs.highContrast")
         // On for everyone who never touched it (Drice, 24 Oct 2026, on
