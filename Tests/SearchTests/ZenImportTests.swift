@@ -166,6 +166,30 @@ final class ZenImportTests: XCTestCase {
         XCTAssertEqual(sidebar.pinnedCount, 7)
     }
 
+    func testZenSplitViewsPointingInACircleStillImport() throws {
+        let top: [String: Any] = [
+            "spaces": [["uuid": "{work}", "name": "Work"]],
+            "folders": [
+                ["id": "s", "splitViewGroup": true, "parentId": "s"],
+                ["id": "s1", "splitViewGroup": true, "parentId": "s2"],
+                ["id": "s2", "splitViewGroup": true, "parentId": "s1"],
+            ],
+            "tabs": [
+                ["entries": [["url": "https://self.example/", "title": "Self"]], "index": 1, "pinned": true,
+                 "zenWorkspace": "{work}", "groupId": "s"],
+                ["entries": [["url": "https://pair.example/", "title": "Pair"]], "index": 1, "pinned": true,
+                 "zenWorkspace": "{work}", "groupId": "s1"],
+            ],
+        ]
+        let sidebar = try XCTUnwrap(Zen.parse(top))
+        let work = try XCTUnwrap(sidebar.spaces.first)
+        guard work.pinned.count == 2, case .item(let me) = work.pinned[0], case .item(let pair) = work.pinned[1] else {
+            return XCTFail("the pages should sit at the top of the space: \(work.pinned)")
+        }
+        XCTAssertEqual(me.url.absoluteString, "https://self.example/")
+        XCTAssertEqual(pair.url.absoluteString, "https://pair.example/")
+    }
+
     func testZenProfileReadsTheFileThenItsBackups() throws {
         let profile = scratch.appendingPathComponent("abc.Default (release)", isDirectory: true)
         try FileManager.default.createDirectory(at: profile.appendingPathComponent("zen-sessions-backup"), withIntermediateDirectories: true)
