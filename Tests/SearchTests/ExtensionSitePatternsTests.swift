@@ -133,6 +133,39 @@ final class ExtensionSitePatternsTests: XCTestCase {
         XCTAssertFalse(Extensions.covers(try pattern("https://*/*"), try pattern("<all_urls>")))
     }
 
+    /// Every pair from an adversarial vocabulary (scheme wildcards, nested
+    /// and look-alike hosts, case, addresses, globs with * in the middle,
+    /// query-looking paths, files): where `covers` says yes, no address the
+    /// inner pattern reaches is out of the outer one's reach.
+    func testCoversNeverClaimsAnAddressItDoesntReach() {
+        let hosts = ["*", "*.a.com", "a.com", "b.a.com", "*.b.a.com", "*.com", "ab.com", "a.com.b.com", "127.0.0.1", "localhost", "A.com"]
+        let paths = ["/*", "/", "/a", "/a*", "/*a", "/a/*", "/a?*", "/*a*", "/a*b", "/a?b"]
+        var patterns = ["<all_urls>", "file:///*", "file:///a/*"].compactMap { try? WKWebExtension.MatchPattern(string: $0) }
+        for scheme in ["*", "http", "https"] {
+            for host in hosts {
+                for path in paths {
+                    if let pattern = try? WKWebExtension.MatchPattern(string: "\(scheme)://\(host)\(path)") { patterns.append(pattern) }
+                }
+            }
+        }
+        var urls: [URL] = []
+        for scheme in ["http", "https", "ftp"] {
+            for host in ["a.com", "b.a.com", "c.b.a.com", "ab.com", "a.com.b.com", "com", "127.0.0.1", "localhost", "evil.test"] {
+                for path in ["/", "/a", "/ab", "/a/b", "/ba", "/aab", "/a?b", "/xab", "/acb"] {
+                    urls.append(URL(string: "\(scheme)://\(host)\(path)")!)
+                }
+            }
+        }
+        urls.append(URL(string: "file:///a/b")!)
+        for outer in patterns {
+            for inner in patterns where Extensions.covers(outer, inner) {
+                for url in urls where inner.matches(url) && !outer.matches(url) {
+                    XCTFail("\(outer.string) said to cover \(inner.string), but \(url) is only in the second")
+                }
+            }
+        }
+    }
+
     // MARK: in WebKit
 
     private func fixture(hosts: [String], content: [[String]], script: String = "content.js") async throws -> (URL, WKWebExtension) {
