@@ -793,9 +793,10 @@ struct BookmarkOutline: View {
     /// it offers on the bookmarks bar (BookmarkActions), in the list under
     /// the bookmark button and in the manager alike (#1802).
     var browser: Browser? = nil
-    /// A pencil on the row under the pointer that opens the row out into
-    /// its name and address, edited where they are: the Bookmarks page
-    /// only, not the list under the bookmark button.
+    /// An Edit pill on the row under the pointer that opens the row out
+    /// into its name and address, edited where they are, and turns into
+    /// Cancel: the Bookmarks page only, not the list under the bookmark
+    /// button.
     var editable = false
     let open: (URL) -> Void
     let openInNewTab: (URL) -> Void
@@ -881,9 +882,9 @@ struct BookmarkOutline: View {
             // and the menu below already unwraps this the same way.
             open: node.isFolder ? nil : { if let text = node.url, let url = URL(string: text) { open(url) } },
             isOpen: isOpen,
-            edit: editable ? { editing = node.id } : nil,
+            edit: editable ? { withAnimation(Motion.settle) { editing = node.id } } : nil,
             editing: editing == node.id,
-            doneEditing: { if editing == node.id { editing = nil } },
+            doneEditing: { if editing == node.id { withAnimation(Motion.settle) { editing = nil } } },
             save: { title, url in bookmarks.update(node.id, title: title, url: url) },
             dragging: dragging == node.id,
             aim: aimed?.id == node.id ? aimed?.zone : nil,
@@ -1102,11 +1103,26 @@ struct BookmarkOutline: View {
         @FocusState private var field: Field?
 
         enum Field { case name, address }
+        /// What it had as Edit was clicked, which Cancel puts back.
+        @State private var startTitle = ""
+        @State private var startURL: String?
 
         var body: some View {
             if Store.testing { Bench.bodies["bookmarkRow", default: 0] += 1 }
-            return Group {
-                if editing { editor } else { line }
+            return VStack(alignment: .leading, spacing: 0) {
+                line
+                // The address slides down from under the name: the frame
+                // around it grows and clips while it moves in from its top.
+                VStack(spacing: 0) {
+                    if editing && !node.isFolder {
+                        box(TextField("https://example.com", text: $address), .address)
+                            .onSubmit { field = nil }
+                            .padding(.leading, nameInset)
+                            .padding(.top, 6)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
+                .clipped()
             }
             .padding(.leading, CGFloat(depth) * 18 + 10)
             .padding(.trailing, 10)
@@ -1130,12 +1146,47 @@ struct BookmarkOutline: View {
                     shortMenu
                 }
             }
+            // Leaving a field keeps what it holds; leaving both closes the
+            // row. Return goes on to the address, then closes; Escape is
+            // Cancel.
+            .onChange(of: editing, initial: true) { _, now in
+                if now {
+                    startTitle = node.title
+                    startURL = node.url
+                    name = node.title
+                    address = node.url ?? ""
+                    DispatchQueue.main.async { field = .name }
+                } else {
+                    // Closed some other way, another row's Edit say: what
+                    // was typed is still kept.
+                    keepName()
+                    keepAddress()
+                    field = nil
+                }
+            }
+            .onChange(of: field) { left, now in
+                guard editing else { return }
+                if left == .name { keepName() }
+                if left == .address { keepAddress() }
+                if now == nil { doneEditing() }
+            }
+            .onExitCommand { if editing { cancel() } }
+            .onDisappear {
+                if editing {
+                    keepName()
+                    keepAddress()
+                }
+            }
             .animation(Motion.quick, value: hovering)
             .animation(Motion.quick, value: dragging)
             .animation(Motion.quick, value: aim)
             .animation(Motion.settle, value: shown)
             .animation(Motion.settle, value: editing)
         }
+
+        /// Where the name starts, past the arrow's place and the icon, so
+        /// the address under it lines up with it.
+        private var nameInset: CGFloat { (node.isFolder || arrows ? 18 : 0) + 23 }
 
         private var line: some View {
             HStack(spacing: 8) {
@@ -1155,24 +1206,26 @@ struct BookmarkOutline: View {
                     if arrows { Spacer().frame(width: 10) }
                     Mark(icon: Favicons.shared.cached(for: node.address), letter: String((node.host ?? "•").prefix(1)).uppercased(), size: 15)
                 }
-                // One without a name reads as its address, a shade lighter.
-                Text(node.label)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(node.unnamed ? Palette.muted : Palette.ink)
-                    .lineLimit(1)
+                if editing {
+                    // Emptied, the field shows what the lists will read.
+                    box(TextField(node.isFolder ? "Name" : (node.address.map(Address.pretty) ?? "Name"), text: $name), .name)
+                        .onSubmit { field = node.isFolder ? nil : .address }
+                } else {
+                    // One without a name reads as its address, a shade lighter.
+                    Text(node.label)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(node.unnamed ? Palette.muted : Palette.ink)
+                        .lineLimit(1)
+                }
                 Spacer(minLength: 8)
                 if let edit {
-                    Button(action: edit) {
-                        Image(systemName: "pencil")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Palette.muted)
-                            .frame(width: 18, height: 18)
-                            .contentShape(Rectangle())
+                    if editing {
+                        pill("Cancel", act: cancel)
+                    } else {
+                        pill("Edit", act: edit)
+                            .opacity(hovering ? 1 : 0)
+                            .allowsHitTesting(hovering)
                     }
-                    .buttonStyle(.plain)
-                    .help(node.isFolder ? "Edit Name" : "Edit Name and Address")
-                    .opacity(hovering ? 1 : 0)
-                    .allowsHitTesting(hovering)
                 }
                 if node.isFolder, let kids = node.children, !kids.isEmpty {
                     Text("\(Bookmarks.count(kids))")
@@ -1182,65 +1235,48 @@ struct BookmarkOutline: View {
             }
         }
 
-        /// The row opened out: the name on the first line where the title
-        /// was, the address under it (a folder has only a name). Leaving a
-        /// field keeps what it holds if it changed; leaving both closes the
-        /// row. Return goes on to the address, then closes; Escape closes
-        /// and keeps nothing not yet kept.
-        private var editor: some View {
-            HStack(alignment: .top, spacing: 8) {
-                if node.isFolder {
-                    Spacer().frame(width: 10)
-                    Mark(icon: nil, letter: "", size: 15)
-                        .overlay(Image(systemName: "folder.fill").font(.system(size: 9)).foregroundStyle(Palette.muted))
-                        .padding(.top, 4)
-                } else {
-                    if arrows { Spacer().frame(width: 10) }
-                    Mark(icon: Favicons.shared.cached(for: node.address), letter: String((node.host ?? "•").prefix(1)).uppercased(), size: 15)
-                        .padding(.top, 4)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    box(TextField(node.isFolder ? "Name" : (node.address.map(Address.pretty) ?? "Name"), text: $name), .name)
-                        .onSubmit { if node.isFolder { field = nil } else { field = .address } }
-                    if !node.isFolder {
-                        box(TextField("https://example.com", text: $address), .address)
-                            .foregroundStyle(Palette.muted)
-                            .onSubmit { field = nil }
-                    }
-                }
+        /// Small enough that the row it sits in is no taller for it.
+        private func pill(_ title: String, act: @escaping () -> Void) -> some View {
+            Button(action: act) {
+                Text(title)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Palette.muted)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 1.5)
+                    .background(Palette.ground, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+                    .contentShape(Capsule())
             }
-            .onAppear {
-                name = node.title
-                address = node.url ?? ""
-                DispatchQueue.main.async { field = .name }
-            }
-            .onChange(of: field) { left, now in
-                if left == .name { keepName() }
-                if left == .address { keepAddress() }
-                if now == nil { doneEditing() }
-            }
-            .onExitCommand {
-                name = node.title
-                address = node.url ?? ""
-                field = nil
-            }
-            // Closed some other way, another row's pencil say: what was
-            // typed is still kept.
-            .onDisappear {
-                keepName()
-                keepAddress()
-            }
+            .buttonStyle(.plain)
+            .help(title == "Edit" ? (node.isFolder ? "Edit the name" : "Edit the name and address") : "Put back what it had")
         }
 
+        /// The row as it was before Edit, its name and address too, even
+        /// one kept on the way (the name, on going to the address).
+        private func cancel() {
+            name = startTitle
+            address = startURL ?? ""
+            if node.title != startTitle || node.url != startURL {
+                save(startTitle, startURL)
+            }
+            field = nil
+            doneEditing()
+        }
+
+        /// The text sits where the title's did: the box's own margin is
+        /// taken back, so the row neither jumps nor grows.
         private func box(_ text: TextField<Text>, _ which: Field) -> some View {
             text
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(which == .address ? Palette.muted : Palette.ink)
                 .focused($field, equals: which)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .background(Palette.wash, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(Palette.ground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
+                .padding(.horizontal, -5)
+                .padding(.vertical, -2)
         }
 
         /// Empty is kept for a bookmark (its icon alone on the bar, as the
