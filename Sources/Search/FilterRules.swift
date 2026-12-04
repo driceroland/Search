@@ -133,8 +133,9 @@ enum FilterRules {
             let negated = item.hasPrefix("~")
             let host = negated ? item.dropFirst() : item[...]
             guard validDomain(host) else { return nil }
-            if negated { excludes += [String(host), "*." + host] }
-            else { includes += [String(host), "*." + host] }
+            // WebKit's "*" means the domain and its subdomains.
+            if negated { excludes.append("*" + host) }
+            else { includes.append("*" + host) }
         }
         guard includes.isEmpty || excludes.isEmpty else { return nil }
         return includes.isEmpty ? ["unless-domain": excludes] : ["if-domain": includes]

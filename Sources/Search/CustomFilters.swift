@@ -202,7 +202,7 @@ final class CustomFilters: ObservableObject {
         }
 
         // Bump when conversion changes so an old WebKit list is rebuilt.
-        var format = 1
+        var format = 2
         let textHash: String
         let subscriptions: [Subscription]
     }
