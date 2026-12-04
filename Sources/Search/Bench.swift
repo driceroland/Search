@@ -4451,6 +4451,7 @@ final class Bench {
                 if let id = browser.activeID, let live = SideBar.liveRows[id] {
                     out["live"] = [Double(live.minY), Double(live.maxY)]
                 }
+                if let row = SideBar.newTabRow { out["newTab"] = [Double(row.minY), Double(row.maxY)] }
                 answer(out)
             }
             // "peek": the column folded away (⌘S) and out over the page, as
