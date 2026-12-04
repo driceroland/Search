@@ -8531,9 +8531,17 @@ final class Browser: NSObject, ObservableObject {
             finished?(false)
             return
         }
-        tab.web.createPDF(configuration: WKPDFConfiguration()) { [weak self] result in
-            guard let self else { finished?(false); return }
-            keep(result, at: file, failed: "Couldn't export page", finished: finished)
+        // A page that scrolls inside a box gives the whole box, not what
+        // was on screen of it (PDFUnclip, idea 1762).
+        let web = tab.web
+        PDFUnclip.unclip(web) { [weak self] unclipped in
+            web.createPDF(configuration: WKPDFConfiguration()) { result in
+                let done = {
+                    guard let self else { finished?(false); return }
+                    self.keep(result, at: file, failed: "Couldn't export page", finished: finished)
+                }
+                if unclipped { PDFUnclip.restore(web, then: done) } else { done() }
+            }
         }
     }
 

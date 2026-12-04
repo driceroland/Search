@@ -41,7 +41,68 @@ final class PDFExportTests: XCTestCase {
         XCTAssertFalse(text.contains("Different active page"))
     }
 
-    private func page(_ text: String, in browser: Browser) async throws -> Search.Tab {
+    /// A bank statement's way: the document one window tall, the lines
+    /// scrolling in a box inside it. The PDF has every line, and the page
+    /// is left as it was, the box scrolled where it was (idea 1762).
+    func testExportTakesAllOfABoxThatScrolls() async throws {
+        let browser = Browser(record: WindowRecord())
+        let lines = (1...300).map { "<p>Statement line \($0)</p>" }.joined()
+        let html = """
+        <html><body style="margin:0;height:100vh;overflow:hidden">
+        <div id="app" style="position:absolute;top:0;bottom:0;left:0;right:0;display:flex;flex-direction:column">
+        <header style="height:40px">Bank</header>
+        <main id="box" style="flex:1;overflow-y:auto">\(lines)<p>End of statement</p></main>
+        </div></body></html>
+        """
+        let tab = try await page("End of statement", html: html, in: browser)
+        _ = try await tab.web.evaluateJavaScript("document.getElementById('box').scrollTop = 120")
+
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Search-PDF-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let worked = await withCheckedContinuation { continuation in
+            browser.exportPDF(tab, to: file) { continuation.resume(returning: $0) }
+        }
+        XCTAssertTrue(worked)
+        let text = try XCTUnwrap(PDFDocument(url: file)?.string)
+        XCTAssertTrue(text.contains("Statement line 300"), "The box was cut at the window")
+        XCTAssertTrue(text.contains("End of statement"))
+
+        let after = try await tab.web.evaluateJavaScript("""
+        [getComputedStyle(document.getElementById('box')).overflowY,
+         document.getElementById('box').scrollTop,
+         document.getElementById('box').getAttribute('style'),
+         document.getElementById('app').getAttribute('style'),
+         document.scrollingElement.scrollHeight <= innerHeight + 2,
+         typeof window.__searchPDFKept]
+        """) as? [Any]
+        let values = try XCTUnwrap(after)
+        XCTAssertEqual(values[0] as? String, "auto")
+        XCTAssertEqual((values[1] as? NSNumber)?.intValue, 120)
+        XCTAssertEqual(values[2] as? String, "flex:1;overflow-y:auto")
+        XCTAssertEqual(values[3] as? String, "position:absolute;top:0;bottom:0;left:0;right:0;display:flex;flex-direction:column")
+        XCTAssertEqual(values[4] as? Bool, true)
+        XCTAssertEqual(values[5] as? String, "undefined", "the page saw what Search kept")
+    }
+
+    /// A page that scrolls itself is exported as before, its styles never
+    /// touched.
+    func testExportLeavesAPageThatScrollsItself() async throws {
+        let browser = Browser(record: WindowRecord())
+        let lines = (1...200).map { "<p>Article line \($0)</p>" }.joined()
+        let html = "<html><body><div id=\"side\" style=\"height:200px;overflow:auto\">\((1...50).map { "<p>side \($0)</p>" }.joined())</div>\(lines)<p>The end</p></body></html>"
+        let tab = try await page("The end", html: html, in: browser)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Search-PDF-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let worked = await withCheckedContinuation { continuation in
+            browser.exportPDF(tab, to: file) { continuation.resume(returning: $0) }
+        }
+        XCTAssertTrue(worked)
+        let text = try XCTUnwrap(PDFDocument(url: file)?.string)
+        XCTAssertTrue(text.contains("Article line 200"))
+        XCTAssertFalse(text.contains("side 50"), "a small box inside a scrolling page was let out")
+    }
+
+    private func page(_ text: String, html: String? = nil, in browser: Browser) async throws -> Search.Tab {
         let tab = browser.open(try XCTUnwrap(URL(string: "about:blank")), foreground: true)
         tab.web.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
         // Browser.open doesn't load at once: the tab's address goes in at
@@ -52,7 +113,7 @@ final class PDFExportTests: XCTestCase {
             guard Date() < opened else { throw NSError(domain: "PDFExportTests", code: 2, userInfo: [NSLocalizedDescriptionKey: "about:blank never opened"]) }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        tab.web.loadHTMLString("<html><body><h1>\(text)</h1></body></html>", baseURL: URL(string: "https://example.invalid/"))
+        tab.web.loadHTMLString(html ?? "<html><body><h1>\(text)</h1></body></html>", baseURL: URL(string: "https://example.invalid/"))
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline {
             if !tab.web.isLoading,
