@@ -97,6 +97,35 @@ final class UserScriptsTests: XCTestCase {
         XCTAssertFalse(script.matches(URL(string: "file:///tmp/test.html")))
     }
 
+    func testTrailingSlashIsPartOfTheMatch() throws {
+        // The page's own address keeps its trailing slash, so `/docs/*` covers `/docs/`.
+        let docsPage = try XCTUnwrap(URL(string: "https://example.com/docs/"))
+        XCTAssertEqual(UserScriptPattern.normalized(docsPage), "https://example.com/docs/")
+        let docs = try XCTUnwrap(UserScriptPattern.match("https://example.com/docs/*"))
+        XCTAssertTrue(docs.matches(UserScriptPattern.normalized(docsPage) ?? ""))
+
+        // An empty path still normalizes to `/`.
+        let origin = try XCTUnwrap(URL(string: "https://example.com"))
+        XCTAssertEqual(UserScriptPattern.normalized(origin), "https://example.com/")
+
+        // `@exclude` written the same way keeps the script off the admin page itself.
+        let source = """
+        // ==UserScript==
+        // @match   https://example.com/*
+        // @exclude https://example.com/admin/*
+        // ==/UserScript==
+        console.log('ok');
+        """
+        let script = UserScript(
+            id: "admin.js",
+            file: tempDir.appendingPathComponent("admin.js"),
+            header: UserScript.parseHeader(from: source),
+            source: source
+        )
+        XCTAssertFalse(script.matches(URL(string: "https://example.com/admin/")), "excluded trailing-slash page")
+        XCTAssertTrue(script.matches(URL(string: "https://example.com/")))
+    }
+
     func testFolderLoadingSafetyAndIsolation() async throws {
         let scriptsFolder = tempDir.appendingPathComponent("Scripts", isDirectory: true)
         try FileManager.default.createDirectory(at: scriptsFolder, withIntermediateDirectories: true)

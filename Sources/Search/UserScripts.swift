@@ -47,8 +47,10 @@ struct UserScriptPattern: Equatable, Sendable {
     static func normalized(_ url: URL) -> String? {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
         guard let host = url.host?.lowercased(), !host.isEmpty else { return nil }
-        let path = url.path.isEmpty ? "/" : url.path
-        let query = url.query.map { "?\($0)" } ?? ""
+        // The path as the page has it (trailing slash and %-escapes kept), as Chrome matches.
+        let rawPath = url.path(percentEncoded: true)
+        let path = rawPath.isEmpty ? "/" : rawPath
+        let query = url.query(percentEncoded: true).map { "?\($0)" } ?? ""
         return "\(scheme)://\(host)\(path)\(query)"
     }
 
