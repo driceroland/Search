@@ -7296,11 +7296,18 @@ final class Browser: NSObject, ObservableObject {
             over = Browser.front(at: point, among: Browsers.all.filter { $0.isOpen && $0.window?.frame.contains(point) == true })
                 .flatMap { $0 !== self && takes($0) ? $0 : nil }
         }
-        // Torn off into a new window, something stays behind, as with one tab.
-        guard over != nil || tabs.count > moving.count else { return false }
+        guard canTearOff(moving, to: over) else { return false }
         // After the drag has let go, not inside it.
         DispatchQueue.main.async { [weak self] in self?.moveToWindow(moving, over, at: point) }
         return true
+    }
+
+    /// Whether `moving`, dragged out, can leave this window for `over`, or
+    /// for a new window when nil. Into a new window, a real page can go even
+    /// as the last tab, a blank tab taking its place here, as Move to New
+    /// Window does (#2036); a lone blank tab stays put.
+    func canTearOff(_ moving: [Tab], to over: Browser?) -> Bool {
+        over != nil || tabs.count > moving.count || moving.contains { !$0.isBlank }
     }
 
     /// Of the windows at a point, the one in front.
