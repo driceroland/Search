@@ -11356,6 +11356,12 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // A coding agent's tab never sees or hears you, whatever a site was
         // allowed before: a grant you gave the site was given to you.
         if tab(for: webView)?.agent == true { return decisionHandler(.deny) }
+        // Asked while the tab has the camera or the microphone paused: it
+        // waits until they are resumed there, then is asked as now.
+        if let tab = tab(for: webView), tab.holdWhilePaused(again: { [weak self, weak webView] in
+            guard let self, let webView else { return decisionHandler(.deny) }
+            self.askedForCapture(webView, origin: origin, frame: frame, type: type, decisionHandler: decisionHandler)
+        }, drop: { decisionHandler(.deny) }) { return }
         // An extension capturing, however it went about it: the pill says so.
         if #available(macOS 15.4, *) { ExtensionCapture.shared.watchCapture(webView, frame: frame) }
         let asker = frame.securityOrigin

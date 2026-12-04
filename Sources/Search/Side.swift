@@ -2495,6 +2495,9 @@ private struct PinSquare: View, Equatable {
             if let page = peek {
                 PeekBadge(page: page, size: scale * 16 / 34)
                     .offset(x: scale * 4 / 34, y: -scale * 4 / 34)
+            } else {
+                // The camera or the microphone live (CaptureSign.swift).
+                CaptureDot(tab: tab)
             }
         }
         .animation(Motion.quick, value: peek?.id)
@@ -2723,6 +2726,9 @@ private struct SideRow: View, Equatable {
                             .foregroundStyle(colour.opacity(0.8))
                             .help("Recording")
                     }
+                    // The camera and the microphone the page has, each to
+                    // pause (CaptureSign.swift).
+                    CaptureSign(tab: tab, colour: colour)
                     // A window the page asked for was refused (BlockedPopups).
                     PopupSign(browser: browser, tab: tab, colour: colour)
                     // The page is translated (Translate.swift).
