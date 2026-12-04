@@ -793,10 +793,16 @@ struct BookmarkOutline: View {
     /// it offers on the bookmarks bar (BookmarkActions), in the list under
     /// the bookmark button and in the manager alike (#1802).
     var browser: Browser? = nil
+    /// A pencil on the row under the pointer that opens the row out into
+    /// its name and address, edited where they are: the Bookmarks page
+    /// only, not the list under the bookmark button.
+    var editable = false
     let open: (URL) -> Void
     let openInNewTab: (URL) -> Void
 
     @State private var dragging: Bookmark.ID?
+    /// The row opened out for editing; one at a time.
+    @State private var editing: Bookmark.ID?
     /// Where the drag under way would land, drawn as a line or a wash.
     @State private var aimed: Aim?
     /// A closed folder held over opens after a moment, so a bookmark can go
@@ -875,6 +881,10 @@ struct BookmarkOutline: View {
             // and the menu below already unwraps this the same way.
             open: node.isFolder ? nil : { if let text = node.url, let url = URL(string: text) { open(url) } },
             isOpen: isOpen,
+            edit: editable ? { editing = node.id } : nil,
+            editing: editing == node.id,
+            doneEditing: { if editing == node.id { editing = nil } },
+            save: { title, url in bookmarks.update(node.id, title: title, url: url) },
             dragging: dragging == node.id,
             aim: aimed?.id == node.id ? aimed?.zone : nil,
             shown: shown == node.id,
@@ -1064,6 +1074,12 @@ struct BookmarkOutline: View {
         /// Nil for a folder — folders open in place, not out to a page.
         let open: (() -> Void)?
         let isOpen: Bool
+        /// Nil where rows aren't edited in place.
+        let edit: (() -> Void)?
+        let editing: Bool
+        let doneEditing: () -> Void
+        /// A new name or address, either nil for the one it keeps.
+        let save: (String?, String?) -> Void
         let dragging: Bool
         /// Where a drag over this row would land, if one is.
         let aim: Zone?
@@ -1081,10 +1097,48 @@ struct BookmarkOutline: View {
         let actions: BookmarkActions?
 
         @State private var hovering = false
+        @State private var name = ""
+        @State private var address = ""
+        @FocusState private var field: Field?
+
+        enum Field { case name, address }
 
         var body: some View {
             if Store.testing { Bench.bodies["bookmarkRow", default: 0] += 1 }
-            return HStack(spacing: 8) {
+            return Group {
+                if editing { editor } else { line }
+            }
+            .padding(.leading, CGFloat(depth) * 18 + 10)
+            .padding(.trailing, 10)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(wash))
+            .overlay(alignment: aim == .before ? .top : .bottom) {
+                if aim == .before || aim == .after {
+                    // Below an open folder is its first child's place.
+                    Line(depth: aim == .after && isOpen ? depth + 1 : depth)
+                        .offset(y: aim == .before ? -1.5 : 1.5)
+                }
+            }
+            .contentShape(Rectangle())
+            .opacity(dragging ? 0.35 : 1)
+            .onTapGesture { if !editing { open?() ?? toggle?() } }
+            .onHover { hovering = $0 }
+            .contextMenu {
+                if let actions {
+                    actions
+                } else {
+                    shortMenu
+                }
+            }
+            .animation(Motion.quick, value: hovering)
+            .animation(Motion.quick, value: dragging)
+            .animation(Motion.quick, value: aim)
+            .animation(Motion.settle, value: shown)
+            .animation(Motion.settle, value: editing)
+        }
+
+        private var line: some View {
+            HStack(spacing: 8) {
                 if node.isFolder {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
@@ -1107,38 +1161,114 @@ struct BookmarkOutline: View {
                     .foregroundStyle(node.unnamed ? Palette.muted : Palette.ink)
                     .lineLimit(1)
                 Spacer(minLength: 8)
+                if let edit {
+                    Button(action: edit) {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Palette.muted)
+                            .frame(width: 18, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(node.isFolder ? "Edit Name" : "Edit Name and Address")
+                    .opacity(hovering ? 1 : 0)
+                    .allowsHitTesting(hovering)
+                }
                 if node.isFolder, let kids = node.children, !kids.isEmpty {
                     Text("\(Bookmarks.count(kids))")
                         .font(.system(size: 11))
                         .foregroundStyle(Palette.faint)
                 }
             }
-            .padding(.leading, CGFloat(depth) * 18 + 10)
-            .padding(.trailing, 10)
-            .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(wash))
-            .overlay(alignment: aim == .before ? .top : .bottom) {
-                if aim == .before || aim == .after {
-                    // Below an open folder is its first child's place.
-                    Line(depth: aim == .after && isOpen ? depth + 1 : depth)
-                        .offset(y: aim == .before ? -1.5 : 1.5)
-                }
-            }
-            .contentShape(Rectangle())
-            .opacity(dragging ? 0.35 : 1)
-            .onTapGesture { open?() ?? toggle?() }
-            .onHover { hovering = $0 }
-            .contextMenu {
-                if let actions {
-                    actions
+        }
+
+        /// The row opened out: the name on the first line where the title
+        /// was, the address under it (a folder has only a name). Leaving a
+        /// field keeps what it holds if it changed; leaving both closes the
+        /// row. Return goes on to the address, then closes; Escape closes
+        /// and keeps nothing not yet kept.
+        private var editor: some View {
+            HStack(alignment: .top, spacing: 8) {
+                if node.isFolder {
+                    Spacer().frame(width: 10)
+                    Mark(icon: nil, letter: "", size: 15)
+                        .overlay(Image(systemName: "folder.fill").font(.system(size: 9)).foregroundStyle(Palette.muted))
+                        .padding(.top, 4)
                 } else {
-                    shortMenu
+                    if arrows { Spacer().frame(width: 10) }
+                    Mark(icon: Favicons.shared.cached(for: node.address), letter: String((node.host ?? "•").prefix(1)).uppercased(), size: 15)
+                        .padding(.top, 4)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    box(TextField(node.isFolder ? "Name" : (node.address.map(Address.pretty) ?? "Name"), text: $name), .name)
+                        .onSubmit { if node.isFolder { field = nil } else { field = .address } }
+                    if !node.isFolder {
+                        box(TextField("https://example.com", text: $address), .address)
+                            .foregroundStyle(Palette.muted)
+                            .onSubmit { field = nil }
+                    }
                 }
             }
-            .animation(Motion.quick, value: hovering)
-            .animation(Motion.quick, value: dragging)
-            .animation(Motion.quick, value: aim)
-            .animation(Motion.settle, value: shown)
+            .onAppear {
+                name = node.title
+                address = node.url ?? ""
+                DispatchQueue.main.async { field = .name }
+            }
+            .onChange(of: field) { left, now in
+                if left == .name { keepName() }
+                if left == .address { keepAddress() }
+                if now == nil { doneEditing() }
+            }
+            .onExitCommand {
+                name = node.title
+                address = node.url ?? ""
+                field = nil
+            }
+            // Closed some other way, another row's pencil say: what was
+            // typed is still kept.
+            .onDisappear {
+                keepName()
+                keepAddress()
+            }
+        }
+
+        private func box(_ text: TextField<Text>, _ which: Field) -> some View {
+            text
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5))
+                .foregroundStyle(Palette.ink)
+                .focused($field, equals: which)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(Palette.wash, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+
+        /// Empty is kept for a bookmark (its icon alone on the bar, as the
+        /// card keeps it); a folder always has a name, so empty is undone.
+        private func keepName() {
+            let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard typed != node.title else { return }
+            if node.isFolder && typed.isEmpty {
+                name = node.title
+                return
+            }
+            save(typed, nil)
+        }
+
+        /// Read as the address field reads it; what it can't open as a page
+        /// goes back to the address the bookmark has.
+        private func keepAddress() {
+            guard let current = node.url else { return }
+            let typed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard typed != current else { return }
+            guard let url = Address.url(from: typed) else {
+                NSSound.beep()
+                address = current
+                return
+            }
+            guard url.absoluteString != current else { return }
+            save(nil, url.absoluteString)
+            address = url.absoluteString
         }
 
         /// Without a window to open in (the bench's outlines).
@@ -1170,6 +1300,7 @@ struct BookmarkOutline: View {
 
         private var wash: Color {
             if aim == .into || shown { return Palette.hover }
+            if editing { return Palette.wash }
             return hovering ? Palette.wash : .clear
         }
     }
@@ -1496,7 +1627,7 @@ struct BookmarksPanel: View {
                     ScrollViewReader { scroller in
                         ScrollView {
                             Card {
-                                BookmarkOutline(bookmarks: bookmarks, expanded: $expanded, shown: shown, browser: browser) { url in
+                                BookmarkOutline(bookmarks: bookmarks, expanded: $expanded, shown: shown, browser: browser, editable: true) { url in
                                     browser.pickBookmark(url)
                                 } openInNewTab: { url in
                                     browser.pickBookmark(url, inNewTab: true)
