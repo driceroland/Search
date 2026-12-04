@@ -475,7 +475,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // A new document: whatever the old one waited for under its field
         // went with it.
         if let built { Passkeys.shared.forget(built) }
-        // What was paused from the tab went with the old page's tracks.
+        // What was paused from the tab went with the old page's tracks, and
+        // what it waited for with the old page.
+        dropWaiting()
         cameraPaused = false
         microphonePaused = false
         // Its videos too: the new one says when one of its own plays.
@@ -707,31 +709,70 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     /// The camera paused, or live again: the page keeps it, its picture
     /// black meanwhile, as a call's own camera button does. Only a camera
-    /// the page holds.
+    /// the tab shows.
     ///
     /// A pause holds until it is undone from the tab: the page asking for
-    /// the camera again, even after stopping what it had, gets it paused
-    /// (keepPaused). It goes with the document, as the page's tracks do.
+    /// the camera or the microphone again waits meanwhile (holdWhilePaused),
+    /// and never has a live frame or sound. It goes with the document, as
+    /// the page's tracks do.
     func pauseCamera(_ paused: Bool) {
-        guard let built, built.cameraCaptureState != .none else { return }
+        guard let built, built.cameraCaptureState != .none || capture.camera != .none else { return }
         cameraPaused = paused
-        built.setCameraCaptureState(paused ? .muted : .active) {}
+        if built.cameraCaptureState != .none { built.setCameraCaptureState(paused ? .muted : .active) {} }
+        if !paused { resumed() }
     }
 
     /// The microphone paused, or live again, the same way.
     func pauseMicrophone(_ paused: Bool) {
-        guard let built, built.microphoneCaptureState != .none else { return }
+        guard let built, built.microphoneCaptureState != .none || capture.microphone != .none else { return }
         microphonePaused = paused
-        built.setMicrophoneCaptureState(paused ? .muted : .active) {}
+        if built.microphoneCaptureState != .none { built.setMicrophoneCaptureState(paused ? .muted : .active) {} }
+        if !paused { resumed() }
     }
 
     /// Paused from the tab, and not resumed there yet.
     private var cameraPaused = false
     private var microphonePaused = false
+    /// What the page asked for meanwhile: asked again once nothing is
+    /// paused, or refused when the page goes.
+    private var waiting: [(again: () -> Void, drop: () -> Void)] = []
 
-    /// A device paused from the tab that WebKit made live again (the page
-    /// asked for it again, already allowed), muted again at once; the marks
-    /// never show it live meanwhile.
+    /// The page asking for the camera or the microphone (the same again, or
+    /// either after stopping what it had) while either is paused from the
+    /// tab: held until both are resumed there. WebKit's yes makes every
+    /// device of the page live again at once, the paused ones included, so
+    /// muting them after would let the page have them live meanwhile.
+    func holdWhilePaused(again: @escaping () -> Void, drop: @escaping () -> Void) -> Bool {
+        guard cameraPaused || microphonePaused else { return false }
+        waiting.append((again, drop))
+        showCapture()
+        return true
+    }
+
+    private func resumed() {
+        if !cameraPaused, !microphonePaused, !waiting.isEmpty {
+            let asked = waiting
+            waiting = []
+            asked.forEach { $0.again() }
+        }
+        showCapture()
+    }
+
+    private func dropWaiting() {
+        let asked = waiting
+        waiting = []
+        asked.forEach { $0.drop() }
+    }
+
+    private func showCapture() {
+        guard let built else { return }
+        let held = keepPaused(built)
+        if capture != held { capture = held }
+    }
+
+    /// The marks: WebKit's states, with what is paused from the tab kept
+    /// paused. A paused device live again by some other way is muted again
+    /// at once; one the page waits for shows paused, to be resumed.
     private func keepPaused(_ web: WKWebView) -> Capture {
         var held = Capture(camera: web.cameraCaptureState, microphone: web.microphoneCaptureState)
         if cameraPaused, held.camera == .active {
@@ -741,6 +782,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if microphonePaused, held.microphone == .active {
             web.setMicrophoneCaptureState(.muted) {}
             held.microphone = .muted
+        }
+        if !waiting.isEmpty {
+            if cameraPaused, held.camera == .none { held.camera = .muted }
+            if microphonePaused, held.microphone == .none { held.microphone = .muted }
         }
         return held
     }
@@ -3027,6 +3072,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         callWatch = nil
         if onCall { onCall = false }
         if capture.any { capture = Capture() }
+        dropWaiting()
         cameraPaused = false
         microphonePaused = false
         NativePiP.keepAwake(for: self, active: false)

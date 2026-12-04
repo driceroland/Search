@@ -155,6 +155,7 @@ in it is stale. Whoever works on Search keeps it that way, with `./ideas`
 - [ ] **One live pin shared by every space** A pin kept in every space could be one tab, the same page and playback in each space, rather than a copy per space. As an option. *([#875](https://github.com/driceroland/Search/issues/875))*
 - [ ] **Open a tab in a little window** The little window links from other apps open in, for a tab or a link from inside Search too, to move and keep beside the main window. *([#874](https://github.com/driceroland/Search/issues/874))*
 - [ ] **A picked tab stays under its folded group** Picking a tab from a folded group keeps that one tab showing under the group's header, until it's put away. *([#873](https://github.com/driceroland/Search/issues/873))*
+- [ ] **Camera and microphone shown on their tab** A tab using the camera or microphone says so on the tab, with a way to pause each. *([#870](https://github.com/driceroland/Search/issues/870))*
 - [ ] **Hide the profile mark in the column** With profiles in one window, an option to show only the space's mark, for one space per profile. *([#867](https://github.com/driceroland/Search/issues/867))*
 - [ ] **Search's own video controls** Plain controls of Search's over a site's own video player, for sites whose controls get in the way. *([#862](https://github.com/driceroland/Search/issues/862))*
 - [ ] **The folded column slides out** The column folded away appears at once at the window's edge; it could slide out, as it did in Arc. *(email)*
