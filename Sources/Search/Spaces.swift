@@ -951,6 +951,19 @@ extension Browser {
 
     /// "New Space…": the card for a new space, in the column or the bar.
     func askForSpace(then onCreated: ((Space) -> Void)? = nil) {
+        // With every space side by side the column is under the panels, and
+        // the card would come in out of sight: the panels put away first, then
+        // the card slid in once the column is back.
+        if spacesSpread {
+            closeSpacesSpread()
+            let gone = Motion.reduced ? 0
+                : SpacesSpread.slideTime(spaces.count, going: true) + SpacesSpread.drop * SpacesSpread.goingPace + 0.35
+            DispatchQueue.main.asyncAfter(deadline: .now() + gone) { [weak self] in
+                guard let self, !self.spacesSpread else { return }
+                self.askForSpace(then: onCreated)
+            }
+            return
+        }
         afterSpaceCreated = onCreated
         // In place, where the next space would come in, in the column or the
         // bar alike; a question only while the tabs are folded out of sight.
