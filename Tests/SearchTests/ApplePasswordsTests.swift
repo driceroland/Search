@@ -190,6 +190,34 @@ final class ApplePasswordsTests: XCTestCase {
         XCTAssertEqual(AppleLogin(user: "dan", sites: ["", "example.test"]).detail, "example.test · Apple Passwords")
     }
 
+    /// #2071: an entry the helper sends with no `sites` (they list only
+    /// where an account was used) is kept for its `highLevelDomain`, as far
+    /// as a sign-in box reaches already and no further.
+    func testEntryWithNoSitesFallsBackToItsDomain() throws {
+        let read = try AppleMessages.readLoginNames(["STATUS": 0, "Entries": [
+            ["USR": "ada", "sites": [], "highLevelDomain": "example.test"],
+            ["USR": "bob", "highLevelDomain": "example.test"],
+            ["USR": "cy", "sites": ["mail.example.test"], "highLevelDomain": "other.test"],
+            ["USR": "dan", "sites": [""], "highLevelDomain": "other.test"],
+            ["USR": "eve", "sites": []],
+        ]])
+        XCTAssertEqual(read.map(\.sites), [["example.test"], ["example.test"], ["mail.example.test"], ["other.test"], []])
+        let host = "accounts.example.test"
+        let registrable: (String) -> String = { $0.split(separator: ".").suffix(2).joined(separator: ".") }
+        // A box that is plainly a sign-in's: the site's accounts.
+        XCTAssertEqual(ApplePasswords.exactFirst(read, to: host, registrable: registrable).map(\.user), ["ada", "bob", "cy"])
+        // A box that only might be one: the host's own, so none of these.
+        XCTAssertEqual(ApplePasswords.exactFirst(read, to: host, wide: false, registrable: registrable).map(\.user), [])
+        XCTAssertEqual(ApplePasswords.exactFirst(read, to: "example.test", wide: false, registrable: registrable).map(\.user), ["ada", "bob"])
+        // Its password, picked, still has to belong to the page.
+        let found = try AppleMessages.readPassword(["STATUS": 0, "Entries": [
+            ["USR": "ada", "PWD": "made-up-secret", "sites": [], "highLevelDomain": "example.test"],
+        ]], user: "ada")
+        XCTAssertEqual(found?.sites, ["example.test"])
+        XCTAssertTrue(ApplePasswords.belongs(found?.sites ?? [], to: host, registrable: registrable))
+        XCTAssertFalse(ApplePasswords.belongs(found?.sites ?? [], to: "evil.test", registrable: registrable))
+    }
+
     func testReadingAnswers() throws {
         let names = try AppleMessages.readLoginNames(["STATUS": 0, "Entries": [
             ["USR": "ada@example.test", "sites": ["example.test"]],

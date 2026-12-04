@@ -1447,6 +1447,7 @@ final class Browser: NSObject, ObservableObject {
             else { return }
             let mine = suggesting?.tab == tab.id ? suggesting?.logins ?? [] : []
             let apple = ApplePasswords.offered(found, to: appleHost, wide: wide, besides: mine)
+            if mine.isEmpty { ApplePasswords.noteNoneOffered(found, offered: apple.count, wide: wide) }
             guard !apple.isEmpty else { return }
             if var up = suggesting, up.tab == tab.id {
                 up.apple = apple
