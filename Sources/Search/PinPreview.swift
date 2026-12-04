@@ -13,7 +13,8 @@ import SwiftUI
 //
 // The card is drawn only: clicks go through it, and it goes as the pointer
 // leaves the tab, at a click, or as Search goes to the back. Settings ›
-// Spaces › Pins › Preview tabs on hover; on unless turned off.
+// Spaces › Pins › Preview pins on hover, on unless turned off; every tab
+// with Preview every tab on hover, off unless turned on (#2057).
 
 /// What a page's title says is waiting, beyond the "(3) …" at its front
 /// that Unread reads: a mailbox's own way of saying it, "Inbox (3) – … –
@@ -96,6 +97,8 @@ enum PinPreview {
     /// the tab's own square or row.
     static func refusal(_ tab: Tab, in browser: Browser, anchor: NSView? = nil) -> String? {
         if !browser.prefs.pinPreviews { return "off" }
+        // Any tab, not only a pin, with Preview every tab on hover (#2057).
+        if tab.pin == nil, !browser.prefs.tabPreviews { return "not a pin" }
         if browser.active === tab { return "the tab in front" }
         if browser.visibleTabIDs.contains(tab.id) { return "the tab in front" }
         if browser.editingPin == tab.id { return "being renamed" }

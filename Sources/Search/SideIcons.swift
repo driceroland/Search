@@ -120,6 +120,9 @@ struct IconTile: View {
     /// trades its mark for a big × the moment the pointer is over it, and a
     /// click there closes it, as before idea 1312. Off unless turned on.
     private var middle: Bool { prefs.iconCrossInMiddle }
+    /// Whether resting on it shows its page's card (PinPreview.swift): a
+    /// pin's, or any tab's with Preview every tab on hover on (#2057).
+    private var glances: Bool { prefs.pinPreviews && (tab.pin != nil || prefs.tabPreviews) }
     private var middleCrossShows: Bool { middle && closable && hovering }
 
     /// How long the pointer stays on the tab you're on before its cross
@@ -214,7 +217,7 @@ struct IconTile: View {
         .onHover { over in
             hovering = over
             // A glance at its page, as a row in the column has (PinPreview.swift).
-            if interactive { PinPreview.hover(over, tab: tab, in: browser) }
+            if interactive, glances { PinPreview.hover(over, tab: tab, in: browser) }
         }
         .task(id: closable && !middle && (hovering || overCross)) {
             guard closable && !middle && (hovering || overCross) else { dwelled = false; return }
@@ -259,7 +262,7 @@ struct IconTile: View {
         // The title, after the system's tooltip delay. Nothing else comes
         // out under the pointer: no title sliding out, no column widening.
         // The glance says its name; the tab in front has none, so it keeps its tip.
-        .help(prefs.pinPreviews && !live ? "" : tip)
+        .help(glances && !live ? "" : tip)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tip)
         .accessibilityAddTraits(.isButton)

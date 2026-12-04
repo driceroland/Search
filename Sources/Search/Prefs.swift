@@ -220,6 +220,7 @@ enum Retired {
         .init(key: "float.minimize", icon: "minus.circle", title: "Minimize the floating video", builtIn: true),
         .init(key: "pins.folders", icon: "folder", title: "Folders in pinned rows", builtIn: true),
         .init(key: "pins.keep", icon: "pin.circle", title: "Pins keep their site", builtIn: true),
+        .init(key: "pins.preview", icon: "rectangle.on.rectangle", title: "Preview pins on hover", builtIn: true),
         .init(key: "commandbar", icon: "chevron.right.square", title: "Address bar commands", builtIn: true),
         .init(key: "newtab.recent", icon: "clock.arrow.circlepath", title: "Recent places in the new tab", builtIn: true),
         .init(key: "sidebar.player", icon: "play.circle", title: "What's playing in other tabs", builtIn: true),
@@ -288,6 +289,7 @@ extension Preferences {
         case "float.minimize": return \.floatMinimizes
         case "pins.folders": return \.pinFolders
         case "pins.keep": return \.pinsKeepSite
+        case "pins.preview": return \.pinPreviews
         case "commandbar": return \.commandBar
         case "newtab.recent": return \.recentInNewTab
         case "sidebar.player": return \.showsPlayer
@@ -928,7 +930,7 @@ final class Preferences: ObservableObject {
         didSet { store.set(developerLocal, forKey: DevMode.localKey) }
     }
     /// A card with a picture of a pin's page, and what it says is waiting,
-    /// when the pointer rests on the tab (PinPreview.swift). On unless
+    /// when the pointer rests on the pin (PinPreview.swift). On unless
     /// turned off.
     @Published var pinPreviews: Bool {
         didSet { store.set(pinPreviews, forKey: "pins.preview") }
@@ -1664,6 +1666,13 @@ final class Preferences: ObservableObject {
     @Published var pinFolderPeek: Bool {
         didSet { store.set(pinFolderPeek, forKey: "pins.folderPeek") }
     }
+    /// The card pins show on hover (pinPreviews) on every tab too: a row in
+    /// the column, a tile in the column of icons, a page in a peek list.
+    /// Off unless turned on: a card under the pointer on every tab is a
+    /// change of look (#2057).
+    @Published var tabPreviews: Bool {
+        didSet { store.set(tabPreviews, forKey: "tabs.preview") }
+    }
     /// A pin goes back to the page it was pinned at when it is closed with
     /// ⌘W and when Search opens again, as Arc's pins do, rather than keeping
     /// wherever it was taken since. The other half of "Pins keep their
@@ -2038,7 +2047,7 @@ final class Preferences: ObservableObject {
         // On by default, but off in test runs unless a test asks, so no
         // other probe's pages on 127.0.0.1 wear the bar.
         developerLocal = store.object(forKey: DevMode.localKey) as? Bool ?? !Store.testing
-        pinPreviews = store.object(forKey: "pins.preview") as? Bool ?? true
+        pinPreviews = Retired.on("pins.preview", store)
         screenshotsInDownloads = store.bool(forKey: Screenshots.key)
         highContrastText = store.bool(forKey: "tabs.highContrast")
         // On for everyone who never touched it (Drice, 24 Oct 2026, on
@@ -2123,6 +2132,7 @@ final class Preferences: ObservableObject {
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         pinFolders = Retired.on("pins.folders", store)
         pinFolderPeek = store.bool(forKey: "pins.folderPeek")
+        tabPreviews = store.bool(forKey: "tabs.preview")
         pinCommandOpensTab = store.bool(forKey: "pins.commandNewTab")
         pinLinksOpenTabs = store.bool(forKey: "pins.linksNewTab")
         pinsSameTab = store.bool(forKey: "pins.sameTab")

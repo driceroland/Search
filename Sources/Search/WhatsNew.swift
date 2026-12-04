@@ -94,6 +94,10 @@ enum WhatsNew {
                since: "1.0.25", get: { $0.pinSlash }, set: { $0.pinSlash = $1 },
                shown: { $0.sidebar && $0.listsPins }, settingsID: "pins.slash"),
 
+        Toggle(title: "Preview every tab on hover", detail: "The card pins show, for any tab in the column too.",
+               since: "1.0.25", get: { $0.tabPreviews }, set: { $0.tabPreviews = $1 },
+               shown: { $0.sidebar }, settingsID: "tabs.preview"),
+
         Toggle(title: "Clear keeps the tab you're on", detail: "A first click on Clear closes the tabs behind it, a second that one too.",
                since: "1.0.25", get: { $0.clearKeepsFront }, set: { $0.clearKeepsFront = $1 }, settingsID: "tabs.clearKeepsFront"),
 
