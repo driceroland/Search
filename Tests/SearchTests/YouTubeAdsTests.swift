@@ -222,6 +222,49 @@ final class YouTubeAdsTests: XCTestCase {
         // A throw from the player mid-way doesn't end the watch.
         c.evaluateScript("location.search = '?v=e'; shown = 'e'; var flaky = 3; var good = player.getVideoData; player.getVideoData = function () { if (flaky-- > 0) throw 1; return { video_id: 'e' }; }; JSON.parse(answer('e', true)); wait(3000); player.getVideoData = good;")
         XCTAssertEqual(run(c, "loads2.join()").toString(), "obj:e")
+
+        // The restart can also throw while the player finishes binding the new video.
+        c.evaluateScript("""
+        location.search = '?v=retry&t=7'; shown = 'retry'; var attempts = 0;
+        player.loadVideoById = function (id, at) {
+          if (++attempts === 1) throw new Error('player not ready');
+          JSON.parse(answer(id, true));
+          loads2.push(id + '@' + at);
+        };
+        JSON.parse(answer('retry', true)); wait(1200);
+        """)
+        XCTAssertEqual(run(c, "attempts").toInt32(), 1, "the retry waits for the player")
+        c.evaluateScript("wait(4000);")
+        XCTAssertEqual(run(c, "attempts").toInt32(), 2)
+        XCTAssertEqual(run(c, "loads2.join()").toString(), "obj:e,retry@7")
+
+        // A permanently failing player gets one retry, then the watch stops.
+        c.evaluateScript("""
+        location.search = '?v=broken'; shown = 'broken'; attempts = 0;
+        player.loadVideoById = function () { attempts++; throw new Error('player not ready'); };
+        JSON.parse(answer('broken', true)); wait(6000);
+        JSON.parse(answer('broken', true)); wait(3000);
+        """)
+        XCTAssertEqual(run(c, "attempts").toInt32(), 2)
+        XCTAssertEqual(run(c, "timers.length").toInt32(), 0)
+
+        // Pausing before the retry cancels it.
+        c.evaluateScript("""
+        location.search = '?v=paused'; shown = 'paused'; attempts = 0;
+        JSON.parse(answer('paused', true)); wait(1200);
+        video.paused = true; wait(4000);
+        """)
+        XCTAssertEqual(run(c, "attempts").toInt32(), 1)
+        XCTAssertEqual(run(c, "timers.length").toInt32(), 0)
+
+        // Going back to the results cancels the retry for the departed video.
+        c.evaluateScript("""
+        location.search = '?v=left'; shown = 'left'; attempts = 0; video.paused = false;
+        JSON.parse(answer('left', true)); wait(1200);
+        location.pathname = '/results'; tick();
+        """)
+        XCTAssertEqual(run(c, "attempts").toInt32(), 1)
+        XCTAssertEqual(run(c, "timers.length").toInt32(), 0)
     }
 
     /// Prefetched thumbnails filling the watch cap, a reused <video> briefly
