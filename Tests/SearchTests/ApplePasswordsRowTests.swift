@@ -6,6 +6,17 @@ import XCTest
 /// again and again must leave the Settings row as it is.
 @MainActor
 final class ApplePasswordsRowTests: XCTestCase {
+    func testConnectedDetailNamesTheSettingWhenSuggestionsAreOff() throws {
+        let setting = try XCTUnwrap(SettingsIndex.item("passwords.fill")).title
+        let off = ApplePasswordsCard.connectedDetail(kept: true, fillsPasswords: false)
+        XCTAssertTrue(off.contains(setting))
+        XCTAssertTrue(off.hasPrefix("Until you disconnect or restart your Mac."))
+
+        let on = ApplePasswordsCard.connectedDetail(kept: false, fillsPasswords: true)
+        XCTAssertTrue(on.contains("Accounts show under sign-in boxes"))
+        XCTAssertTrue(on.hasPrefix("Until Search quits."))
+    }
+
     private func titles(of apple: ApplePasswords) -> (AnyCancellable, () -> [String]) {
         var seen: [String] = []
         let watch = Publishers.CombineLatest3(apple.$state, apple.$trouble, apple.$connecting).sink {

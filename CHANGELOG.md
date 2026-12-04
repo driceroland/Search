@@ -49,6 +49,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- Settings › Passwords explains that Apple Passwords suggestions require Fill in sign-ins. The Connect and Connected rows point to that switch while it is off. `swift test --filter 'ApplePasswordsRowTests|SettingsIndexTests/testApplePasswordsDetailNamesTheFillInSignInsSetting'` ([#2071](https://github.com/driceroland/Search/issues/2071))
 - Dragging a window's only page out of it opens it in a window of its own, a blank tab staying behind, as Move to New Window does; before, the tab stayed put. A lone blank tab still stays. `swift test --filter TabTearOffTests` ([#2036](https://github.com/driceroland/Search/issues/2036)) Thanks [@Neved4](https://github.com/Neved4) ([#2038](https://github.com/driceroland/Search/pull/2038))
 - Keep the card in full screen now says in Settings search that it needs the tabs down a side and The page as a card turned on. `swift test --filter SettingsIndexTests` Thanks [@Paul0k](https://github.com/Paul0k) ([#2084](https://github.com/driceroland/Search/pull/2084))
 - Pages only report their scroll position while Show how far you've read is on. The tab switcher still gets the height of each page. `swift test --filter ScrollRelayTests` ([#2085](https://github.com/driceroland/Search/issues/2085)) Thanks [@Paul0k](https://github.com/Paul0k) ([#2086](https://github.com/driceroland/Search/pull/2086))

@@ -163,6 +163,12 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
+    func testApplePasswordsDetailNamesTheFillInSignInsSetting() throws {
+        let apple = try XCTUnwrap(SettingsIndex.item("passwords.apple"))
+        let fill = try XCTUnwrap(SettingsIndex.item("passwords.fill"))
+        XCTAssertTrue(apple.detail.contains(fill.title), "the row should name the setting that controls suggestions")
+    }
+
     /// Stay connected after Search quits (#1515): No unless chosen, with
     /// nothing written for it, so an idle Search starts no second process;
     /// a row under Apple Passwords' switch, there while it is on.
