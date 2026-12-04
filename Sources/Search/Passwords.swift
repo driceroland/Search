@@ -247,21 +247,7 @@ struct PasswordsPanel: View {
                     field("Username", text: $user, tag: 1)
                 }
                 HStack(spacing: 8) {
-                    ZStack(alignment: .leading) {
-                        if password.isEmpty {
-                            Text("Password").foregroundStyle(Palette.ink.opacity(0.3))
-                                .padding(.leading, 10)
-                        }
-                        SecureField("", text: $password)
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 12.5, design: .monospaced))
-                            .foregroundStyle(Palette.ink)
-                            .focused($focus, equals: 2)
-                            .onSubmit(keep)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                    }
-                    .background(Palette.wash, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    TypedPasswordBox(password: $password, focus: $focus, tag: 2, submit: keep)
                     Pill("Save", filled: true, action: keep)
                         .disabled(Vault.host(of: site).isEmpty || password.isEmpty)
                 }
