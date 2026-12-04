@@ -339,7 +339,8 @@ private struct AgentQuestion: View {
     /// The name is the program's own word for itself; this is macOS's.
     private var detail: String {
         let from = session.program.isEmpty ? "" : "From \(session.program) on this Mac. "
-        return from + "It works in tabs of its own while you watch, until you press Stop. "
+        let place = session.askedFor.map { "It asked to work in \($0). " } ?? ""
+        return from + place + "It works in tabs of its own while you watch, until you press Stop. "
             + "It never sees passwords, card numbers, private tabs or Settings."
     }
 }

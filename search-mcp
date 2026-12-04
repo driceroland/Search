@@ -32,6 +32,8 @@ handle, by the words they say, or by a CSS selector; only what read steps
 ask for comes back.
 
     search-mcp --world NAME    a test world's Search (SEARCH_PROBE=NAME)
+    search-mcp --space NAME    work in that space, its window brought forward
+    search-mcp --profile NAME  work in that profile (its home space, without --space)
 """
 
 from __future__ import annotations
@@ -55,11 +57,20 @@ VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"]
 ASKING = 45.0
 
 
-def world_from_args():
+def flag(name):
     args = sys.argv[1:]
-    if "--world" in args and args.index("--world") + 1 < len(args):
-        return args[args.index("--world") + 1]
-    return os.environ.get("SEARCH_PROBE")
+    if name in args and args.index(name) + 1 < len(args):
+        return args[args.index(name) + 1]
+    return None
+
+
+def world_from_args():
+    return flag("--world") or os.environ.get("SEARCH_PROBE")
+
+
+# The space and profile asked for in hello: Search names them in its question
+# and goes there once allowed; one that isn't there is answered as Don't Allow.
+PLACE = {key: value for key, value in (("space", flag("--space")), ("profile", flag("--profile"))) if value}
 
 
 def folder(world):
@@ -159,7 +170,7 @@ class Search:
             raise Refusal(error.get("code", "stopped"), error.get("message", "Search closed the connection"),
                           error.get("hint", ""))
         self.sock, self.buffer = s, b""
-        self.asking = self.send({"do": "hello", "client": self.client})
+        self.asking = self.send({"do": "hello", "client": self.client, **PLACE})
 
     def drop(self):
         if self.sock:

@@ -238,12 +238,13 @@ enum OneWindow {
 
 extension Browsers {
     /// A space of another profile chosen in `current`: that profile's window
-    /// takes its place, at that space.
-    static func join(space id: UUID, from current: Browser) {
+    /// takes its place, at that space. The window that shows it now.
+    @discardableResult
+    static func join(space id: UUID, from current: Browser) -> Browser {
         let profile = Spaces.profile(of: id)
         guard profile != current.profileID else {
             current.enter(id)
-            return
+            return current
         }
         let next = sibling(of: current, in: profile, at: id)
         bring(next, over: current)
@@ -251,6 +252,7 @@ extension Browsers {
             next.quietArrival = (id, Date())
             next.enter(id)
         }
+        return next
     }
 
     /// Another profile chosen in `current` (its badge, the Profile menu):
