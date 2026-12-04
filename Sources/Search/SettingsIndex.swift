@@ -1183,6 +1183,17 @@ enum SettingsIndex {
         }
     }
 
+    /// What a dimmed dependent row says instead of its own line, as things
+    /// are set now: Transparency and Grain are dimmed for two reasons, and
+    /// with Glass off the space's Colour… has no Glass section to send you to.
+    @MainActor static func needs(_ item: SettingsItem, _ prefs: Preferences) -> String {
+        // Not a `case … where`: its condition would hold for the last name only.
+        if ["window.glass.clear", "window.glass.grain"].contains(item.id), !prefs.glass {
+            return "Only with Glass on, in Appearance › Window"
+        }
+        return needs(item)
+    }
+
     /// What a dimmed dependent row says instead of its own line.
     static func needs(_ item: SettingsItem) -> String {
         switch item.id {

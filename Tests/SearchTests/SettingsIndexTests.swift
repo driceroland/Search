@@ -16,7 +16,7 @@ final class SettingsIndexTests: XCTestCase {
                            "swipe.history", "tabs.address", "links.show", "float.flicks", "spaces", "pins.list",
                            "newtab.floating", "search.shift", "search.shiftCustom", "tabs.swipeBackCloses",
                            "tabs.memory", "fold.loadingLine", "pins.colours", "pins.sameTab",
-                           "passwords.apple", "passwords.apple.keep"]
+                           "passwords.apple", "passwords.apple.keep", "window.glass"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -120,6 +120,31 @@ final class SettingsIndexTests: XCTestCase {
             }
             XCTAssertTrue(SettingsIndex.apply(key, true, to: prefs))
             XCTAssertTrue(Preferences().pinsSameTab)
+        }
+    }
+
+    /// Grain and Transparency found with Glass off said to look in the
+    /// space's Colour…, which has no Glass section then: they name Glass.
+    func testGlassLinesDimmedSayWhatTheyNeed() {
+        fresh {
+            let prefs = Preferences()
+            for key in ["window.glass.grain", "window.glass.clear"] {
+                guard let row = SettingsIndex.item(key) else { return XCTFail(key) }
+                XCTAssertTrue(SettingsIndex.find("grain").contains { $0.id == "window.glass.grain" })
+                prefs.glass = false
+                prefs.usesSpaces = true
+                XCTAssertFalse(SettingsIndex.applies(row, prefs))
+                XCTAssertEqual(SettingsIndex.needs(row, prefs), "Only with Glass on, in Appearance › Window")
+                prefs.usesSpaces = false
+                XCTAssertFalse(SettingsIndex.applies(row, prefs))
+                XCTAssertEqual(SettingsIndex.needs(row, prefs), "Only with Glass on, in Appearance › Window")
+                prefs.glass = true
+                prefs.usesSpaces = true
+                XCTAssertFalse(SettingsIndex.applies(row, prefs))
+                XCTAssertEqual(SettingsIndex.needs(row, prefs), "With spaces on, in the space's menu › Colour…")
+                prefs.usesSpaces = false
+                XCTAssertTrue(SettingsIndex.applies(row, prefs))
+            }
         }
     }
 

@@ -647,7 +647,7 @@ struct SettingsPanel: View {
             SettingRow(
                 icon: item.icon,
                 title: relabel(title(of: item)),
-                detail: relabel(counts ? detail(of: item) : SettingsIndex.needs(item)),
+                detail: relabel(counts ? detail(of: item) : SettingsIndex.needs(item, prefs)),
                 more: counts ? item.more.map(relabel) : nil,
                 wide: item.kind == .wide,
                 lit: lit == item.id
