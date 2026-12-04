@@ -1309,6 +1309,7 @@ struct SettingsPanel: View {
         case "keys.backspaceBack": Switch(on: $prefs.backspaceGoesBack)
         case "keys.escapeStops": Switch(on: $prefs.escapeStopsLoading)
         case "media.keepKeys": Switch(on: $prefs.keepsMediaKeys)
+        case "swipe.taps": Switch(on: $prefs.swipeTaps)
         case "autoscroll": Switch(on: $prefs.autoScroll)
         case "wheel.smooth": Switch(on: $prefs.wheelGlides)
         case "launcher.on": Switch(on: $prefs.launcher)
