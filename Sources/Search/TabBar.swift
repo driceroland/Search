@@ -1333,7 +1333,9 @@ private struct TabPill: View, Equatable {
                 // A pinned square among the faint grey of the others: the
                 // darker grey the column's live pin wears too. Under a pane
                 // of Liquid Glass, the glass is a tab's ground.
-                Rectangle().fill(pinned ? greys.pinLive : (liquid ? Color.clear : greys.wash))
+                // A tab down to its mark is a square among squares too:
+                // in a dark window it takes that darker grey (Greys.markLive).
+                Rectangle().fill(pinned ? greys.pinLive : (liquid ? Color.clear : compact ? greys.markLive : greys.wash))
                 // Not on a pinned square, nor a tab down to its mark. Thirty
                 // points of grey filling from the left behind a single letter
                 // says nothing about anything — it needs the width of a title
