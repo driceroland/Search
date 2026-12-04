@@ -338,6 +338,10 @@ struct SpacesSpread: View {
     var onRight = false
     /// At least the column's width, so none of it shows past the panels.
     var least: CGFloat = 0
+    /// The page's card beside them: its corners, and how far its top and
+    /// foot are from the window's, so the panel at the far edge runs on
+    /// under its rounded corners rather than stopping square (PeekMask).
+    var page = PageCard()
 
     static let panelWidth: CGFloat = 200
     static let gap: CGFloat = 10
@@ -513,29 +517,37 @@ struct SpacesSpread: View {
             }
             .padding(.trailing, SpacesSpread.gap)
             .padding(.leading, onRight ? SpacesSpread.gap : 0)
-            .padding(.vertical, Metrics.cardGap)
-            // Where the row is in the room, as it scrolls (Hidden).
-            .background {
-                GeometryReader { row in
-                    Color.clear.preference(key: RowFrame.self, value: row.frame(in: .named(SpacesSpread.room)))
-                }
-            }
+            // Scrolled to its end, the last panel clear of the page's corner.
+            .padding(onRight ? .leading : .trailing, page.corner)
+            // Where the row is in the room, as it scrolls (Hidden). Read
+            // where it is, not passed up as a preference: those don't come
+            // out of the scroll view.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SpacesSpread.room)) } action: { hidden.row = $0 }
         }
         .coordinateSpace(name: SpacesSpread.room)
-        .background {
-            GeometryReader { room in
-                Color.clear.preference(key: RoomWidth.self, value: room.size.width)
-            }
-        }
-        .onPreferenceChange(RowFrame.self) { frame in hidden.row = frame }
-        .onPreferenceChange(RoomWidth.self) { width in hidden.room = width }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { hidden.room = $0 }
         .defaultScrollAnchor(onRight ? .trailing : .leading)
         // The tray's shadow on the panels gone under it, and the shade on
         // the half panel at the far edge, saying there are more past it.
         .overlay { edgeShades.allowsHitTesting(false) }
+        // Run on under the page's card as far as its corner, but seen there
+        // only outside its rounded corners, and taking no clicks there: the
+        // card's corner lies over the panel, not beside it.
+        .mask { PeekMask(page: inRoom, onRight: onRight) }
+        .contentShape(PeekMask(page: inRoom, onRight: onRight))
+        .padding(onRight ? .leading : .trailing, -page.corner)
+        // Only as tall as the panels: the shades, and the edges they slide
+        // under, stop where they do, the window's ground above and below.
+        .padding(.vertical, Metrics.cardGap)
         // Let go anywhere else among them: nothing more moves.
         .onDrop(of: [.text], delegate: SpreadDrop(browser: browser, target: nil, dragging: $dragging,
                                                   carried: $carried, over: $over, overGroup: $overGroup))
+    }
+
+    /// The page's card as the room sees it: from the panels' top, not the window's.
+    private var inRoom: PageCard {
+        PageCard(corner: page.corner, top: max(0, page.top - Metrics.cardGap),
+                 bottom: max(0, page.bottom - Metrics.cardGap))
     }
 
     static let room = "SpacesSpread.room"
@@ -543,7 +555,7 @@ struct SpacesSpread: View {
     static let trayShadow: CGFloat = 16
     /// How far into the room from the far edge the shade reaches: over the
     /// half panel left showing there, and a little past.
-    static let farShade: CGFloat = panelWidth * 0.6
+    static let farShade: CGFloat = panelWidth * 0.4
 
     /// The two shades, each only while there are panels past its edge, and
     /// only once they are out: the tray's on its side, the far one on the other.
@@ -560,15 +572,48 @@ struct SpacesSpread: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: trayEdge)
                 .opacity(underTray ? 1 : 0)
             LinearGradient(stops: [.init(color: .black.opacity(0), location: 0),
-                                   .init(color: .black.opacity(0.22), location: 0.55),
-                                   .init(color: .black.opacity(0.34), location: 1)],
+                                   .init(color: .black.opacity(0.18), location: 0.55),
+                                   .init(color: .black.opacity(0.28), location: 1)],
                            startPoint: onRight ? .trailing : .leading, endPoint: onRight ? .leading : .trailing)
-                .frame(width: SpacesSpread.farShade)
+                // On under the page's corners too, where the panel shows.
+                .frame(width: SpacesSpread.farShade + page.corner)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: farEdge)
                 .opacity(beyond ? 1 : 0)
         }
         .animation(.easeOut(duration: 0.18), value: underTray)
         .animation(.easeOut(duration: 0.18), value: beyond)
+    }
+}
+
+/// The page's card as the panels see it: its corner, and how far its top
+/// and foot lie from the window's. No corner, no card: the page meets the
+/// panels square.
+struct PageCard: Equatable {
+    var corner: CGFloat = 0
+    var top: CGFloat = 0
+    var bottom: CGFloat = 0
+}
+
+/// The panels' room, and past its far edge, the slivers outside the page's
+/// rounded corners: there the panel at the edge shows on under the corner.
+private struct PeekMask: Shape {
+    let page: PageCard
+    let onRight: Bool
+
+    /// `rect` runs `page.corner` past the room, under the card: that strip
+    /// is seen only outside the card's rounded corners.
+    func path(in rect: CGRect) -> Path {
+        let c = min(page.corner, rect.width)
+        let room = CGRect(x: onRight ? rect.minX + c : rect.minX, y: rect.minY,
+                          width: rect.width - c, height: rect.height)
+        guard c > 0 else { return Path(room) }
+        let far: CGFloat = 10_000
+        let strip = CGRect(x: onRight ? rect.minX : rect.maxX - c, y: rect.minY, width: c, height: rect.height)
+        let card = CGRect(x: onRight ? rect.minX + c - far : rect.maxX - c, y: rect.minY + page.top,
+                          width: far, height: max(0, rect.height - page.top - page.bottom))
+        // Round at the top too, the rows in the card or not (CardClip).
+        let outline = RoundedRectangle(cornerRadius: page.corner, style: .continuous).path(in: card)
+        return Path(room).union(Path(strip).subtracting(outline))
     }
 }
 
@@ -578,16 +623,6 @@ private struct Hidden: Equatable {
     var room: CGFloat = 0
     var pastLeading: CGFloat { max(0, -row.minX) }
     var pastTrailing: CGFloat { max(0, row.maxX - room) }
-}
-
-private struct RowFrame: PreferenceKey {
-    static let defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
-}
-
-private struct RoomWidth: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 /// A panel carried over another: the two change places as it comes, and
@@ -1302,3 +1337,4 @@ private struct SpreadRow: View {
         .accessibilityAction(named: "Close Tab") { close?() }
     }
 }
+

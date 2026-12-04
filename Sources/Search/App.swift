@@ -1311,7 +1311,9 @@ struct ContentView: View {
                 if spreads {
                     // From the window's edge: the column is one of the panels
                     // while they are out, the tray in its place.
-                    SpacesSpread(browser: browser, onRight: sideOnRight, least: sideWidth)
+                    SpacesSpread(browser: browser, onRight: sideOnRight, least: sideWidth,
+                                 page: PageCard(corner: cardCorner, top: cardInsets.top,
+                                                bottom: cardInsets.bottom))
                         .frame(width: columnRoom, alignment: sideOnRight ? .trailing : .leading)
                         // Faded in and out: the panels themselves drop into
                         // place and fan out, and go back the same way

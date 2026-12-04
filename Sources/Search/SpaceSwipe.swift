@@ -171,6 +171,7 @@ final class SpaceSwipe {
     /// One space on (1) or back (-1), from a button or a swipe over the tabs.
     private func go(_ step: Int, _ event: NSEvent) -> Bool {
         guard let browser = Browsers.browser(for: window(of: event)), !browser.isPopup, browser.showsSpaces,
+              !browser.spacesSpread,
               !browser.folded || browser.peeking, overTabs(event, in: browser), !overEditing(event) else { return false }
         self.browser = browser
         let here = shown(browser)
@@ -496,6 +497,12 @@ final class SpaceSwipe {
             browser = over
         }
         guard let browser, browser.showsSpaces, !browser.folded || browser.peeking else { return false }
+        // With every space side by side the column is under the panels: a
+        // stroke there scrolls them, and brings no space (SpacesSpread).
+        if browser.spacesSpread, wheeled || event.phase == .began {
+            if event.phase == .began { tracking = false }
+            return false
+        }
         // A mouse wheel over the tabs: a notch along the spaces' axis — up or down
         // in the bar, sideways in the column — brings one space. In the column
         // only a notch more sideways than up or down: scrolling the tabs is
