@@ -597,6 +597,11 @@ final class Browser: NSObject, ObservableObject {
     var fieldOnWindow: Bool {
         prefs.fieldOnWindow && editing && !editingInline && active.map { !$0.isBlank } ?? false
     }
+    /// An empty tab can also use the window's centre. An empty side of a
+    /// split keeps its own field so it is clear where typing will open a page.
+    var blankFieldOnWindow: Bool {
+        prefs.fieldOnWindow && active?.isBlank == true && activeSplit == nil && pageAhead == nil
+    }
     /// The field is up over a peek: the window draws it, above the peek panel,
     /// rather than the page's pane, which the panel covers (see Peek.swift).
     var fieldOverPeek: Bool {
