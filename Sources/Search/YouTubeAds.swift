@@ -435,16 +435,17 @@ enum YouTubeAds {
             }
             var token = {};
             watching[id] = token;
-            var until = Date.now() + 15000, since = 0, playingSince = 0;
+            var until = Date.now() + 15000, since = 0, playingSince = 0, retrying = false;
             (function look() {
               try {
                 if (watching[id] !== token) return;
                 if (kickedLately(id) || Date.now() > until) { delete watching[id]; return; }
                 var query = new URLSearchParams(location.search);
+                var here = location.pathname === '/watch' && query.get('v') === id;
+                if (retrying && !here) { delete watching[id]; return; }
                 var player = document.getElementById('movie_player');
                 var data = player && typeof player.getVideoData === 'function' ? player.getVideoData() : null;
-                if (location.pathname === '/watch' && query.get('v') === id && data && data.video_id === id
-                    && typeof player.loadVideoById === 'function') {
+                if (here && data && data.video_id === id && typeof player.loadVideoById === 'function') {
                   if (query.get('list') || location.hostname.indexOf('music.') === 0) { delete watching[id]; return; }
                   var video = player.querySelector('video');
                   // Playing this video: require sustained playback (~300ms) so a
@@ -458,10 +459,9 @@ enum YouTubeAds {
                   }
                   // Played, then paused by the person: nothing held, and
                   // never started again from under them (#2051 review).
-                  // Only on the way out of playing: reset every look, since
-                  // would never reach its second.
+                  // A pause after a failed restart also cancels its retry.
+                  if ((playingSince || retrying) && video && video.paused) { delete watching[id]; return; }
                   if (playingSince) {
-                    if (video && video.paused) { delete watching[id]; return; }
                     playingSince = 0;
                     since = 0;
                   }
@@ -472,10 +472,22 @@ enum YouTubeAds {
                   // would start it.
                   if (!since) since = Date.now();
                   if (Date.now() - since >= 1000) {
-                    delete watching[id];
-                    kicked[id] = Date.now();
                     var t = query.get('t') || query.get('start');
-                    if (t) player.loadVideoById(id, seconds(t)); else player.loadVideoById({ videoId: id });
+                    kicked[id] = Date.now();
+                    try {
+                      if (t) player.loadVideoById(id, seconds(t)); else player.loadVideoById({ videoId: id });
+                    } catch (e) {
+                      // The player may still be starting up. Give it one more
+                      // second, and keep the same watch so it can check again.
+                      if (!retrying) {
+                        retrying = true;
+                        delete kicked[id];
+                        since = Date.now();
+                        setTimeout(look, 100);
+                        return;
+                      }
+                    }
+                    delete watching[id];
                     return;
                   }
                 }
