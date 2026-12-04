@@ -559,7 +559,7 @@ final class Links: NSObject, NSApplicationDelegate {
         let prefs = Shared.prefs
         // A site sent to a space opens there, with that space's sign-ins.
         if SpaceRoutes.space(for: url) != nil { return false }
-        if prefs.linksFindTabs, goToOpen(url) { return true }
+        if prefs.linksFindTabs, goToOpen(url, includingSmallWindows: prefs.littleLinks) { return true }
         if asksSpace(for: url) {
             keepWindowsAway()
             LinkChooserPanel.shared.ask(url, sender: sender, pid: pid)
@@ -604,15 +604,12 @@ final class Links: NSObject, NSApplicationDelegate {
         Browsers.putAway()
     }
 
-    /// The page already open, for whoever asked for that in Settings, with
-    /// links opening in tabs or in small windows: a small window that has
-    /// it comes forward, or a tab that has it, in its window, the window in
-    /// front looked in first. Only each window's
-    /// space on screen, as the address field's open pages are. False when
-    /// none has it.
+    /// Reuse a small window only when external links are allowed there.
+    /// Then look for the page in each browser window's current space,
+    /// starting with the window in front. False when none has it.
     @MainActor
-    private static func goToOpen(_ url: URL) -> Bool {
-        if let little = LittleWindow.all.last(where: { Browser.samePage(url, $0.tab.address) }) {
+    private static func goToOpen(_ url: URL, includingSmallWindows: Bool) -> Bool {
+        if includingSmallWindows, let little = LittleWindow.all.last(where: { Browser.samePage(url, $0.tab.address) }) {
             little.front()
             return true
         }
