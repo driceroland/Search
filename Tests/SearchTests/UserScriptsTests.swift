@@ -126,6 +126,38 @@ final class UserScriptsTests: XCTestCase {
         XCTAssertTrue(script.matches(URL(string: "https://example.com/")))
     }
 
+    /// An @exclude can't be stepped around by %-escaping the letters of its
+    /// path, natively or in the page's own check, and the two agree.
+    func testExcludeHoldsAgainstEscapedLetters() throws {
+        let source = """
+        // ==UserScript==
+        // @match   https://example.com/*
+        // @exclude https://example.com/admin/*
+        // ==/UserScript==
+        globalThis.__ran = (globalThis.__ran || 0) + 1;
+        """
+        let header = UserScript.parseHeader(from: source)
+        let script = UserScript(id: "esc.js", file: tempDir.appendingPathComponent("esc.js"), header: header, source: source)
+        XCTAssertEqual(UserScriptPattern.normalized(URL(string: "https://example.com/%61dmin/x?q=%61")!),
+                       "https://example.com/admin/x?q=%61")
+        XCTAssertEqual(UserScriptPattern.unescapingUnreserved("/a%2Fb%20c%7e%2D%zz%4"), "/a%2Fb%20c~-%zz%4")
+        let wrapped = UserScript.wrap(source, matches: header.matches, excludes: header.excludes)
+        func guardRuns(_ path: String) -> Bool {
+            let ctx = JSContext()!
+            ctx.evaluateScript("var location = { protocol: 'https:', hostname: 'example.com', pathname: \(SiteStyles.literal(path)), search: '' }; var __ran = 0;")
+            ctx.evaluateScript(wrapped)
+            return ctx.evaluateScript("__ran")?.toInt32() == 1
+        }
+        for path in ["/admin/", "/%61dmin/", "/%61%64%6D%69%6E/x", "/adm%69n/"] {
+            XCTAssertFalse(script.matches(URL(string: "https://example.com" + path)), path)
+            XCTAssertFalse(guardRuns(path), path)
+        }
+        for path in ["/", "/docs/", "/%2Fadmin/"] {
+            XCTAssertTrue(script.matches(URL(string: "https://example.com" + path)), path)
+            XCTAssertTrue(guardRuns(path), path)
+        }
+    }
+
     func testFolderLoadingSafetyAndIsolation() async throws {
         let scriptsFolder = tempDir.appendingPathComponent("Scripts", isDirectory: true)
         try FileManager.default.createDirectory(at: scriptsFolder, withIntermediateDirectories: true)

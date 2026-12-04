@@ -48,10 +48,43 @@ struct UserScriptPattern: Equatable, Sendable {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
         guard let host = url.host?.lowercased(), !host.isEmpty else { return nil }
         // The path as the page has it (trailing slash and %-escapes kept), as Chrome matches.
-        let rawPath = url.path(percentEncoded: true)
+        let rawPath = unescapingUnreserved(url.path(percentEncoded: true))
         let path = rawPath.isEmpty ? "/" : rawPath
         let query = url.query(percentEncoded: true).map { "?\($0)" } ?? ""
         return "\(scheme)://\(host)\(path)\(query)"
+    }
+
+    /// Decodes the %-escapes of letters, digits, `-`, `_` and `~` in a path, as
+    /// Chrome's URL canonicalization does, so `/%61dmin/` meets an `@exclude`
+    /// written for `/admin/`. The page-world guard in `wrap` does the same.
+    static func unescapingUnreserved(_ path: String) -> String {
+        guard path.contains("%") else { return path }
+        let bytes = Array(path.utf8)
+        var out: [UInt8] = []
+        out.reserveCapacity(bytes.count)
+        var i = 0
+        func hex(_ b: UInt8) -> UInt8? {
+            switch b {
+            case 0x30...0x39: return b - 0x30
+            case 0x41...0x46: return b - 0x37
+            case 0x61...0x66: return b - 0x57
+            default: return nil
+            }
+        }
+        while i < bytes.count {
+            if bytes[i] == 0x25, i + 2 < bytes.count, let hi = hex(bytes[i + 1]), let lo = hex(bytes[i + 2]) {
+                let c = hi << 4 | lo
+                if (0x30...0x39).contains(c) || (0x41...0x5A).contains(c) || (0x61...0x7A).contains(c)
+                    || c == 0x2D || c == 0x5F || c == 0x7E {
+                    out.append(c)
+                    i += 3
+                    continue
+                }
+            }
+            out.append(bytes[i])
+            i += 1
+        }
+        return String(decoding: out, as: UTF8.self)
     }
 
     /// Parses a Chrome / Greasemonkey `@match` pattern: `<scheme>://<host>/<path>`.
@@ -301,6 +334,15 @@ final class UserScript: Identifiable {
           var __R = RegExp, __test = RegExp.prototype.test, __apply = Reflect.apply,
               __lower = String.prototype.toLowerCase;
           var __on = typeof EventTarget === 'function' ? EventTarget.prototype.addEventListener : null;
+          var __replace = String.prototype.replace, __char = String.fromCharCode, __int = parseInt;
+          // %-escaped letters, digits, - _ ~ read as themselves, as in unescapingUnreserved.
+          var __plain = function (path) {
+            return __apply(__replace, path, [new __R('%([0-9A-Fa-f]{2})', 'g'), function (m, h) {
+              var c = __int(h, 16);
+              return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+                || c === 45 || c === 95 || c === 126 ? __char(c) : m;
+            }]);
+          };
           var __any = function (list, u) {
             for (var i = 0; i < list.length; i++) { if (__apply(__test, new __R(list[i]), [u])) return true; }
             return false;
@@ -309,7 +351,7 @@ final class UserScript: Identifiable {
           if (__p !== 'http:' && __p !== 'https:') return;
           var __h = __apply(__lower, '' + (location.hostname || ''), []);
           if (!__h) return;
-          var __u = __p + '//' + __h + (location.pathname || '/') + (location.search || '');
+          var __u = __p + '//' + __h + __plain('' + (location.pathname || '/')) + (location.search || '');
           if (!__any(\(matchJSON), __u)) return;
           if (__any(\(excludeJSON), __u)) return;
           var __run = function () {
