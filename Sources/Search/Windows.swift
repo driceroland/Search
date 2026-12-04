@@ -110,10 +110,18 @@ class WindowSlot: NSView {
     /// The last step of a trade here still to come, if one is: the leaving
     /// view's move to the window out of sight (Browsers.rehost).
     fileprivate var move: (() -> Void)?
+    /// The leaving view still to be hidden over the coming one, if it is:
+    /// with rows on their way in, it stays until their glide sets off.
+    fileprivate var reveal: (() -> Void)?
+    /// A leaving view still showing over the coming one (see `reveal`).
+    var revealing: Bool { reveal != nil }
 
     init(_ browser: Browser) {
         self.browser = browser
         super.init(frame: NSRect(x: 0, y: 0, width: 640, height: 420))
+        // A layer of its own, for the leaving column's picture over the views
+        // as it slides out (ColumnCarry).
+        wantsLayer = true
         put(BrowserView(rootView: ContentView(browser: browser)))
     }
 
@@ -123,6 +131,14 @@ class WindowSlot: NSView {
     /// The trade's move still to come here, if one is, done at once: its
     /// leaving view where it was going.
     func endMove() { move?() }
+
+    /// The coming view shown now, the leaving one hidden over it, if a trade
+    /// here left it for this (Browsers.rehost, SpaceSwipe.arrive).
+    func revealComing() {
+        let reveal = reveal
+        self.reveal = nil
+        reveal?()
+    }
 
     /// `browser` held from now on, drawn at once: its view here if it has
     /// one, or a fresh one.
@@ -620,13 +636,30 @@ enum Browsers {
         // next frame shows the coming one alone.
         onScreen.put(coming, below: leaving)
         coming.layoutSubtreeIfNeeded()
-        leaving.isHidden = true
-        // On screen now: from an event, the next turn's move came before the commit.
-        CATransaction.flush()
+        // Rows on their way in (SpaceSwipe.ready): the one leaving stays over
+        // the coming one until the coming one's first frame is drawn, and
+        // their glide sets off only then (SpaceSwipe.arrive). That frame
+        // took 30 to 180 ms of the main thread, and a glide already under
+        // way stood still through it, then went on in steps.
+        if next.spaceSwipe != 0 {
+            // Its rows stay out until it is hidden (SpaceSwipe.leave): back in
+            // place while it shows, they came in again for a frame or two.
+            onScreen.reveal = {
+                leaving.isHidden = true
+                current.spaceSwipe = 0
+            }
+        } else {
+            leaving.isHidden = true
+            // On screen now: from an event, the next turn's move came before the commit.
+            CATransaction.flush()
+        }
         var over = false
         let end = {
             guard !over else { return }
             over = true
+            // Moved before it was hidden: its rows back in place as it goes.
+            if onScreen.reveal != nil { current.spaceSwipe = 0 }
+            onScreen.reveal = nil
             onScreen.move = nil
             behind.move = nil
             leaving.removeFromSuperview()
@@ -637,6 +670,13 @@ enum Browsers {
         }
         onScreen.move = end
         behind.move = end
+        // Rows on their way in (SpaceSwipe.ready): the move waits until they
+        // stand still (SpaceSwipe.arrive), a second at most. Its main-thread
+        // work, done a turn later, stalled their glide at its start, and they
+        // went the rest of the way in steps.
+        guard next.spaceSwipe == 0 else {
+            return DispatchQueue.main.asyncAfter(deadline: .now() + 1) { end() }
+        }
         DispatchQueue.main.async { end() }
     }
 
@@ -848,6 +888,7 @@ enum Browsers {
             // pages sleep, as Safari and Chrome close theirs: the tabs are
             // there when it comes back, the one in front woken.
             browser.shut = true
+            slot(of: window).map(ColumnCarry.cancel(in:))
             browser.flushSession()
             save(now: true)
             // Its sound stops with it (#1825); a moment on, once WebKit
@@ -885,6 +926,7 @@ enum Browsers {
         // A trade's move still to come through its window is done now: with
         // the browser out of `all`, a view of its leaving goes nowhere.
         browser.window.flatMap(slot(of:))?.endMove()
+        browser.window.flatMap(slot(of:)).map(ColumnCarry.cancel(in:))
         // Its tabs in small windows (Open in Small Window) stay open: another
         // window of the profile keeps them, and writes them down now.
         if let heir = all.first(where: { $0.isOpen && $0.regularWindow && $0.profileID == browser.profileID }) {
@@ -915,6 +957,7 @@ enum Browsers {
             // Traded in full screen (rehost): the move done now, nothing
             // pending of a browser whose tabs are about to go.
             heir.window.flatMap(slot(of:))?.endMove()
+            heir.window.flatMap(slot(of:)).map(ColumnCarry.cancel(in:))
         }
         let window = browser.window
         retire(browser, remembered: false)

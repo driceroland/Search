@@ -213,33 +213,89 @@ final class SpaceSwipe {
     /// fingers went, and that profile's window takes this one's place, its
     /// rows coming in from the other side (see OneWindow.swift).
     private func leave(_ browser: Browser, for space: UUID, step: Int) {
+        // The switch under a picture still to come (ColumnCarry.afterTurn).
+        guard ColumnCarry.pending == nil else { return }
         let width = SpaceSwipe.page(browser)
         land(browser)
         browser.spaceStep = step
         resting = Date().addingTimeInterval(SpaceSwipe.rest)
         lastStep = step
-        carry(browser, to: CGFloat(-step) * width) {
-            var still = Transaction()
-            still.disablesAnimations = true
-            withTransaction(still) {
-                browser.switchSpace(to: space)
-                browser.spaceSwipe = 0
-            }
+        let arrived = {
+            SpaceSwipe.switchProfile(browser, to: space, arriving: step)
             guard let next = Browsers.front, next !== browser, next.spaceID == space else { return }
             self.browser = next
-            SpaceSwipe.arrive(next, step: step)
+        }
+        // In full screen the column slides out on Core Animation, through
+        // the switch's long turn; the switch a turn later, once it is on screen.
+        if ColumnCarry.start(browser, step: step, speed: letGoSpeed) {
+            ColumnCarry.afterTurn(browser, arrived)
+            return
+        }
+        carry(browser, to: CGFloat(-step) * width, then: arrived)
+    }
+
+    /// `browser` gone to another profile's space `space`, its rows `step`'s
+    /// way, with no animation: the rows leaving back in place, unless they
+    /// stay out (rowsStayOut).
+    static func switchProfile(_ browser: Browser, to space: UUID, arriving step: Int) {
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) {
+            let window = browser.window
+            browser.switchSpace(to: space, arriving: step)
+            let revealing = window.flatMap(Browsers.slot(of:))?.revealing == true
+            if !rowsStayOut(tucked: browser.tucked, revealing: revealing) { browser.spaceSwipe = 0 }
         }
     }
 
-    /// Another profile's window just come in place of this one (leave, and
-    /// ⌃1–⌃9 or the menu through Browser.goToSpace): its rows glide in
-    /// from the side `step` says, as a space's of the same profile do.
-    /// With Reduce Motion they are simply there.
-    static func arrive(_ next: Browser, step: Int) {
+    /// A trade in full screen (Browsers.rehost) left the leaving view showing
+    /// over the coming one: its rows stay out until that view is hidden or
+    /// moved, which puts them back. Back in place while it shows, they came
+    /// in again for a frame or two.
+    static func rowsStayOut(tucked: Bool, revealing: Bool) -> Bool { tucked && revealing }
+
+    /// Where the rows leaving wait out of sight under ColumnCarry's picture:
+    /// four pages on, the way the step sends them, where the map parks a page
+    /// (SwipeShift) — and past every space's page, so none comes in place
+    /// from a space in the middle (⌃1–⌃9 from there).
+    static func parked(_ browser: Browser, step: Int) -> CGFloat {
+        -CGFloat(step) * CGFloat(max(4, browser.spaces.count + 1)) * page(browser)
+    }
+
+    /// Another profile's window about to come in place of this one (leave,
+    /// and ⌃1–⌃9 or the menu through Browser.goToSpace; Browsers.join): its
+    /// rows a page over, on the side `step` says, before it is on screen.
+    /// With Reduce Motion they stay where they are.
+    static func ready(_ next: Browser, step: Int) {
         next.spaceStep = step
         guard !Motion.reduced else { return }
-        next.spaceSwipe = CGFloat(step) * page(next)
-        SwipeGlide.start(next, to: 0)
+        next.spaceSwipe = CGFloat(step) * page(next) * profileGap
+    }
+
+    /// How far another profile's rows come from, a page's worth: further
+    /// than the next space's of the same profile (the rows leaving go a
+    /// whole page first), never so far as to seem another place. From a
+    /// whole page, with the whole page out before it, a profile seemed far
+    /// off.
+    static let profileGap: CGFloat = 0.4
+
+    /// Its window come: the rows glide in from there, as a space's of the
+    /// same profile do.
+    static func arrive(_ next: Browser) {
+        guard next.spaceSwipe != 0 else { return }
+        let slot = next.window.flatMap(Browsers.slot(of:))
+        // Once the window's first frame with it is drawn: the glide's first
+        // steps came after that frame's long work, and stood still through it.
+        NextFrame.after(next.window?.contentView) {
+            slot?.revealComing()
+            // Switched away again meanwhile: nothing to glide.
+            guard !next.tucked else {
+                next.spaceSwipe = 0
+                return
+            }
+            // Then the view left in its window goes (Browsers.rehost).
+            SwipeGlide.start(next, to: 0) { slot?.endMove() }
+        }
     }
 
     /// Space `id` brought in from the side `step` says: its page in front at
@@ -1179,5 +1235,46 @@ final class SwipeGlide: NSObject {
         end()
         if Self.current === self { Self.current = nil }
         finish()
+    }
+}
+
+/// Something to do once a view's window draws at its own pace again: two
+/// frames in a row a frame apart, the long one after a switch behind them —
+/// or a quarter of a second on if none come (a window not drawn, the
+/// bench's). On the first frame alone, the switch's long frame sometimes
+/// still came after it, and a glide begun there stood still through it.
+@MainActor
+private final class NextFrame: NSObject {
+    private static var waiting: [NextFrame] = []
+    private var then: (() -> Void)?
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval?
+
+    static func after(_ view: NSView?, then: @escaping () -> Void) {
+        let wait = NextFrame()
+        wait.then = then
+        waiting.append(wait)
+        if let link = view?.displayLink(target: wait, selector: #selector(tick)) {
+            link.add(to: .main, forMode: .common)
+            wait.link = link
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak wait] in wait?.done() }
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        let now = CACurrentMediaTime()
+        let frame = max(link.targetTimestamp - link.timestamp, 1.0 / 120)
+        defer { last = now }
+        guard let last, now - last <= frame * 1.5 else { return }
+        done()
+    }
+
+    private func done() {
+        link?.invalidate()
+        link = nil
+        let run = then
+        then = nil
+        NextFrame.waiting.removeAll { $0 === self }
+        run?()
     }
 }
