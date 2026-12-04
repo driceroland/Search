@@ -92,10 +92,10 @@ final class FilterRulesTests: XCTestCase {
         XCTAssertEqual(result.rules.count, 5)
         XCTAssertEqual(result.rules[0]["action"] as? [String: String],
                        ["type": "css-display-none", "selector": ".generic, .also-generic"])
-        XCTAssertEqual(trigger(result.rules[1])["if-domain"] as? [String], ["a.com", "*.a.com", "b.com", "*.b.com"])
-        XCTAssertEqual(trigger(result.rules[2])["unless-domain"] as? [String], ["a.com", "*.a.com"])
-        XCTAssertEqual(trigger(result.rules[3])["if-domain"] as? [String], ["example.com", "*.example.com", "news.test", "*.news.test"])
-        XCTAssertEqual(trigger(result.rules[4])["unless-domain"] as? [String], ["example.com", "*.example.com"])
+        XCTAssertEqual(trigger(result.rules[1])["if-domain"] as? [String], ["*a.com", "*b.com"])
+        XCTAssertEqual(trigger(result.rules[2])["unless-domain"] as? [String], ["*a.com"])
+        XCTAssertEqual(trigger(result.rules[3])["if-domain"] as? [String], ["*example.com", "*news.test"])
+        XCTAssertEqual(trigger(result.rules[4])["unless-domain"] as? [String], ["*example.com"])
     }
 
     func testCosmeticExceptionsRunBeforeNetworkRules() {

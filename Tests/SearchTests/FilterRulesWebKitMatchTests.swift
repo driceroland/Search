@@ -63,4 +63,20 @@ final class FilterRulesWebKitMatchTests: XCTestCase {
         XCTAssertTrue(seen.contains { $0.hasSuffix("/n") })
         XCTAssertFalse(seen.contains { $0.hasSuffix("/m") }, "exception for good.invalid let tracker.invalid through: \(seen.sorted())")
     }
+
+    @MainActor
+    func testDomainOptionReachesSubdomainsInWebKit() async throws {
+        let blocked = try await loaded(rules: "||ads.invalid^$domain=site.invalid", page: "probe://www.site.invalid/",
+                                       requests: ["probe://ads.invalid/a"])
+        XCTAssertFalse(blocked.contains { $0.hasSuffix("/a") }, "$domain=site.invalid should block on www.site.invalid: \(blocked.sorted())")
+        let bare = try await loaded(rules: "||ads.invalid^$domain=site.invalid", page: "probe://site.invalid/",
+                                    requests: ["probe://ads.invalid/a"])
+        XCTAssertFalse(bare.contains { $0.hasSuffix("/a") }, "$domain=site.invalid should block on site.invalid itself: \(bare.sorted())")
+        let other = try await loaded(rules: "||ads.invalid^$domain=site.invalid", page: "probe://notsite.invalid/",
+                                     requests: ["probe://ads.invalid/a"])
+        XCTAssertTrue(other.contains { $0.hasSuffix("/a") }, "$domain=site.invalid should not block on notsite.invalid")
+        let excepted = try await loaded(rules: "||ads.invalid^$domain=~site.invalid", page: "probe://www.site.invalid/",
+                                        requests: ["probe://ads.invalid/a"])
+        XCTAssertTrue(excepted.contains { $0.hasSuffix("/a") }, "$domain=~site.invalid should not block on www.site.invalid")
+    }
 }
