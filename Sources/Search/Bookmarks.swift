@@ -1106,6 +1106,8 @@ struct BookmarkOutline: View {
         /// What it had as Edit was clicked, which Cancel puts back.
         @State private var startTitle = ""
         @State private var startURL: String?
+        /// The name box's width, which the address box takes too.
+        @State private var nameWidth: CGFloat = 0
 
         var body: some View {
             if Store.testing { Bench.bodies["bookmarkRow", default: 0] += 1 }
@@ -1118,7 +1120,7 @@ struct BookmarkOutline: View {
                         box(TextField("https://example.com", text: $address), .address)
                             .onSubmit { field = nil }
                             .padding(.leading, nameInset)
-                            .padding(.top, 6)
+                            .padding(.top, 4)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
                 }
@@ -1264,19 +1266,20 @@ struct BookmarkOutline: View {
         }
 
         /// The text sits where the title's did: the box's own margin is
-        /// taken back, so the row neither jumps nor grows.
+        /// taken back across, so the name doesn't shift sideways. The
+        /// address box is as wide as the name's, measured.
         private func box(_ text: TextField<Text>, _ which: Field) -> some View {
             text
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5))
                 .foregroundStyle(which == .address ? Palette.muted : Palette.ink)
                 .focused($field, equals: which)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 2)
-                .background(Palette.ground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
-                .padding(.horizontal, -5)
-                .padding(.vertical, -2)
+                .frame(width: which == .address && nameWidth > 8 ? nameWidth - 8 : nil)
+                .padding(4)
+                .background(Palette.ground, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { if which == .name { nameWidth = $0 } }
+                .padding(.horizontal, -4)
         }
 
         /// Empty is kept for a bookmark (its icon alone on the bar, as the
