@@ -244,7 +244,10 @@ final class GlassPanes: NSView {
 
     func unsettle() {
         settleTicket += 1
-        if hole != nil { whole() }
+        // Always whole: with no hole the one pane must still match the view's
+        // size at each layout. Born at zero, the window had no blur until the
+        // cut, 0.3 s on, after full screen and at launch (3 Dec 2026).
+        whole()
         let ticket = settleTicket
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.calm) { [weak self] in
             MainActor.assumeIsolated {
