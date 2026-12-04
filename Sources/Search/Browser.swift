@@ -8004,12 +8004,14 @@ final class Browser: NSObject, ObservableObject {
     /// it is gone to, as a tab brought back from the last session does. A
     /// tab in front always loads, and so does one an extension opens, which
     /// may be waiting on its page.
+    /// `keepingHistory`: a duplicate's in-memory state, only within the
+    /// same browsing store and privacy mode as the source.
     @discardableResult
     func open(_ url: URL, foreground: Bool, atEnd: Bool = false, from source: Tab? = nil, mayWait: Bool = false,
-              link: Bool = false, loose: Bool = false) -> Tab {
+              link: Bool = false, loose: Bool = false, keepingHistory: Keepsake? = nil) -> Tab {
         if websitePopup {
             return tabDestination.open(url, foreground: foreground, atEnd: atEnd, from: source ?? active, mayWait: mayWait, link: link,
-                                       loose: loose)
+                                       loose: loose, keepingHistory: keepingHistory)
         }
         // One of Search's own pages, from a link, a script or another app:
         // its own tab, one of each (see InternalPages.swift).
@@ -8052,7 +8054,11 @@ final class Browser: NSObject, ObservableObject {
                     ?? (atEnd ? tabs.count : link ? placeForLink(from: source) : apart ? placeForFront() : placeForNew()))
         if link, !atEnd, !foreground || frontLinksBeside { noteLink(tab, from: source) }
         if !foreground { openedBehindLast = tab.id }
-        if mayWait, !foreground, prefs.lazyTabs, page == nil {
+        if let keepingHistory, page == nil, let source, source.address == url,
+           tab.shy == source.shy, tab.store === source.store {
+            tab.restore(url: url, title: source.title, state: keepingHistory.state)
+            tab.wake()
+        } else if mayWait, !foreground, prefs.lazyTabs, page == nil {
             tab.restore(url: url, title: "")
         } else {
             tab.go(to: url)
@@ -8415,10 +8421,18 @@ final class Browser: NSObject, ObservableObject {
         tab.pin == nil && tab.isBlank && tab.draft.isEmpty && split(for: tab) == nil && group(of: tab) == nil
     }
 
-    /// ⌘D. The same page, beside itself.
-    func duplicate() {
-        guard let url = active?.address else { return }
-        open(url, foreground: true, from: active)
+    /// ⌘D or Duplicate in a tab's menu. The same page and its Back and Forward.
+    func duplicate(_ original: Tab? = nil) {
+        guard let source = original ?? active, let url = source.address else { return }
+        let store = source.store
+        let hasHistory = source.built.map { $0.url == url && ($0.canGoBack || $0.canGoForward) } ?? true
+        // Selecting a sleeping tab can wake it or catch it up to another
+        // window. Read its history first and keep it only for the same page.
+        let history = hasHistory && !url.isFileURL ? source.keepsake.map(Keepsake.init) : nil
+        if original != nil { select(source) }
+        guard let current = source.address else { return }
+        open(current, foreground: true, from: source,
+             keepingHistory: current == url && source.store === store ? history : nil)
     }
 
     /// ⌘⇧V, when nothing is being typed. What is in the clipboard, if it is a
