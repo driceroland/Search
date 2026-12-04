@@ -1821,20 +1821,53 @@ final class Extensions: NSObject, ObservableObject {
     /// extension pages, another's or all of them, nor for files on this Mac
     /// (see `fence`, which is set after).
     static func grantSites(_ context: WKWebExtensionContext) {
-        let patterns = context.webExtension.allRequestedMatchPatterns.filter { !withheld($0) }
-        for pattern in patterns {
-            // WebKit copies injected scripts per granted pattern. A wildcard
-            // already covers its named hosts, and a site's /* its narrower
-            // paths (Enhancer for YouTube's /embed/*, /live_chat*, /shorts/*
-            // had its scripts run four times on every YouTube page, #1465);
-            // keep schemes unchanged.
-            let covered = patterns.contains { other in
-                other.string != pattern.string && other.scheme == pattern.scheme
-                    && other.matches(pattern) && (!pattern.matches(other) || other.string < pattern.string)
-            }
-            guard !covered else { continue }
+        for pattern in fewest(context.webExtension.allRequestedMatchPatterns.filter { !withheld($0) }) {
             context.setPermissionStatus(.grantedExplicitly, for: pattern)
         }
+    }
+
+    /// The same sites in as few patterns as it takes. WebKit builds a copy
+    /// of an extension's content scripts for every granted pattern (every
+    /// one whose host meets a script's, paths aside), and hands each copy to
+    /// every page: a wildcard already covers its named hosts, and a site's
+    /// /* its narrower paths (Enhancer for YouTube's /embed/*, /live_chat*,
+    /// /shorts/* had its scripts run four times on every YouTube page,
+    /// #1465; Augmented Steam's hundreds of Steam paths on "Some sites" made
+    /// gigabytes, #2066). Only a pattern another one fully covers is left
+    /// out, so nothing is reached that wasn't; schemes are kept as written.
+    nonisolated static func fewest(_ patterns: [WKWebExtension.MatchPattern]) -> [WKWebExtension.MatchPattern] {
+        var seen = Set<String>()
+        let unique = patterns.filter { seen.insert($0.string).inserted }
+        return unique.filter { pattern in
+            !unique.contains { other in
+                other.string != pattern.string && covers(other, pattern)
+                    && (!covers(pattern, other) || other.string < pattern.string)
+            }
+        }
+    }
+
+    /// Whether every address `inner` reaches, `outer` reaches too, with the
+    /// same scheme as written. WebKit's own `matches` is used for the path
+    /// (a glob where only * is a wildcard) but not the host: it compares
+    /// hosts without their "*.", so to it https://example.com/* covers
+    /// https://*.example.com/news/*, which reaches news.example.com.
+    nonisolated static func covers(_ outer: WKWebExtension.MatchPattern, _ inner: WKWebExtension.MatchPattern) -> Bool {
+        if outer.string == inner.string { return true }
+        guard !outer.matchesAllURLs, !inner.matchesAllURLs,
+              let scheme = outer.scheme?.lowercased(), scheme == inner.scheme?.lowercased(),
+              let host = outer.host?.lowercased(), let other = inner.host?.lowercased()
+        else { return false }
+        let hostCovered: Bool
+        if host == "*" {
+            hostCovered = true
+        } else if host.hasPrefix("*.") {
+            let base = host.dropFirst(2)
+            let under = other.hasPrefix("*.") ? other.dropFirst(2) : Substring(other)
+            hostCovered = other != "*" && (under == base || under.hasSuffix("." + base))
+        } else {
+            hostCovered = other == host
+        }
+        return hostCovered && outer.matches(inner)
     }
 
     /// Other extensions' pages are never among "all sites" either: with
