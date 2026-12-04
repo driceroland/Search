@@ -1138,16 +1138,25 @@ struct ContentView: View {
     /// own whenever a tab has nowhere to be yet.
     @ViewBuilder
     private var field: some View {
-        // SplitStage owns the field whenever Split View is enabled, including
-        // an ordinary tab that is not currently paired. Drawing it here too
-        // leaves two offset address fields on a blank tab.
+        // SplitStage draws fields within their panes. Draw window-centred
+        // fields here instead, with one owner for the keyboard.
         if browser.fieldOnWindow || browser.fieldOverPeek {
             // Settings › The field in the middle of the window: over the
             // whole window, as Arc's, in place of the page's (idea 753).
             // And over a peek, whose panel covers the pane's field. It
             // keeps the place the setting gives it (see fieldOverPeek).
             Omnibox(browser: browser, over: true, high: browser.prefs.fieldOnWindow)
+        } else if browser.prefs.splitView, browser.blankFieldOnWindow {
+            // Keep the blank page's tiles with its field and use the page's
+            // vertical room, with the full window's width.
+            ZStack {
+                HomeGrid(browser: browser)
+                Omnibox(browser: browser, over: false, fitted: true, tab: browser.activeID)
+            }
+            .padding(.top, chrome.height)
+            .padding(.bottom, farGap)
         } else if !browser.prefs.splitView {
+            let column = sidebar && !browser.blankFieldOnWindow ? columnRoom : 0
             ZStack {
                 // Keep the arrow cursor across the New Tab canvas and site tiles
                 // when leaving the address field in any direction (#2039).
@@ -1164,11 +1173,8 @@ struct ContentView: View {
                 Omnibox(browser: browser, over: !(browser.active?.isBlank ?? true),
                         high: browser.prefs.newTabFieldHigh && (browser.active?.isBlank ?? true))
             }
-            // Centred on the page, not on the window. The column of tabs
-            // is not what the field is standing over, and dimming it along
-            // with the page says otherwise.
-            .padding(.leading, sidebar && !sideOnRight ? columnRoom : 0)
-            .padding(.trailing, sidebar && sideOnRight ? columnRoom : 0)
+            .padding(.leading, sideOnRight ? 0 : column)
+            .padding(.trailing, sideOnRight ? column : 0)
         }
     }
 

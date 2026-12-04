@@ -217,11 +217,13 @@ private struct PaneLayers: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .ignoresSafeArea()
                 }
-                if tab.isBlank { HomeGrid(browser: browser) }
-                // Over a peek the window draws the field, above the panel
-                // that would cover this one (see fieldOverPeek).
-                if !(browser.fieldOnWindow && !tab.isBlank), !browser.fieldOverPeek {
-                    Omnibox(browser: browser, over: !tab.isBlank, fitted: true, tab: tab.id)
+                // The window draws its own field and, on a blank tab, the tiles
+                // under it. A second field here could take the keyboard.
+                if !browser.blankFieldOnWindow {
+                    if tab.isBlank { HomeGrid(browser: browser) }
+                    if !(browser.fieldOnWindow && !tab.isBlank), !browser.fieldOverPeek {
+                        Omnibox(browser: browser, over: !tab.isBlank, fitted: true, tab: tab.id)
+                    }
                 }
             }
 
