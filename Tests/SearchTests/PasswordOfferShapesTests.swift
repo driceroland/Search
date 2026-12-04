@@ -167,6 +167,23 @@ final class PasswordOfferShapesTests: XCTestCase {
         XCTAssertFalse(listening?.heard.contains { $0["kind"] as? String == "submit" } ?? true, "\(listening?.heard ?? [])")
     }
 
+    /// A hidden password box the page's script "types" into after you did
+    /// never takes the place of the one you typed in, there to see.
+    func testAHiddenBoxThePageTypedIntoLastIsNotOfferedOverTheOneShown() async throws {
+        let web = try await load(Self.signIn + """
+            <input id=trap type=password style="position:absolute;left:-9999px">
+            """)
+        try await page(web, """
+            typeInto('user', 'ana@example.com'); typeInto('pass', 'hunter22');
+            var trap = document.getElementById('trap');
+            trap.value = 'planted';
+            trap.dispatchEvent(new InputEvent('input', { bubbles: true }));
+            document.getElementById('go').click();
+            """)
+        let sent = try await submitted()
+        XCTAssertEqual(sent?["password"] as? String, "hunter22")
+    }
+
     /// A click long after the sign-in went away offers nothing from it.
     func testAnOldReadingIsNotOfferedByALaterClick() async throws {
         let web = try await load(Self.signIn + """

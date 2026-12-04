@@ -51,6 +51,9 @@ struct TypedPasswordBox: View {
             .padding(.vertical, 7)
         }
         .background(Palette.wash, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        // Dots again whenever the box goes away (Settings closed, another
+        // page picked): it never comes back showing a password in clear.
+        .onDisappear { shown = false }
     }
 
     /// No proof asked either way: see above. The caret stays in the box.

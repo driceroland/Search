@@ -1203,7 +1203,10 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         var both = pair();
         // The one last typed in goes with its own name, not a sign-up
         // form's above it; and with its password showing, too.
-        if (lastTyped && lastTyped.isConnected && (!both || lastTyped !== both.pass)) both = typedPair() || both;
+        // A box out of sight never wins over one there to see: nobody types
+        // into a hidden box, so one "typed" last is the page's own doing. It
+        // is read only once nothing is left to see (the page hid the form).
+        if (lastTyped && lastTyped.isConnected && (!both || (lastTyped !== both.pass && shown(lastTyped)))) both = typedPair() || both;
         return both;
       }
       function snapshot() {
