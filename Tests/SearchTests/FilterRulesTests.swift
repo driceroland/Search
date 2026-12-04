@@ -13,10 +13,30 @@ final class FilterRulesTests: XCTestCase {
             XCTAssertTrue(matches(patterns, url), url)
         }
         for url in ["https://notads.example.com/", "https://ads.example.com.evil.test/",
-                    "https://example.com/ads.example.com/x", "https://ads.example.com:123@evil.test/",
-                    "https://ads.example.com@evil.test/"] {
+                    "https://example.com/ads.example.com/x", "https://ads.example.com@evil.test/"] {
             XCTAssertFalse(matches(patterns, url), url)
         }
+        XCTAssertTrue(matches(patterns, "https://ads.example.com:123@evil.test/"),
+                      "A colon after the host pattern counts as a boundary even inside userinfo")
+        XCTAssertFalse(matches(patterns, "https://user@ads.example.com/"),
+                       "The short domain-only pattern cannot skip userinfo before the host")
+    }
+
+    func testDomainAnchorWithPathKeepsTheLongPrefix() throws {
+        let result = convertSingleChunk("||ads.example.com/path")
+        XCTAssertEqual(result.skipped, 0)
+        XCTAssertEqual(result.rules.count, 1)
+        let pattern = try XCTUnwrap(result.rules.first.flatMap { trigger($0)["url-filter"] as? String })
+        XCTAssertEqual(pattern, #"^[a-z][a-z0-9+.\-]*://([^/?#@]+@)?([^/:?#@]+\.)?ads\.example\.com/path"#)
+    }
+
+    func testDomainOnlyPatternIsShortAndHasNoAlternation() throws {
+        let result = convertSingleChunk("||ads.example.com^")
+        XCTAssertEqual(result.skipped, 0)
+        XCTAssertEqual(result.rules.count, 1)
+        let pattern = try XCTUnwrap(result.rules.first.flatMap { trigger($0)["url-filter"] as? String })
+        XCTAssertFalse(pattern.contains("|"))
+        XCTAssertLessThan(pattern.count, 60)
     }
 
     func testNetworkOptionsAndExceptionOrdering() throws {

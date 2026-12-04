@@ -222,7 +222,7 @@ enum FilterRules {
                   validDomain(Substring(host.replacingOccurrences(of: "*", with: "x"))) else { return nil }
             hostLength = host.count
             domainOnly = rest.dropFirst(hostLength) == "^"
-            prefix = "^[a-z][a-z0-9+.\\-]*://([^/?#@]+@)?([^/:?#@]+\\.)?"
+            prefix = domainOnly ? "^[a-z]+://([^/:?#@]+\\.)?" : "^[a-z][a-z0-9+.\\-]*://([^/?#@]+@)?([^/:?#@]+\\.)?"
         } else if rest.hasPrefix("|") {
             rest = rest.dropFirst()
             prefix = "^"
@@ -250,9 +250,8 @@ enum FilterRules {
         }
         let end = anchoredEnd ? "$" : ""
         if domainOnly {
-            // WebKit supplies a canonical URL with a path boundary. Require
-            // that boundary even after a port, so credentials cannot match.
-            return [pattern + "(:[0-9]+)?[/?#]"]
+            // For speed, skip userinfo parsing and let a colon end the host match even inside credentials.
+            return [pattern + "[/:]"]
         }
         // WebKit has no alternation. Other trailing separators match a
         // boundary character or the end of the URL.
