@@ -148,7 +148,7 @@ enum Web {
         Store.settings.bool(forKey: Preferences.waitsKey) ? .all : .audio
     }
 
-    /// Every page view there is, for the bench.
+    /// Every live page view, for preferences that apply across windows and for the bench.
     @MainActor static let pages = NSHashTable<PageView>.weakObjects()
 
     /// Closes a view's page now, as freeing the view would. The name is
@@ -2029,16 +2029,18 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     func pickingEnded() { onPickEnd?(self) }
     func pickingFailed(_ reason: String) { onPickTrouble?(self, reason) }
 
-    /// Called from the page, a few dozen times a second at most — the script
-    /// already waits for a frame before it says anything.
+    /// Called from the page at most ten times a second during scrolling.
     func scrolled(to y: Double, of ceiling: Double, screens: Double? = nil) {
-        if let screens { self.screens = (max(1, screens) * 10).rounded() / 10 }
-        // In hundredths, and only when that changes. The page reports once a
-        // frame while it scrolls — 120 times a second on a 120 Hz screen — and
-        // each new value had the window redraw the tab's fill, a third of a
-        // core on the thread WebKit needs to put the scrolled page on screen.
+        if let screens { measured(screens: screens) }
+        // In hundredths, and only when that changes, so a small movement
+        // doesn't redraw the fill.
         let fraction = ceiling > 0 ? (min(1, max(0, y / ceiling)) * 100).rounded() / 100 : 0
         if fraction != reading { reading = fraction }
+    }
+
+    /// How many screens tall the page is, for the tab switcher.
+    func measured(screens: Double) {
+        self.screens = (max(1, screens) * 10).rounded() / 10
     }
 
     func go(to url: URL) {
@@ -4736,6 +4738,15 @@ final class PointerGate: NSResponder {
 final class ScrollRelay: NSObject, WKScriptMessageHandler {
     static let name = "officeScroll"
 
+    // Installed when the first page reports. Little windows and peeks
+    // have their own views, so follow the shared setting across all pages.
+    @MainActor private static let readingChanges = Shared.prefs.$showsReading
+        .removeDuplicates()
+        .dropFirst()
+        .sink { on in
+            for page in Web.pages.allObjects { page.evaluateInSearch(setReading(on)) }
+        }
+
     weak var tab: Tab?
 
     func userContentController(
@@ -4747,38 +4758,85 @@ final class ScrollRelay: NSObject, WKScriptMessageHandler {
             MainActor.assumeIsolated { tab?.built?.answer(free: side == "free") }
             return
         }
-        guard let y = body["y"] as? Double,
-              let ceiling = body["max"] as? Double
-        else { return }
-        let screens = body["screens"] as? Double
-        MainActor.assumeIsolated { tab?.scrolled(to: y, of: ceiling, screens: screens) }
+        MainActor.assumeIsolated {
+            _ = ScrollRelay.readingChanges
+            let reading = Shared.prefs.showsReading
+            let screens = body["screens"] as? Double
+            if reading, let y = body["y"] as? Double, let ceiling = body["max"] as? Double {
+                tab?.scrolled(to: y, of: ceiling, screens: screens)
+            } else if let screens {
+                tab?.measured(screens: screens)
+            }
+            // A page restored from WebKit's back/forward cache can have missed
+            // a change to the setting while it was away.
+            if body["ready"] as? Bool == true, reading {
+                message.webView?.evaluateInSearch(ScrollRelay.setReading(true))
+            }
+        }
     }
 
-    /// Reports passively, and at most ten times a second while the page
-    /// scrolls, with the last place always told once it stops. Once a
-    /// frame, it woke the page's script, read the page's height (a layout,
-    /// on a page that had just changed) and sent a message to the app's
-    /// main thread 60 to 120 times a second for a fill that moves in
-    /// hundredths and eases over 0.15 s anyway, and is off unless asked for.
+    private static func setReading(_ on: Bool) -> String {
+        "window.__officeScrollReading?.(\(on));"
+    }
+
+    /// Page height is useful to the switcher even with the reading fill off.
+    /// Only the fill needs a scroll listener. Its reports can force layout
+    /// and wake the app's main thread, so keep them at ten per second at
+    /// most and always report the last place once scrolling stops.
     static let script = """
     (function () {
-      var waiting = false, last = 0;
-      function tell() {
-        var root = document.documentElement;
-        var y = window.scrollY || root.scrollTop || 0;
-        var ceiling = Math.max(1, (root.scrollHeight || 0) - window.innerHeight);
-        var screens = (root.scrollHeight || 0) / Math.max(1, window.innerHeight);
-        window.webkit.messageHandlers.\(name).postMessage({ y: y, max: ceiling, screens: screens });
+      var listening = false, timer = null, frame = null, last = 0, lastSize = -1;
+      var relay = window.webkit.messageHandlers.\(name);
+      function height() { return document.documentElement.scrollHeight || 0; }
+      function screens(height) { return height / Math.max(1, window.innerHeight); }
+      function measure(ready) {
+        var size = screens(height());
+        var rounded = Math.round(Math.max(1, size) * 10);
+        if (!ready && rounded === lastSize) return;
+        lastSize = rounded;
+        relay.postMessage({ screens: size, ready: ready });
       }
-      window.addEventListener('scroll', function () {
-        if (waiting) return;
-        waiting = true;
+      function tell() {
+        var tall = height();
+        var y = window.scrollY || document.documentElement.scrollTop || 0;
+        relay.postMessage({ y: y, max: Math.max(1, tall - window.innerHeight), screens: screens(tall) });
+      }
+      function onScroll() {
+        if (timer !== null || frame !== null) return;
         var wait = Math.max(0, 100 - (Date.now() - last));
-        setTimeout(function () {
-          requestAnimationFrame(function () { waiting = false; last = Date.now(); tell(); });
+        timer = setTimeout(function () {
+          timer = null;
+          frame = requestAnimationFrame(function () {
+            frame = null;
+            last = Date.now();
+            tell();
+          });
         }, wait);
-      }, { passive: true });
-      tell();
+      }
+      function setReading(on) {
+        if (on === listening) return;
+        listening = on;
+        if (on) {
+          window.addEventListener('scroll', onScroll, { passive: true });
+          last = Date.now();
+          tell();
+        } else {
+          window.removeEventListener('scroll', onScroll);
+          if (timer !== null) clearTimeout(timer);
+          if (frame !== null) cancelAnimationFrame(frame);
+          timer = frame = null;
+        }
+      }
+      window.__officeScrollReading = setReading;
+      window.addEventListener('resize', function () { measure(false); }, { passive: true });
+      // Lazy content can grow the page without a resize of the window.
+      var sizes = new ResizeObserver(function () { measure(false); });
+      sizes.observe(document.documentElement);
+      if (document.body) sizes.observe(document.body);
+      window.addEventListener('pageshow', function (event) {
+        if (event.persisted) { setReading(false); measure(true); }
+      });
+      measure(true);
     })();
     """
 }
