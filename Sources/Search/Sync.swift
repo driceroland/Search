@@ -289,6 +289,11 @@ final class Sync: ObservableObject {
 
     // MARK: - a pass
 
+    /// A pass: the reading, decoding, encoding and writing off the main
+    /// thread, only the merge and what it changes here on it. All on the
+    /// main thread, a profile with a thousand pins froze the window for a
+    /// fifth of a second every time a pass followed a click (a space
+    /// switched, a tab moved).
     func pass() {
         guard let folder, let root, !running else { return }
         pending?.cancel()
@@ -301,45 +306,46 @@ final class Sync: ObservableObject {
             return
         }
         running = true
-        defer { running = false }
-        var seen = Set<String>()
         let prefs = Shared.prefs
-        seen.formUnion(run(scope: "app", in: root, current: { SyncSettings.items(prefs, agreed: $0) }, apply: { live in
-            SyncSettings.apply(live, to: prefs)
-        }, always: true))
-        for profile in Profiles.shared.list {
-            seen.formUnion(run(scope: Sync.scope(profile.id), in: root,
-                               current: { Sync.items(of: profile.id, base: $0) },
-                               apply: { Sync.apply($0, to: profile) }))
+        let profiles = Profiles.shared.list.map(\.id)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.running = false }
+            var seen = Set<String>()
+            seen.formUnion(await self.run(scope: "app", in: root, current: { SyncSettings.items(prefs, agreed: $0) }, apply: { live in
+                SyncSettings.apply(live, to: prefs)
+            }, always: true))
+            for id in profiles {
+                // A profile removed while the pass waited is left alone.
+                guard let profile = Profiles.shared.list.first(where: { $0.id == id }) else { continue }
+                seen.formUnion(await self.run(scope: Sync.scope(id), in: root,
+                                              current: { Sync.items(of: id, base: $0) },
+                                              apply: { Sync.apply($0, to: profile) }))
+            }
+            self.others = seen.sorted()
+            if self.problem == nil { self.lastSynced = Date() }
         }
-        others = seen.sorted()
-        if problem == nil { lastSynced = Date() }
     }
 
-    /// One scope: stamped, merged with the other Macs' files, applied, and
-    /// written. The names of the other Macs read.
-    /// `always`: apply the merged items even when they match `current` —
-    /// settings, whose `current` may stand in what was agreed for what this
-    /// Mac shows (SyncSettings.defaultChanged); applying writes only what differs.
-    private func run(scope: String, in root: URL, current: ([String: String]) -> [String: String],
-                     apply: ([String: String]) -> Void, always: Bool = false) -> [String] {
+    /// What a scope's pass reads before it merges, read off the main thread.
+    private struct Read: Sendable {
+        var made = true
+        var state: [String: SyncEntry]?
+        var theirs: [[String: SyncEntry]] = []
+        var names: [String] = []
+        var written: SyncFile?
+    }
+
+    nonisolated private static func read(folder: URL, state stateURL: URL, own: URL, scope: String, device: String) -> Read {
         let files = FileManager.default
-        let folder = root.appendingPathComponent(scope, isDirectory: true)
+        var out = Read()
         do {
             try files.createDirectory(at: folder, withIntermediateDirectories: true)
         } catch {
-            problem = "Search can\u{2019}t write in that folder"
-            return []
+            out.made = false
+            return out
         }
-        problem = nil
-        watch(folder, scope: scope)
-        let stateURL = Sync.stateFile(scope)
-        let state = (try? Data(contentsOf: stateURL)).flatMap { try? JSONDecoder().decode([String: SyncEntry].self, from: $0) }
-        let base = state ?? [:]
-        let now = Date().timeIntervalSince1970
-        var theirs: [[String: SyncEntry]] = []
-        var names: [String] = []
-        let own = folder.appendingPathComponent(device + ".json")
+        out.state = (try? Data(contentsOf: stateURL)).flatMap { try? JSONDecoder().decode([String: SyncEntry].self, from: $0) }
         for url in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
             let name = url.lastPathComponent
             // iCloud Drive keeps a file it has let go of as ".<name>.icloud",
@@ -358,28 +364,59 @@ final class Sync: ObservableObject {
             guard let data = try? Data(contentsOf: url), data.count < 32 << 20,
                   let file = SyncMerge.decode(data, scope: scope), file.device != device
             else { continue }
-            theirs.append(file.items)
-            names.append(file.name ?? "Another Mac")
+            out.theirs.append(file.items)
+            out.names.append(file.name ?? "Another Mac")
         }
+        out.written = (try? Data(contentsOf: own)).flatMap { SyncMerge.decode($0, scope: scope) }
+        return out
+    }
+
+    /// One scope: stamped, merged with the other Macs' files, applied, and
+    /// written. The names of the other Macs read.
+    /// `always`: apply the merged items even when they match `current` —
+    /// settings, whose `current` may stand in what was agreed for what this
+    /// Mac shows (SyncSettings.defaultChanged); applying writes only what differs.
+    private func run(scope: String, in root: URL, current: ([String: String]) -> [String: String],
+                     apply: ([String: String]) -> Void, always: Bool = false) async -> [String] {
+        let folder = root.appendingPathComponent(scope, isDirectory: true)
+        let stateURL = Sync.stateFile(scope)
+        let device = self.device
+        let own = folder.appendingPathComponent(device + ".json")
+        let got = await Task.detached(priority: .utility) {
+            Sync.read(folder: folder, state: stateURL, own: own, scope: scope, device: device)
+        }.value
+        guard got.made else {
+            problem = "Search can\u{2019}t write in that folder"
+            return []
+        }
+        problem = nil
+        watch(folder, scope: scope)
+        let base = got.state ?? [:]
+        let now = Date().timeIntervalSince1970
 
         // A Mac joining a folder other Macs already use takes what they
         // agreed where both have something; the first Mac there sets it.
         let here = current(SyncMerge.live(base))
-        let merged = SyncMerge.pass(current: here, base: state, theirs: theirs, device: device, now: now,
+        let merged = SyncMerge.pass(current: here, base: got.state, theirs: got.theirs, device: device, now: now,
                                     understood: SyncItems.understood)
         let live = SyncMerge.live(merged)
         if live != here || always { apply(live) }
-        if merged != base, let data = try? JSONEncoder().encode(merged) {
-            try? files.createDirectory(at: stateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: stateURL, options: .atomic)
-        }
         // This Mac's file, only when it says something new.
-        let written = (try? Data(contentsOf: own)).flatMap { SyncMerge.decode($0, scope: scope) }
-        if written?.items != merged || written?.name != Sync.macName {
-            let file = SyncFile(format: SyncMerge.format, device: device, name: Sync.macName, scope: scope, written: now, items: merged)
-            if let data = SyncMerge.encode(file) { try? data.write(to: own, options: .atomic) }
-        }
-        return names
+        let name = Sync.macName
+        let newFile = got.written?.items != merged || got.written?.name != name
+        let changed = merged != base
+        guard changed || newFile else { return got.names }
+        await Task.detached(priority: .utility) {
+            if changed, let data = try? JSONEncoder().encode(merged) {
+                try? FileManager.default.createDirectory(at: stateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? data.write(to: stateURL, options: .atomic)
+            }
+            if newFile {
+                let file = SyncFile(format: SyncMerge.format, device: device, name: name, scope: scope, written: now, items: merged)
+                if let data = SyncMerge.encode(file) { try? data.write(to: own, options: .atomic) }
+            }
+        }.value
+        return got.names
     }
 
     /// A file of another Mac arriving or changing: a pass soon.
