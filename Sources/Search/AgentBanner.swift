@@ -118,13 +118,16 @@ private struct AgentStatusFace: View {
     private var card: some View {
         HStack(spacing: 8) {
             // The icon goes first when the column is too narrow for both:
-            // the name is what must be read whole.
+            // the name is what must be read whole. Narrower still, as the
+            // column goes down to Metrics.sideMin, the icon stands for it
+            // alone rather than a cut name; the name is in the card's help.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
                     mark.font(.system(size: 12))
                     words
                 }
                 words
+                mark.font(.system(size: 12))
             }
             Spacer(minLength: 0)
             stop
