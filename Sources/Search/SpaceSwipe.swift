@@ -57,6 +57,20 @@ final class SpaceSwipe {
     private var fingersDown = false
     /// The space on its way in, to be taken a moment after its rows stop.
     private var landing: DispatchWorkItem?
+    /// How far the stroke has gone toward the card for a new space (arm),
+    /// shown or not.
+    private var pulled: CGFloat?
+    /// When this stroke began heading for the card, for how long it has.
+    private var headed: CFTimeInterval?
+    /// The ring is up for this stroke: it was slow enough to mean it.
+    private var ringUp = false
+    /// A look again, for fingers that slowed and then held still.
+    private var ringCheck: DispatchWorkItem?
+
+    /// How long a stroke heads for the card before its ring comes, and
+    /// how slow it is going then. A quick stroke only flashed it.
+    static let ringWait: CFTimeInterval = 0.2
+    static let ringSpeed: CGFloat = 500
 
     /// Not quite in place: drawn in place, the map still showing (land).
     static let hair: CGFloat = 0.001
@@ -200,6 +214,11 @@ final class SpaceSwipe {
     /// How many times `enough` a stroke takes to bring the card for a new
     /// space: twice past the last of several, three times past the only one.
     static func toCard(alone: Bool) -> CGFloat { alone ? 3 : 2 }
+
+    /// How far a stroke toward the card has to go, in the fingers' points.
+    static func cardTravel(for browser: Browser) -> CGFloat {
+        toCard(alone: browser.spaces.count == 1) * enough(for: browser)
+    }
 
     /// With profiles in one window, past this window's first space or its
     /// last: the space of the profile that comes before or after.
@@ -649,6 +668,76 @@ final class SpaceSwipe {
         early = Date() <= resting.addingTimeInterval(SpaceSwipe.back - SpaceSwipe.rest)
         ignoring = false
         tracking = true
+        dropRing()
+    }
+
+    /// The ring gone, and the stroke's count of it started again.
+    private func dropRing() {
+        pulled = nil
+        headed = nil
+        ringUp = false
+        ringCheck?.cancel()
+        ringCheck = nil
+        browser?.cardPull.value = nil
+    }
+
+    /// The fingers mean it: headed for the card a moment, and going slowly
+    /// now, or not moving at all.
+    private func deliberate() -> Bool {
+        guard let headed else { return false }
+        let now = CACurrentMediaTime()
+        guard now - headed >= SpaceSwipe.ringWait else { return false }
+        guard let last = trail.last, now - last.at < 0.05 else { return true }
+        return abs(fingerSpeed()) < SpaceSwipe.ringSpeed
+    }
+
+    /// The ring toward the card for a new space (CardRing): how far the
+    /// stroke has gone of the way that brings it, from the very number
+    /// ended() decides by, so the ring, its fill and the tap can't disagree
+    /// with what letting go does. Closed, the trackpad taps once, as a
+    /// dragged tab does crossing into place; turned back and closed again,
+    /// it taps again.
+    private func arm(_ browser: Browser) {
+        let travel = gathered.width
+        let pull: CGFloat? = toCard(travel, in: browser)
+            ? min(1, abs(travel) / SpaceSwipe.cardTravel(for: browser)) : nil
+        let was = pulled
+        pulled = pull
+        // The firmer of the Mac's taps, the one a force click's second
+        // level gives: the light one was lost under a moving stroke. It
+        // taps whether the ring is up or not.
+        if pull == 1, (was ?? 0) < 1 {
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        }
+        if pull == nil {
+            headed = nil
+            ringCheck?.cancel()
+        } else if headed == nil {
+            headed = CACurrentMediaTime()
+            lookAgain()
+        }
+        // Only for a stroke slow enough to mean it: a quick one brought the
+        // ring in and out of focus in a blink, a smudge and nothing more.
+        // Once up, it stays for the stroke, turned back and on again.
+        if !ringUp, pull != nil, deliberate() { ringUp = true }
+        let shown = ringUp ? pull : nil
+        if browser.cardPull.value != shown { browser.cardPull.value = shown }
+    }
+
+    /// Looks again in a moment while the ring isn't up, as fingers held
+    /// still send nothing to look by.
+    private func lookAgain() {
+        ringCheck?.cancel()
+        let check = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.tracking, !self.ringUp, self.headed != nil, let browser = self.browser else { return }
+                self.arm(browser)
+                if !self.ringUp { self.lookAgain() }
+            }
+        }
+        ringCheck = check
+        let wait = headed.map { max(0.03, SpaceSwipe.ringWait - (CACurrentMediaTime() - $0)) } ?? 0.05
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait + 0.01, execute: check)
     }
 
     /// True while the gesture is this one's to take. The spaces lie
@@ -690,6 +779,7 @@ final class SpaceSwipe {
             base = browser.spaceSwipe == 0 ? 0 : browser.spaceSwipe - resisted(gathered.width, in: browser)
         }
         browser.spaceSwipe = base + resisted(gathered.width, in: browser)
+        arm(browser)
         let now = CACurrentMediaTime()
         trail.append((now, browser.spaceSwipe))
         trail.removeAll { now - $0.at > 0.08 }
@@ -713,6 +803,7 @@ final class SpaceSwipe {
         let held = holding
         tracking = false
         holding = false
+        dropRing()
         guard let browser, axis == .across, held else { return }
         let travel = gathered.width
         let speed = fingerSpeed()
@@ -724,7 +815,7 @@ final class SpaceSwipe {
         // The card for a new space takes a longer stroke, and no flick;
         // longer still past the only space (furthest).
         let far = toCard(travel, in: browser)
-            ? abs(travel) >= SpaceSwipe.toCard(alone: browser.spaces.count == 1) * SpaceSwipe.enough(for: browser)
+            ? abs(travel) >= SpaceSwipe.cardTravel(for: browser)
             : abs(travel) >= SpaceSwipe.enough(for: browser) || flick
         // Fingers to the left, or up, bring what is next.
         let target = cancelled || !far ? here : here + (travel < 0 ? 1 : -1)
@@ -835,6 +926,9 @@ struct NewSpaceCard: View {
     @State private var shared = true
     @State private var hovering = false
     @FocusState private var typing: Bool
+    /// Its parts drawn: once the card has landed and is the one on screen
+    /// (#1757), never while the fingers are still bringing it.
+    @State private var shown = false
 
     private var saying: String {
         shared ? "Signed in wherever your other spaces are." : "Its own cookies and sign-ins, starting from none."
@@ -846,18 +940,24 @@ struct NewSpaceCard: View {
                 // The bar's row: the icon, the name, the sign-ins, and on its way.
                 HStack(spacing: 8) {
                     pick(size: 13, box: CGSize(width: 28, height: 26))
+                        .modifier(CardPiece(shown: shown, step: 0))
                     field
                         .frame(width: 170)
+                        .modifier(CardPiece(shown: shown, step: 1))
                     Segmented(options: [(true, "Signed in"), (false, "Signed out")], selection: $shared)
                         .fixedSize()
                         .help(saying)
+                        .modifier(CardPiece(shown: shown, step: 2))
                     Pill("Cancel") { cancel() }
+                        .modifier(CardPiece(shown: shown, step: 3))
                     Pill("Create", filled: true) { create() }
+                        .modifier(CardPiece(shown: shown, step: 3))
                 }
                 .frame(height: Metrics.strip)
             } else {
                 VStack(spacing: 12) {
                     pick(size: 20, box: CGSize(width: 44, height: 40))
+                        .modifier(CardPiece(shown: shown, step: 0))
                     VStack(spacing: 4) {
                         Text("New space")
                             .font(.system(size: 13, weight: .semibold))
@@ -867,7 +967,9 @@ struct NewSpaceCard: View {
                             .foregroundStyle(Palette.muted)
                             .multilineTextAlignment(.center)
                     }
+                    .modifier(CardPiece(shown: shown, step: 1))
                     field
+                        .modifier(CardPiece(shown: shown, step: 2))
                     // Most people want Google and the rest to know them here too;
                     // some want a clean slate.
                     VStack(spacing: 6) {
@@ -878,10 +980,12 @@ struct NewSpaceCard: View {
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    .modifier(CardPiece(shown: shown, step: 3))
                     HStack(spacing: 8) {
                         Pill("Cancel") { cancel() }
                         Pill("Create", filled: true) { create() }
                     }
+                    .modifier(CardPiece(shown: shown, step: 4))
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity)
@@ -890,8 +994,22 @@ struct NewSpaceCard: View {
         .onAppear {
             icon = browser.freeIcon
             DispatchQueue.main.async { typing = true }
+            if browser.makingSpace { reveal() }
+        }
+        // Nothing of it while the fingers bring it; its parts come in once
+        // it lands, and go with it.
+        .onChange(of: browser.makingSpace) { _, now in
+            if now { reveal() } else { shown = false }
         }
         .onExitCommand(perform: cancel)
+    }
+
+    private func reveal() {
+        guard !shown else { return }
+        DispatchQueue.main.async {
+            shown = true
+            typing = true
+        }
     }
 
     /// The space's icon, and a click on it for the others: they aren't all
@@ -963,6 +1081,89 @@ struct NewSpaceCard: View {
         browser.cancelSpaceCreation()
         let back = browser.spaces.firstIndex { $0.id == browser.spaceID } ?? 0
         SpaceSwipe.shared.slide(browser, to: back, from: browser.spaces.count)
+    }
+}
+
+/// How far a stroke toward the card for a new space has gone, 0 to 1 (1:
+/// letting go brings it), or nil while no stroke heads there. Kept apart,
+/// as the swipe's offset is, so only the ring draws again at each event.
+final class CardPull: ObservableObject {
+    @Published var value: CGFloat?
+}
+
+/// The ring a stroke toward the card for a new space brings in at the
+/// column's edge, as a sideways swipe brings its disc in at the page's
+/// (Stage.swift's Disc): a + on white, a line of ink winding round it as
+/// the fingers go and unwinding as they turn back. Closed where letting go
+/// brings the card, it fills, the + turned to white on ink, as the
+/// trackpad taps (SpaceSwipe.arm).
+struct CardRing: View {
+    @ObservedObject var pull: CardPull
+    /// The edge the card comes in from.
+    var edge: Alignment = .trailing
+
+    var body: some View {
+        ZStack {
+            if let grown = pull.value {
+                let armed = grown >= 1
+                ZStack {
+                    Circle()
+                        .fill(armed ? Palette.ink : Palette.ground)
+                    Circle()
+                        .strokeBorder(Palette.hairline, lineWidth: 1)
+                    // Following the fingers, with no animation between: a
+                    // spring reads as lag on a quick stroke.
+                    Circle()
+                        .trim(from: 0, to: grown)
+                        .stroke(Palette.ink, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .padding(0.75)
+                    Image(systemName: "plus")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(armed ? Palette.ground : Palette.ink.opacity(0.4 + 0.6 * grown))
+                }
+                .frame(width: 40, height: 40)
+                .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+                .scaleEffect(Motion.reduced ? 1 : armed ? 1.06 : 0.86 + 0.14 * grown)
+                .animation(Motion.timed(.easeOut(duration: 0.16)), value: armed)
+                // Out of focus as it goes, smaller and clear, as the Saved
+                // line; with Reduce Motion it only fades.
+                .transition(Motion.reduced ? .opacity
+                            : .modifier(active: RingFocus(blur: 6, scale: 0.85, opacity: 0),
+                                        identity: RingFocus(blur: 0, scale: 1, opacity: 1)))
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge)
+        .allowsHitTesting(false)
+        .animation(Motion.timed(.easeOut(duration: 0.26)), value: pull.value == nil)
+    }
+}
+
+private struct RingFocus: ViewModifier {
+    let blur: CGFloat
+    let scale: CGFloat
+    let opacity: Double
+
+    func body(content: Content) -> some View {
+        content.blur(radius: blur).scaleEffect(scale).opacity(opacity)
+    }
+}
+
+/// A part of the card for a new space coming in once the stroke has
+/// brought it, each a beat after the one above, out of focus to sharp; with
+/// nothing drawn while the fingers are still on the way.
+private struct CardPiece: ViewModifier {
+    let shown: Bool
+    let step: Int
+
+    func body(content: Content) -> some View {
+        content
+            .blur(radius: shown ? 0 : 4)
+            .scaleEffect(shown ? 1 : 0.94)
+            .offset(y: shown ? 0 : 6)
+            .opacity(shown ? 1 : 0)
+            .animation(shown ? Motion.settle?.delay(Double(step) * 0.05) : nil, value: shown)
     }
 }
 

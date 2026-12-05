@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- A two-finger swipe in the column past the last space toward the card for a new one shows how far it has to go: a ring with a + at the column's edge, winding round as the fingers go and unwinding as they turn back, filled where letting go brings the card, as the trackpad taps once. It comes for a stroke made slowly enough to mean it, so a quick swipe doesn't flash it, and the tap comes either way. The stroke is as long as before. Once the card lands, its icon, title, field, sign-in choice and buttons come in one after another rather than all at once; with Reduce Motion the ring only fades and the card's parts are there at once. `python3 Tests/space_swipe_alone.py` ([#1757](https://github.com/driceroland/Search/issues/1757))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
