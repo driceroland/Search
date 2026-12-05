@@ -52,6 +52,32 @@ final class MenuImagesTests: XCTestCase {
         XCTAssertTrue(body.contains("item.showImageAlways()"))
     }
 
+    /// Every icon a space can wear is a symbol this Mac draws, named, and
+    /// the Icon menu shows each one's picture beside its name, the space's
+    /// own ticked. Every place that picks a space's icon goes through this
+    /// menu (the space menu's Icon, a panel's icon in the spread); the new
+    /// space's sheet draws the same list as a grid of the symbols.
+    func testEachIconChoiceIsADrawnSymbol() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        XCTAssertEqual(Spaces.icons.count, Spaces.iconNames.count, "a name for every icon")
+        XCTAssertEqual(Set(Spaces.icons).count, Spaces.icons.count, "no icon twice")
+        for symbol in Spaces.icons {
+            XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), "\(symbol) is a symbol")
+        }
+
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let space = Space(id: UUID(), name: "Picked", colour: 0, icon: "leaf")
+        let menu = SpaceMenu.icons(for: space, in: browser)
+        XCTAssertEqual(menu.items.map(\.title), Spaces.iconNames)
+        for item in menu.items {
+            XCTAssertNotNil(item.image, "\(item.title) has its picture")
+            XCTAssertTrue(item.drawsImage, "\(item.title): its picture is drawn")
+        }
+        XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["Nature"], "the space's own icon ticked")
+    }
+
     func testAnItemAsksForItsImage() {
         let item = NSMenuItem(title: "x", action: nil, keyEquivalent: "")
         XCTAssertFalse(item.drawsImage, "no image, nothing drawn")
