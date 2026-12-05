@@ -1003,6 +1003,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// A private tab's own Always Allow: only for as long as the tab, never
     /// written anywhere, as its Keep This Site Awake.
     var popupSites: Set<String> = []
+    /// A private tab's own Always allow to open an app (AppSites.swift):
+    /// only for as long as the tab, never written anywhere.
+    var appSites: [String: Set<String>] = [:]
     /// Translate Page (Translate.swift): what the sign beside the title
     /// shows, the run while there is one, the frames that said they're
     /// there, a private tab's own Always Translate, and the page a tab put
