@@ -21,9 +21,10 @@ import WebKit
 // Shared by every profile, on purpose: the settings, the extensions (one
 // WKWebExtensionController for the app; one per profile would run each
 // extension's worker once per profile), the passwords in the keychain (as
-// Safari's profiles share theirs), the downloads list, and the icons of
-// sites. Where downloads land can differ: each profile but Personal may have
-// a folder of its own (Settings › General › Save to). Never synced anywhere.
+// Safari's profiles share theirs), and the icons of sites. Each has its own
+// downloads list and downloads button (Loot.of, Fetches.gauge), and each but
+// Personal may have a folder of its own for them (Settings › General › Save
+// to). Never synced anywhere.
 
 struct Profile: Codable, Identifiable, Equatable {
     var id: UUID
@@ -228,7 +229,8 @@ final class Profiles: ObservableObject {
         for name in ["history-\(id.uuidString).json", "bookmarks-\(id.uuidString).json"] {
             Disk.remove(Store.file(name))
         }
-        Shared.forgetDownloadAddresses()
+        Shared.forgetDownloadAddresses(of: id)
+        Loot.forget(profile: id)
         Store.settings.removeObject(forKey: "space.current.\(id.uuidString)")
         list.removeAll { $0.id == id }
         write()

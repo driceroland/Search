@@ -39,8 +39,8 @@ final class Screenshots: ObservableObject {
     /// Read again shortly after a change: the system writes a screenshot
     /// under a hidden name first and renames it.
     private var pending = false
-    /// Where a new one goes; Shared.loot in the app.
-    var add: (Keep) -> Void = { Shared.loot.add($0) }
+    /// Where a new one goes; in the app, the list of the front window's profile.
+    var add: (Keep) -> Void = { Loot.of(Browsers.front?.profileID ?? Profile.personalID).add($0) }
 
     /// Each start, so one overtaken by a later one does nothing.
     private var generation = 0

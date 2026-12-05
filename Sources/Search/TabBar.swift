@@ -287,7 +287,7 @@ struct TabBar: View {
                         // A newer Search waiting (UpdateNotice).
                         UpdateNoticePill(prefs: browser.prefs)
                         // Only while a download is running, and a moment after.
-                        FetchDoor(browser: browser, fetches: browser.fetches)
+                        FetchDoor(browser: browser, gauge: browser.gauge)
                         ExtensionSlot(browser: browser, puzzle: !browser.prefs.hidesExtensionsDoor)
                         if !browser.prefs.navigationLeft, browser.prefs.helmDoors > 0 {
                             Helm(browser: browser).padding(.trailing, 8)
