@@ -396,6 +396,8 @@ final class HostPipe: @unchecked Sendable {
             }
         }
         do { try process.run() } catch {
+            // Its reader let go too, so nothing keeps our ends open.
+            output.fileHandleForReading.readabilityHandler = nil
             closeChildEnds()
             throw error
         }
