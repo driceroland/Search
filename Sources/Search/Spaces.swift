@@ -468,6 +468,10 @@ extension Browser {
         showsSpaces && !makingSpace ? washSpace.look : nil
     }
 
+    /// A space painted Bold, as Arc paints one: every part of the window on
+    /// its colour takes the light ink and tiles (Greys.bold), not just the column.
+    var boldGround: Bool { wash != nil && washStrength == .bold && !glassy }
+
     /// How strongly the wash is drawn: the space on screen's strength.
     var washStrength: SpaceStrength { wash == nil ? .subtle : washSpace.washStrength }
 
@@ -1133,6 +1137,7 @@ struct SpaceWash: View {
             case nil:
                 EmptyView()
             }
+            WindowGrain()
         }
         .allowsHitTesting(false)
         .animation(Motion.quick, value: look)
@@ -1278,10 +1283,42 @@ struct SpaceButtons: View {
         if SpaceButtons.count(for: browser) > 0 {
             let layout = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
             let numbers = browser.spaceShortcutNumbers
-            layout {
-                ForEach(Array(browser.spaces.enumerated()), id: \.element.id) { index, space in
-                    SpaceButton(browser: browser, space: space, index: index, current: space.id == (browser.spaceHeading ?? browser.spaceID),
-                                squeezes: squeezes, number: numbers[space.id])
+            let current = browser.spaceHeading ?? browser.spaceID
+            if vertical || !browser.prefs.arcLook {
+                layout {
+                    ForEach(Array(browser.spaces.enumerated()), id: \.element.id) { index, space in
+                        SpaceButton(browser: browser, space: space, index: index, current: space.id == current,
+                                    squeezes: squeezes, number: numbers[space.id])
+                    }
+                }
+            } else {
+                // As Arc's foot: every space's icon while the row has room
+                // for them; narrower, the others fall to dots and only the
+                // one you're in keeps its icon (a dot shows its icon under
+                // the pointer).
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 2) {
+                        ForEach(Array(browser.spaces.enumerated()), id: \.element.id) { index, space in
+                            SpaceButton(browser: browser, space: space, index: index, current: space.id == current,
+                                        number: numbers[space.id])
+                        }
+                    }
+                    HStack(spacing: 0) {
+                        ForEach(Array(browser.spaces.enumerated()), id: \.element.id) { index, space in
+                            SpaceButton(browser: browser, space: space, index: index, current: space.id == current,
+                                        number: numbers[space.id], dot: space.id != current)
+                        }
+                    }
+                    // Too many even as dots: the one you're in alone; the
+                    // others are a swipe, ⌃-number or the right click away.
+                    HStack(spacing: 0) {
+                        ForEach(Array(browser.spaces.enumerated()), id: \.element.id) { index, space in
+                            if space.id == current {
+                                SpaceButton(browser: browser, space: space, index: index, current: true,
+                                            number: numbers[space.id])
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1297,27 +1334,62 @@ private struct SpaceButton: View {
     var squeezes = false
     /// Its ⌃ number, while the spaces' key is held (idea 1451).
     var number: Int? = nil
+    /// Drawn as a dot, the row being too narrow for every icon.
+    var dot = false
     @State private var hovering = false
 
     var body: some View {
+        if dot { dotted } else { full }
+    }
+
+    private var dotted: some View {
+        Button { browser.goToSpace(space.id) } label: {
+            ZStack {
+                if hovering || number != nil {
+                    Group {
+                        if let number { TabShortcutNumber(number: number, space: true) }
+                        else { Image(systemName: space.symbol).font(.system(size: 11, weight: .medium)) }
+                    }
+                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+                } else {
+                    Circle().frame(width: 5, height: 5).transition(.scale(scale: 0.4).combined(with: .opacity))
+                }
+            }
+            .foregroundStyle(greys.bold ? Color.white.opacity(hovering ? 1 : 0.6) : (hovering ? Palette.ink.opacity(0.7) : greys.muted))
+            // Narrow, so six or seven spaces fit beside the tools in a
+            // column at its narrowest without the row running off its edge.
+            .frame(width: 13, height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Pressed())
+        .onHover { hovering = $0 }
+        .animation(Motion.quick, value: hovering)
+        .help(space.name)
+        .accessibilityLabel(space.name)
+        .overlay(SpaceRightClick { SpaceMenu.show(for: browser) })
+    }
+
+    private var full: some View {
         Button {
-            if current { SpaceMenu.show(for: browser) } else { browser.goToSpace(space.id) }
+            // With ArcLook the menu is the right click's alone, as Arc's is;
+            // without, a click on the space you're in still opens it.
+            if !current { browser.goToSpace(space.id) } else if !browser.prefs.arcLook { SpaceMenu.show(for: browser) }
         } label: {
             ZStack {
                 if let number {
                     TabShortcutNumber(number: number, space: true)
                 } else {
                     Image(systemName: space.symbol)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: ArcLook.doorSymbol, weight: .medium))
                 }
             }
             // Its colour only while it's the one on screen: the others
             // all grey alike, coloured or not, so a coloured space's
             // button didn't read as the one you're in.
             // Hovered and at rest as the doors beside it are (Door, idea 1034).
-            .foregroundStyle(current ? (space.tint ?? Palette.ink) : hovering ? Palette.ink.opacity(0.7) : greys.muted)
-            .opacity(current || hovering ? 1 : 0.75)
-            .frame(minWidth: squeezes ? 20 : 26, idealWidth: 26, maxWidth: 26, minHeight: 26, maxHeight: 26)
+            .foregroundStyle(current ? (greys.bold ? Color.white : (space.tint ?? Palette.ink)) : hovering ? (greys.bold ? Color.white : Palette.ink.opacity(0.7)) : (greys.bold ? Color.black.opacity(0.55) : greys.muted))
+            .opacity(current || hovering || greys.bold ? 1 : 0.75)
+            .frame(minWidth: squeezes ? (ArcLook.on ? 16 : 20) : 26, idealWidth: 26, maxWidth: 26, minHeight: ArcLook.door, maxHeight: ArcLook.door)
             .background(
                 // The one on screen on a wash, of its colour if it has one.
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -1327,7 +1399,7 @@ private struct SpaceButton: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Pressed())
         .onHover { hovering = $0 }
         .animation(Motion.quick, value: hovering)
         .animation(Motion.quick, value: current)
@@ -1339,7 +1411,29 @@ private struct SpaceButton: View {
         }
         .accessibilityLabel(space.name)
         .accessibilityAddTraits(current ? .isSelected : [])
+        .overlay(SpaceRightClick { SpaceMenu.show(for: browser) })
     }
+}
+
+/// Takes the right button (and a control-click) and nothing else, so the
+/// button under it still has every left click: one right click, the menu,
+/// at once on the press, as a Mac's context menus come.
+struct SpaceRightClick: NSViewRepresentable {
+    let act: () -> Void
+    final class Catcher: NSView {
+        var act: () -> Void = {}
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = NSApp.currentEvent else { return nil }
+            let right = event.type == .rightMouseDown || event.type == .rightMouseUp
+                || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
+            return right ? super.hitTest(point) : nil
+        }
+        override func rightMouseDown(with event: NSEvent) { act() }
+        override func mouseDown(with event: NSEvent) { act() }
+        override func menu(for event: NSEvent) -> NSMenu? { nil }
+    }
+    func makeNSView(context: Context) -> Catcher { let v = Catcher(); v.act = act; return v }
+    func updateNSView(_ view: Catcher, context: Context) { view.act = act }
 }
 
 /// The dot's menu: the spaces, then what can be done to the one on screen.
@@ -1685,5 +1779,16 @@ struct SpaceFloatRequest {
         guard pending == id else { return false }
         pending = nil
         return true
+    }
+}
+
+/// With ArcLook, answers the press itself, before the click lands: a small
+/// give on the way down, a spring back on release. Without, a plain button.
+struct Pressed: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && ArcLook.on ? 0.88 : 1)
+            .animation(configuration.isPressed ? .easeOut(duration: 0.08) : .spring(response: 0.22, dampingFraction: 0.6),
+                       value: configuration.isPressed)
     }
 }

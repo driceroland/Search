@@ -71,7 +71,7 @@ struct Toolbar: View {
                 if ground == .own { Rectangle().fill(Palette.hairline).frame(height: 1) }
             }
         }
-        .environment(\.greys, ground == .frame ? .frame : .white)
+        .environment(\.greys, browser.boldGround && ground != .own ? .bold : ground == .frame ? .frame : .white)
     }
 }
 

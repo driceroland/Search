@@ -346,6 +346,7 @@ struct TabBar: View {
                 }
             }
         }
+        .environment(\.greys, browser.boldGround ? .bold : .white)
         // Another space's run comes in at once, not tab by tab (see SideBar).
         .transaction(value: browser.spaceID) {
             $0.animation = nil

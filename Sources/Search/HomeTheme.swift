@@ -348,6 +348,8 @@ struct HomeBackground: View {
                             .clipped()
                     }
                 }
+                // Settings › Themes › Grain, on the blank tab as on the chrome.
+                if theme != .off && !thumbnail { WindowGrain() }
             }
         }
         .allowsHitTesting(false)

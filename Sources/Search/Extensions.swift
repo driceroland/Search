@@ -2980,7 +2980,7 @@ private struct ExtensionButtons: View {
         var body: some View {
             PinGrid(cells: cells) {
                 ForEach(Array(buttons.enumerated()), id: \.element.id) { index, button in
-                    ActionButton(button: button, size: cells.indices.contains(index) ? cells[index].size : CGSize(width: 26, height: 26),
+                    ActionButton(button: button, size: cells.indices.contains(index) ? cells[index].size : CGSize(width: ArcLook.door, height: ArcLook.door),
                                  plated: plated) { extensions.press(button.id, in: browser) }
                         .background(Anchor(id: button.id, browser: browser))
                         .contextMenu { ExtensionActions(id: button.id, name: button.name, browser: browser, extensions: extensions) }
@@ -3006,7 +3006,7 @@ private struct ExtensionButtons: View {
 
         var body: some View {
             SwiftUI.Button(action: press) {
-                ExtensionIcon(button: button, size: 15)
+                ExtensionIcon(button: button, size: ArcLook.on ? 16 : 15)
                     .frame(width: size.width, height: size.height)
                     .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(ground))
                     .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))

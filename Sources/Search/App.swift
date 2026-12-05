@@ -919,10 +919,10 @@ struct ContentView: View {
     /// Not for a column hidden until the pointer reaches the edge
     /// (Settings' Hide the column…): that is how it rests, and the page
     /// keeps its card, gap, edge and corners (idea 1522).
-    private var edgeToEdge: Bool { cards && browser.folded && !browser.prefs.sideHides }
+    private var edgeToEdge: Bool { cards && browser.folded && !browser.prefs.sideHides && !browser.prefs.arcLook }
 
     /// The card's corners: square edge to edge.
-    private var cardCorner: CGFloat { cards && !edgeToEdge ? Metrics.cardRadius : 0 }
+    private var cardCorner: CGFloat { cards && !edgeToEdge ? Metrics.concentric() : 0 }
 
     /// Where the card lies in the window, animated with the column: what
     /// the column and the strip take, and the gaps beyond.
@@ -1281,6 +1281,11 @@ struct ContentView: View {
                 if fullscreenTab == nil {
                     Fold(browser: browser, prefs: browser.prefs, onDrag: { [edges] in edges.side = $0 })
                 }
+            }
+            // Arc's Library (Library.swift), over the column, floating or
+            // not: under it, the column showing over its edge hid its rail.
+            .overlay(alignment: sideOnRight ? .trailing : .leading) {
+                LibraryOverlay(browser: browser)
             }
             .overlay(alignment: .bottom) { bars }
             .overlay {

@@ -29,7 +29,7 @@ struct SideBar: View {
     /// column, whose edge to pull stands just past it.
     var corner: CGFloat = 0
     /// The greys for that ground, handed down to every row, pin and door.
-    private var greys: Greys { onFrame ? .frame : .white }
+    private var greys: Greys { browser.boldGround ? .bold : onFrame ? .frame : .white }
 
     @Namespace private var pill
     /// The live tab's glass, when it is glass (LiquidTab.swift). Kept, not
@@ -106,8 +106,11 @@ struct SideBar: View {
     /// tabs, as much taller as the rows are (36 for 28), so its icon grows
     /// with it (PinSquare draws everything off its shorter edge). Bigger
     /// pinned squares turned off, roomy rows keep the classic 34 (idea 1484).
-    static func square(roomy: Bool, squares: Bool = true) -> CGFloat { roomy && squares ? 44 : 34 }
-    private static let pinGap: CGFloat = 4
+    /// With ArcLook, Arc's: about 46 tall (52 roomy), on 8-point gaps.
+    static func square(roomy: Bool, squares: Bool = true) -> CGFloat {
+        ArcLook.on ? (roomy && squares ? 52 : 46) : (roomy && squares ? 44 : 34)
+    }
+    private static var pinGap: CGFloat { ArcLook.on ? 8 : 4 }
 
     private var onRight: Bool { prefs.sidePosition == .right }
     /// Icons only (SideIcons.swift): tiles for rows, a fixed width, the
@@ -419,6 +422,8 @@ struct SideBar: View {
                         .padding(.bottom, SideBar.playerGap)
                         .transition(.opacity)
                 }
+                // Arc's downloads, up over the foot while it is hovered.
+                if !icons && prefs.arcLook { DownloadsShelf(loot: browser.loot, browser: browser) }
                 // One row for each tab playing out of sight, the newest on top.
                 ForEach(browser.players, id: \.id) { tab in
                     PlayerRow(browser: browser, prefs: prefs, tab: tab)
@@ -2179,6 +2184,7 @@ struct SideBar: View {
     /// One small door at the bottom: the settings.
     private var foot: some View {
         SideFoot(browser: browser, prefs: prefs, fetches: browser.fetches, vertical: icons, live: doorsFoot, width: width)
+            .onHover { if prefs.arcLook { ShelfHover.shared.foot($0) } }
     }
 
 }
@@ -2237,14 +2243,35 @@ private struct SideFoot: View {
                 // Every space side by side: pinned to the foot's first
                 // corner, before the rest and whether they are centred or not.
                 SpreadDoor(browser: browser)
+                if prefs.arcLook {
+                    // The tools first, on a plate of their own, apart from
+                    // the spaces, as Arc keeps its library at the foot's corner.
+                    HStack(spacing: 2) {
+                        // Downloads and bookmarks open in the Library, at the
+                        // column's place, not hung over the page.
+                        Door(icon: "arrow.down.circle", help: "Downloads") { LibraryState.shared.toggle(browser, to: .downloads, transient: true) }
+                        if !prefs.hidesBookmarksDoor {
+                            Door(icon: "bookmark", help: "Bookmarks") { LibraryState.shared.toggle(browser, to: .bookmarks, transient: true) }
+                        }
+                        if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: 0, puzzle: !prefs.hidesExtensionsDoor, live: live) }
+                        LibraryDoor(browser: browser)
+                    }
+                    .padding(2)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.08)))
+                    Rectangle().fill(Palette.hairline).frame(width: 1, height: 18).padding(.horizontal, 3)
+                }
                 HStack(spacing: 2) {
                 if prefs.showsProfileDoor { ProfileBadge(browser: browser) }
                 if browser.showsSpaces && !buttonsShown { SpaceDot(browser: browser) }
-                if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: !prefs.hidesExtensionsDoor, live: live) }
-                if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
+                if !prefs.arcLook {
+                    if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: !prefs.hidesExtensionsDoor, live: live) }
+                    if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
+                }
                 if buttonsShown { SpaceButtons(browser: browser, squeezes: true) }
-                // Only while a download is running, and a moment after.
-                FetchDoor(browser: browser, fetches: fetches, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
+                if !prefs.arcLook {
+                    // Only while a download is running, and a moment after.
+                    FetchDoor(browser: browser, fetches: fetches, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
+                }
                 // With a button per space the row is centred under the
                 // column: at one side, a row of spaces read as a toolbar
                 // that had slid off. Otherwise at the side, as it always was.
@@ -2425,7 +2452,7 @@ struct PinBorder: View {
     }
 
     static func grey(_ scale: CGFloat, _ hovering: Bool) -> some View {
-        veiled(RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous).fill(Palette.ink.opacity(0.35)),
+        veiled(RoundedRectangle(cornerRadius: ArcLook.cap(scale * 9 / 34, 11), style: .continuous).fill(Palette.ink.opacity(0.35)),
                scale, hovering)
     }
 
@@ -2460,7 +2487,7 @@ struct PinBorder: View {
                 // swipe carried the square out of it.
                 PinBorder.veiled(Canvas { context, size in
                     let frame = CGRect(origin: .zero, size: size)
-                    context.clip(to: RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous).path(in: frame))
+                    context.clip(to: RoundedRectangle(cornerRadius: ArcLook.cap(scale * 9 / 34, 11), style: .continuous).path(in: frame))
                     context.opacity = 0.65
                     context.draw(Image(decorative: picture, scale: 1).resizable(), in: frame)
                 }, scale, hovering)
@@ -2569,21 +2596,21 @@ private struct PinSquare: View, Equatable {
                 TabShortcutNumber(number: number)
             } else if nav.loading {
                 // Its page on the way, as a row's ring says.
-                Ring(size: scale * 11 / 34)
+                Ring(size: ArcLook.cap(scale * 11 / 34, 12))
             } else if prefs.glyph == .icons, let icon = tab.icon {
-                Mark(icon: icon, letter: tab.pin ?? "", size: scale * 16 / 34, dim: dimmed,
+                Mark(icon: icon, letter: tab.pin ?? "", size: ArcLook.on ? min(18, scale * 17 / 34) : scale * 16 / 34, dim: dimmed,
                      contrast: prefs.highContrastText, backdrop: true)
             } else {
                 Text(tab.pin ?? "")
-                    .font(.system(size: scale * 12 / 34, weight: .medium))
+                    .font(.system(size: ArcLook.cap(scale * 12 / 34, 13), weight: .medium))
                     .foregroundStyle(pinLetter.opacity(dimmed ? 0.45 : 1))
             }
         }
-        .frame(width: scale * 16 / 34, height: scale * 16 / 34)
+        .frame(width: ArcLook.cap(scale * 16 / 34, 18), height: ArcLook.cap(scale * 16 / 34, 18))
         // What its page counts as waiting, as a row's title would have said
         // it: from the icon, not the square (UnreadBadge).
         .unreadBadge(prefs.showsPinCounts && peek == nil && !lettering && shortcutNumbers[tab.id] == nil ? tab.unread : nil,
-                     icon: scale * 16 / 34, ring: squareGround)
+                     icon: ArcLook.cap(scale * 16 / 34, 18), ring: squareGround)
         .frame(width: width, height: height)
         .background {
             Group {
@@ -2591,7 +2618,7 @@ private struct PinSquare: View, Equatable {
                     // Darker than the resting squares' grey by as much as a live
                     // row is darker than the white it sits on (Drice: the live
                     // pin barely showed among the others).
-                    RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous)
+                    RoundedRectangle(cornerRadius: ArcLook.cap(scale * 9 / 34, 11), style: .continuous)
                         .fill(glass ? Color.clear : liveGround)
                         // The border under Increase contrast's edge, which marks the live square.
                         .overlay {
@@ -2600,10 +2627,10 @@ private struct PinSquare: View, Equatable {
                                           scale: scale, hovering: hovering)
                             }
                         }
-                        .overlay { if !glass { LiveContrastEdge(radius: scale * 9 / 34) } }
+                        .overlay { if !glass { LiveContrastEdge(radius: ArcLook.cap(scale * 9 / 34, 11)) } }
                         .modifier(LiveMatch(id: LivePill.id(browser), in: pill, tab: glass ? tab.id : nil))
                 } else {
-                    RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous)
+                    RoundedRectangle(cornerRadius: ArcLook.cap(scale * 9 / 34, 11), style: .continuous)
                         .fill(selected ? greys.wash :
                               hovering ? greys.tileHover : greys.tile)
                 }
@@ -2612,7 +2639,7 @@ private struct PinSquare: View, Equatable {
         }
         .overlay {
             if selected {
-                RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous)
+                RoundedRectangle(cornerRadius: ArcLook.cap(scale * 9 / 34, 11), style: .continuous)
                     .strokeBorder(Palette.ink.opacity(0.35), lineWidth: 1)
                     .allowsHitTesting(false)
             }
@@ -2620,7 +2647,7 @@ private struct PinSquare: View, Equatable {
         .overlay(alignment: .topTrailing) {
             // The peek opened from it, while it is up.
             if let page = peek {
-                PeekBadge(page: page, size: scale * 16 / 34)
+                PeekBadge(page: page, size: ArcLook.cap(scale * 16 / 34, 18))
                     .offset(x: scale * 4 / 34, y: -scale * 4 / 34)
             } else {
                 // The camera or the microphone live (CaptureSign.swift).
@@ -2634,7 +2661,7 @@ private struct PinSquare: View, Equatable {
             if CornerSpeaker.shows(for: tab), !lettering { CornerSpeaker(tab: tab) }
         }
         .animation(Motion.quick, value: CornerSpeaker.shows(for: tab))
-        .contentShape(RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: ArcLook.cap(scale * 9 / 34, 11), style: .continuous))
         .modifier(TabPress(enabled: !lettering && !pickedAmongOthers, active: live, selected: $selectedOnPress, again: { opened in
             // A double-click: home, from this square or another (PinDouble).
             guard PinDouble.goesHome(clicks: 2, live: live, opened: opened, wandered: PinDouble.wandered(tab)) else { return }
@@ -2809,7 +2836,7 @@ private struct SideRow: View, Equatable {
                     // The site's icon, or with Letters its letter: beside the
                     // title either way, as Settings says (#919).
                     if !tab.isBlank {
-                        Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: prefs.roomyTabs ? 17 : 15,
+                        Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: prefs.roomyTabs ? 17 : prefs.arcLook ? 16 : 15,
                              dim: putAway || dim, contrast: prefs.highContrastText)
                             // A coding agent at work here: a dot on the
                             // icon's corner, the row as it was.
@@ -3013,7 +3040,7 @@ private struct SideRow: View, Equatable {
         if live {
             ZStack(alignment: .leading) {
                 // Under a pane of Liquid Glass, the glass is its ground.
-                Rectangle().fill(liquid ? Color.clear : greys.wash)
+                Rectangle().fill(liquid ? Color.clear : greys.bold ? Palette.ground : greys.wash)
                 if prefs.showsReading {
                     GeometryReader { geo in
                         ReadingFill(meter: tab.meter, width: geo.size.width)
@@ -3030,6 +3057,7 @@ private struct SideRow: View, Equatable {
                 if !liquid { LiveContrastEdge(radius: 9) }
             }
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .shadow(color: .black.opacity(greys.bold && !liquid ? 0.12 : 0), radius: 2, y: 1)
             .modifier(LiveMatch(id: LivePill.id(browser), in: pill, tab: tab.id))
         } else if selected {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -3201,7 +3229,7 @@ struct Door: View {
             }
         } label: {
             Image(systemName: icon)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: ArcLook.doorSymbol, weight: .medium))
                 // At rest in the ground's own grey, as a tab's title is: the
                 // plain ground's Palette.muted, but black or white let
                 // through, so it stands off whatever it lies on. An opaque
@@ -3209,7 +3237,7 @@ struct Door: View {
                 // ground is whatever is behind the window.
                 .foregroundStyle(on ? Palette.ink : (hovering ? Palette.ink.opacity(0.7) : greys.muted))
                 .offset(x: nudge)
-                .frame(width: 26, height: 26)
+                .frame(width: ArcLook.door, height: ArcLook.door)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(on ? greys.wash : (hovering ? greys.hover : .clear))

@@ -379,6 +379,10 @@ final class Preferences: ObservableObject {
     @Published var homeThemeBehindSidebar: Bool {
         didSet { store.set(homeThemeBehindSidebar, forKey: "home.theme.behindSidebar") }
     }
+    /// Arc's proportions and pieces in the column (ArcLook): off unless asked for.
+    @Published var arcLook: Bool {
+        didSet { store.set(arcLook, forKey: ArcLook.key) }
+    }
     /// Titles down a side instead of across the top.
     @Published var sidebar: Bool {
         didSet { store.set(sidebar, forKey: "sidebar") }
@@ -1954,6 +1958,7 @@ final class Preferences: ObservableObject {
         homeThemeImage = store.string(forKey: "home.theme.image")
         homeTuning = HomeTuning.read(store.string(forKey: "home.tuning")) ?? HomeTuning()
         homeThemeBehindSidebar = store.bool(forKey: "home.theme.behindSidebar")
+        arcLook = store.bool(forKey: ArcLook.key)
         // Before the first window, and not deferred: the window that is about
         // to be made should be made in the right appearance. Through `shared`
         // rather than `NSApp`: on macOS 14 SwiftUI builds this before it has
@@ -2363,6 +2368,7 @@ final class Preferences: ObservableObject {
         take(\.homeThemeImage, store.string(forKey: "home.theme.image"))
         take(\.homeTuning, "home.tuning", HomeTuning.read(store.string(forKey: "home.tuning")), or: HomeTuning())
         take(\.homeThemeBehindSidebar, store.bool(forKey: "home.theme.behindSidebar"))
+        take(\.arcLook, store.bool(forKey: ArcLook.key))
         take(\.navigationLeft, store.bool(forKey: "toolbar.left"))
         take(\.compactStrip, store.bool(forKey: "tabs.compact"))
         take(\.sidebar, "sidebar", store.object(forKey: "sidebar") as? Bool,

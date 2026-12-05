@@ -4,8 +4,10 @@ extension Browser {
     /// The window's own corners square (Preferences.squareFolded): from the
     /// moment ⌘S gives the page the column's room until the column is back,
     /// and not with the window filling the screen, where it has none.
+    /// Never with ArcLook: the column comes out over the page as a card
+    /// concentric with the window's round corner, which a square one breaks.
     var squareCorners: Bool {
-        prefs.squareFolded && prefs.sidebar && !isPopup && !fullScreen && (folded || foldingAway)
+        prefs.squareFolded && !prefs.arcLook && prefs.sidebar && !isPopup && !fullScreen && (folded || foldingAway)
     }
 }
 
@@ -34,6 +36,19 @@ enum WindowCorners {
     /// A closed window's stays behind: a number, and the same for any
     /// window that might later take its place.
     private static var natural: [ObjectIdentifier: Double] = [:]
+    /// The radius macOS gives a window here, read once off the first window
+    /// that has one: the page's card takes it less its gap, so the card's
+    /// corner sits inside the window's on the same centre, as Arc's does.
+    private static var measured: Double?
+    static var systemCorner: Double {
+        if let measured { return measured }
+        for window in NSApp?.windows ?? [] where window.isVisible && window.responds(to: getter) {
+            let r = natural[ObjectIdentifier(window)] ?? radius(of: window)
+            if r > 1 { measured = r; return r }
+        }
+        return 16
+    }
+
     /// The walk under way for each window.
     private static var walks: [ObjectIdentifier: Timer] = [:]
 

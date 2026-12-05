@@ -11,6 +11,8 @@ struct ThemesPage: View {
     /// families' picker and the cards. Not measured around the picker,
     /// whose segments would hold it wide.
     @State private var width: CGFloat = 0
+    @AppStorage(Grain.windowKey, store: Store.settings) private var grain = 0.0
+    @AppStorage(Grain.sizeKey, store: Store.settings) private var grainSize = Grain.defaultSize
 
     init(prefs: Preferences) {
         self.prefs = prefs
@@ -52,7 +54,28 @@ struct ThemesPage: View {
                 sliders
                 behindSwitch
             }
+
+            grainRow
+            arcSwitch
         }
+    }
+
+    /// A fine film grain over the whole window: the sidebar or tab bar in
+    /// every space, and the blank tab's wall. Off at nought, as it starts.
+    private var grainRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Grain")
+                .font(.system(size: 12.5))
+                .foregroundStyle(Palette.ink)
+            Text("A fine texture over the sidebar, the tab bar and the blank tab, in every space, as Arc's themes have. Off at 0%.")
+                .font(.system(size: 11))
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            ThemeSlider(title: "Amount", value: grain * 100, range: 0...100, unit: "%") { grain = $0 / 100 }
+            ThemeSlider(title: "Size", value: grainSize * 100, range: 25...200, unit: "%") { grainSize = $0 / 100 }
+        }
+        .frame(maxWidth: 480)
+        .padding(.top, 6)
     }
 
     private var families: some View {
@@ -271,6 +294,25 @@ struct ThemesPage: View {
                 prefs.homeTuning.intensity = $0 / 100
             }
         }
+    }
+
+    /// Arc's look in the column (ArcLook), off unless turned on here.
+    private var arcSwitch: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Arc-style sidebar")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Palette.ink)
+                Text("Arc's pinned-tile grid and icon sizes, the tools apart from the spaces with a Library, spaces as dots when the sidebar is narrow, Arc's colour picker and a quicker spring.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Switch(on: $prefs.arcLook)
+        }
+        .frame(maxWidth: 480)
+        .padding(.top, 6)
     }
 
     private var behindSwitch: some View {

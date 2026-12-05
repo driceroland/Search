@@ -31,17 +31,21 @@ struct SpaceGradient: Codable, Equatable, Hashable {
     var angle: Double
     /// A faint, still grain over it.
     var grain: Bool
+    /// How much grain, 0 to 1, as the picker's Amount sets it; nil, as every
+    /// gradient from before has, for the faint grain there always was.
+    var grainAmount: Double? = nil
 
     static let defaultAngle: Double = 135
     static let most = 3
 
-    init(colours: [String], angle: Double = SpaceGradient.defaultAngle, grain: Bool = false) {
+    init(colours: [String], angle: Double = SpaceGradient.defaultAngle, grain: Bool = false, grainAmount: Double? = nil) {
         self.colours = colours
         self.angle = angle
         self.grain = grain
+        self.grainAmount = grainAmount
     }
 
-    private enum CodingKeys: String, CodingKey { case colours, angle, grain }
+    private enum CodingKeys: String, CodingKey { case colours, angle, grain, grainAmount }
 
     /// Never fails: a gradient that doesn't read is no gradient (see
     /// `usable`), and the space keeps its colour. Failing here would fail
@@ -51,6 +55,8 @@ struct SpaceGradient: Codable, Equatable, Hashable {
         colours = (try? fields?.decodeIfPresent([String].self, forKey: .colours)) ?? []
         angle = (try? fields?.decodeIfPresent(Double.self, forKey: .angle)).flatMap { $0?.isFinite == true ? $0 : nil } ?? Self.defaultAngle
         grain = (try? fields?.decodeIfPresent(Bool.self, forKey: .grain)) ?? false
+        grainAmount = (try? fields?.decodeIfPresent(Double.self, forKey: .grainAmount))
+            .flatMap { $0 }.flatMap { $0.isFinite ? min(1, max(0, $0)) : nil }
     }
 
     /// The colours as drawn: the first three that read, each held to the
@@ -149,13 +155,14 @@ struct SpaceGradient: Codable, Equatable, Hashable {
 /// keeping their step from whatever ground they land on. Checked against
 /// the worst colours in SpaceGradientTests.
 enum SpaceStrength: String, CaseIterable, Codable, Hashable {
-    case subtle, rich, vivid
+    case subtle, rich, vivid, bold
 
     var name: String {
         switch self {
         case .subtle: return "Subtle"
         case .rich: return "Rich"
         case .vivid: return "Vivid"
+        case .bold: return "Bold"
         }
     }
 
@@ -173,6 +180,8 @@ enum SpaceStrength: String, CaseIterable, Codable, Hashable {
         case .subtle: return dark ? Spaces.washDark : Spaces.washLight
         case .rich: return dark ? 0.22 : 0.18
         case .vivid: return dark ? 0.40 : 0.30
+        // As Arc paints a space: the colour itself, not a tint of it.
+        case .bold: return dark ? 0.72 : 0.86
         }
     }
 
@@ -186,6 +195,8 @@ enum SpaceStrength: String, CaseIterable, Codable, Hashable {
             case .subtle: return (1, 0...1)
             case .rich: return (1.15, dark ? 0...0.72 : 0...1)
             case .vivid: return (1.3, dark ? 0.48...0.58 : 0.62...1)
+            // Light enough for black ink in a light window, deep enough for white in a dark one.
+            case .bold: return (1.6, dark ? 0.40...0.52 : 0.66...0.82)
             }
         }()
         // No more chroma than the band allows a colour, however strong: a
@@ -196,12 +207,15 @@ enum SpaceStrength: String, CaseIterable, Codable, Hashable {
     }
 
     /// The grain, a touch stronger on a stronger colour, or it is lost in it.
-    func grain(dark: Bool) -> Double {
-        let base = dark ? Grain.dark : Grain.light
+    /// `amount` is the gradient's own (SpaceGradient.grainAmount); nil is
+    /// the faint grain every gradient had before it could be chosen.
+    func grain(dark: Bool, amount: Double? = nil) -> Double {
+        let base = amount.map(Grain.opacity) ?? (dark ? Grain.dark : Grain.light)
         switch self {
         case .subtle: return base
         case .rich: return base * 1.25
         case .vivid: return base * 1.5
+        case .bold: return base * 1.75
         }
     }
 }
@@ -365,6 +379,7 @@ extension EnvironmentValues {
 struct GradientWash: View {
     let gradient: SpaceGradient
     let strength: SpaceStrength
+    @AppStorage(Grain.windowKey, store: Store.settings) private var windowGrain = 0.0
     @Environment(\.washRoom) private var room
     @Environment(\.colorScheme) private var scheme
 
@@ -375,10 +390,10 @@ struct GradientWash: View {
             ZStack {
                 LinearGradient(stops: gradient.stops(strength: strength, dark: dark), startPoint: ends.start, endPoint: ends.end)
                     .opacity(strength.opacity(dark: dark))
-                if gradient.grain {
+                if gradient.grain && windowGrain <= 0 {
                     Image(nsImage: Grain.tile)
                         .resizable(resizingMode: .tile)
-                        .opacity(strength.grain(dark: dark))
+                        .opacity(strength.grain(dark: dark, amount: gradient.grainAmount))
                 }
             }
         }
@@ -386,37 +401,62 @@ struct GradientWash: View {
     }
 }
 
-/// The grain: noise, half lighter and half darker than what is under it,
-/// in one tile made the first time it is wanted, and tiled. Never moves.
+/// The grain, as Vorssaint's Deep Work blur draws it: one tile of plain grey
+/// noise, opaque, laid over the colour at a low opacity and tiled. Grey
+/// rather than white-and-black specks: it mottles the colour softly, like
+/// film, instead of sprinkling it with grit. Never moves.
 enum Grain {
-    /// How much of the tile shows. Faint enough to be felt, not seen as dots.
+    /// How much of the tile shows on a gradient's own grain (before Amount).
     static let light = 0.035
     static let dark = 0.04
+    /// Amount's top: half the tile, as Deep Work's slider goes.
+    static let most = 0.5
+    static let side = 256
 
-    @MainActor static let tile: NSImage = {
-        let side = 128
-        // The same noise every launch: a little generator of our own.
-        var seed: UInt32 = 0x9E3779B9
-        func next() -> Double {
-            seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5
-            return Double(seed) / Double(UInt32.max)
-        }
-        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8,
-                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                                   bytesPerRow: side * 4, bitsPerPixel: 32)
-        if let pixels = rep?.bitmapData {
-            for i in 0..<(side * side) {
-                // Premultiplied: white or black, by how far from the middle.
-                let v = next() * 2 - 1
-                let alpha = UInt8(min(abs(v), 1) * 255)
-                let ink: UInt8 = v > 0 ? alpha : 0
-                pixels[i * 4] = ink; pixels[i * 4 + 1] = ink; pixels[i * 4 + 2] = ink; pixels[i * 4 + 3] = alpha
-            }
-        }
-        // Two pixels a point: one grain to a pixel on a Retina screen.
-        let image = NSImage(size: NSSize(width: side / 2, height: side / 2))
-        if let rep { image.addRepresentation(rep) }
+    /// How much of the tile shows at `amount` (0 to 1 of the slider).
+    static func opacity(_ amount: Double) -> Double { min(1, max(0, amount)) * most }
+
+    /// Settings › Themes › Grain: over the whole window, every space.
+    static let windowKey = "window.grain"
+    /// Settings › Themes › Grain › Size: the tile's scale, 0.25 to 2.
+    static let sizeKey = "window.grain.size"
+    static let defaultSize = 0.76
+
+    @MainActor private static var tiles: [Int: NSImage] = [:]
+
+    /// The tile at `size`, in points: 256 at one.
+    @MainActor static func tile(size: Double = defaultSize) -> NSImage {
+        let scale = min(2, max(0.25, size.isFinite ? size : defaultSize))
+        let key = Int((scale * 100).rounded())
+        if let made = tiles[key] { return made }
+        // A size dragged through leaves a tile a step: kept to the few in use.
+        if tiles.count >= 4 { tiles.removeAll() }
+        let points = CGFloat(side) * CGFloat(key) / 100
+        let image = NSImage(size: NSSize(width: points, height: points))
+        if let noise { image.addRepresentation(NSBitmapImageRep(cgImage: noise)) }
+        image.representations.first?.size = image.size
+        tiles[key] = image
         return image
+    }
+
+    @MainActor static var tile: NSImage { tile() }
+
+    /// Grey noise, one byte a pixel, the same every launch.
+    private static let noise: CGImage? = {
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        var pixels = [UInt8](repeating: 0, count: side * side)
+        for i in pixels.indices {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            z ^= z >> 31
+            pixels[i] = UInt8(truncatingIfNeeded: z >> 56)
+        }
+        return pixels.withUnsafeMutableBytes { buffer -> CGImage? in
+            CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?.makeImage()
+        }
     }()
 }
 
@@ -785,6 +825,18 @@ struct SpaceLookPicker: View {
                         .controlSize(.mini)
                         .labelsHidden()
                 }
+                // How much, once it is on: Arc's grain runs from a whisper to
+                // plainly there, and one faint step can't stand for all of it.
+                if gradient.grain {
+                    HStack(spacing: 8) {
+                        Text("Amount").font(.system(size: 12)).foregroundStyle(Palette.ink)
+                        Slider(value: Binding(get: { gradient.grainAmount ?? Grain.light / Grain.most },
+                                              set: { amount in browser.editGradient(id) { $0.grainAmount = min(1, max(0, amount)) } }),
+                               in: 0...1)
+                            .controlSize(.mini)
+                            .accessibilityLabel("Grain amount")
+                    }
+                }
             }
         }
     }
@@ -870,7 +922,7 @@ enum SpaceLookPopover {
         shown?.close()
         let space = browser.space
         let before = (colour: space.colour, gradient: space.gradient, strength: space.strength)
-        let host = NSHostingController(rootView: SpaceLookPicker(browser: browser, id: space.id))
+        let host = NSHostingController(rootView: SpacePickerChoice(browser: browser, prefs: browser.prefs, id: space.id))
         host.sizingOptions = .preferredContentSize
         let popover = NSPopover()
         popover.contentViewController = host
@@ -919,5 +971,53 @@ struct GlassSlider: View {
                 .labelsHidden()
                 .accessibilityLabel(name)
         }
+    }
+}
+
+/// The window's own grain (Settings › Themes › Grain), over whatever ground
+/// it lies on: the column, the tab bar and the blank tab alike.
+///
+/// One Core Animation layer filled with the tile as a pattern, blended by the
+/// compositor (overlay, so it lightens and darkens without greying): SwiftUI
+/// never redraws it, so a space switch, which animates the wash under it,
+/// costs nothing here. Drawn as a SwiftUI tiled image with a blend mode, it
+/// was re-composited offscreen every frame of every switch, in every place
+/// the wash is (the column, the strip, the bars, the card's ground).
+struct WindowGrain: View {
+    @AppStorage(Grain.windowKey, store: Store.settings) private var amount = 0.0
+    @AppStorage(Grain.sizeKey, store: Store.settings) private var size = Grain.defaultSize
+
+    var body: some View {
+        if amount > 0 {
+            GrainLayer(opacity: min(1, Grain.opacity(amount) * 2), size: size)
+                .allowsHitTesting(false)
+                .transaction { $0.animation = nil }
+        }
+    }
+}
+
+private struct GrainLayer: NSViewRepresentable {
+    let opacity: Double
+    let size: Double
+
+    final class Host: NSView {
+        var shown: (Double, Double)?
+        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context: Context) -> Host {
+        let view = Host()
+        view.wantsLayer = true
+        view.layer?.compositingFilter = "overlayBlendMode"
+        view.layer?.actions = ["backgroundColor": NSNull(), "opacity": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        return view
+    }
+
+    func updateNSView(_ view: Host, context: Context) {
+        guard view.shown.map({ $0 != (opacity, size) }) ?? true else { return }
+        view.shown = (opacity, size)
+        view.layer?.backgroundColor = NSColor(patternImage: Grain.tile(size: size)).cgColor
+        view.layer?.opacity = Swift.Float(opacity)
     }
 }

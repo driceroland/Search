@@ -1276,7 +1276,9 @@ struct Fold: View {
         if let slide = Motion.slide(out: !off) {
             // The column's eased slide (Slide the column in and out).
             spring = CABasicAnimation(keyPath: path)
-            spring.timingFunction = CAMediaTimingFunction(name: off ? .easeIn : .easeOut)
+            // The same curves as Motion.folding: a quick start and a soft landing out, a soft start in.
+            spring.timingFunction = !ArcLook.on ? CAMediaTimingFunction(name: off ? .easeIn : .easeOut)
+                : off ? CAMediaTimingFunction(controlPoints: 0.5, 0, 0.75, 0) : CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
             spring.duration = slide
         } else {
             let fold = Motion.fold(out: !off)

@@ -86,6 +86,9 @@ struct Greys {
     /// The faintest ink, New tab's, the same way: on Vivid the opaque grey
     /// all but vanished into the colour.
     let faint: Color
+    /// On a space painted Bold, as Arc paints one: light ink and tiles on the
+    /// colour, and the tab in front a plain card of the page's ground.
+    var bold = false
     /// The hover of something that rests on `tile` (a pinned square): a
     /// step above it, short of `pinLive`. The plain `hover` is no darker
     /// than `tile` on the white (0.035 against 0.035), so a pin under the
@@ -101,6 +104,10 @@ struct Greys {
                              tile: shade(0.063, 0.073).opacity(0.55), pinLive: shade(0.10, 0.112), markLive: shade(0.063, 0.112),
                              washOnTile: shade(0.0294, 0.0342), hoverOnTile: shade(0.004, 0.005),
                              muted: shade(0.45, 0.5281), faint: shade(0.17, 0.236))
+    static let bold = Greys(wash: Color.white.opacity(0.28), hover: Color.white.opacity(0.16),
+                            tile: Color.white.opacity(0.2), pinLive: Color.white.opacity(0.42), markLive: Color.white.opacity(0.32),
+                            washOnTile: Color.white.opacity(0.14), hoverOnTile: Color.white.opacity(0.08),
+                            muted: Color.white.opacity(0.82), faint: Color.white.opacity(0.62), bold: true)
     static let frame = Greys(wash: shade(0.0628, 0.0865), hover: shade(0.0419, 0.0595),
                              tile: shade(0.0314, 0.0432), pinLive: shade(0.0995, 0.1243), markLive: shade(0.0628, 0.1243),
                              washOnTile: shade(0.0324, 0.0452), hoverOnTile: shade(0.0108, 0.0169),
@@ -218,6 +225,21 @@ enum Look: String, CaseIterable, Identifiable {
     }
 }
 
+/// Arc's look, for someone who asks for it (Settings › Themes): Arc's tile
+/// grid, doors and icons a size up, the tools apart from the spaces at the
+/// column's foot, other spaces as dots when the foot is narrow, the Library,
+/// a quicker spring, and the card's corner concentric with the window's.
+/// Off by default; everything here reads it so that off draws as before.
+enum ArcLook {
+    static let key = "look.arc"
+    static var on: Bool { Store.settings.bool(forKey: key) }
+    /// The doors' side and their symbols' size.
+    static var door: CGFloat { on ? 28 : 26 }
+    static var doorSymbol: CGFloat { on ? 13 : 11 }
+    /// Kept to Arc's size on a tile that grew, as it is without.
+    static func cap(_ value: CGFloat, _ most: CGFloat) -> CGFloat { on ? min(most, value) : value }
+}
+
 enum Metrics {
     /// The tab strip. The window's title bar is grown to match it so the
     /// traffic lights come down with the tabs — otherwise giving the row room
@@ -232,7 +254,18 @@ enum Metrics {
     /// window's edges (and from the column, folded away), and its corners
     /// this round.
     static let cardGap: CGFloat = 8
-    static let cardRadius: CGFloat = 10
+    /// Concentric with the window's own corner: its radius less the gap,
+    /// so the curves run parallel instead of pinching at the corners.
+    /// Read everywhere, set once the window's radius is known (concentric).
+    /// Worked out where it is drawn, not kept: kept, a view drawn before the
+    /// window's radius was known (the floating column) held the old one.
+    static var cardRadius: CGFloat {
+        Thread.isMainThread ? MainActor.assumeIsolated { concentric() } : 10
+    }
+    @MainActor static func concentric() -> CGFloat {
+        guard ArcLook.on else { return 10 }
+        return max(6, (CGFloat(WindowCorners.systemCorner) - cardGap).rounded())
+    }
 
     /// The page's outline on its card: round at all four corners, or at the
     /// bottom two only when the row above the page is inside the card with
@@ -248,7 +281,7 @@ enum Metrics {
     static let lights: CGFloat = 100
     /// Back, forward and reload, at the far end of the row beside the
     /// bookmarks: three doors and the air before the next one.
-    static let helm: CGFloat = 3 * 26 + 2 * 2 + 8
+    static var helm: CGFloat { 3 * ArcLook.door + 2 * 2 + 8 }
     /// The same three doors again, in the sidebar, where they sit right of
     /// the lights instead. The column already has 10 of horizontal padding
     /// of its own before this even starts. 72 put the back door's box 3
@@ -262,7 +295,7 @@ enum Metrics {
     /// the zoom button (SideBar.folds).
     static let sideLightsLeast: CGFloat = 72
     /// The three doors' own width, without the air after them.
-    static let helmDoors: CGFloat = 3 * 26 + 2 * 4
+    static var helmDoors: CGFloat { 3 * ArcLook.door + 2 * 4 }
     /// The same two, for the doors Settings leaves shown (idea 815): all
     /// three unless some are hidden, nothing when none is, or when they are
     /// in the row above the page (Toolbar).
@@ -612,15 +645,17 @@ enum Motion {
     }
 
     static var glide: Animation? {
-        reduced ? nil : light ? .easeOut(duration: 0.16) : .spring(response: 0.34, dampingFraction: 0.82)
+        reduced ? nil : light ? .easeOut(duration: ArcLook.on ? 0.14 : 0.16) : ArcLook.on ? .spring(response: 0.24, dampingFraction: 0.78) : .spring(response: 0.34, dampingFraction: 0.82)
     }
 
     static var settle: Animation? {
-        reduced ? nil : light ? .easeOut(duration: 0.16) : .spring(response: 0.30, dampingFraction: 0.86)
+        reduced ? nil : light ? .easeOut(duration: ArcLook.on ? 0.14 : 0.16) : ArcLook.on ? .spring(response: 0.2, dampingFraction: 0.84) : .spring(response: 0.30, dampingFraction: 0.86)
     }
 
     static var quick: Animation? {
-        reduced ? nil : .easeOut(duration: 0.14)
+        // Fast off the mark, then a long soft landing (an ease-out quint):
+        // reads quicker than a plain ease-out of the same length.
+        reduced ? nil : ArcLook.on ? .timingCurve(0.22, 1, 0.36, 1, duration: 0.16) : .easeOut(duration: 0.14)
     }
 
     /// How far a tab gives while it is pressed (see Give): enough to feel
@@ -635,7 +670,7 @@ enum Motion {
     /// to settle. Fold.slide moves the window's buttons on the same numbers,
     /// in Core Animation's terms.
     static func fold(out: Bool) -> (response: Double, damping: Double) {
-        out ? (0.14, 0.86) : (0.13, 1)
+        ArcLook.on ? (out ? (0.14, 0.8) : (0.12, 1)) : (out ? (0.14, 0.86) : (0.13, 1))
     }
 
     /// How long the folded column takes to slide back in, or fade, and
@@ -650,7 +685,8 @@ enum Motion {
     static func folding(out: Bool) -> Animation? {
         if reduced { return nil }
         if let slide = slide(out: out) {
-            return out ? .easeOut(duration: slide) : .easeIn(duration: slide)
+            guard ArcLook.on else { return out ? .easeOut(duration: slide) : .easeIn(duration: slide) }
+            return out ? .timingCurve(0.16, 1, 0.3, 1, duration: slide) : .timingCurve(0.5, 0, 0.75, 0, duration: slide)
         }
         let spring = fold(out: out)
         return .spring(response: spring.response, dampingFraction: spring.damping)
@@ -662,7 +698,7 @@ enum Motion {
     /// Read at the moment it moves, as `light` is.
     static func slide(out: Bool) -> TimeInterval? {
         guard Store.settings.bool(forKey: slidesKey) else { return nil }
-        return out ? 0.26 : 0.22
+        return ArcLook.on ? (out ? 0.22 : 0.16) : (out ? 0.26 : 0.22)
     }
 
     nonisolated static let slidesKey = "sidebar.slides"

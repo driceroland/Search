@@ -1107,6 +1107,7 @@ final class SwipeGlide: NSObject {
     /// took 0.4 s, and at 26 a third of a second: it felt slow, and the
     /// next stroke often had to wait for it.
     private static let pull: Double = 34
+    private static let clickPull: Double = 42
 
     private init(_ browser: Browser, to: CGFloat, speed: CGFloat?, land: (() -> CGFloat)?,
                  halfway: (() -> Void)?, done: @escaping () -> Void) {
@@ -1215,7 +1216,11 @@ final class SwipeGlide: NSObject {
         // buttons): under way at once, gently. From rest, the first moment
         // barely moved and the key seemed not to have been taken; at the
         // spring's whole pace, the rows whipped off.
-        let w = Self.pull, x0 = Double(from - to), v0 = speed.map(Double.init) ?? -0.5 * w * x0
+        // With ArcLook, a click or key: a stiffer spring set off at most of its own pace,
+        // so the rows answer on the first frame and are home in about a
+        // fifth of a second, still without overshoot.
+        let brisk = speed == nil && ArcLook.on
+        let w = brisk ? Self.clickPull : Self.pull, x0 = Double(from - to), v0 = speed.map(Double.init) ?? (brisk ? -0.8 : -0.5) * w * x0
         let fade = exp(-w * t)
         var x = (x0 + (v0 + w * x0) * t) * fade
         let v = (v0 - w * (v0 + w * x0) * t) * fade
