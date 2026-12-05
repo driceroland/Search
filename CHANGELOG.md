@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Settings › Spaces & Pins › Advanced › More for spaces › Other spaces as dots, under One button per space and off unless turned on: the spaces you aren't in are small grey dots and the one you're in keeps its icon, in the column's foot and in the column of icons. Point at a dot for its name, after a moment over the first and at once moving along to the next, the name sliding in from the side you went; with Reduce Motion it only fades. And a space's button can be dragged along its row to put the spaces in another order, with or without dots: the others make room, the trackpad taps at each place passed and the space's name shows while it's held. Let go well off the row, or press Escape, and it goes back. `swift test --filter 'SpaceButtonsDragTests|SettingsIndexTests'` ([#1756](https://github.com/driceroland/Search/issues/1756), [#1758](https://github.com/driceroland/Search/issues/1758))
+
 ### Held back
 
 Not in this version, kept on main for a later one:

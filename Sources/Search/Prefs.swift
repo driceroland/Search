@@ -1441,6 +1441,12 @@ final class Preferences: ObservableObject {
         didSet { store.set(spaceButtons, forKey: Preferences.spaceButtonsKey) }
     }
     nonisolated static let spaceButtonsKey = "spaces.buttons"
+    /// With a button per space, the spaces you aren't in as small grey
+    /// dots; the one on screen keeps its icon (#1756). Off unless asked for.
+    @Published var spaceDots: Bool {
+        didSet { store.set(spaceDots, forKey: Preferences.spaceDotsKey) }
+    }
+    nonisolated static let spaceDotsKey = "spaces.dots"
     /// Whether the space buttons stand in for the dot: asked for, with spaces on.
     var showsSpaceButtons: Bool { spaceButtons && usesSpaces }
     /// A button at the column's foot that lays every space's column out
@@ -2229,6 +2235,7 @@ final class Preferences: ObservableObject {
         webmail = store.string(forKey: "mail.webmail").flatMap(Webmail.init(rawValue:)) ?? .none
         sendsLinksToSpaces = store.bool(forKey: SpaceRoutes.key)
         spaceButtons = store.bool(forKey: Preferences.spaceButtonsKey)
+        spaceDots = store.bool(forKey: Preferences.spaceDotsKey)
         spreadDoor = store.bool(forKey: Preferences.spreadDoorKey)
         spreadPages = store.bool(forKey: Preferences.spreadPagesKey)
         spaceRoutes = (store.array(forKey: SpaceRoutes.rulesKey) ?? []).compactMap(SpaceRoute.init(plist:))
