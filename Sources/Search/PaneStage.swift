@@ -40,6 +40,8 @@ struct PaneStageView: NSViewRepresentable {
     /// Leave the stage and its card ground clear so a full-window Home
     /// background shows seamlessly behind a blank tab (#1807).
     var transparent = false
+    /// The window whose stickies go over each page (StickyNotesUI.swift).
+    var notes: Browser? = nil
 
     func makeNSView(context: Context) -> PaneStage { PaneStage() }
 
@@ -53,6 +55,7 @@ struct PaneStageView: NSViewRepresentable {
         stage.onFrames = frames
         stage.onAction = action
         stage.onHover = hover
+        stage.notesBrowser = notes
         stage.show(tabs, split: split, focused: focused)
         stage.showFind(find)
         stage.showAccounts(accounts)
@@ -171,6 +174,10 @@ final class PaneStage: NSView {
 
     fileprivate var tabs: [Tab] = []
     fileprivate var split: TabSplit?
+    /// Each page's stickies over it, for this window (StageView.showNotes).
+    var notesBrowser: Browser? {
+        didSet { if notesBrowser !== oldValue { needsLayout = true } }
+    }
     private var focused: Tab.ID?
     private var findBar: FindHost?
     private var findWidth: CGFloat?
@@ -506,6 +513,8 @@ final class PaneStage: NSView {
             for line in lines { line.isHidden = true }
         }
         for (index, slot) in slots.enumerated() {
+            let ownTab = index < tabs.count ? tabs[index] : nil
+            slot.showNotes(ownTab == nil ? nil : notesBrowser, ownTab)
             let frame = index < frames.count ? frames[index] : .zero
             let visible = index < tabs.count && shown(index) && frame.width > 0
             let heldPiP = !visible && (slot.hasHeldPictureInPicture || slot.subviews.contains { StageView.inPictureInPicture($0) })
