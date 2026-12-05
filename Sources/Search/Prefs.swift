@@ -1334,6 +1334,16 @@ final class Preferences: ObservableObject {
         }
     }
     nonisolated static let backspaceKey = "keys.backspaceBack"
+    /// Tab goes to each link on a page too, as Safari's "Press Tab to
+    /// highlight each item on a webpage" does (see Web.tabLinks). Off, as in
+    /// Safari: ⌥Tab reaches the links meanwhile (#2107).
+    @Published var tabHighlightsLinks: Bool {
+        didSet {
+            store.set(tabHighlightsLinks, forKey: Preferences.tabLinksKey)
+            Web.tabLinksEverywhere()
+        }
+    }
+    nonisolated static let tabLinksKey = "keys.tabLinks"
     /// Escape stops a page still loading, once nothing else of Search's is
     /// up for it to put away, as in Safari (#1950; idea 1636). Off unless
     /// asked for.
@@ -2195,6 +2205,7 @@ final class Preferences: ObservableObject {
         splitsSideBySide = store.bool(forKey: "tabs.splitRow")
         splitControls = store.bool(forKey: "split.controls")
         backspaceGoesBack = store.bool(forKey: Preferences.backspaceKey)
+        tabHighlightsLinks = store.bool(forKey: Preferences.tabLinksKey)
         escapeStopsLoading = store.bool(forKey: "keys.escapeStops")
         keepsMediaKeys = store.bool(forKey: "media.keepKeys")
         let taps = store.object(forKey: "swipe.taps") as? Bool ?? true

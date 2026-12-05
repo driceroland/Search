@@ -1308,6 +1308,7 @@ struct SettingsPanel: View {
         case "tabs.dropOnto": Switch(on: $prefs.splitsOnDrop)
         case "tabs.splitRow": Switch(on: $prefs.splitsSideBySide)
         case "keys.backspaceBack": Switch(on: $prefs.backspaceGoesBack)
+        case "keys.tabLinks": Switch(on: $prefs.tabHighlightsLinks)
         case "keys.escapeStops": Switch(on: $prefs.escapeStopsLoading)
         case "media.keepKeys": Switch(on: $prefs.keepsMediaKeys)
         case "swipe.taps": Switch(on: $prefs.swipeTaps)
