@@ -126,6 +126,10 @@ struct NotesPanel: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.faint)
                 Spacer()
+                if shows, notes.count > 0 {
+                    Pill("Export\u{2026}") { browser.exportNotes() }
+                        .help("Save every note as Markdown, or as JSON")
+                }
             }
         }
         .onAppear { hunting = true }

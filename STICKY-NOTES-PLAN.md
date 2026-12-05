@@ -300,7 +300,7 @@ by default, JSON when the name ends in .json; pictures copied into
 "<name> pictures" beside the file and linked where they stand. One kind per
 save, no format menu in the panel. Spaces export has no bookmarks in it, so
 no notes either. search-mcp exposes no bookmarks, so no notes tools there;
-Bench's `notes` has `export`. What's New: a 1.0.25 switch for Use Sticky
+Bench's `notes` has `export`. What's New: a 1.0.27 switch for Use Sticky
 Notes; CHANGELOG: one Added line.)*
 
 ## 9. Other touch points

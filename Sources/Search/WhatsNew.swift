@@ -128,6 +128,9 @@ enum WhatsNew {
                since: "1.0.25", get: { $0.launcherInSearch }, set: { $0.launcherInSearch = $1 },
                shown: { $0.launcher && $0.launcherKey != nil }, settingsID: "launcher.inSearch"),
 
+        Toggle(title: "Sticky notes on pages and sites", detail: "A note or a reminder, from the little note in the address field. Not for passwords.",
+               since: "1.0.27", get: { $0.stickyNotes }, set: { $0.stickyNotes = $1 }, settingsID: "notes.on"),
+
         Toggle(title: "Address bar above the page", detail: "With the tabs down a side, the address in a row of its own across the page's top, as in Chrome.",
                since: "1.0.23", get: { $0.addressPlace == .page }, set: { $0.addressPlace = $1 ? .page : .side },
                shown: { $0.addressLine && $0.sidebar }),

@@ -134,6 +134,12 @@ struct SearchApp: App {
                 // imports (BookmarksExport.swift).
                 Button("Export Bookmarks…") { browser.exportBookmarks() }
                     .shortcut("file.exportBookmarks")
+                // The profile's sticky notes, as Markdown or JSON
+                // (StickyNotesExport.swift).
+                if browser.prefs.stickyNotes, !browser.privateWindow {
+                    Button("Export Notes…") { browser.exportNotes() }
+                        .shortcut("file.exportNotes")
+                }
                 Divider()
                 Button("Close Tab") { browser.closeFront() }
                     .shortcut("file.closeTab")

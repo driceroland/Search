@@ -151,6 +151,7 @@ enum AddressCommand: Equatable {
         "tabs.sleep": "discard suspend hibernate",
         "notes.toggle": "note notes sticky reminder",
         "notes.show": "notes sticky all list",
+        "file.exportNotes": "notes sticky markdown save",
     ]
 
     /// A menu command, offered only where the menu has it, and enabled.
@@ -172,7 +173,7 @@ enum AddressCommand: Equatable {
         if id == "tabs.pinRow", !prefs.showsPinRows { return false }
         if id == "tabs.sleep", browser.activeSplit != nil { return false }
         if id == "notes.toggle", browser.active.flatMap(browser.noteChoices(for:)) == nil { return false }
-        if id == "notes.show", !prefs.stickyNotes || browser.privateWindow { return false }
+        if id == "notes.show" || id == "file.exportNotes", !prefs.stickyNotes || browser.privateWindow { return false }
         if id == "view.foldGroups", !browser.canFoldAllGroups { return false }
         if id == "view.unfoldGroups", !browser.canUnfoldAllGroups { return false }
         if needsPage.contains(id), browser.active?.isWeb != true { return false }
