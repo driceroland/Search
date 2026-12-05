@@ -87,11 +87,13 @@ struct HistoryPanel: View {
                                                 // history does: Back returns here.
                                                 (browser.pageTab(.history) ?? browser.active)?.go(to: trace.url)
                                             },
-                                            newTab: {
+                                            newTab: { front in
                                                 // Behind this one, as Chrome's
                                                 // history does, so the list stays
-                                                // open for the page after it.
-                                                browser.open(trace.url, foreground: false,
+                                                // open for the page after it;
+                                                // with ⇧ too, in front, as a
+                                                // link's ⇧⌘-click is.
+                                                browser.open(trace.url, foreground: front,
                                                             from: browser.pageTab(.history) ?? browser.active,
                                                             mayWait: true)
                                             },
@@ -261,7 +263,7 @@ struct HistoryPanel: View {
     private struct Row: View {
         let trace: History.Trace
         let go: () -> Void
-        let newTab: () -> Void
+        let newTab: (_ front: Bool) -> Void
         let forget: () -> Void
 
         @State private var hovering = false
@@ -296,10 +298,12 @@ struct HistoryPanel: View {
             .background(hovering ? Palette.hover : .clear)
             .contentShape(Rectangle())
             .onTapGesture {
-                // ⌘-click opens it in a tab behind, as Chrome's history does.
-                // The keys are the click's own (TabClick): a tap ends after
-                // AppKit has let go of its event.
-                if TabClick.flags.contains(.command) { newTab() } else { go() }
+                // ⌘-click opens it in a tab behind, as Chrome's history does,
+                // ⇧⌘-click in a tab in front, as a link's does. The keys are
+                // the click's own (TabClick): a tap ends after AppKit has let
+                // go of its event.
+                let flags = TabClick.flags
+                if flags.contains(.command) { newTab(flags.contains(.shift)) } else { go() }
             }
             .onHover { hovering = $0 }
             .animation(Motion.quick, value: hovering)

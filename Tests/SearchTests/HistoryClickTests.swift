@@ -45,6 +45,17 @@ final class HistoryClickTests: XCTestCase {
         XCTAssertEqual(browser.active?.page?.kind, .history, "History is still the page on screen")
     }
 
+    func testShiftCommandClickOpensThePageInATabInFront() async throws {
+        let (browser, first) = try await listed()
+        let window = try panel(browser)
+        let before = browser.tabs.count
+
+        let opened = try await clickRow(in: window, browser: browser, command: true, shift: true)
+        XCTAssertEqual(browser.tabs.count, before + 1, "a tab of its own")
+        XCTAssertEqual(opened.address, first, "the page the row names")
+        XCTAssertEqual(browser.active?.id, opened.id, "in front, as a link's ⇧⌘-click is")
+    }
+
     func testPlainClickGoesToThePageItIsListedOn() async throws {
         let (browser, first) = try await listed()
         let window = try panel(browser)
@@ -101,7 +112,7 @@ final class HistoryClickTests: XCTestCase {
     /// Clicks down the list, top to bottom, until a row answers: the first
     /// is the page last seen, which is the one the assertions expect.
     @discardableResult
-    private func clickRow(in window: NSWindow, browser: Browser, command: Bool) async throws -> (id: UUID, address: URL?) {
+    private func clickRow(in window: NSWindow, browser: Browser, command: Bool, shift: Bool = false) async throws -> (id: UUID, address: URL?) {
         let before = browser.tabs.count
         let first = try XCTUnwrap(browser.history.everything().first?.url)
         // Inside the list, never the field above it, whose press waits for
@@ -109,7 +120,7 @@ final class HistoryClickTests: XCTestCase {
         window.contentView?.layoutSubtreeIfNeeded()
         let list = try XCTUnwrap(listBounds(in: window), "the list of pages")
         for y in stride(from: list.maxY - 10, through: list.minY + 10, by: -8) {
-            try await click(NSPoint(x: list.midX, y: y), in: window, command: command)
+            try await click(NSPoint(x: list.midX, y: y), in: window, command: command, shift: shift)
             if command, browser.tabs.count == before + 1 {
                 let tab = try XCTUnwrap(browser.tabs.last { tab in tab.address == first }, "the row's page")
                 return (tab.id, tab.address)
@@ -136,11 +147,11 @@ final class HistoryClickTests: XCTestCase {
             .max { $0.height < $1.height }
     }
 
-    /// Down and up, through NSApp as the hand's are, with ⌘ on both or not.
-    private func click(_ point: NSPoint, in window: NSWindow, command: Bool) async throws {
+    /// Down and up, through NSApp as the hand's are, with ⌘ (and ⇧) on both or not.
+    private func click(_ point: NSPoint, in window: NSWindow, command: Bool, shift: Bool = false) async throws {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try XCTUnwrap(NSEvent.mouseEvent(
-                with: type, location: point, modifierFlags: command ? .command : [],
+                with: type, location: point, modifierFlags: NSEvent.ModifierFlags(command ? [.command] : []).union(shift ? [.shift] : []),
                 timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
                 pressure: type == .leftMouseUp ? 0 : 1
