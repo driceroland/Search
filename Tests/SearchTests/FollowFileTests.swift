@@ -64,6 +64,8 @@ final class FollowFileTests: XCTestCase {
             "tabRowDoubleClickLikeTitleBar",
             // The window's buttons beside the tabs in full screen (idea 1679).
             "lightsInFullScreen",
+            // The menu bar over the page in full screen (#2112).
+            "menuBarOverPage",
             // The hidden column floats as a card edge to edge (#1952).
             "floatingColumn",
             // Clear keeps the tab you're on (#1976).

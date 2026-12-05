@@ -575,6 +575,14 @@ final class Preferences: ObservableObject {
     @Published var lightsInFullScreen: Bool {
         didSet { store.set(lightsInFullScreen, forKey: "window.lightsFullScreen") }
     }
+    /// In full screen, the menu bar macOS brings down at the top of the
+    /// screen lies over the bars and the page, as until 1.0.17, rather than
+    /// pushing them down by what came down (FullScreenReveal, #2112). Off
+    /// unless turned on: the page then never moves as the menu bar comes
+    /// and goes, and the top of the tabs is under it while it is down.
+    @Published var menuBarOverPage: Bool {
+        didSet { store.set(menuBarOverPage, forKey: "window.menuBarOver") }
+    }
     /// In edge-to-edge mode (`cards == false`), keeps the hidden or folded
     /// vertical sidebar floating as a rounded card over the page (#1952).
     /// Off unless turned on.
@@ -1981,6 +1989,7 @@ final class Preferences: ObservableObject {
         cardsInFullScreen = store.bool(forKey: "layout.cardsFullScreen")
         floatingColumn = store.bool(forKey: "sidebar.floating")
         lightsInFullScreen = store.bool(forKey: "window.lightsFullScreen")
+        menuBarOverPage = store.bool(forKey: "window.menuBarOver")
         squareFolded = store.bool(forKey: "window.squareFolded")
         addressLine = store.bool(forKey: "address.shown")
         let fades = store.bool(forKey: "scrollbars.fade")
@@ -2384,6 +2393,7 @@ final class Preferences: ObservableObject {
         take(\.cardsInFullScreen, store.bool(forKey: "layout.cardsFullScreen"))
         take(\.floatingColumn, store.bool(forKey: "sidebar.floating"))
         take(\.lightsInFullScreen, store.bool(forKey: "window.lightsFullScreen"))
+        take(\.menuBarOverPage, store.bool(forKey: "window.menuBarOver"))
         take(\.squareFolded, store.bool(forKey: "window.squareFolded"))
         take(\.addressLine, store.bool(forKey: "address.shown"))
         take(\.scrollbarsFade, store.bool(forKey: "scrollbars.fade"))

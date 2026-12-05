@@ -290,6 +290,10 @@ enum SettingsIndex {
               title: "Window buttons beside the tabs in full screen", detail: "Close and leave full screen without the pointer going to the top",
               more: "When the window fills the screen, its three buttons stay where they are in a window, in the column's corner or before the tabs across the top. The menu bar still comes down at the top of the screen.",
               keys: ["window.lightsFullScreen"], words: ["traffic lights", "window buttons", "close", "full screen", "fullscreen", "exit full screen", "red yellow green"], advanced: true, within: "window.column"),
+        .init(id: "window.menuBarOver", group: "window", icon: "menubar.rectangle",
+              title: "Menu bar over the page in full screen", detail: "The page stays still as the menu bar comes down, rather than moving down with it",
+              more: "Off, the tabs, the bars and the page move down by what the menu bar brings down at the top of the screen, as in Safari and Chrome. On, it lies over them, as before 1.0.17.",
+              keys: ["window.menuBarOver"], words: ["menu bar", "full screen", "fullscreen", "overlay", "over", "shift", "move", "push", "jump", "top bar", "hover", "reveal"], advanced: true, within: "window.column"),
         .init(id: "window.top", group: "window", icon: "rectangle.topthird.inset.filled",
               title: "Tabs across the top", detail: "Back, forward and reload on the left, and a shorter tab bar",
               kind: .wide, advanced: true),
@@ -1561,6 +1565,9 @@ extension SettingsIndex {
         case "window.lightsFullScreen":
             guard let on = value as? Bool else { return false }
             prefs.lightsInFullScreen = on
+        case "window.menuBarOver":
+            guard let on = value as? Bool else { return false }
+            prefs.menuBarOverPage = on
         case "profiles.oneWindow":
             guard let on = value as? Bool else { return false }
             prefs.profilesInOneWindow = on
