@@ -542,6 +542,30 @@ $(cat "$ENTRY")"
   \"devtools\": [$ENTRIES]"
   echo "devtools: ${#DEVTOOLS_PACKAGES[@]} package(s) in the feed"
 }
+# ML-DSA-65, on top of the Developer ID signature (idea 1722): the private
+# key from SEARCH_MLDSA_KEY_FILE (a file scripts/mldsa-keygen wrote) or
+# SEARCH_MLDSA_KEYCHAIN (the service of a generic password holding the same
+# text), never from the repo. Asked for and not possible → stop. Once
+# Updater.postQuantumKey is set, ship insists on it.
+sign_postquantum() {
+  local PUBLIC
+  PUBLIC="$(sed -n 's/.*static let postQuantumKey = "\([A-Za-z0-9+/=]*\)".*/\1/p' Sources/Search/Updater.swift)"
+  if [ -n "${SEARCH_MLDSA_KEY_FILE:-}" ] || [ -n "${SEARCH_MLDSA_KEYCHAIN:-}" ]; then
+    [ -n "$PUBLIC" ] || { echo "asked to sign the feed with ML-DSA, but Updater.postQuantumKey is empty — paste the key scripts/mldsa-keygen printed" >&2; exit 1; }
+    if [ -n "${SEARCH_MLDSA_KEY_FILE:-}" ]; then
+      [ -r "$SEARCH_MLDSA_KEY_FILE" ] || { echo "SEARCH_MLDSA_KEY_FILE: can't read $SEARCH_MLDSA_KEY_FILE" >&2; exit 1; }
+      swift scripts/mldsa.swift sign "$1/appcast.json" "$1/appcast.json.mldsa65" "$PUBLIC" < "$SEARCH_MLDSA_KEY_FILE"
+    else
+      security find-generic-password -s "$SEARCH_MLDSA_KEYCHAIN" -w \
+        | swift scripts/mldsa.swift sign "$1/appcast.json" "$1/appcast.json.mldsa65" "$PUBLIC"
+    fi
+    [ -s "$1/appcast.json.mldsa65" ] || { echo "no ML-DSA signature came out — not packing the feed" >&2; exit 1; }
+    echo "signed (ML-DSA-65): $1/appcast.json.mldsa65"
+  elif [ -n "$PUBLIC" ] && [ "$STEP" = "ship" ]; then
+    echo "Updater.postQuantumKey is set: ship signs the feed with ML-DSA too — set SEARCH_MLDSA_KEY_FILE or SEARCH_MLDSA_KEYCHAIN" >&2
+    exit 1
+  fi
+}
 write_appcast() {
   local DMGSHA
   DMGSHA="$(shasum -a 256 "$DMG" | cut -d' ' -f1)"
@@ -570,7 +594,8 @@ JSON
     SIGNED="$(mktemp -d)"
     cp "$OUT/appcast.json" "$SIGNED/appcast.json"
     codesign --force --timestamp --sign "$IDENTITY" --identifier com.officecommun.search.appcast "$SIGNED/appcast.json"
-    ditto -c -k --sequesterRsrc "$SIGNED/appcast.json" "$OUT/appcast.json.zip"
+    sign_postquantum "$SIGNED"
+    ditto -c -k --sequesterRsrc "$SIGNED" "$OUT/appcast.json.zip"
     rm -rf "$SIGNED"
     echo "signed: $OUT/appcast.json.zip"
   fi

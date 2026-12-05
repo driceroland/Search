@@ -40,6 +40,15 @@ ditto -x -k "$FROM/appcast.json.zip" "$CHECK"
 codesign --verify -R='anchor apple generic and identifier "com.officecommun.search.appcast" and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "7BYKA895MC"' "$CHECK/appcast.json" \
   || { rm -rf "$CHECK"; echo "$FROM/appcast.json.zip doesn't verify — not publishing" >&2; exit 1; }
 cmp -s "$CHECK/appcast.json" "$FROM/appcast.json" || { rm -rf "$CHECK"; echo "the signed appcast isn't $FROM/appcast.json — not publishing" >&2; exit 1; }
+# And its ML-DSA-65 signature (idea 1722), against the key the app carries:
+# a bad one would stop updates on macOS 26 and later; a missing one, once
+# the app has a key, is a release that forgot to sign.
+PUBLIC="$(sed -n 's/.*static let postQuantumKey = "\([A-Za-z0-9+/=]*\)".*/\1/p' Sources/Search/Updater.swift)"
+if [ -e "$CHECK/appcast.json.mldsa65" ] || [ -n "$PUBLIC" ]; then
+  [ -n "$PUBLIC" ] && [ -f "$CHECK/appcast.json.mldsa65" ] \
+    && swift scripts/mldsa.swift verify "$CHECK/appcast.json" "$CHECK/appcast.json.mldsa65" "$PUBLIC" \
+    || { rm -rf "$CHECK"; echo "$FROM/appcast.json.zip: ML-DSA signature missing, or not for Updater.postQuantumKey — not publishing" >&2; exit 1; }
+fi
 rm -rf "$CHECK"
 xcrun stapler validate -q "$FROM/Search.dmg" >/dev/null 2>&1 \
   || echo "note: $FROM/Search.dmg is not notarised — ./build.sh release ship does that" >&2
