@@ -326,12 +326,20 @@ struct SideBar: View {
                         if fold {
                             FoldDoor(browser: browser, right: prefs.sidePosition == .right)
                                 .padding(.trailing, SideBar.foldDoor(true) - 26)
+                                .transition(.opacity)
                         }
-                        // Gone up to the row above the page, with the address.
-                        if !prefs.toolbar, !helmBelow { Helm(browser: browser) }
+                        // Gone up to the row above the page, with the address,
+                        // or down to its own row under the lights: it fades
+                        // between the two as the rows move.
+                        if !prefs.toolbar, !helmBelow { Helm(browser: browser).transition(.opacity) }
                         Spacer(minLength: 0)
                     }
                     .frame(height: Metrics.strip)
+                    // The fold door coming and going, and the room the lights
+                    // take widening by its door, on the column's own glide: it
+                    // went at once and the lights with it, a step under a
+                    // pointer that was still moving.
+                    .animation(Motion.glide, value: fold)
                     // At the column's far end, fading out as the foot rises,
                     // and back (settleDoors). Laid over the row, the width
                     // let go at, not the one held: sized to the edge as it
@@ -355,6 +363,8 @@ struct SideBar: View {
                             Spacer(minLength: 0)
                         }
                         .frame(height: SideBar.helmRow, alignment: .top)
+                        // In from under the lights, as the rows make room.
+                        .transition(.move(edge: .top).combined(with: .opacity))
                     }
                     // The page's address, when it is to be in sight here and
                     // not above the page (Toolbar).
@@ -383,9 +393,11 @@ struct SideBar: View {
             }
             .padding(.horizontal, 10)
             // Back, forward and reload going down under the lights or back
-            // up beside them as the edge passes 176: the rows move with them
-            // quickly rather than jump the row's height in a frame.
-            .animation(Motion.quick, value: helmBelow)
+            // up beside them as the edge passes 176, and the rows moving down
+            // with them: on the column's own glide, so a drag across the
+            // threshold moves the buttons and the rows together, rather than
+            // stepping while the pointer is still moving.
+            .animation(Motion.glide, value: helmBelow)
             // Clear of the foot, which sits over the sidebar's bottom edge,
             // and of what plays in another tab, over the foot.
             // The rows' end with the foot, as it rises and goes: this inset
@@ -595,10 +607,20 @@ struct SideBar: View {
                         let wanted = (grabbed ?? prefs.columnWidth) + delta
                         let held = SideBar.held(wanted, narrows: prefs.narrowsToIcons)
                         if held.narrow != prefs.narrowed, prefs.narrowsToIcons {
-                            withAnimation(Motion.glide) { prefs.narrowed = held.narrow }
+                            // The strip comes and goes on the column's own
+                            // glide: its width, the rows and the foot with
+                            // it. Set at once, the column went from the least
+                            // width to the strip in a frame while the pointer
+                            // was still pulling it.
+                            withAnimation(Motion.glide) {
+                                prefs.narrowed = held.narrow
+                                live = held.width
+                                onDrag(live)
+                            }
+                        } else {
+                            live = held.width
+                            onDrag(live)
                         }
-                        live = held.width
-                        onDrag(live)
                     }
                     .onEnded { _ in
                         if let live { prefs.sideWidth = live }
