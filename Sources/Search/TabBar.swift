@@ -1100,6 +1100,7 @@ private struct TabPill: View, Equatable {
                     }
                 }
                 .frame(width: 16, height: 16)
+                .modifier(SleepMoon(visible: tab.showsSleepMoon && !lettering && shortcutNumbers[tab.id] == nil))
                 // What its page counts as waiting (UnreadBadge): a pin shows
                 // no title to say it in.
                 .unreadBadge(prefs.showsPinCounts && !lettering && shortcutNumbers[tab.id] == nil ? tab.unread : nil, icon: 16,
@@ -1152,8 +1153,7 @@ private struct TabPill: View, Equatable {
                 browser.select(tab)
             }
         })
-        .modifier(ModifiedTabClick { if !editing { browser.extendTabSelection(to: tab, modifiers: $0) } })
-        .modifier(OptionClick { if !editing { browser.optionClick(tab) } })
+        .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: !editing))
         .overlay { MiddleClick(act: close) }
         .onHover { hovering = $0 }
         // The dwell starts again each time the tab becomes the one you're
@@ -1203,6 +1203,7 @@ private struct TabPill: View, Equatable {
                 } else {
                     Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: 15, dim: tab.looksAsleep,
                          contrast: prefs.highContrastText)
+                        .modifier(SleepMoon(visible: tab.showsSleepMoon))
                         .overlay(alignment: .bottomTrailing) { AgentMark(tab: tab) }
                 }
             }
@@ -1230,6 +1231,7 @@ private struct TabPill: View, Equatable {
                 if !tab.isBlank {
                     Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: Metrics.tabMark, dim: dim,
                          contrast: prefs.highContrastText)
+                        .modifier(SleepMoon(visible: tab.showsSleepMoon))
                         .overlay(alignment: .bottomTrailing) { AgentMark(tab: tab) }
                 }
                 if tab.bench, !tab.agent {
@@ -2494,22 +2496,36 @@ struct Give: ViewModifier {
     }
 }
 
-/// A modified tap selects tabs; a drag stays with the row's drag gesture.
+/// A modified tap acts on the tab without bringing it forward on press.
+/// A drag stays with the row's drag gesture.
 struct ModifiedTabClick: ViewModifier {
-    let act: (NSEvent.ModifierFlags) -> Void
+    let browser: Browser
+    let tab: Tab
+    var enabled = true
+    var allowsOptionActions = true
 
     func body(content: Content) -> some View {
-        content.simultaneousGesture(TapGesture().onEnded {
-            let modifiers = TabClick.flags
-            if !modifiers.intersection([.command, .shift]).isEmpty { act(modifiers) }
+        _ = TabClick.watching
+        return content.simultaneousGesture(TapGesture().onEnded {
+            guard enabled else { return }
+            let modifiers = TabClick.flags.intersection([.command, .shift, .option, .control])
+            switch modifiers {
+            case [.option, .shift]:
+                guard allowsOptionActions else { return }
+                browser.sleepFromClick(tab)
+            case .option:
+                if allowsOptionActions { browser.optionClick(tab) }
+            default:
+                if !modifiers.intersection([.command, .shift]).isEmpty {
+                    browser.extendTabSelection(to: tab, modifiers: modifiers)
+                }
+            }
         })
     }
 }
 
 /// The keys held with the click a tab is answering, read the same way by
-/// the press, the click and the modified clicks, so they agree on a click:
-/// one with ⌥ is OptionClick's, one with ⌘ or ⇧ ModifiedTabClick's. The
-/// click's own keys, as the app was handed it: a tap gesture ends after
+/// the press, the click and the modified click. A tap gesture ends after
 /// AppKit has let go of its event, so NSApp.currentEvent is gone by then.
 /// Only a click just made counts (`fresh`); otherwise the keys held now.
 @MainActor
@@ -2548,21 +2564,6 @@ enum TabClick {
 
     /// For tests: no click remembered.
     static func forget() { last = nil; down = nil }
-}
-
-/// ⌥ and the click, nothing else held: Split View (Browser.optionClick).
-/// Beside the tab's other gestures, as ModifiedTabClick is, so a pin that
-/// answers only a double click still hears it once; those gestures and the
-/// press (TabPress) leave a click with ⌥ to this one.
-struct OptionClick: ViewModifier {
-    let act: () -> Void
-
-    func body(content: Content) -> some View {
-        _ = TabClick.watching
-        return content.simultaneousGesture(TapGesture().onEnded {
-            if TabClick.flags.intersection([.command, .shift, .option, .control]) == .option { act() }
-        })
-    }
 }
 
 /// One gesture or the other, never the two together.

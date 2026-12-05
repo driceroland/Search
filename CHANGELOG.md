@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- ⌥⇧-click a background tab to put it to sleep without opening it. Use the same gesture on a selected tab to put the selection to sleep. A moon briefly takes the place of the site icon after a tab goes to sleep by hand.
+
 ### Held back
 
 Not in this version, kept on main for a later one:

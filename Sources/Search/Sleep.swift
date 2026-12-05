@@ -345,6 +345,22 @@ extension Browser {
         }
     }
 
+    /// A click on a picked tab takes the selection, like the tab's menu.
+    func sleepFromClick(_ tab: Tab) {
+        guard isPickedAmongOthers(tab) else {
+            if !tab.asleep { sleepByHand(tab) }
+            return
+        }
+        var announced = false
+        for each in pickedTabs {
+            sleep(each, byHand: true) { [weak self] outcome in
+                guard !announced, outcome != "asleep", outcome != "already asleep" else { return }
+                announced = true
+                self?.announce("Stays awake: \(outcome)")
+            }
+        }
+    }
+
     /// What `sleep` says of a page holding something typed.
     static let typedReason = "holding something typed"
 
@@ -411,7 +427,7 @@ extension Browser {
                         if let reason = self.awake(because: tab, byHand: byHand) { done?(reason); return }
                         KeptSession.remember(storage, for: tab, in: self)
                         KeptPlace.remember(place, for: tab, in: self)
-                        tab.sleep(picture: picture)
+                        tab.sleep(picture: picture, showingConfirmation: byHand)
                         done?("asleep")
                     }
                   }
