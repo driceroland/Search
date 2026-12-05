@@ -149,6 +149,8 @@ enum AddressCommand: Equatable {
         "view.inspector": "devtools developer tools", "bookmarks.add": "bookmark", "view.hide": "zapper",
         "view.style": "boost css", "view.developerMode": "dev localhost cache inspector",
         "tabs.sleep": "discard suspend hibernate",
+        "notes.toggle": "note notes sticky reminder",
+        "notes.show": "notes sticky all list",
     ]
 
     /// A menu command, offered only where the menu has it, and enabled.
@@ -169,6 +171,8 @@ enum AddressCommand: Equatable {
         if id == "view.sitePanel", !prefs.sitesInPanel { return false }
         if id == "tabs.pinRow", !prefs.showsPinRows { return false }
         if id == "tabs.sleep", browser.activeSplit != nil { return false }
+        if id == "notes.toggle", browser.active.flatMap(browser.noteChoices(for:)) == nil { return false }
+        if id == "notes.show", !prefs.stickyNotes || browser.privateWindow { return false }
         if id == "view.foldGroups", !browser.canFoldAllGroups { return false }
         if id == "view.unfoldGroups", !browser.canUnfoldAllGroups { return false }
         if needsPage.contains(id), browser.active?.isWeb != true { return false }

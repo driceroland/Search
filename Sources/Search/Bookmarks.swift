@@ -1566,6 +1566,15 @@ struct BookmarksDropdown: View {
                 Foot(browser.pageKept ? "bookmark.fill" : "bookmark", browser.pageKept ? "Edit This Bookmark\u{2026}" : "Add This Page") {
                     browser.bookmarkCurrent()
                 }
+                // Sticky Notes: the page's note, as the mark in the address
+                // field opens it (StickyNotesMenus.swift).
+                if let tab = browser.active, let choices = browser.noteChoices(for: tab) {
+                    Foot("note.text", choices.title == "Edit Note" ? "Show This Page\u{2019}s Note" : "Add a Note to This Page") {
+                        browser.bookmarksOpen = false
+                        if StickyPanes.shared.isOpen(tab) { return }
+                        browser.toggleNote()
+                    }
+                }
                 Foot(nil, "Manage Bookmarks…") { browser.bookmarking = true }
             }
             .padding(6)

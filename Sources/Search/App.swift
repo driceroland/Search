@@ -473,6 +473,15 @@ struct SearchApp: App {
                 Button(browser.pageKept ? "Edit Bookmark\u{2026}" : "Add This Page") { browser.bookmarkCurrent() }
                     .shortcut("bookmarks.add")
                     .disabled(!(browser.active?.isWeb ?? false))
+                // Sticky Notes (StickyNotesMenus.swift): the tab in front's.
+                if browser.prefs.stickyNotes, !browser.privateWindow {
+                    NoteMenu(browser: browser, tab: browser.active)
+                    Button("Show Note") { browser.toggleNote() }
+                        .shortcut("notes.toggle")
+                        .disabled(browser.active.flatMap(browser.noteChoices(for:)) == nil)
+                    Button("Show All Notes\u{2026}") { browser.notesListing = true }
+                        .shortcut("notes.show")
+                }
                 if browser.prefs.homeTiles {
                     // Settings › Site tiles on a new tab (HomeTiles.swift).
                     Button("Add This Page to New Tabs") { browser.active.map { browser.addTile(from: $0) } }

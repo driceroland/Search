@@ -100,7 +100,8 @@ struct HistoryPanel: View {
                                             forget: {
                                                 browser.history.forget(trace.key)
                                                 refresh()
-                                            }
+                                            },
+                                            browser: browser
                                         )
                                     }
                                     // A day's card, drawn a line at a time.
@@ -265,6 +266,8 @@ struct HistoryPanel: View {
         let go: () -> Void
         let newTab: (_ front: Bool) -> Void
         let forget: () -> Void
+        /// For Sticky Notes' Add Note on the row's page.
+        var browser: Browser? = nil
 
         @State private var hovering = false
 
@@ -306,6 +309,7 @@ struct HistoryPanel: View {
                 if flags.contains(.command) { newTab(flags.contains(.shift)) } else { go() }
             }
             .onHover { hovering = $0 }
+            .contextMenu { if let browser { NoteMenu(browser: browser, url: trace.url) } }
             .animation(Motion.quick, value: hovering)
         }
     }

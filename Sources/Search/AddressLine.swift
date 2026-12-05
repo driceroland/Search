@@ -118,6 +118,8 @@ struct AddressLine: View {
             .background(ViewAnchor(box: line))
             .contentShape(Rectangle())
             .onTapGesture { if !browser.editing { browser.edit(); browser.inlineEdit = true } }
+            // Sticky Notes: the page's from its address too.
+            .contextMenu { if !browser.editingInline { NoteMenu(browser: browser, tab: tab) } }
             .shortcutHelp("Type an address or a search", "file.openAddress")
             // ⌘L's suggestions, hanging under the line at its width.
             .overlay(alignment: .topLeading) {

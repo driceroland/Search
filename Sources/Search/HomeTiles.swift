@@ -533,6 +533,7 @@ struct HomeTiles: View {
         .onKeyPress(phases: .down) { press in key(press, tile: tile, at: index, editable: editable) }
         .contextMenu {
             Button("Open in New Tab") { if let url { browser.open(url, foreground: true, from: browser.active, loose: browser.launching) } }
+            NoteMenu(browser: browser, url: url)
             if editable {
                 Button("Edit\u{2026}") { begin(.tile(tile.id)) }
                 Button("Remove") { remove(tile.id) }

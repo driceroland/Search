@@ -268,6 +268,7 @@ struct BookmarkActions: View {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(url.absoluteString, forType: .string)
         }
+        NoteMenu(browser: browser, url: url)
         Divider()
         moveMenu(node)
         Button("Remove", role: .destructive) { bookmarks.askRemove(node) }

@@ -213,7 +213,8 @@ struct ArchivePanel: View {
                                         if !first { Rule() }
                                         Row(tab: tab,
                                             go: { browser.reopen(tab) },
-                                            remove: { archive.remove(tab.id) })
+                                            remove: { archive.remove(tab.id) },
+                                            browser: browser)
                                     }
                                     .background(Palette.ground)
                                     .clipShape(HistoryPanel.Slice(first: first, last: last))
@@ -289,6 +290,8 @@ struct ArchivePanel: View {
         let tab: Archived
         let go: () -> Void
         let remove: () -> Void
+        /// For Sticky Notes' Add Note on the row's page.
+        var browser: Browser? = nil
 
         @State private var hovering = false
 
@@ -323,6 +326,7 @@ struct ArchivePanel: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: go)
             .onHover { hovering = $0 }
+            .contextMenu { if let browser { NoteMenu(browser: browser, url: tab.url) } }
             .animation(Motion.quick, value: hovering)
             .help("Open again in this space")
         }
