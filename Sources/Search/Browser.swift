@@ -6608,14 +6608,38 @@ final class Browser: NSObject, ObservableObject {
             } else if provider.canLoadObject(ofClass: String.self) {
                 took = true
                 _ = provider.loadObject(ofClass: String.self) { text, _ in
-                    guard let text, let url = Address.url(from: text),
-                          !["javascript", "chrome-extension", "webkit-extension"].contains(url.scheme?.lowercased() ?? "")
-                    else { return }
-                    DispatchQueue.main.async { self.open(url, foreground: true) }
+                    guard let text else { return }
+                    DispatchQueue.main.async {
+                        guard let url = self.dropped(text) else { return }
+                        self.open(url, foreground: true)
+                    }
                 }
             }
         }
         return took
+    }
+
+    /// Where text dropped on the tabs goes, as in Safari and Chrome: an
+    /// address that looks like one opens, and any other words are searched
+    /// for with the default engine. Never script or an extension's page,
+    /// never a file on disk, and never what Search's own rows carry when
+    /// they are dragged (a bookmark's, a space's or a tab's id), which can
+    /// be let go over the tabs on their way somewhere else.
+    func dropped(_ text: String) -> URL? {
+        let words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !words.isEmpty, !Self.ownDrag(words) else { return nil }
+        if let url = Address.url(from: words) {
+            return ["javascript", "chrome-extension", "webkit-extension"].contains(url.scheme?.lowercased() ?? "") ? nil : url
+        }
+        return searchURL(for: words)
+    }
+
+    /// An id Search's own rows put on the pasteboard as they are dragged:
+    /// a bare UUID, or one after a word and a colon ("tab:", "group:").
+    nonisolated static func ownDrag(_ text: String) -> Bool {
+        let id = text.split(separator: ":", maxSplits: 1).last.map(String.init) ?? text
+        guard UUID(uuidString: id) != nil else { return false }
+        return id == text || text.dropLast(id.count + 1).allSatisfy { $0.isLetter || $0 == "-" }
     }
 
     /// ⌘⇧T. Back into the row at the place it left.
