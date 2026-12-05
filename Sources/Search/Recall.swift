@@ -56,7 +56,10 @@ struct HistoryPanel: View {
     private var clearing: Bool { browser.recallMode == .clearing }
 
     var body: some View {
-        Plate("History", width: 600, close: { browser.recalling = false }) {
+        // The row reads the click's keys (TabClick); watched from here too,
+        // so a window whose tabs were never drawn still reads them.
+        _ = TabClick.watching
+        return Plate("History", width: 600, close: { browser.recalling = false }) {
             VStack(alignment: .leading, spacing: 14) {
                 Hunt(text: $browser.recallHunt, prompt: "Search everywhere you have been", focus: $hunting)
 
@@ -83,6 +86,14 @@ struct HistoryPanel: View {
                                                 // In this tab, as Chrome's
                                                 // history does: Back returns here.
                                                 (browser.pageTab(.history) ?? browser.active)?.go(to: trace.url)
+                                            },
+                                            newTab: {
+                                                // Behind this one, as Chrome's
+                                                // history does, so the list stays
+                                                // open for the page after it.
+                                                browser.open(trace.url, foreground: false,
+                                                            from: browser.pageTab(.history) ?? browser.active,
+                                                            mayWait: true)
                                             },
                                             forget: {
                                                 browser.history.forget(trace.key)
@@ -250,6 +261,7 @@ struct HistoryPanel: View {
     private struct Row: View {
         let trace: History.Trace
         let go: () -> Void
+        let newTab: () -> Void
         let forget: () -> Void
 
         @State private var hovering = false
@@ -283,7 +295,12 @@ struct HistoryPanel: View {
             .padding(.vertical, 9)
             .background(hovering ? Palette.hover : .clear)
             .contentShape(Rectangle())
-            .onTapGesture(perform: go)
+            .onTapGesture {
+                // ⌘-click opens it in a tab behind, as Chrome's history does.
+                // The keys are the click's own (TabClick): a tap ends after
+                // AppKit has let go of its event.
+                if TabClick.flags.contains(.command) { newTab() } else { go() }
+            }
             .onHover { hovering = $0 }
             .animation(Motion.quick, value: hovering)
         }
