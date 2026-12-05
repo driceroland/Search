@@ -35,10 +35,14 @@ One record type, `Item`. Its record name says what it holds:
 | `spaces` | `[Space]`: the Mac's spaces | the Mac |
 | `pinfolders.<space-uuid>` | `[{id, name, parent?, feed?}]`: one space's pin folders | the Mac; the iPhone keeps it as-is and doesn't apply it |
 | `settings` | `SharedSettings` | any device |
+| `notes` | `[PageNote]`: the sticky notes, delete marks included, or their first part (see "Sticky notes") | the Mac; the iPhone keeps it as-is and doesn't apply it |
+| `notes.2`, `notes.3`… | `[PageNote]`: the next parts of a list too big for one record | the Mac |
+| `noteimage.<uuid>` | **not JSON**: a note's picture, its PNG or JPEG bytes | the Mac; the iPhone keeps only that it came |
 
 Fields of every `Item`:
 
-- `encryptedValues["data"]`: `Data`, the JSON. End-to-end encrypted.
+- `encryptedValues["data"]`: `Data`, the JSON (a `noteimage.` record's is
+  the picture itself). End-to-end encrypted.
 - `at`: `Date`, when the device that wrote it changed it. Not encrypted;
   it says nothing about the content.
 
@@ -57,6 +61,8 @@ Space         { id: UUID, name: String, colour: Int, icon: String?, ... }       
 DeviceTabs    { name: String, platform: "ios" | "macos", at: Date, tabs: [{ url: String, title: String, group: UUID? }],
                 groups: [{ id: UUID, name: String, colour: Int?, collapsed: Bool? }]? }
 SharedSettings{ engine: String?, custom: String?, suggest: String?, look: String? } // Engine / Look raw values
+PageNote      { id: UUID, scope: "page" | "site", key: String, url: String?, title: String, text: String,
+                rich: Data?, images: [UUID]?, created: Date, edited: Date, deleted: Bool? }
 ```
 
 - Dates are JSONEncoder's default (seconds since 2001, a number).
@@ -125,6 +131,37 @@ additively:
 - Per-record rules (latest wins, no echo) are unchanged; unknown fields on a
   bookmark ride along as before, wherever in the parts it sits.
 
+## Sticky notes
+
+From the Mac's 1.0.25 (Settings › Browsing › Use Sticky Notes): a short note
+left on a page, or on a whole site.
+
+- `key` says where: for `"site"`, the registrable domain (`example.com`,
+  `bbc.co.uk`); for `"page"`, the page as the Mac's History knows it (no
+  `#fragment`, no name and password, a leading `www.` dropped). One note per
+  `scope` + `key`, whichever device wrote it.
+- `text` is the note as plain words. `rich` (base64, as `Data` encodes) is
+  its formatting, RTF, bold, italic, links and lists only, each picture a
+  U+E000 character standing in `images`' order; absent for plain words.
+- `deleted: true` is a delete mark: `text` empty, no `rich`, no `images`,
+  kept 30 days so the delete reaches every device, then dropped.
+- **Merged note by note, never latest-wins.** A device reads every `notes` /
+  `notes.N` record as one list and merges it with its own: for each `scope` +
+  `key`, the newer `edited` (a delete mark included) wins, ties by `id`.
+  It does so whichever record is newer, so two devices writing at once both
+  keep what they wrote, then writes the merged list back if it differs.
+  An empty or shorter list deletes nothing: only delete marks do.
+- Parts: as "Big bookmark lists", 700,000 bytes each, but flat: the list in
+  its order (newest `edited` first), cut between notes.
+- A device with sticky notes off neither reads nor writes `notes`; turning
+  them off deletes nothing.
+- `noteimage.<uuid>`: one of `images`, at most about 900,000 bytes (scaled
+  down further when bigger). Written once by the device that has it, never
+  rewritten or deleted. A note can arrive before its pictures: it shows a
+  placeholder until they do.
+- The iPhone, for now: keeps `notes` as it comes and never writes it, and
+  keeps no copy of a `noteimage.` record's bytes.
+
 ## Rules
 
 - **Latest wins, per record.** A change sets `at` to now. A record that
@@ -190,7 +227,8 @@ additively:
   pins), the folder sync (it may be on beside this one: that Mac then
   carries pins, spaces, bookmarks and settings between the two), a space's
   downloads folder.
-- **History, passwords, site data, private tabs: never synced.**
+- **History, passwords, site data, private tabs: never synced.** Sticky
+  notes are never made in a private window or tab, so none travel from one.
 
 ## Where this lives
 

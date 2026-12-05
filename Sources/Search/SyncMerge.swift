@@ -122,7 +122,7 @@ enum SyncMerge {
 
     /// The kinds of item whose vanishing all at once is not taken as their
     /// deletion (see `stamp`), and how many there must have been.
-    static let wholeKinds = ["bm:", "kids:", "pin:", "order:pins:", "title:pin:", "space:", "pinfolder:"]
+    static let wholeKinds = ["bm:", "kids:", "pin:", "order:pins:", "title:pin:", "space:", "pinfolder:", "note:"]
     static let wholeKindFloor = 5
     /// Kinds that go with another: when every pin vanishes at once, which
     /// folder each was in is not deleted either, nor the folders' order
@@ -218,6 +218,20 @@ struct SyncedPinFolder: Codable, Equatable {
 struct SyncedBookmark: Codable, Equatable {
     var title: String
     var url: String?
+}
+
+/// A sticky note (StickyNotes.swift), without where it is: its item's key
+/// says that, "note:page:<page>" or "note:site:<site>", so a note left on
+/// the same page on two Macs is one note.
+struct SyncedNote: Codable, Equatable {
+    var id: UUID
+    var url: String?
+    var title: String
+    var text: String
+    var rich: Data?
+    var images: [UUID]?
+    var created: Date
+    var edited: Date
 }
 
 enum SyncItems {
@@ -476,9 +490,40 @@ enum SyncItems {
         return roots
     }
 
+    // MARK: sticky notes
+
+    static func noteKey(_ note: PageNote) -> String { "note:" + StickyNotes.place(note) }
+
+    /// The notes there are, one item each; a deleted one is simply gone, and
+    /// the merge's tombstone carries that.
+    static func notes(_ list: [PageNote]) -> [String: String] {
+        var out: [String: String] = [:]
+        for note in list where !note.isDeleted {
+            out[noteKey(note)] = SyncMerge.text(SyncedNote(id: note.id, url: note.url, title: note.title, text: note.text,
+                                                            rich: note.rich, images: note.images,
+                                                            created: note.created, edited: note.edited))
+        }
+        return out
+    }
+
+    /// The notes the merged items say there are.
+    static func applyNotes(_ live: [String: String]) -> [PageNote] {
+        live.compactMap { key, text -> PageNote? in
+            guard key.hasPrefix("note:") else { return nil }
+            let rest = key.dropFirst("note:".count)
+            guard let colon = rest.firstIndex(of: ":"), let scope = PageNote.Scope(rawValue: String(rest[..<colon])),
+                  let note = SyncMerge.value(SyncedNote.self, text) else { return nil }
+            let place = String(rest[rest.index(after: colon)...])
+            guard !place.isEmpty else { return nil }
+            return PageNote(id: note.id, scope: scope, key: place, url: note.url, title: note.title, text: note.text,
+                            rich: note.rich, images: note.images, created: note.created, edited: note.edited)
+        }
+    }
+
     /// Whether this build can read an item: only those can be found missing
     /// here and so deleted everywhere.
     static func understood(_ key: String, _ text: String) -> Bool {
+        if key.hasPrefix("note:") { return SyncMerge.value(SyncedNote.self, text) != nil }
         if key.hasPrefix("space:") { return SyncMerge.value(SyncedSpace.self, text) != nil }
         if key.hasPrefix("gradient:") { return SyncMerge.value(SpaceGradient.self, text)?.usable == true }
         if key.hasPrefix("strength:") { return strength(text) != nil }

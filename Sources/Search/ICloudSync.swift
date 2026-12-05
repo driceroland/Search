@@ -303,6 +303,59 @@ enum ICloudMerge {
 
     static func decode<T: Decodable>(_ type: T.Type, _ data: Data) -> T? { try? JSONDecoder().decode(type, from: data) }
 
+    // MARK: sticky notes
+
+    /// `notes`, then `notes.2`, `notes.3`… past the budget, as the bookmarks.
+    static func notesKey(_ part: Int) -> String { part <= 1 ? "notes" : "notes.\(part)" }
+
+    static func notesPart(_ key: String) -> Int? {
+        if key == "notes" { return 1 }
+        guard key.hasPrefix("notes."), let part = Int(key.dropFirst("notes.".count)), part >= 2 else { return nil }
+        return part
+    }
+
+    static func notesParts(in values: [String: Data]) -> [(key: String, data: Data)] {
+        values.compactMap { key, data in notesPart(key).map { ($0, key, data) } }
+            .sorted { $0.0 < $1.0 }.map { ($0.1, $0.2) }
+    }
+
+    /// Every part's notes, as one list.
+    static func joinNotes(_ parts: [Data]) -> [PageNote] {
+        parts.flatMap { decode([PageNote].self, $0) ?? [] }
+    }
+
+    /// A list of notes as the records that hold them, in its order, each
+    /// filled up to the budget.
+    static func splitNotes(_ notes: [PageNote], budget: Int = recordBudget) -> [Data] {
+        var parts: [[PageNote]] = [[]]
+        var used = 2
+        for note in notes {
+            let size = (encode(note)?.count ?? 0) + 1
+            if used + size > budget, !(parts.last?.isEmpty ?? true) {
+                parts.append([])
+                used = 2
+            }
+            parts[parts.count - 1].append(note)
+            used += size
+        }
+        return parts.compactMap { encode($0).flatMap(canonical) }
+    }
+
+    /// A note's picture, a record of its own: its bytes are the data.
+    static func pictureKey(_ id: UUID) -> String { "noteimage." + id.uuidString }
+
+    static func pictureID(_ key: String) -> UUID? {
+        guard key.hasPrefix("noteimage.") else { return nil }
+        return UUID(uuidString: String(key.dropFirst("noteimage.".count)))
+    }
+
+    /// What the ledger keeps for a picture: not its bytes, which stay in
+    /// the notes' own folder, only that it went up or came.
+    static let pictureMark = Data("{}".utf8)
+
+    /// The most a picture's record holds: under CloudKit's 1 MB.
+    static let pictureBudget = 900_000
+
     // MARK: bookmarks in parts (idea 1423)
 
     /// What one record's data may hold before the bookmarks go in several:
@@ -701,6 +754,14 @@ protocol ICloudLocal: AnyObject {
     /// Whether spaces are on (Settings › Spaces): off, a window shows only
     /// Personal's home.
     var spacesOn: Bool { get }
+    /// Personal's sticky notes, delete marks and all, or nil while Use
+    /// Sticky Notes is off here: then they neither go up nor come in.
+    func notes() -> [PageNote]?
+    /// Notes from iCloud merged into this Mac's (StickyNotes.adopt).
+    func adopt(notes: [PageNote])
+    /// A note's picture as kept here, or nil.
+    func notePicture(_ id: UUID) -> Data?
+    func keep(notePicture data: Data, id: UUID)
     /// Personal's home: the space a window shows with spaces off.
     func home() -> UUID
     /// Personal's home moved to `space`, one this Mac has: the windows
@@ -714,6 +775,11 @@ extension ICloudLocal {
     func openGroups(for pages: [DeviceTabs.Page]) -> [DeviceTabs.Group]? { nil }
     func showRows() {}
     func showSpaces() {}
+    /// None, for a stand-in without notes.
+    func notes() -> [PageNote]? { nil }
+    func adopt(notes: [PageNote]) {}
+    func notePicture(_ id: UUID) -> Data? { nil }
+    func keep(notePicture data: Data, id: UUID) {}
 }
 
 // MARK: - sync
@@ -960,7 +1026,7 @@ final class ICloudSync: ObservableObject {
     private func begin() {
         engine = makeEngine(self, ledger.state)
         let poke: (Notification) -> Void = { [weak self] _ in self?.schedule() }
-        for name in [Spaces.changed, Pins.changed, Bookmarks.saved] {
+        for name in [Spaces.changed, Pins.changed, Bookmarks.saved, StickyNotes.changed] {
             NotificationCenter.default.publisher(for: name).sink(receiveValue: poke).store(in: &bag)
         }
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
@@ -1189,7 +1255,8 @@ final class ICloudSync: ObservableObject {
             if !folders.isEmpty || ledger.values[key] != nil { put(key, folders.map(ICloudMerge.forCloud), .folders) }
             put("pins." + space.id.uuidString, local.pins(space.id), .pins)
         }
-        let dropped = offerBookmarks(local.bookmarks(), now: now, into: &due)
+        var dropped = offerBookmarks(local.bookmarks(), now: now, into: &due)
+        dropped += offerNotes(now: now, into: &due)
         put("settings", local.settings(), .settings)
         if !dropped.isEmpty {
             engine?.delete(dropped)
@@ -1232,11 +1299,57 @@ final class ICloudSync: ObservableObject {
         return gone
     }
 
+    /// The notes, offered: iCloud's merged into this Mac's first, note by
+    /// note (StickyNotes.merged), so what goes up is everything either
+    /// side knows; then each picture a note has that never went up. Off
+    /// here, nothing. Returns the parts that are no more.
+    private func offerNotes(now: Date, into due: inout [String]) -> [String] {
+        guard let mine = local.notes() else { return [] }
+        let kept = ICloudMerge.notesParts(in: ledger.values)
+        let merged = StickyNotes.merged([mine, ICloudMerge.joinNotes(kept.map(\.data))], now: now)
+        if merged != mine { local.adopt(notes: merged) }
+        // No record until there is a note, here or there.
+        guard !merged.isEmpty || !kept.isEmpty else { return [] }
+        let parts = ICloudMerge.splitNotes(merged)
+        for (n, data) in parts.enumerated() {
+            let key = ICloudMerge.notesKey(n + 1)
+            if ledger.offer(key, data, now: now) { due.append(key) }
+        }
+        let gone = kept.map(\.key).filter { (ICloudMerge.notesPart($0) ?? 0) > parts.count }
+        for key in gone { ledger.removed(key) }
+        for id in Set(merged.filter { !$0.isDeleted }.flatMap(\.pictures)).sorted(by: { $0.uuidString < $1.uuidString }) {
+            let key = ICloudMerge.pictureKey(id)
+            guard ledger.values[key] == nil, local.notePicture(id) != nil else { continue }
+            if ledger.offer(key, ICloudMerge.pictureMark, now: now) { due.append(key) }
+        }
+        return gone
+    }
+
     // MARK: what comes in
 
     /// A record fetched from iCloud, by the engine.
     func arrived(_ key: String, data: Data, at stamp: Date, fields: Data?) {
         if let fields { ledger.fields[key] = fields }
+        // A picture: kept with the notes' own, never in the ledger.
+        if let id = ICloudMerge.pictureID(key) {
+            local.keep(notePicture: data, id: id)
+            ledger.values[key] = ICloudMerge.pictureMark
+            ledger.at[key] = stamp
+            save()
+            return
+        }
+        // Notes: merged in whichever is newer, note by note, so two devices
+        // writing at once both keep what they wrote; what this Mac adds goes
+        // up at the next publish.
+        if ICloudMerge.notesPart(key) != nil, ledger.joined {
+            guard ICloudMerge.decode([PageNote].self, data) != nil, let canonical = ICloudMerge.canonical(data) else { save(); return }
+            ledger.values[key] = canonical
+            ledger.at[key] = stamp
+            apply(key, joining: false)
+            save()
+            schedule()
+            return
+        }
         guard let canonical = canonical(key, data) else { save(); return }
         guard ledger.joined else {
             // Before the first fetch is over: kept, merged when it is.
@@ -1277,6 +1390,8 @@ final class ICloudSync: ObservableObject {
             readable = ICloudMerge.decode([Bookmark].self, data) != nil
         } else if key == "settings" {
             readable = ICloudMerge.decode(SharedSettings.self, data) != nil
+        } else if ICloudMerge.notesPart(key) != nil {
+            readable = ICloudMerge.decode([PageNote].self, data) != nil
         } else {
             // A record a newer Search writes: kept, never applied.
             return data
@@ -1363,6 +1478,12 @@ final class ICloudSync: ObservableObject {
             }
             if joining { roots = ICloudMerge.union(bookmarks: roots, mine) }
             if roots != mine { local.adopt(bookmarks: roots) }
+        } else if ICloudMerge.notesPart(key) != nil {
+            // Every part, merged into this Mac's note by note. Never taken
+            // whole, so an empty or older list deletes nothing here.
+            guard let mine = local.notes() else { return }
+            let theirs = ICloudMerge.joinNotes(ICloudMerge.notesParts(in: ledger.values).map(\.data))
+            if StickyNotes.merged([mine, theirs]) != mine { local.adopt(notes: theirs) }
         } else if key == "settings" {
             // iCloud's win, joining or not.
             if let settings = ICloudMerge.decode(SharedSettings.self, data), settings != local.settings() {
@@ -1406,6 +1527,11 @@ final class ICloudSync: ObservableObject {
 
     /// The engine's record for a key, to send: its JSON and its stamp.
     func outgoing(_ key: String) -> (data: Data, at: Date, fields: Data?)? {
+        if let id = ICloudMerge.pictureID(key) {
+            guard ledger.values[key] != nil, let bytes = local.notePicture(id),
+                  let data = NoteImages.fitting(bytes, under: ICloudMerge.pictureBudget) else { return nil }
+            return (data, ledger.at[key] ?? Date(), ledger.fields[key])
+        }
         guard let data = ledger.values[key] else { return nil }
         return (data, ledger.at[key] ?? Date(), ledger.fields[key])
     }
@@ -1419,6 +1545,13 @@ final class ICloudSync: ObservableObject {
     /// A save refused for another version on the server: the newer stays.
     func conflict(_ key: String, serverData: Data?, serverAt: Date, fields: Data?) {
         ledger.fields[key] = fields
+        // Notes: the server's merged in, and the union goes up over it.
+        if ICloudMerge.notesPart(key) != nil, let serverData {
+            arrived(key, data: serverData, at: serverAt, fields: fields)
+            return
+        }
+        // A picture is the same bytes on every device: the server's stays.
+        if ICloudMerge.pictureID(key) != nil { save(); return }
         if ledger.oursWins(key, serverAt: serverAt) {
             engine?.save([key])
             save()
@@ -1591,6 +1724,8 @@ final class ICloudSync: ObservableObject {
         if key.hasPrefix("pinfolders.") { return "pin folders" }
         if key.hasPrefix("pins.") { return "pins" }
         if ICloudMerge.bookmarksPart(key) != nil { return "bookmarks" }
+        if ICloudMerge.notesPart(key) != nil { return "notes" }
+        if ICloudMerge.pictureID(key) != nil { return "a note\u{2019}s picture" }
         return key == "spaces" ? "spaces" : key == "settings" ? "settings" : "something"
     }
 
@@ -1656,6 +1791,13 @@ final class MacSide: ICloudLocal {
     }
 
     func spaces() -> [Space] { Spaces.read(profile: Profile.personalID) }
+
+    func notes() -> [PageNote]? { Shared.prefs.stickyNotes ? StickyNotes.of(Profile.personalID).all : nil }
+    func adopt(notes: [PageNote]) { StickyNotes.of(Profile.personalID).adopt(notes) }
+    func notePicture(_ id: UUID) -> Data? {
+        StickyNotes.of(Profile.personalID).pictures.file(id).flatMap { try? Data(contentsOf: $0) }
+    }
+    func keep(notePicture data: Data, id: UUID) { StickyNotes.of(Profile.personalID).pictures.put(id, data) }
 
     func adopt(spaces list: [Space], removing: Bool) {
         let before = spaces()

@@ -37,7 +37,10 @@ import SystemConfiguration
 // their letter, name, page and order, and the folder among the pinned rows
 // each is in), each space's pin folders (name, which one holds which, a live
 // folder's feed; whether one is folded and a live folder's posts stay on
-// each Mac), bookmarks, and the settings listed in SyncSettings. What never does: history, passwords, cookies and site data,
+// each Mac), bookmarks, sticky notes and their pictures while Use Sticky
+// Notes is on (StickyNotes.swift; the pictures as files in
+// <scope>/note-images/, each written once), and the settings listed in
+// SyncSettings. What never does: history, passwords, cookies and site data,
 // open tabs that aren't pinned, tab groups (they hold open tabs), private
 // windows, extensions, the downloads folder, window sizes.
 //
@@ -248,7 +251,7 @@ final class Sync: ObservableObject {
 
     private func begin() {
         let poke: (Notification) -> Void = { [weak self] _ in self?.schedule() }
-        for name in [Spaces.changed, Pins.changed, Bookmarks.saved, NSApplication.didBecomeActiveNotification] {
+        for name in [Spaces.changed, Pins.changed, Bookmarks.saved, StickyNotes.changed, NSApplication.didBecomeActiveNotification] {
             NotificationCenter.default.publisher(for: name).sink(receiveValue: poke).store(in: &bag)
         }
         Shared.prefs.objectWillChange.sink { [weak self] in self?.schedule() }.store(in: &bag)
@@ -331,6 +334,11 @@ final class Sync: ObservableObject {
                                               live: { [weak self] in
                     Sync.carriesOn(started: started, now: self?.generation, profile: id, profiles: Profiles.shared.list.map(\.id))
                 }))
+                if prefs.stickyNotes, self.generation == started {
+                    Sync.carryPictures(of: StickyNotes.of(id),
+                                       folder: root.appendingPathComponent(Sync.scope(id), isDirectory: true)
+                                           .appendingPathComponent("note-images", isDirectory: true))
+                }
             }
             guard self.generation == started else { return }
             self.others = seen.sorted()
@@ -483,7 +491,43 @@ final class Sync: ObservableObject {
         out.merge(SyncItems.pins(bySpace: bySpace, shared: Pins.shared(profile), base: base)) { a, _ in a }
         out.merge(SyncItems.pinFolders(folders)) { a, _ in a }
         out.merge(SyncItems.bookmarks(Profiles.bookmarks(profile).roots)) { a, _ in a }
+        // Sticky notes while they are on. Off, what was agreed rides along
+        // as it was, so nothing is deleted on the other Macs for being off here.
+        if Shared.prefs.stickyNotes {
+            out.merge(SyncItems.notes(StickyNotes.of(profile).all)) { a, _ in a }
+        } else {
+            for (key, value) in base where key.hasPrefix("note:") { out[key] = value }
+        }
         return out
+    }
+
+    /// The pictures of a profile's notes, both ways: each this Mac has and
+    /// the folder hasn't goes in once, each the folder has and this Mac
+    /// hasn't comes out. Never written over, never deleted from the folder.
+    static func carryPictures(of notes: StickyNotes, folder: URL) {
+        let ids = Set(notes.all.flatMap(\.pictures))
+        guard !ids.isEmpty else { return }
+        let files = FileManager.default
+        try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let there = Set((try? files.contentsOfDirectory(atPath: folder.path)) ?? [])
+        for id in ids {
+            let shared = there.first { $0.hasPrefix(id.uuidString + ".") && !$0.hasSuffix(".icloud") }
+            if let mine = notes.pictures.file(id) {
+                if shared == nil { try? files.copyItem(at: mine, to: folder.appendingPathComponent(mine.lastPathComponent)) }
+            } else if let shared {
+                let url = folder.appendingPathComponent(shared)
+                if let status = try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]).ubiquitousItemDownloadingStatus,
+                   status != .current {
+                    try? files.startDownloadingUbiquitousItem(at: url)
+                    continue
+                }
+                if let data = try? Data(contentsOf: url) { notes.pictures.put(id, data) }
+            } else if there.contains(".\(id.uuidString).jpg.icloud") || there.contains(".\(id.uuidString).png.icloud") {
+                for kind in ["jpg", "png"] {
+                    try? files.startDownloadingUbiquitousItem(at: folder.appendingPathComponent("\(id.uuidString).\(kind)"))
+                }
+            }
+        }
     }
 
     /// The merged items made so: spaces first, so pins have their space;
@@ -514,6 +558,7 @@ final class Sync: ObservableObject {
         Pins.adopt(pins.bySpace, in: spaces.map(\.id), shared: pins.shared, profile: id)
 
         Profiles.bookmarks(id).adopt(SyncItems.applyBookmarks(live))
+        if Shared.prefs.stickyNotes { StickyNotes.of(id).take(synced: SyncItems.applyNotes(live)) }
     }
 
     /// A space deleted on another Mac: as Delete Space does here — its tabs,

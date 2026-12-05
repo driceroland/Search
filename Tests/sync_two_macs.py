@@ -46,6 +46,14 @@ def saved(sv): return {title: folder for title, folder in pf(sv, action="state")
 def names(sv): return {short: name for short, name, _ in pf(sv, action="state")["order"]}
 
 
+def notes(sv):
+    """The live notes in a probe's file: {(scope, url): text}."""
+    try: kept = json.load(open(f"{sv.SUPPORT}/notes.json"))
+    except Exception: return {}
+    kept = kept.get("notes", kept) if isinstance(kept, dict) else kept
+    return {(n["scope"], n.get("url")): n["text"] for n in kept if not n.get("deleted")}
+
+
 def wait(cond, within=12):
     end = time.time() + within
     while time.time() < end:
@@ -56,7 +64,7 @@ def wait(cond, within=12):
 
 try:
     for sv in (A, B):
-        sv.setup(sidebar=True)
+        sv.setup(sidebar=True, **{"notes.on": True})
         subprocess.run(["defaults", "write", sv.SUITE, "spaces", "-bool", "true"])
         subprocess.run(["defaults", "write", sv.SUITE, "sync.folder", shared])
     A.launch(); B.launch()
@@ -110,6 +118,18 @@ try:
     t.ok("…and a stays in its folder on B", saved(B).get("a") == "Office on B", saved(B))
     t.ok("…and on A", wait(lambda: any(n == "Renamed on an older Mac" for n in names(A).values())) and saved(A).get("a") == "Office on B", saved(A))
     (scope / "OLDMAC.json").unlink()
+
+    # Sticky notes: written on one, on the other; the newer edit wins; a
+    # delete goes across too.
+    n = A.page("n"); time.sleep(1.0)
+    A.cmd({"do": "notes", "id": n, "action": "set", "text": "from A"})
+    t.ok("a note written on A: on B", wait(lambda: "from A" in notes(B).values()), notes(B))
+    place = next(k for k, v in notes(B).items() if v == "from A")
+    time.sleep(1.5)
+    A.cmd({"do": "notes", "id": n, "action": "set", "text": "edited on A"})
+    t.ok("edited on A: edited on B", wait(lambda: notes(B).get(place) == "edited on A"), notes(B))
+    A.cmd({"do": "notes", "id": n, "action": "set", "text": ""})
+    t.ok("deleted on A: gone on B", wait(lambda: place not in notes(B)), notes(B))
 
     A.page("c")
     A.cmd({"do": "space", "action": "new", "name": "From A"})
