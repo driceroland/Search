@@ -329,6 +329,72 @@ final class HostPipeTests: XCTestCase {
         XCTAssertEqual(exits.count, 1)
     }
 
+    // A one-shot message gives back every descriptor it took: an extension
+    // asking its app now and then for hours ran Search out of them, and a
+    // pipe that couldn't be made took the browser down on its first write.
+    func testOneShotRequestsLeaveNoDescriptorsBehind() async throws {
+        let (script, _) = try host("""
+        send({"echo": read()["n"]})
+        """)
+        func open() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? -1 }
+        // One round first, for what Foundation keeps for good.
+        for n in 0..<41 {
+            if n == 1 { try await Task.sleep(nanoseconds: UInt64((HostPipe.killGrace + 0.5) * 1e9)) }
+            let before = n == 1 ? open() : nil
+            let pipe = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
+            try pipe.start()
+            let reply = try await pipe.request(["n": n]) as? [String: Int]
+            XCTAssertEqual(reply?["echo"], n)
+            pipe.stop()
+            if let before { baseline = before }
+        }
+        try await Task.sleep(nanoseconds: UInt64((HostPipe.killGrace + 1) * 1e9))
+        XCTAssertLessThanOrEqual(open(), baseline + 2, "descriptors left open by 40 one-shot messages")
+    }
+    private var baseline = 0
+
+    // With no descriptor left, the host can't start, and Search goes on:
+    // Foundation's Pipe gave back nothing there, and writing to it crashed.
+    func testNoDescriptorsLeftRefusesTheHostWithoutCrashing() throws {
+        let (script, _) = try host("""
+        send({"echo": read()["n"]})
+        """)
+        var limit = rlimit()
+        XCTAssertEqual(getrlimit(RLIMIT_NOFILE, &limit), 0)
+        let saved = limit
+        var fillers: [Int32] = []
+        let pipe: HostPipe
+        do {
+            defer {
+                fillers.forEach { close($0) }
+                var back = saved
+                setrlimit(RLIMIT_NOFILE, &back)
+            }
+            let open = (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? 64
+            limit.rlim_cur = rlim_t(open + 8)
+            XCTAssertEqual(setrlimit(RLIMIT_NOFILE, &limit), 0)
+            while true {
+                let fd = Darwin.open("/dev/null", O_RDONLY)
+                if fd < 0 { break }
+                fillers.append(fd)
+            }
+            pipe = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
+            XCTAssertThrowsError(try pipe.start()) {
+                XCTAssertEqual($0.localizedDescription, "Native host could not start: Search has no file descriptors left.")
+            }
+            XCTAssertThrowsError(try pipe.write(["n": 1])) { XCTAssertEqual($0.localizedDescription, "Native host has exited.") }
+            pipe.stop()
+        }
+        // And once there are descriptors again, a new one runs as ever.
+        let again = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
+        let exits = Counter()
+        again.onExit = { exits.bump() }
+        try again.start()
+        try again.write(["n": 2])
+        XCTAssertTrue(settle { exits.count == 1 })
+        again.stop()
+    }
+
     // (h) a host that answers at once is always heard.
     func testRequestToQuickHostAlwaysGetsTheReply() async throws {
         let (script, _) = try host("""

@@ -273,8 +273,8 @@ final class HostPipe: @unchecked Sendable {
     static let frameCap = 1 << 20
 
     private let process = Process()
-    private let input = Pipe()
-    private let output = Pipe()
+    private let input = Ends()
+    private let output = Ends()
     private var buffer = Data()
     private let lock = NSLock()
     /// Held around each use of the input handle, so it is never written once closed.
@@ -311,16 +311,48 @@ final class HostPipe: @unchecked Sendable {
         self.wholeGroup = wholeGroup
         process.executableURL = program
         process.arguments = [origin]
-        process.standardInput = input
-        process.standardOutput = output
+        process.standardInput = input.fileHandleForReading
+        process.standardOutput = output.fileHandleForWriting
         process.standardError = FileHandle.nullDevice
         // A host that is already gone — refused to run, killed as it
         // started — would take the browser with it: writing to its closed
         // pipe raises SIGPIPE. Refused, the write only fails.
         _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        // Never made: nothing to close, and nothing is written to it.
+        if !input.made { inputClosed = true }
+    }
+
+    /// A pipe made here rather than with Foundation's `Pipe`, which, with
+    /// no descriptor left, gives back no pipe at all, unchecked: the first
+    /// write to it then took the whole browser down (an extension asking
+    /// its app something, hours into a session). Here the host just can't
+    /// start. Both ends close with it; the child's end is also closed as
+    /// soon as the child has its own copy (see start).
+    final class Ends {
+        let fileHandleForReading: FileHandle
+        let fileHandleForWriting: FileHandle
+        let made: Bool
+
+        init() {
+            var fds: [Int32] = [-1, -1]
+            if Darwin.pipe(&fds) == 0 {
+                // Kept out of every other program Search starts meanwhile.
+                fds.forEach { _ = fcntl($0, F_SETFD, FD_CLOEXEC) }
+                made = true
+                fileHandleForReading = FileHandle(fileDescriptor: fds[0], closeOnDealloc: true)
+                fileHandleForWriting = FileHandle(fileDescriptor: fds[1], closeOnDealloc: true)
+            } else {
+                made = false
+                fileHandleForReading = FileHandle(fileDescriptor: -1, closeOnDealloc: false)
+                fileHandleForWriting = FileHandle(fileDescriptor: -1, closeOnDealloc: false)
+            }
+        }
     }
 
     func start() throws {
+        guard input.made, output.made else {
+            throw ExtensionNative.Refused(why: "Native host could not start: Search has no file descriptors left.")
+        }
         output.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let chunk = handle.availableData
             guard let self else { return }
@@ -363,7 +395,13 @@ final class HostPipe: @unchecked Sendable {
                 DispatchQueue.global().asyncAfter(deadline: .now() + Self.exitGrace) { self.finish(); self.end() }
             }
         }
-        try process.run()
+        do { try process.run() } catch {
+            closeChildEnds()
+            throw error
+        }
+        // The child has its own copies now. Ours held on, its input would
+        // never end and its output never close (Foundation's Pipe did this).
+        closeChildEnds()
         let pid = process.processIdentifier
         lock.lock()
         if wholeGroup, pid > 0, getpgid(pid) == pid { group = pid }
@@ -371,6 +409,11 @@ final class HostPipe: @unchecked Sendable {
         Self.runningLock.lock()
         Self.running[ObjectIdentifier(self)] = Weak(self)
         Self.runningLock.unlock()
+    }
+
+    private func closeChildEnds() {
+        try? input.fileHandleForReading.close()
+        try? output.fileHandleForWriting.close()
     }
 
     /// Sends `signal` to the host and to anything it started in its group.
