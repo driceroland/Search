@@ -21,8 +21,9 @@ import WebKit
 // Shared by every profile, on purpose: the settings, the extensions (one
 // WKWebExtensionController for the app; one per profile would run each
 // extension's worker once per profile), the passwords in the keychain (as
-// Safari's profiles share theirs), downloads, and the icons of sites.
-// Never synced anywhere.
+// Safari's profiles share theirs), the downloads list, and the icons of
+// sites. Where downloads land can differ: each profile but Personal may have
+// a folder of its own (Settings › General › Save to). Never synced anywhere.
 
 struct Profile: Codable, Identifiable, Equatable {
     var id: UUID
@@ -32,6 +33,10 @@ struct Profile: Codable, Identifiable, Equatable {
     /// home's going makes the next one in the order the home (Personal's
     /// too, kept in profiles.json; an older Search reads the first back).
     var home: UUID
+    /// Where its downloads land, when not Personal's folder (Settings'
+    /// own, prefs.downloads). Never set for Personal; a space's own
+    /// folder still comes first.
+    var downloads: String? = nil
 
     static let personalID = UUID(uuidString: "00000000-0000-0000-0000-0000000000A1") ?? UUID()
     var isPersonal: Bool { id == Profile.personalID }
@@ -159,6 +164,13 @@ final class Profiles: ObservableObject {
         write()
         Spaces.write(Spaces.read() + [space])
         return made
+    }
+
+    /// A profile's own downloads folder, or nil to go back to Personal's.
+    func setDownloads(_ id: UUID, to folder: URL?) {
+        guard id != Profile.personalID, let at = list.firstIndex(where: { $0.id == id }) else { return }
+        list[at].downloads = folder?.path
+        write()
     }
 
     func rename(_ id: UUID, to name: String) {

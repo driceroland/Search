@@ -6657,7 +6657,7 @@ enum ExtensionShims {
             }
             return nil
         case "downloads.showDefaultFolder":
-            NSWorkspace.shared.open(browser.prefs.downloads)
+            NSWorkspace.shared.open(browser.downloadsFolder)
             return nil
         case "downloads.erase":
             return []

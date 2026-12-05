@@ -187,7 +187,7 @@ enum SettingsIndex {
               title: "Confirm before quitting", detail: "Ask before ⌘Q or Quit Search closes the browser",
               keys: ["quit.confirm"], words: ["quit", "cmd q"], advanced: true),
         .init(id: "downloads.folder", group: "downloads", icon: "folder",
-              title: "Save to", detail: "", keys: ["downloads"], words: ["download folder"]),
+              title: "Save to", detail: "", keys: ["downloads"], words: ["download folder", "profile"]),
         .init(id: "downloads.ask", group: "downloads", icon: "questionmark.folder",
               title: "Ask where to save each file", detail: "A save sheet for every download",
               keys: ["downloads.ask"]),

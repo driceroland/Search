@@ -485,10 +485,16 @@ extension Browser {
     /// Every tab of the spaces not on screen, for the sleep timer.
     var parkedTabs: [Tab] { parked.values.flatMap(\.tabs) }
 
-    /// Where a download lands: the space's folder, or the one in Settings.
+    /// Where a download lands: the space's folder, else the profile's, else
+    /// the one in Settings.
     var downloadsFolder: URL {
-        guard prefs.usesSpaces, let path = space.downloads else { return prefs.downloads }
-        return URL(fileURLWithPath: path)
+        if prefs.usesSpaces, let path = space.downloads { return URL(fileURLWithPath: path) }
+        return profileDownloads
+    }
+
+    /// The profile's own folder, or Settings' (Personal's).
+    var profileDownloads: URL {
+        Profiles.shared.profile(profileID).downloads.map { URL(fileURLWithPath: $0) } ?? prefs.downloads
     }
 
     /// ⌃1–⌃9, and the menu on the space's dot. With profiles in one window,
