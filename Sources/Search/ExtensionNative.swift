@@ -362,6 +362,11 @@ final class HostPipe: @unchecked Sendable {
         var writing: Int32 { lock.lock(); defer { lock.unlock() }; return fds[1] }
         func closeReading() { close(0) }
         func closeWriting() { close(1) }
+        /// Runs `body` with the ends as they are, none closing meanwhile.
+        func whileOpen<T>(_ body: (_ reading: Int32, _ writing: Int32) -> T) -> T {
+            lock.lock(); defer { lock.unlock() }
+            return body(fds[0], fds[1])
+        }
 
         private func close(_ end: Int) {
             lock.lock()
@@ -431,6 +436,11 @@ final class HostPipe: @unchecked Sendable {
                 DispatchQueue.global().asyncAfter(deadline: .now() + Self.exitGrace) { self.finish(); self.end() }
             }
         }
+        // The host's start, should it be gone (and reaped) before it can be
+        // asked: nothing started earlier is ever taken for a stray.
+        var now = timeval()
+        gettimeofday(&now, nil)
+        let spawning = UInt64(now.tv_sec) * 1_000_000 + UInt64(now.tv_usec)
         do { try process.run() } catch {
             // Every end let go, so nothing keeps a descriptor.
             stopReading()
@@ -445,7 +455,7 @@ final class HostPipe: @unchecked Sendable {
         // Taken while the child's ends are still ours: the kernel names a
         // pipe's end after its own, so what holds them later can be told.
         let known: Set<UInt64> = wholeGroup ? Set([input.writing, output.reading].compactMap { Self.pipeName(getpid(), $0) }) : []
-        let started = wholeGroup ? Self.began(pid) : nil
+        let started = wholeGroup ? (Self.began(pid) ?? spawning) : nil
         // The child has its own copies now. Ours held on, its input would
         // never end and its output never close (Foundation's Pipe did this).
         closeChildEnds()
@@ -488,9 +498,20 @@ final class HostPipe: @unchecked Sendable {
         let ours = self.ours, began = self.began
         lock.unlock()
         guard wholeGroup, !ours.isEmpty, began > 0 else { return [] }
-        return Self.holders(of: ours).compactMap { pid in
-            guard let them = Self.began(pid), them >= began else { return nil }
-            return (pid, them)
+        // Only through an end of ours still open, and held open for the
+        // whole look: once both ends of a pipe have gone the kernel frees
+        // it, and a pipe made next anywhere may be given the same name, its
+        // holder then taken for ours (the output's end closes as soon as
+        // the host's output does, before end looks).
+        return input.whileOpen { _, writing in
+            output.whileOpen { reading, _ in
+                let open = Set([writing, reading].compactMap { Self.pipeName(getpid(), $0) }).intersection(ours)
+                guard !open.isEmpty else { return [] }
+                return Self.holders(of: open).compactMap { pid in
+                    guard let them = Self.began(pid), them >= began else { return nil }
+                    return (pid, them)
+                }
+            }
         }
     }
 
