@@ -499,7 +499,41 @@ final class Extensions: NSObject, ObservableObject {
 
     /// The window a tab is in, when it is in one's row.
     func browser(of tab: Tab) -> Browser? {
-        Browsers.all.first { $0.tabs.contains { $0.id == tab.id } }
+        if batch != nil {
+            if batch?.homes == nil {
+                var homes: [Tab.ID: Browser] = [:]
+                for browser in Browsers.all { for each in browser.tabs where homes[each.id] == nil { homes[each.id] = browser } }
+                batch?.homes = homes
+            }
+            return batch?.homes?[tab.id]
+        }
+        return Browsers.all.first { $0.tabs.contains { $0.id == tab.id } }
+    }
+
+    /// While follow() tells WebKit of a whole row at once, what WebKit asks
+    /// back of every tab (its window, its index) looked up rather than
+    /// found by walking every row. Walked each time, a space of a thousand
+    /// pins was asked about a million times over and the window hung for
+    /// seconds on the switch. Nothing moves a tab while it runs.
+    private struct Batch {
+        var homes: [Tab.ID: Browser]?
+        var places: [ObjectIdentifier: [String: [Tab.ID: Int]]] = [:]
+    }
+    private var batch: Batch?
+
+    /// The tab's place among those an extension sees in its window.
+    func visibleIndex(of tab: Tab, in browser: Browser, for context: WKWebExtensionContext) -> Int {
+        guard batch != nil else {
+            return visibleTabs(of: browser, for: context).firstIndex { $0.id == tab.id } ?? NSNotFound
+        }
+        let window = ObjectIdentifier(browser), name = context.uniqueIdentifier
+        if let places = batch?.places[window]?[name] { return places[tab.id] ?? NSNotFound }
+        var places: [Tab.ID: Int] = [:]
+        for (index, each) in visibleTabs(of: browser, for: context).enumerated() where places[each.id] == nil {
+            places[each.id] = index
+        }
+        batch?.places[window, default: [:]][name] = places
+        return places[tab.id] ?? NSNotFound
     }
 
     func activeAdapter(for context: WKWebExtensionContext) -> ExtensionTab? {
@@ -574,12 +608,20 @@ final class Extensions: NSObject, ObservableObject {
     }
 
     private func follow(_ tabs: [Tab], in browser: Browser) {
+        let outer = batch == nil
+        if outer { batch = Batch() }
+        defer { if outer { batch = nil } }
         let key = ObjectIdentifier(browser)
         let order = orders[key] ?? []
         let oldOrders = visibleOrders(order)
         let now = tabs.filter(seen)
         let ids = now.map(\.id)
-        let gone = order.filter { !ids.contains($0) }
+        let kept = Set(ids)
+        let gone = order.filter { !kept.contains($0) }
+        // Each extension's open tabs, asked of WebKit once: it builds the
+        // set afresh on every ask, and asked per tab gone, a thousand tabs
+        // leaving with a space cost a thousand sets each.
+        let openBefore = contexts.values.map { ($0, $0.openTabs) }
         for id in gone {
             // Moved to another window rather than closed: that window says
             // so when it takes it (see below).
@@ -592,7 +634,7 @@ final class Extensions: NSObject, ObservableObject {
             // is, once the row has let it go.
             if let little = LittleWindow.holding(id) {
                 if let adapter = adapters[id] {
-                    for context in contexts.values where context.openTabs.contains(adapter) {
+                    for (context, open) in openBefore where open.contains(adapter) {
                         context.didCloseTab(adapter, windowIsClosing: false)
                     }
                 }
@@ -602,7 +644,7 @@ final class Extensions: NSObject, ObservableObject {
                 continue
             }
             if let adapter = adapters[id] {
-                for context in contexts.values where context.openTabs.contains(adapter) {
+                for (context, open) in openBefore where open.contains(adapter) {
                     context.didCloseTab(adapter, windowIsClosing: false)
                 }
             }
@@ -610,7 +652,8 @@ final class Extensions: NSObject, ObservableObject {
             watching[id] = nil
             leftSite(id, to: nil)
         }
-        for tab in now where !order.contains(tab.id) {
+        let before = Set(order)
+        for tab in now where !before.contains(tab.id) {
             // Kept from a peek or a small window: extensions hear of it as a
             // new tab in this window, as of any link opened into the row. The
             // windowless one they had goes without a word, as an offscreen
@@ -724,6 +767,10 @@ final class Extensions: NSObject, ObservableObject {
 
     private func activated(from old: Tab.ID?, to new: Tab.ID?, in browser: Browser) {
         guard let new, let tab = browser.tabs.first(where: { $0.id == new }), seen(tab) else { return }
+        // WebKit asks every open tab whether it is the one in front now.
+        let outer = batch == nil
+        if outer { batch = Batch() }
+        defer { if outer { batch = nil } }
         let previous = old.flatMap { id in browser.tabs.first(where: { $0.id == id }) }
         for context in contexts.values where seen(tab, for: context) {
             let visiblePrevious = previous.flatMap { seen($0, for: context) ? adapter(for: $0) : nil }
@@ -2653,7 +2700,7 @@ final class ExtensionTab: NSObject, WKWebExtensionTab {
             return owner.windowTabs(of: browser, for: context).firstIndex { $0.id == tab.id } ?? NSNotFound
         }
         guard !aside, let tab, let browser else { return NSNotFound }
-        return owner.visibleTabs(of: browser, for: context).firstIndex { $0.id == tab.id } ?? NSNotFound
+        return owner.visibleIndex(of: tab, in: browser, for: context)
     }
 
     /// A tab showing another extension's page gives an extension nothing of
