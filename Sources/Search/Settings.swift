@@ -1184,6 +1184,10 @@ struct SettingsPanel: View {
         case "hiding.shapes": Switch(on: $prefs.hidingShapes)
         case "autocorrect": Switch(on: $prefs.autocorrect)
         case "inlinePredictions": Switch(on: $prefs.inlinePredictions)
+        case "notes.on": Switch(on: Binding(
+            get: { prefs.stickyNotes },
+            set: { on in withAnimation(Motion.glide) { prefs.stickyNotes = on } }
+        ))
         case "note.panel", "note.translate", "note.sitesearch", "note.links", "note.flick": Always()
         default: EmptyView()
         }
@@ -1348,6 +1352,10 @@ struct SettingsPanel: View {
     @ViewBuilder
     private func after(_ item: SettingsItem, searched: Bool) -> some View {
         switch item.id {
+        case "notes.on":
+            // The warning shows wherever the switch does, found or not.
+            StickyNotesWarning().under()
+            if !searched { StickyNotesFoot(prefs: prefs, notes: browser.stickyNotes).under() }
         case "search.engine":
             if prefs.engine == .custom {
                 templateField($prefs.customEngine, suggest: $prefs.customSuggest)

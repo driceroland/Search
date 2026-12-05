@@ -1528,6 +1528,12 @@ final class Preferences: ObservableObject {
     @Published var bookmarksNewTabOnly: Bool {
         didSet { store.set(bookmarksNewTabOnly, forKey: "bookmarks.newTabOnly") }
     }
+    /// Sticky Notes (StickyNotes.swift): a note on a page or a site, its
+    /// mark in the address field. Off unless asked for; turned off, every
+    /// trace of them goes from the window and the notes stay kept.
+    @Published var stickyNotes: Bool {
+        didSet { store.set(stickyNotes, forKey: "notes.on") }
+    }
     /// Bookmark This Tab in a tab's right-click menu, and Bookmark This Page
     /// in the page's, beside ⇧⌘B. Off unless asked for.
     @Published var bookmarksFromMenu: Bool {
@@ -2263,6 +2269,7 @@ final class Preferences: ObservableObject {
         bookmarksIconsOnly = store.bool(forKey: "bookmarks.iconsOnly")
         bookmarksNewTabOnly = store.bool(forKey: "bookmarks.newTabOnly")
         bookmarksFromMenu = store.bool(forKey: "bookmarks.fromMenu")
+        stickyNotes = store.bool(forKey: "notes.on")
         goToSelection = store.object(forKey: "menu.goToSelection") as? Bool ?? true
         alwaysShowsDownloads = store.bool(forKey: "downloads.button")
         downloadIcons = store.bool(forKey: "downloads.icons")
