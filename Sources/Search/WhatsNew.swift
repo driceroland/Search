@@ -305,6 +305,32 @@ enum WhatsNew {
 
     /// Newest first. A release fills in its counts, settings and lines.
     static let releases: [Release] = [
+        Release(version: "1.0.25", changes: 44, fixes: 85,
+                settings: ["window.menuBarOver", "window.lightsFullScreen", "sidebar.floating", "tabs.preview",
+                           "keys.tabLinks", "swipe.taps", "keys.escapeStops", "tabs.newEveryTime", "tabs.newPrivate",
+                           "newtab.high", "tabs.clearKeepsFront", "tabs.keysLeaveOutPins", "pins.slash", "pins.colours",
+                           "pins.sameTab", "spaces.spreadPages", "sidebar.icons.crossMiddle", "tabs.liquid.pins",
+                           "tabs.sleep.selfSaving", "downloads.icons", "media.keepKeys", "launcher.inSearch",
+                           "cards.fill", "passwords.apple.keep", "sites.scripts"],
+                lines: [
+                    "Drag a word onto the tabs and a new tab searches it with your default engine.",
+                    "⌘-click a page in History to open it behind, ⇧⌘-click to open it in front.",
+                    "Edit a bookmark's name and address where it is, on the Bookmarks page.",
+                    "Close Tabs Above and Below in the Tabs menu, and Window › Keep Window on Top.",
+                    "⌘D brings the tab's Back and Forward history along.",
+                ],
+                highlights: [
+                    Highlight(symbol: "arrow.up.left.and.arrow.down.right", title: "Full screen zooms",
+                              text: "The window grows into full screen and shrinks back out, in place of the crossfade."),
+                    Highlight(symbol: "sidebar.left", title: "A narrower column",
+                              text: "Pull the column's edge down to 120 points and the titles stay."),
+                    Highlight(symbol: "mic", title: "Calls on their tabs",
+                              text: "A camera and a microphone mark a tab in a call; click one to pause it."),
+                    Highlight(symbol: "doc.richtext", title: "The whole page as PDF",
+                              text: "Pages that scroll inside a box, as bank statements do, export in full."),
+                    Highlight(symbol: "puzzlepiece.extension", title: "Extensions stay light",
+                              text: "1Password's helper no longer piles up copies, and Some sites no longer takes gigabytes."),
+                ]),
         Release(version: "1.0.24", changes: 35, fixes: 70,
                 settings: ["tabs.privateWindow", "spaces.spread", "tabs.closeWindowWithPage", "tabs.keysLeaveOutPins",
                            "tabs.dropOnto", "extensions.atAddress", "sidebar.foldStays", "window.squareFolded",
@@ -509,6 +535,34 @@ enum WhatsNew {
 
     /// Newest first.
     static let notes: [Notes] = [
+        Notes(
+            version: "1.0.25", date: "5 December 2026",
+            headline: "Full screen that zooms in and out, a narrower column, calls marked on their tabs, and your fixes.",
+            new: [
+                "The column narrows to 120 points with its titles kept.",
+                "A camera and a microphone on a tab in a call; a click on either pauses it.",
+                "A word dragged onto the tabs is searched for, and a row dragged out of the column opens in a window of its own.",
+                "⌘-click and ⇧⌘-click in History, and a bookmark's name and address edited in place.",
+                "Close Tabs Above and Below, Keep Window on Top, and an eye beside a password you're adding.",
+                "The menu bar over the page in full screen, previews of every tab on hover, new tabs that are private and your own page scripts, each off until you turn it on.",
+            ],
+            better: [
+                "The window zooms into full screen and back out, in place of the crossfade.",
+                "⌘D brings the tab's Back and Forward history along.",
+                "Every space side by side has History and Archive in its tray.",
+                "The New tab row sits on top with New tab position on Top.",
+            ],
+            fixed: [
+                "Apps that extensions talk to, 1Password's among them, leaving copies running until Search crashed.",
+                "An extension set to some sites taking gigabytes.",
+                "Export as PDF stopping at the window's height on pages that scroll in a box.",
+                "Your filters missing a site's subdomains, and a user script for …/docs/* missing …/docs/.",
+                "A double-click on a small window's bar, and Split View's close buttons with the tabs across the top.",
+                "Switching profiles in one window, and the field in the middle of the window off centre.",
+                "A sign-in not offered for saving once its password was shown, and Apple Passwords accounts filed under a domain.",
+                "An import from Zen that never finished.",
+            ]
+        ),
         Notes(
             version: "1.0.24", date: "1 December 2026",
             headline: "Private windows, every space side by side, and your fixes.",
