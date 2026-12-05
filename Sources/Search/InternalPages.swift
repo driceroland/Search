@@ -18,6 +18,9 @@ struct InternalPage: Equatable {
         case settings, history, downloads, bookmarks, passwords, archive
         case importing = "import"
         case notes = "release-notes"
+        /// Sticky Notes' list (StickyNotesPage.swift). Not `.notes`, which
+        /// is What's New.
+        case stickies = "notes"
     }
 
     var kind: Kind
@@ -58,6 +61,7 @@ struct InternalPage: Equatable {
         case .archive: return "Archived Tabs"
         case .importing: return "Bring Things Over"
         case .notes: return "What's New"
+        case .stickies: return "Notes"
         }
     }
 
@@ -71,6 +75,7 @@ struct InternalPage: Equatable {
         case .archive: return "archivebox"
         case .importing: return "square.and.arrow.down"
         case .notes: return "sparkles"
+        case .stickies: return "note.text"
         }
     }
 
@@ -178,6 +183,8 @@ struct InternalPageView: View {
             ImportPanel(browser: browser)
         case .notes:
             ReleaseNotesPanel { browser.putAway(.notes) }
+        case .stickies:
+            NotesPanel(browser: browser)
         }
     }
 }

@@ -30,7 +30,7 @@ struct SpreadDoor: View {
 /// What the room beside the tray shows: every space's panel, or one of
 /// Search's own pages, alone, in a single panel where theirs were.
 enum SpreadPlace: Equatable {
-    case spaces, bookmarks, downloads, settings, history, archive
+    case spaces, bookmarks, downloads, settings, history, archive, notes
 
     /// The least the page's panel is drawn: Settings can't be narrower than
     /// about 540 points (InternalPageView), the lists read well from 420.
@@ -42,6 +42,7 @@ enum SpreadPlace: Equatable {
         case .settings: return 600
         case .history: return 480
         case .archive: return 460
+        case .notes: return 460
         }
     }
 }
@@ -786,6 +787,10 @@ private struct SpreadTray: View {
                 TrayButton(icon: "gearshape", label: "Settings", on: shows(.settings)) { browser.showInSpread(.settings) }
                 TrayButton(icon: "clock", label: "History", on: shows(.history)) { browser.showInSpread(.history) }
                 TrayButton(icon: "archivebox", label: "Archive", on: shows(.archive)) { browser.showInSpread(.archive) }
+                // Sticky Notes, while they are on (StickyNotesPage.swift).
+                if browser.prefs.stickyNotes, !browser.privateWindow {
+                    TrayButton(icon: "note.text", label: "Notes", on: shows(.notes)) { browser.showInSpread(.notes) }
+                }
             } else {
                 // The panels are the spaces, so it is the one picked; a click
                 // is the spaces' menu, as the space's button at the foot gives.
@@ -795,6 +800,9 @@ private struct SpreadTray: View {
                 TrayButton(icon: "gearshape", label: "Settings") { open(.settings) }
                 TrayButton(icon: "clock", label: "History") { open(.history) }
                 TrayButton(icon: "archivebox", label: "Archive") { open(.archive) }
+                if browser.prefs.stickyNotes, !browser.privateWindow {
+                    TrayButton(icon: "note.text", label: "Notes") { open(.stickies) }
+                }
             }
             Spacer(minLength: 0)
             Door(icon: "rectangle.split.3x1", on: true, help: "Put the spaces away") {
@@ -903,6 +911,8 @@ private struct SpreadPagePanel: View {
             HistoryPanel(browser: browser)
         case .archive:
             ArchivePanel(browser: browser, archive: browser.archive)
+        case .notes:
+            NotesPanel(browser: browser)
         }
     }
 }
