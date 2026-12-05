@@ -1366,6 +1366,7 @@ struct SettingsPanel: View {
                 Group {
                     PermissionSites(browser: browser, prefs: prefs)
                     PopupSiteList(prefs: prefs)
+                    AppSiteList(prefs: prefs)
                 }
                 .under()
             }
