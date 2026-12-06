@@ -5,10 +5,9 @@ import UniformTypeIdentifiers
 // page every browser brings in (BookmarksFile.html), the counterpart of
 // bringing one in.
 //
-// The window's profile, one profile to a file, as Chrome does it: here,
-// as in Chrome, each profile keeps bookmarks of its own (Safari's profiles
-// share one set, so its export has nothing to choose). Another profile's
-// are exported from one of its windows. No profile menu in the save panel:
+// The collection used by the window's profile, whether it belongs to that
+// profile or is shared with another. Another collection is exported from a
+// window that uses it. No profile menu in the save panel:
 // the panel runs in another process, and a name changed to follow the
 // menu while it is up never reaches the field shown, so Work's bookmarks
 // went out under Personal's name. There is no every-profile file either:

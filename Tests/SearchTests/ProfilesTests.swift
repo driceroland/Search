@@ -1,4 +1,5 @@
 import XCTest
+import Combine
 @testable import Search
 
 /// Profiles (Profiles.swift): what each keeps apart in its files — its
@@ -30,6 +31,109 @@ final class ProfilesTests: XCTestCase {
         // An older reader takes the other profile's key for no space.
         XCTAssertEqual(Pins.decode(data)?.shared, mine)
         XCTAssertEqual(Pins.decode(data)?.bySpace.isEmpty, true)
+    }
+
+    func testProfilesCanUseTheSameBookmarkCollectionAndSwitchBack() throws {
+        let owner = Profiles.shared.add(named: "Bookmark owner")
+        let reader = Profiles.shared.add(named: "Bookmark reader")
+        defer {
+            Profiles.shared.delete(reader.id)
+            Profiles.shared.delete(owner.id)
+        }
+
+        let privateList = Profiles.bookmarks(reader.id)
+        let sharedList = Profiles.bookmarks(owner.id)
+        let address = try XCTUnwrap(URL(string: "https://shared.example"))
+        sharedList.replace(with: [Bookmark.site("Shared", address)], from: "test")
+        Profiles.shared.useBookmarks(of: reader.id, collection: owner.id)
+        XCTAssertTrue(Profiles.bookmarks(reader.id) === sharedList)
+        XCTAssertEqual(Profiles.bookmarks(reader.id).roots.map(\.title), ["Shared"])
+
+        Profiles.shared.useBookmarks(of: reader.id, collection: nil)
+        XCTAssertTrue(Profiles.bookmarks(reader.id) === privateList)
+        XCTAssertNotEqual(Profiles.shared.profile(reader.id).bookmarksCollection, owner.id)
+    }
+
+    func testChangingAProfileBookmarkCollectionUpdatesEveryOpenWindow() throws {
+        let owner = Profiles.shared.add(named: "Window bookmark owner")
+        let reader = Profiles.shared.add(named: "Window bookmark reader")
+        defer {
+            Profiles.shared.delete(reader.id)
+            Profiles.shared.delete(owner.id)
+        }
+        let first = Browser(record: WindowRecord(space: reader.home))
+        let second = Browser(record: WindowRecord(space: reader.home))
+        Browsers.register(first)
+        Browsers.register(second)
+        defer {
+            Browsers.discard(first)
+            Browsers.discard(second)
+        }
+        XCTAssertEqual(first.profileID, reader.id)
+        XCTAssertEqual(second.profileID, reader.id)
+
+        var firstChanges = 0
+        var secondChanges = 0
+        let firstObserver = first.objectWillChange.sink { firstChanges += 1 }
+        let secondObserver = second.objectWillChange.sink { secondChanges += 1 }
+        defer {
+            firstObserver.cancel()
+            secondObserver.cancel()
+        }
+
+        Profiles.shared.useBookmarks(of: reader.id, collection: owner.id)
+
+        XCTAssertTrue(first.bookmarks === Profiles.bookmarks(owner.id))
+        XCTAssertTrue(second.bookmarks === Profiles.bookmarks(owner.id))
+        XCTAssertGreaterThan(firstChanges, 0, "the first open window redraws when its collection changes")
+        XCTAssertGreaterThan(secondChanges, 0, "the second open window redraws when its collection changes")
+    }
+
+    func testSharedCollectionSurvivesItsOriginalProfilesDeletion() throws {
+        let owner = Profiles.shared.add(named: "Collection owner")
+        let reader = Profiles.shared.add(named: "Collection reader")
+        defer { Profiles.shared.delete(reader.id) }
+        let collection = owner.id
+        let bookmarks = Profiles.bookmarks(owner.id)
+        bookmarks.replace(with: [Bookmark.site("Kept", try XCTUnwrap(URL(string: "https://kept.example/")))], from: "test")
+        Profiles.shared.useBookmarks(of: reader.id, collection: collection)
+
+        Profiles.shared.delete(owner.id)
+
+        XCTAssertFalse(Profiles.shared.list.contains { $0.id == owner.id })
+        XCTAssertEqual(Profiles.shared.profile(reader.id).bookmarksCollection, collection)
+        XCTAssertEqual(Profiles.bookmarks(reader.id).roots.map(\.title), ["Kept"])
+        XCTAssertTrue(Profiles.bookmarks(reader.id) === bookmarks)
+    }
+
+    func testBookmarkCollectionChoiceSurvivesProfileEncoding() throws {
+        let profile = Profile(id: UUID(), name: "Work", home: UUID(), sharedBookmarks: Profile.personalID)
+        let data = try JSONEncoder().encode(profile)
+        let restored = try JSONDecoder().decode(Profile.self, from: data)
+        XCTAssertEqual(restored.bookmarksCollection, Profile.personalID)
+
+        let oldData = Data("{\"id\":\"\(profile.id.uuidString)\",\"name\":\"Work\",\"home\":\"\(profile.home.uuidString)\"}".utf8)
+        let old = try JSONDecoder().decode(Profile.self, from: oldData)
+        XCTAssertEqual(old.bookmarksCollection, profile.id)
+
+        let synced = try XCTUnwrap(SyncMerge.text(Profile.personalID))
+        XCTAssertTrue(SyncItems.understood(SyncItems.bookmarksCollection, synced))
+        XCTAssertFalse(SyncItems.understood(SyncItems.bookmarksCollection, "not-a-uuid"))
+    }
+
+    func testPersonalBookmarkCollectionChoiceSurvivesProfileReload() throws {
+        let collection = UUID()
+        let saved = [
+            Profile(id: Profile.personalID, name: "Personal", home: Space.firstID, sharedBookmarks: collection),
+            Profile(id: UUID(), name: "Work", home: UUID()),
+        ]
+        let data = try JSONEncoder().encode(saved)
+        let file = Store.file("profiles.json")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file, options: .atomic)
+
+        let reloaded = Profiles.read()
+        XCTAssertEqual(reloaded.first(where: \.isPersonal)?.bookmarksCollection, collection)
     }
 
     func testSpacesFromBeforeProfilesAreAllPersonal() throws {

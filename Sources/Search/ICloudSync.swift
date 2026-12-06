@@ -16,7 +16,8 @@ import IOKit
 //     database, one zone "Search", one record type "Item". CKSyncEngine.
 //   - A record's name says what it holds: device.<uuid> (one device's open
 //     tabs), pins.<space>, pinfolders.<space> (the folders a space's pinned
-//     rows are in, see PinFolders.swift), spaces, bookmarks, settings. A
+//     rows are in, see PinFolders.swift), spaces, bookmarks,
+//     bookmarks.collection.<uuid>[.<part>], settings. A
 //     record name a build doesn't know is kept and never applied, so a
 //     Search from before pinfolders (1.0.16 and older) and the iPhone pass
 //     it over and leave it be. Its JSON goes in
@@ -31,10 +32,11 @@ import IOKit
 //   - Search's zone deleted (Delete Search's data from iCloud, anywhere):
 //     sync turns off here and says why; nothing is put back.
 //
-// Only the Personal profile syncs: its spaces, each space's own pins, its
-// bookmarks; the pins every space shows (Settings › Spaces & Pins) stay on
-// this Mac. Open tabs go up as one list, every window's of every space,
-// never a private tab, never a pinned one (pins travel as pins). History,
+// Only Personal's spaces, each space's pins and open tabs sync. The
+// Personal bookmark collection keeps the legacy `bookmarks` records for
+// iPhone. Every collection used by a profile also syncs between Macs in
+// namespaced records, which iPhone builds keep without applying. The pins
+// every space shows (Settings › Spaces & Pins) stay on this Mac. History,
 // passwords, cookies and site data never sync.
 //
 // The folder sync (Sync.swift, "Sync Macs through a folder") is the other way
@@ -313,6 +315,38 @@ enum ICloudMerge {
     /// The record of a part of the bookmarks: `bookmarks` is the first, as
     /// ever; the rest are `bookmarks.2`, `bookmarks.3`… (SYNC.md).
     static func bookmarksKey(_ part: Int) -> String { part <= 1 ? "bookmarks" : "bookmarks.\(part)" }
+
+    /// A non-Personal bookmark collection uses new record names so iPhone
+    /// builds keep these records without treating them as Personal's list.
+    static func collectionBookmarksKey(_ collection: UUID, _ part: Int) -> String {
+        "bookmarks.collection.\(collection.uuidString)" + (part <= 1 ? "" : ".\(part)")
+    }
+
+    /// Which collection and part a namespaced bookmark record carries.
+    static func collectionBookmarksPart(_ key: String) -> (collection: UUID, part: Int)? {
+        let prefix = "bookmarks.collection."
+        guard key.hasPrefix(prefix) else { return nil }
+        let components = key.dropFirst(prefix.count).split(separator: ".", omittingEmptySubsequences: false)
+        guard (1...2).contains(components.count), let collection = UUID(uuidString: String(components[0])) else { return nil }
+        let part: Int
+        if components.count == 1 {
+            part = 1
+        } else {
+            guard let numbered = Int(components[1]), numbered >= 2 else { return nil }
+            part = numbered
+        }
+        return (collection, part)
+    }
+
+    /// Parts of one namespaced collection, in order.
+    static func collectionBookmarksParts(for collection: UUID, in values: [String: Data]) -> [(key: String, data: Data)] {
+        values.compactMap { key, data -> (part: Int, key: String, data: Data)? in
+            guard let found = collectionBookmarksPart(key), found.collection == collection else { return nil }
+            return (part: found.part, key: key, data: data)
+        }
+        .sorted { $0.part < $1.part }
+        .map { (key: $0.key, data: $0.data) }
+    }
 
     /// Which part a record name is, or nil when it isn't one.
     static func bookmarksPart(_ key: String) -> Int? {
@@ -696,6 +730,11 @@ protocol ICloudLocal: AnyObject {
     func showSpaces()
     func bookmarks() -> [Bookmark]
     func adopt(bookmarks: [Bookmark])
+    /// Every bookmark collection in use on this Mac, including collections
+    /// shared by profiles. The legacy bookmarks record remains Personal's.
+    func bookmarkCollections() -> [UUID: [Bookmark]]
+    func bookmarks(collection: UUID) -> [Bookmark]
+    func adopt(bookmarks: [Bookmark], collection: UUID)
     func settings() -> SharedSettings
     func adopt(settings: SharedSettings)
     /// Whether spaces are on (Settings › Spaces): off, a window shows only
@@ -714,6 +753,12 @@ extension ICloudLocal {
     func openGroups(for pages: [DeviceTabs.Page]) -> [DeviceTabs.Group]? { nil }
     func showRows() {}
     func showSpaces() {}
+
+    func bookmarkCollections() -> [UUID: [Bookmark]] { [:] }
+    func bookmarks(collection: UUID) -> [Bookmark] { collection == Profile.personalID ? bookmarks() : [] }
+    func adopt(bookmarks: [Bookmark], collection: UUID) {
+        if collection == Profile.personalID { adopt(bookmarks: bookmarks) }
+    }
 }
 
 // MARK: - sync
@@ -785,12 +830,14 @@ final class ICloudSync: ObservableObject {
         min(30 * pow(2, Double(min(attempt, 10))), 900)
     }
 
-    /// The line under the row about which profile goes to iCloud: only
-    /// with more than one profile. `elsewhere`: the window in front is
-    /// another profile's, whose tabs, pins and bookmarks don't sync.
+    /// What syncs from the profiles: only Personal's spaces and pins. A
+    /// profile's bookmarks sync whenever it uses a collection on iCloud.
+    /// `elsewhere`: the window in front is not in Personal.
     nonisolated static func profileLine(several: Bool, name: String, elsewhere: Bool) -> String? {
         guard several else { return nil }
-        return elsewhere ? "Syncs the \(name) profile · Switch to \(name) to sync" : "Syncs the \(name) profile"
+        return elsewhere
+            ? "Syncs \(name)'s spaces and pins. All profiles' bookmarks sync by collection."
+            : "Syncs \(name)'s spaces, pins and all profiles' bookmarks."
     }
 
     /// Turned on in Settings.
@@ -805,6 +852,11 @@ final class ICloudSync: ObservableObject {
     let available: Bool
 
     private(set) var ledger = ICloudLedger()
+    /// Collections available in iCloud for a profile to adopt on this Mac.
+    var bookmarkCollectionIDs: [UUID] {
+        Array(Set(ledger.values.keys.compactMap { ICloudMerge.collectionBookmarksPart($0)?.collection }))
+            .sorted { $0.uuidString < $1.uuidString }
+    }
     private(set) var engine: ICloudEngine?
     private let local: ICloudLocal
     private let defaults: UserDefaults
@@ -817,6 +869,7 @@ final class ICloudSync: ObservableObject {
     private var pending: DispatchWorkItem?
     private var joining = false
     private var ticks = 0
+
     /// The next try after iCloud couldn't be reached, and how many came
     /// before it; one at a time.
     private var retry: DispatchWorkItem?
@@ -1190,9 +1243,16 @@ final class ICloudSync: ObservableObject {
             put("pins." + space.id.uuidString, local.pins(space.id), .pins)
         }
         let dropped = offerBookmarks(local.bookmarks(), now: now, into: &due)
+        var droppedCollections: [String] = []
+        for collection in local.bookmarkCollections().keys.sorted(by: { $0.uuidString < $1.uuidString })
+        where collection != Profile.personalID {
+            droppedCollections += offerBookmarks(local.bookmarks(collection: collection), collection: collection,
+                                                 now: now, into: &due)
+        }
         put("settings", local.settings(), .settings)
-        if !dropped.isEmpty {
-            engine?.delete(dropped)
+        let gone = dropped + droppedCollections
+        if !gone.isEmpty {
+            engine?.delete(gone)
             save()
         }
         guard !due.isEmpty else { return }
@@ -1218,16 +1278,28 @@ final class ICloudSync: ObservableObject {
     /// the budget (ICloudMerge.splitBookmarks). Nothing goes when the list
     /// is what the parts already say, however they were cut by the device
     /// that wrote them. Returns the parts that are no more.
-    private func offerBookmarks(_ roots: [Bookmark], now: Date, into due: inout [String]) -> [String] {
-        let kept = ICloudMerge.bookmarksParts(in: ledger.values)
+    private func offerBookmarks(_ roots: [Bookmark], collection: UUID? = nil, now: Date, into due: inout [String]) -> [String] {
+        let kept = collection.map { ICloudMerge.collectionBookmarksParts(for: $0, in: ledger.values) }
+            ?? ICloudMerge.bookmarksParts(in: ledger.values)
         let last = ICloudMerge.joinBookmarks(kept.map(\.data))
         guard let whole = ICloudMerge.outgoing(roots, over: last, shape: .bookmarks), whole != last else { return [] }
         let parts = ICloudMerge.splitBookmarks(whole)
         for (n, data) in parts.enumerated() {
-            let key = ICloudMerge.bookmarksKey(n + 1)
+            let key = collection.map { ICloudMerge.collectionBookmarksKey($0, n + 1) }
+                ?? ICloudMerge.bookmarksKey(n + 1)
             if ledger.offer(key, data, now: now) { due.append(key) }
         }
-        let gone = kept.map(\.key).filter { (ICloudMerge.bookmarksPart($0) ?? 0) > parts.count }
+        let gone = kept.map(\.key).filter { key in
+            let part: Int?
+            if let collection, let found = ICloudMerge.collectionBookmarksPart(key), found.collection == collection {
+                part = found.part
+            } else if collection == nil {
+                part = ICloudMerge.bookmarksPart(key)
+            } else {
+                part = nil
+            }
+            return (part ?? 0) > parts.count
+        }
         for key in gone { ledger.removed(key) }
         return gone
     }
@@ -1274,6 +1346,8 @@ final class ICloudSync: ObservableObject {
         } else if key == "spaces" {
             readable = ICloudMerge.decode([Space].self, data) != nil
         } else if ICloudMerge.bookmarksPart(key) != nil {
+            readable = ICloudMerge.decode([Bookmark].self, data) != nil
+        } else if ICloudMerge.collectionBookmarksPart(key) != nil {
             readable = ICloudMerge.decode([Bookmark].self, data) != nil
         } else if key == "settings" {
             readable = ICloudMerge.decode(SharedSettings.self, data) != nil
@@ -1350,25 +1424,40 @@ final class ICloudSync: ObservableObject {
                 }
             }
         } else if ICloudMerge.bookmarksPart(key) != nil {
-            // Every part kept, as the one list (idea 1423).
-            guard let whole = ICloudMerge.joinBookmarks(ICloudMerge.bookmarksParts(in: ledger.values).map(\.data)),
-                  var roots = ICloudMerge.decode([Bookmark].self, whole) else { return }
-            let mine = local.bookmarks()
-            if !joining, roots.isEmpty, !mine.isEmpty {
-                let parts = ICloudMerge.outgoing(mine, over: nil, shape: .bookmarks).map { ICloudMerge.splitBookmarks($0) } ?? []
-                var keys: [String: Data?] = [:]
-                for (n, part) in parts.enumerated() { keys[ICloudMerge.bookmarksKey(n + 1)] = part }
-                refuseEmpty(keys)
-                return
-            }
-            if joining { roots = ICloudMerge.union(bookmarks: roots, mine) }
-            if roots != mine { local.adopt(bookmarks: roots) }
+            applyBookmarks(collection: nil, joining: joining)
+        } else if let part = ICloudMerge.collectionBookmarksPart(key) {
+            applyBookmarks(collection: part.collection, joining: joining)
         } else if key == "settings" {
             // iCloud's win, joining or not.
             if let settings = ICloudMerge.decode(SharedSettings.self, data), settings != local.settings() {
                 local.adopt(settings: settings)
             }
         }
+    }
+
+    /// Applies one collection's parts. The legacy records are Personal's
+    /// iPhone-compatible collection; namespaced records carry other lists.
+    private func applyBookmarks(collection: UUID?, joining: Bool) {
+        let kept = collection.map { ICloudMerge.collectionBookmarksParts(for: $0, in: ledger.values) }
+            ?? ICloudMerge.bookmarksParts(in: ledger.values)
+        guard let whole = ICloudMerge.joinBookmarks(kept.map(\.data)),
+              var roots = ICloudMerge.decode([Bookmark].self, whole) else { return }
+        let mine = collection.map { local.bookmarks(collection: $0) } ?? local.bookmarks()
+        if !joining, roots.isEmpty, !mine.isEmpty {
+            let parts = ICloudMerge.outgoing(mine, over: nil, shape: .bookmarks).map { ICloudMerge.splitBookmarks($0) } ?? []
+            var records: [String: Data?] = [:]
+            for (n, part) in parts.enumerated() {
+                let key = collection.map { ICloudMerge.collectionBookmarksKey($0, n + 1) }
+                    ?? ICloudMerge.bookmarksKey(n + 1)
+                records[key] = part
+            }
+            refuseEmpty(records)
+            return
+        }
+        if joining { roots = ICloudMerge.union(bookmarks: roots, mine) }
+        guard roots != mine else { return }
+        if let collection { local.adopt(bookmarks: roots, collection: collection) }
+        else { local.adopt(bookmarks: roots) }
     }
 
     /// Another device's EMPTY list of pins, bookmarks or spaces over one
@@ -1401,6 +1490,9 @@ final class ICloudSync: ObservableObject {
         if key.hasPrefix("device.") { others[String(key.dropFirst("device.".count))] = nil }
         // A part gone: the list is what the others say.
         if ledger.joined, key != "bookmarks", ICloudMerge.bookmarksPart(key) != nil { apply("bookmarks", joining: false) }
+        if ledger.joined, let part = ICloudMerge.collectionBookmarksPart(key) {
+            apply(ICloudMerge.collectionBookmarksKey(part.collection, 1), joining: false)
+        }
         save()
     }
 
@@ -1590,7 +1682,7 @@ final class ICloudSync: ObservableObject {
         if key.hasPrefix("device.") { return "open tabs" }
         if key.hasPrefix("pinfolders.") { return "pin folders" }
         if key.hasPrefix("pins.") { return "pins" }
-        if ICloudMerge.bookmarksPart(key) != nil { return "bookmarks" }
+        if ICloudMerge.bookmarksPart(key) != nil || ICloudMerge.collectionBookmarksPart(key) != nil { return "bookmarks" }
         return key == "spaces" ? "spaces" : key == "settings" ? "settings" : "something"
     }
 
@@ -1621,7 +1713,7 @@ final class ICloudSync: ObservableObject {
 
 // MARK: - this Mac
 
-/// The Personal profile's spaces, pins and bookmarks, the shared settings,
+/// The Personal profile's spaces and pins, its bookmark collection, the shared settings,
 /// and every ordinary window's open tabs.
 @MainActor
 final class MacSide: ICloudLocal {
@@ -1713,6 +1805,17 @@ final class MacSide: ICloudLocal {
     func bookmarks() -> [Bookmark] { Profiles.bookmarks(Profile.personalID).roots }
 
     func adopt(bookmarks roots: [Bookmark]) { Profiles.bookmarks(Profile.personalID).adopt(roots) }
+
+    func bookmarkCollections() -> [UUID: [Bookmark]] {
+        let collections = Set(Profiles.shared.list.map(\.bookmarksCollection))
+        return Dictionary(uniqueKeysWithValues: collections.map { ($0, bookmarks(collection: $0)) })
+    }
+
+    func bookmarks(collection: UUID) -> [Bookmark] { Profiles.bookmarks(collection: collection).roots }
+
+    func adopt(bookmarks roots: [Bookmark], collection: UUID) {
+        Profiles.bookmarks(collection: collection).adopt(roots)
+    }
 
     func settings() -> SharedSettings { ICloudMerge.settings(Shared.prefs) }
 
