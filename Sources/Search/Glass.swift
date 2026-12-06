@@ -140,7 +140,7 @@ struct GlassGround: View {
 
     /// The colour itself, at its full strength: Transparency says how much
     /// of it lies on the glass.
-    /// Toned as the wash tones it (Subtle, Rich or Vivid), so a space keeps
+    /// Toned as the wash tones it (Subtle, Rich, Vivid or Bold), so a space keeps
     /// the hue it has without glass.
     @ViewBuilder private var tint: some View {
         let dark = scheme == .dark
