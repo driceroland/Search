@@ -46,28 +46,53 @@ struct Keep: Codable, Identifiable, Equatable {
 }
 
 extension Shared {
-    /// History cleared or a profile deleted: where files came from goes too,
-    /// from the list and from what is still coming in. No Keep says which
-    /// profile it is from, so this is every profile's, as Clear History's
-    /// icons are.
-    @MainActor static func forgetDownloadAddresses() {
-        loot.forgetAddresses()
-        fetches.entries.forEach { $0.addressForgotten = true }
+    /// A profile's history cleared or the profile deleted: where its files
+    /// came from goes too, from its list and from what is still coming in.
+    @MainActor static func forgetDownloadAddresses(of profile: UUID) {
+        Loot.of(profile).forgetAddresses()
+        fetches.entries.filter { $0.profile == profile }.forEach { $0.addressForgotten = true }
     }
 
     /// History cleared from `cutoff` on (#1835): the addresses of the files
     /// fetched since then, and of the ones still coming in that began since.
-    @MainActor static func forgetDownloadAddresses(since cutoff: Date) {
-        loot.forgetAddresses(since: cutoff)
-        fetches.entries.filter { $0.began >= cutoff }.forEach { $0.addressForgotten = true }
+    @MainActor static func forgetDownloadAddresses(of profile: UUID, since cutoff: Date) {
+        Loot.of(profile).forgetAddresses(since: cutoff)
+        fetches.entries.filter { $0.profile == profile && $0.began >= cutoff }.forEach { $0.addressForgotten = true }
     }
 }
 
 @MainActor
 final class Loot: ObservableObject {
     @Published private(set) var kept: [Keep] = []
+    private let file: URL
 
-    init() { load() }
+    init(file: URL) {
+        self.file = file
+        load()
+    }
+
+    // MARK: - each profile's
+
+    private static var made: [UUID: Loot] = [:]
+
+    /// downloads.json for Personal, one of its own for each other profile,
+    /// as history is (see Profiles.history).
+    private static func file(of profile: UUID) -> URL {
+        Store.file(profile == Profile.personalID ? "downloads.json" : "downloads-\(profile.uuidString).json")
+    }
+
+    static func of(_ profile: UUID) -> Loot {
+        if let loot = made[profile] { return loot }
+        let loot = Loot(file: file(of: profile))
+        made[profile] = loot
+        return loot
+    }
+
+    /// A profile deleted: its list's file gone, opened this run or not.
+    static func forget(profile: UUID) {
+        made.removeValue(forKey: profile)
+        Disk.remove(file(of: profile))
+    }
 
     func add(_ keep: Keep) {
         kept.removeAll { $0.path == keep.path }
@@ -112,10 +137,8 @@ final class Loot: ObservableObject {
         NSWorkspace.shared.open(keep.url)
     }
 
-    private static var file: URL { Store.file("downloads.json") }
-
     private func load() {
-        guard let data = try? Data(contentsOf: Loot.file),
+        guard let data = try? Data(contentsOf: file),
               let list = try? JSONDecoder().decode([Keep].self, from: data)
         else { return }
         kept = list
@@ -124,6 +147,6 @@ final class Loot: ObservableObject {
     private func save() {
         let snapshot = kept
         // One after another, the newest last (see Disk).
-        Disk.write(Loot.file) { try? JSONEncoder().encode(snapshot) }
+        Disk.write(file) { try? JSONEncoder().encode(snapshot) }
     }
 }

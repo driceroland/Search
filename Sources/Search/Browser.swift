@@ -8,14 +8,13 @@ import UniformTypeIdentifiers
 // is the point of a browser with no features.
 
 /// What every window shares: the settings, History, bookmarks, the
-/// downloads list and the downloads under way, hidden elements, and the
-/// one floating video. Each window's Browser holds only its own tabs and
+/// downloads under way, hidden elements, and the one floating video. The
+/// downloads list is each profile's (Loot.of). Each window's Browser holds only its own tabs and
 /// what is drawn over them.
 @MainActor
 enum Shared {
     static let prefs = Preferences()
     static let curtain = Curtain()
-    static let loot = Loot()
     static let floater = Float()
     static let fetches = Fetches()
 }
@@ -892,7 +891,8 @@ final class Browser: NSObject, ObservableObject {
     // MARK: - taking things off pages
 
     let curtain = Shared.curtain
-    let loot = Shared.loot
+    /// The profile's own downloads list.
+    var loot: Loot { Loot.of(profileID) }
     let floater = Shared.floater
     /// True while the pointer is picking things to hide.
     @Published private(set) var veiling = false
@@ -2318,7 +2318,7 @@ final class Browser: NSObject, ObservableObject {
         if let cutoff {
             // A partial clear: where files came from in the range, and the
             // copies Backups kept of the rows of tabs from that day on.
-            Shared.forgetDownloadAddresses(since: cutoff)
+            Shared.forgetDownloadAddresses(of: profileID, since: cutoff)
             Backups.wipe(since: cutoff, calendar: calendar)
         } else {
             // Where links went is a list of where you have been, too.
@@ -2329,7 +2329,7 @@ final class Browser: NSObject, ObservableObject {
             // Every space shares them, so they go whichever history does.
             Favicons.shared.forgetAll()
             SiteSearch.forget()
-            Shared.forgetDownloadAddresses()
+            Shared.forgetDownloadAddresses(of: profileID)
             // The copies Backups keeps of every row of tabs are where you have
             // been too: all of them go, whichever history was cleared.
             Backups.wipe()
@@ -3214,6 +3214,8 @@ final class Browser: NSObject, ObservableObject {
     private var openedBehindLast: Tab.ID?
     /// Downloads while they happen (see Fetching.swift).
     let fetches = Shared.fetches
+    /// This profile's downloads button: its circle shows only its downloads.
+    var gauge: FetchGauge { fetches.gauge(of: profileID) }
     /// Where and when the pointer last went down in this window, in the
     /// top-left points SwiftUI's frames are in (ContentView.watchKeys): where
     /// a download's flight sets off from (DownloadFlight.swift).

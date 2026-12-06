@@ -122,7 +122,7 @@ struct SideBar: View {
     private var stripUp: Bool { strip && prefs.doorsUp }
     /// The foot's doors one above the other, and the margin under them.
     private var stackedDoors: CGFloat {
-        let counted = CGFloat(SideFoot.doors(prefs, browser.fetches, hanging: browser.downloadsHanging, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces)) * 28 + 8
+        let counted = CGFloat(SideFoot.doors(prefs, browser.gauge, hanging: browser.downloadsHanging, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces)) * 28 + 8
         // With pinned extensions stacked over the puzzle (#2117), what
         // the foot measures is the more.
         return max(counted, prefs.toolbar ? 0 : stackedFoot)
@@ -351,7 +351,7 @@ struct SideBar: View {
                     // moved, they were laid out again at every frame of it.
                     .overlay(alignment: .trailing) {
                         if prefs.doorsUp {
-                            SideFoot(browser: browser, prefs: prefs, fetches: browser.fetches, up: true, live: doorsTop, width: upRoom)
+                            SideFoot(browser: browser, prefs: prefs, gauge: browser.gauge, up: true, live: doorsTop, width: upRoom)
                                 .fixedSize()
                                 .opacity(doorsTop ? 1 : 0)
                                 .animation(doorsTop ? SideBar.doorsIn : SideBar.doorsOut, value: doorsTop)
@@ -2186,7 +2186,7 @@ struct SideBar: View {
 
     /// One small door at the bottom: the settings.
     private var foot: some View {
-        SideFoot(browser: browser, prefs: prefs, fetches: browser.fetches, vertical: icons, live: doorsFoot, width: width)
+        SideFoot(browser: browser, prefs: prefs, gauge: browser.gauge, vertical: icons, live: doorsFoot, width: width)
             // One above the other, as tall as it is drawn: the pinned
             // extensions among them aren't counted (stackedDoors).
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if icons { stackedFoot = $0 } }
@@ -2202,7 +2202,7 @@ struct SideBar: View {
 private struct SideFoot: View {
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
-    @ObservedObject var fetches: Fetches
+    @ObservedObject var gauge: FetchGauge
     /// The column of icons: one above the other, centred, the pinned
     /// extensions too, above the puzzle (#2117).
     var vertical = false
@@ -2220,7 +2220,7 @@ private struct SideFoot: View {
             VStack(spacing: 2) {
                 // An agent connected in this window: a click on it is Stop.
                 AgentStatus(browser: browser, style: .icon)
-                FetchDoor(browser: browser, fetches: fetches, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
+                FetchDoor(browser: browser, gauge: gauge, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
                 if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, puzzle: !prefs.hidesExtensionsDoor, live: live, vertical: true) }
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
                 SpaceButtons(browser: browser, vertical: true)
@@ -2238,7 +2238,7 @@ private struct SideFoot: View {
             HStack(spacing: 2) {
                 if prefs.showsProfileDoor { ProfileBadge(browser: browser) }
                 if browser.showsSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser, names: false) }
-                FetchDoor(browser: browser, fetches: fetches, arrowEdge: .bottom, live: live)
+                FetchDoor(browser: browser, gauge: gauge, arrowEdge: .bottom, live: live)
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: .bottom) }
                 SpaceButtons(browser: browser)
                 if !prefs.toolbar { ExtensionSlot(browser: browser, edge: .bottom, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: !prefs.hidesExtensionsDoor, live: live) }
@@ -2255,7 +2255,7 @@ private struct SideFoot: View {
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
                 if buttonsShown { SpaceButtons(browser: browser, squeezes: true) }
                 // Only while a download is running, and a moment after.
-                FetchDoor(browser: browser, fetches: fetches, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
+                FetchDoor(browser: browser, gauge: gauge, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
                 // With a button per space the row is centred under the
                 // column: at one side, a row of spaces read as a toolbar
                 // that had slid off. Otherwise at the side, as it always was.
@@ -2274,14 +2274,14 @@ private struct SideFoot: View {
 
     /// How many doors the foot has, stacked: what the rows stop short of.
     /// `dot`: the window shows its spaces (Browser.showsSpaces).
-    @MainActor static func doors(_ prefs: Preferences, _ fetches: Fetches, hanging: Bool = false, spaces: Int = 0, dot: Bool = true) -> Int {
+    @MainActor static func doors(_ prefs: Preferences, _ gauge: FetchGauge, hanging: Bool = false, spaces: Int = 0, dot: Bool = true) -> Int {
         var kept = spaces  // a button per space (SpaceButtons)
         if prefs.footPuzzle { kept += 1 }  // the puzzle
         if !prefs.hidesBookmarksDoor { kept += 1 }
         if dot && prefs.usesSpaces && !prefs.showsSpaceButtons { kept += 1 }  // the dot
         if dot && prefs.showsSpreadDoor { kept += 1 }  // every space side by side
         if prefs.showsProfileDoor { kept += 1 }
-        if FetchDoor.shows(fetches, prefs, hanging: hanging) { kept += 1 }
+        if FetchDoor.shows(gauge, prefs, hanging: hanging) { kept += 1 }
         return kept
     }
 
@@ -2311,7 +2311,7 @@ private struct SideFoot: View {
         if !prefs.hidesBookmarksDoor { doors += 1 }
         if browser.showsSpaces && prefs.showsSpreadDoor { doors += 1 }  // every space side by side
         if prefs.showsProfileDoor { doors += 1 }
-        if FetchDoor.shows(fetches, prefs, hanging: browser.downloadsHanging) { doors += 1 }
+        if FetchDoor.shows(gauge, prefs, hanging: browser.downloadsHanging) { doors += 1 }
         return CGFloat(doors) * (26 + 2) + CGFloat(spaces) * (20 + 2) - 2 <= width - 2 * 10
     }
 
@@ -2333,7 +2333,7 @@ private struct SideFoot: View {
         if !up && browser.showsSpaces && prefs.showsSpreadDoor { kept += 1 }  // every space side by side
         if prefs.showsProfileDoor { kept += 1 }
         // Up, downloads keep their place whether running or not.
-        if up || FetchDoor.shows(fetches, prefs, hanging: browser.downloadsHanging) { kept += 1 }
+        if up || FetchDoor.shows(gauge, prefs, hanging: browser.downloadsHanging) { kept += 1 }
         let free = (up ? width : width - 2 * 10) + 2 - CGFloat(kept) * door
         return max(0, Int((free / door).rounded(.down)))
     }

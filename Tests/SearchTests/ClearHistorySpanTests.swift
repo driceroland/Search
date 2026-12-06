@@ -136,7 +136,7 @@ final class ClearHistorySpanTests: XCTestCase {
     /// A partial clear forgets where the files fetched since the cutoff came
     /// from; older downloads keep their address. All history forgets every one.
     func testPartialClearForgetsOnlyRecentDownloadAddresses() throws {
-        let loot = Loot()
+        let loot = Loot.of(Profile.personalID)
         loot.forgetAll()
         defer { loot.forgetAll() }
         let now = Date()

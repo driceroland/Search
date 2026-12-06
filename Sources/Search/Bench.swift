@@ -964,7 +964,7 @@ final class Bench {
                      "error": entry.errorDescription ?? "", "file": entry.destination?.path ?? ""] as [String: Any]
                 },
                 "completed": browser.loot.kept.map { ["name": $0.name, "path": $0.path] },
-                "started": browser.fetches.started,
+                "started": browser.gauge.started,
             ])
 
         case "devmode":
@@ -1699,7 +1699,7 @@ final class Bench {
             out["peekShown"] = browser.peekInFront
             // The size the peek's page is drawn at (see Tab.applyRememberedZoom).
             out["peekZoom"] = Double(browser.peekTab?.built?.pageZoom ?? 0)
-            out["fetching"] = ["showing": browser.fetches.showing, "fraction": browser.fetches.fraction ?? -1, "done": browser.fetches.done]
+            out["fetching"] = ["showing": browser.gauge.showing, "fraction": browser.gauge.fraction ?? -1, "done": browser.gauge.done]
             // Where the peek's page sits in the window, from its top-left corner, in points.
             if let web = browser.peekTab?.built, let window = web.window {
                 let r = web.convert(web.bounds, to: nil)

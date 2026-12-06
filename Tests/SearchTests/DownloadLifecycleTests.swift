@@ -145,7 +145,7 @@ final class DownloadLifecycleTests: XCTestCase {
         // not from nothing: the first measure after the resume already
         // counts the bytes on disk.
         var ring: Double?
-        let watching = browser.fetches.$fraction.sink { if let value = $0, ring == nil { ring = value } }
+        let watching = browser.gauge.$fraction.sink { if let value = $0, ring == nil { ring = value } }
         try await waitUntil { entry.completedBytes > 0 && ring != nil || browser.loot.kept.contains { $0.path == destination.path } }
         watching.cancel()
         XCTAssertGreaterThanOrEqual(entry.completedBytes, pausedBytes, "the row started over after the resume")
@@ -255,28 +255,28 @@ final class DownloadLifecycleTests: XCTestCase {
     func testANewDownloadIsCountedOnceAndItsResumeIsNot() async throws {
         let tab = try await openFixturePage()
         // Every window shares one Fetches, so earlier tests have counted too.
-        let before = browser.fetches.started
+        let before = browser.gauge.started
         let entry = try await startDownload("/range.bin", in: tab)
-        XCTAssertEqual(browser.fetches.started, before + 1, "a new download should be counted once")
+        XCTAssertEqual(browser.gauge.started, before + 1, "a new download should be counted once")
 
         try await waitUntil { entry.completedBytes >= 64 * 1024 && entry.destination != nil }
         browser.pauseDownload(entry)
         try await waitUntil { entry.state == .paused }
         browser.resumeDownload(entry)
         try await waitUntil { entry.state == .downloading }
-        XCTAssertEqual(browser.fetches.started, before + 1, "a resume is the same download going on")
+        XCTAssertEqual(browser.gauge.started, before + 1, "a resume is the same download going on")
     }
 
     func testARetryIsNotCountedAsANewDownload() async throws {
         let tab = try await openFixturePage()
-        let before = browser.fetches.started
+        let before = browser.gauge.started
         let entry = try await startDownload("/retry.bin", in: tab)
         try await waitUntil { entry.state == .failed }
-        XCTAssertEqual(browser.fetches.started, before + 1)
+        XCTAssertEqual(browser.gauge.started, before + 1)
 
         browser.retryDownload(entry)
         try await waitUntil { entry.state == .downloading && fixture.count("/retry.bin") == 2 }
-        XCTAssertEqual(browser.fetches.started, before + 1, "a retry is the same download going on")
+        XCTAssertEqual(browser.gauge.started, before + 1, "a retry is the same download going on")
     }
 
     func testAPrivateDownloadIsCountedThoughItHasNoRow() async throws {
@@ -288,9 +288,9 @@ final class DownloadLifecycleTests: XCTestCase {
         try await waitUntil { tab.committed == fixture.url("/page") && !tab.loading }
         try await waitUntil { fixture.completed("/page") == 1 }
 
-        let before = browser.fetches.started
+        let before = browser.gauge.started
         _ = try await requestDownload("/private.bin", from: tab.web)
-        XCTAssertEqual(browser.fetches.started, before + 1, "a private download puts up the ring, so it pulses too")
+        XCTAssertEqual(browser.gauge.started, before + 1, "a private download puts up the ring, so it pulses too")
         XCTAssertTrue(browser.fetches.entries.isEmpty)
         try await waitUntil { fixture.completed("/private.bin") == 1 && browser.downloading.isEmpty }
     }

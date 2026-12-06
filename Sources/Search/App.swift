@@ -1333,7 +1333,7 @@ struct ContentView: View {
             // here watches the downloads at all.
             .overlay {
                 if browser.prefs.animatesDownloads || browser.downloadsEdge {
-                    DownloadFlightLayer(browser: browser, fetches: browser.fetches, onRight: sideOnRight)
+                    DownloadFlightLayer(browser: browser, gauge: browser.gauge, onRight: sideOnRight)
                 }
             }
             .overlay { switcherOverlay }
