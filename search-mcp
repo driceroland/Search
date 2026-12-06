@@ -646,6 +646,18 @@ def tool_set_note(args):
     return search.ask({"do": "set_note", "url": url, "note": note})
 
 
+def noting(verb):
+    """get_note and delete_note: the place, by url, as set_note takes it."""
+
+    def tool(args):
+        url = args.get("url")
+        if not isinstance(url, str) or not url.strip():
+            raise Refusal("bad_request", f"{verb} needs url: a page's address, or a site's domain such as example.com")
+        return search.ask({"do": verb, "url": url})
+
+    return tool
+
+
 def tool_disconnect(_args):
     if search.sock is None:
         return {"disconnected": True}
@@ -667,6 +679,7 @@ SECONDS = {"type": "number", "description": "Seconds"}
 ELEMENT = {"type": "string", "description": "Handle (p1.s3.e12), css:<selector>, or the words it says (needs page)"}
 LOOK = {"type": "boolean", "description": "Return the outline after"}
 SECTION = {"description": "Section id(s) from an outline", "anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}
+NOTE_URL = {"type": "string", "description": "A site's domain (example.com) or a page's address"}
 STEP_DOC = (
     "Do several steps in ONE call; only read steps return anything. Steps, in order: {open: url} | {go: url} | "
     "{click: el} | {fill: {el: text|true|false}, submit?: true} | {press: key} | {wait: text|{text,url,role,name,gone}} | "
@@ -791,9 +804,23 @@ TOOLS = [
         "every page of it; a full address for that page's note. Replaces the note there (one with formatting or "
         "pictures gets yours added at its end). Plain text, at most 4000 characters; empty is refused.",
         {"type": "object", "properties": {
-            "url": {"type": "string", "description": "A site's domain (example.com) or a page's address"},
+            "url": NOTE_URL,
             "note": {"type": "string", "description": "The note's text"},
         }, "required": ["url", "note"]},
+    ),
+    (
+        "get_note",
+        noting("get_note"),
+        "Read the sticky notes the person sees in Search, as plain text. url: a domain alone (example.com) gives the "
+        "site's note; a full address gives that page's own note and its site's. null where there is none.",
+        {"type": "object", "properties": {"url": NOTE_URL}, "required": ["url"]},
+    ),
+    (
+        "delete_note",
+        noting("delete_note"),
+        "Delete a sticky note in Search. url: a domain alone (example.com) deletes the site's note; a full address "
+        "deletes that page's own note (the site's stays). Says what the note said; deleted: false if none was there.",
+        {"type": "object", "properties": {"url": NOTE_URL}, "required": ["url"]},
     ),
     ("disconnect", tool_disconnect, "Let go of Search when done.", {"type": "object", "properties": {}}),
 ]

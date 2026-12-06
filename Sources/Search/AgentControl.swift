@@ -1351,6 +1351,12 @@ final class AgentControl: ObservableObject {
             case "set_note":
                 guard live(session) else { throw AgentRefusal(code: "stopped", message: "Stopped in Search") }
                 answer(try AgentNotes.set(request, in: browser))
+            case "get_note":
+                guard live(session) else { throw AgentRefusal(code: "stopped", message: "Stopped in Search") }
+                answer(try AgentNotes.get(request, in: browser))
+            case "delete_note":
+                guard live(session) else { throw AgentRefusal(code: "stopped", message: "Stopped in Search") }
+                answer(try AgentNotes.delete(request, in: browser))
             case "bye":
                 answer(["bye": true])
                 DispatchQueue.main.async { [weak self] in self?.end(session, "it said goodbye") }

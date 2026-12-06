@@ -1,13 +1,18 @@
 import Foundation
 import AppKit
 
-// set_note: a coding agent leaves a sticky note (StickyNotes.swift) on a page
-// or on a whole site, through search-mcp, once the person has let it in
-// (AgentControl.swift). Written to the profile of the window the agent works
-// in, never in a private window, only while Use Sticky Notes is on. Plain
-// text: the note there is replaced, unless it has formatting or pictures,
-// which plain text would lose: then the words go at its end. An empty note
-// is refused, not taken as a delete; so is one longer than a note holds.
+// set_note, get_note and delete_note: a coding agent's sticky notes
+// (StickyNotes.swift), on a page or on a whole site, through search-mcp, once
+// the person has let it in (AgentControl.swift). In the profile of the window
+// the agent works in, never in a private window, only while Use Sticky Notes
+// is on.
+//
+// set_note writes plain text: the note there is replaced, unless it has
+// formatting or pictures, which plain text would lose: then the words go at
+// its end. An empty note is refused, not taken as a delete; so is one longer
+// than a note holds. get_note reads, as plain text: a page's address gives
+// both notes that show on it, its own and its site's. delete_note deletes
+// the one note there, as the sticky's delete does (kept as a mark for sync).
 
 extension AgentRules {
     /// Where set_note puts a note, from what the agent gave. A domain alone
@@ -41,7 +46,10 @@ extension AgentRules {
 enum AgentNotes {
     /// The note written, and what was done: created, replaced, appended
     /// (the note there had formatting or pictures) or unchanged.
-    static func set(_ request: [String: Any], in browser: Browser) throws -> [String: Any] {
+    /// Where the request's url puts a note, once notes may be used here at
+    /// all: the setting on, never a private window.
+    private static func place(_ request: [String: Any], in browser: Browser) throws
+        -> (url: URL, scope: PageNote.Scope, key: String) {
         guard browser.prefs.stickyNotes else {
             throw AgentRefusal(code: "notes_off", message: "Sticky Notes are off in Search",
                                hint: "Ask the person to turn on Settings › Browsing › Use Sticky Notes.")
@@ -50,11 +58,59 @@ enum AgentNotes {
             throw AgentRefusal(code: "private", message: "Notes are never kept in a private window")
         }
         let given = request["url"] as? String ?? ""
-        guard let (url, scope, key) = AgentRules.notePlace(given) else {
+        guard let place = AgentRules.notePlace(given) else {
             throw AgentRefusal(code: "refused_address", message: "A note can't go on “\(given)”",
                                hint: "Give an http or https page, or a site by its domain alone, such as example.com. "
                                    + "Search's own pages, files and other schemes have no notes.")
         }
+        return place
+    }
+
+    /// A note as an agent is given it: its words, never its pictures.
+    private static func described(_ note: PageNote?) -> Any {
+        guard let note else { return NSNull() }
+        var out: [String: Any] = [
+            "key": note.key, "text": note.text, "title": note.title,
+            "edited": ISO8601DateFormatter().string(from: note.edited),
+        ]
+        if let url = note.url { out["url"] = url }
+        if note.rich != nil { out["formatted"] = true }
+        if !note.pictures.isEmpty { out["pictures"] = note.pictures.count }
+        return out
+    }
+
+    /// The notes there: a site's, or a page's own and its site's.
+    static func get(_ request: [String: Any], in browser: Browser) throws -> [String: Any] {
+        let (url, scope, _) = try place(request, in: browser)
+        let notes = browser.stickyNotes
+        var answer: [String: Any] = ["site": described(notes.note(.site, for: url))]
+        if scope == .page { answer["page"] = described(notes.note(.page, for: url)) }
+        answer["profile"] = Profiles.shared.profile(browser.profileID).name
+        return answer
+    }
+
+    /// The note there deleted: a site's for a domain, a page's own for a
+    /// page's address (its site's stays). Kept as a mark, as the sticky's
+    /// delete keeps it, so the delete travels with sync.
+    static func delete(_ request: [String: Any], in browser: Browser) throws -> [String: Any] {
+        let (url, scope, key) = try place(request, in: browser)
+        let notes = browser.stickyNotes
+        var answer: [String: Any] = ["scope": scope.rawValue, "key": key,
+                                     "profile": Profiles.shared.profile(browser.profileID).name]
+        guard let note = notes.note(scope, for: url) else {
+            answer["deleted"] = false
+            answer["why"] = "No \(scope.rawValue) note there"
+            return answer
+        }
+        notes.delete(note.id)
+        answer["deleted"] = true
+        answer["was"] = note.text
+        if !note.pictures.isEmpty { answer["pictures"] = note.pictures.count }
+        return answer
+    }
+
+    static func set(_ request: [String: Any], in browser: Browser) throws -> [String: Any] {
+        let (url, scope, key) = try place(request, in: browser)
         let text = request["note"] as? String ?? ""
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw AgentRefusal(code: "empty_note", message: "set_note needs the note's text; it doesn't clear a note",

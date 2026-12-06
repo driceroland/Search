@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""A coding agent's sticky note (set_note, AgentNotes.swift), in a hidden probe.
+"""A coding agent's sticky notes (set_note, get_note, delete_note: AgentNotes.swift),
+in a hidden probe.
 
 Build first (`./build.sh`), then `python3 Tests/agent_notes.py [-v]`. As
 Tests/agent_control.py does: the build started hidden in a world of its own
@@ -13,7 +14,11 @@ both shown on the person's tab, with the keys the stickies use; written
 again, replaced; www. and a scheme on a domain are the same site; Search's
 own pages, an empty note and one too long refused, nothing written; a note
 with a picture keeps it, the words added at its end, and refused when
-together they'd be too long.
+together they'd be too long. get_note: a domain gives the site's note, a
+page's address its own and its site's, with a picture counted, never sent;
+refused while notes are off. delete_note: the one note there, a page's
+leaving its site's, a note with a picture too, gone from the person's tab;
+nothing there said as deleted: false.
 """
 
 import sys
@@ -54,6 +59,9 @@ def main():
         asked, (x, err) = first(a, url="example.com", note="hello")
         t.ok("off: the first call asks in the window", asked)
         t.ok("off: refused as notes_off", err and ac.code(x) == "notes_off" and "Sticky Notes" in x["error"]["hint"], x)
+        for verb in ("get_note", "delete_note"):
+            x, err = a.tool(verb, url="example.com")
+            t.ok(f"off: {verb} refused as notes_off", err and ac.code(x) == "notes_off", x)
         a.close(); clients.clear()
         sv.finish()
 
@@ -94,6 +102,20 @@ def main():
              [n["text"] for n in listed if n["scope"] == "site" and n["title"] == "example.com"] == ["for example, again"], listed)
         count = notes(one)["count"]
 
+        # ---- get_note
+        x, err = a.tool("get_note", url="www.example.com")
+        t.ok("get_note, a domain: the site's note only",
+             not err and x.get("site", {}).get("text") == "for example, again" and "page" not in x, x)
+        x, err = a.tool("get_note", url=f"{sv.BASE}/one")
+        t.ok("get_note, a page: its own note and its site's",
+             not err and x["page"]["text"] == "written again\nover two lines" and x["site"]["text"] == "the whole site"
+             and x["site"]["key"] == "127.0.0.1", x)
+        x, err = a.tool("get_note", url=f"{sv.BASE}/nowhere")
+        t.ok("get_note, a page with none of its own: null, the site's still", not err and x["page"] is None
+             and x["site"]["text"] == "the whole site", x)
+        x, err = a.tool("get_note", url="search://settings")
+        t.ok("get_note: Search's own pages refused", err and ac.code(x) == "refused_address", x)
+
         # ---- refused, nothing written
         for url, code in (("search://settings", "refused_address"), ("file:///etc/hosts", "refused_address"),
                           ("mailto:a@b.c", "refused_address"), ("", "bad_request")):
@@ -125,6 +147,26 @@ def main():
         t.ok("together too long: refused", err and ac.code(x) == "too_long" and "together" in x["error"]["message"], x)
         st = notes(two)
         t.ok("…nothing written", st["page"] == before and st["pagePictures"] == 1, st)
+        x, err = a.tool("get_note", url=f"{sv.BASE}/two")
+        t.ok("get_note: the picture counted, its words given",
+             not err and x["page"]["pictures"] == 1 and x["page"]["text"] == before, x)
+
+        # ---- delete_note
+        x, err = a.tool("delete_note", url=f"{sv.BASE}/one")
+        t.ok("delete_note, a page: deleted, and what it said",
+             not err and x.get("deleted") is True and x.get("was") == "written again\nover two lines", x)
+        st = notes(one)
+        t.ok("…gone from the person's tab, the site's note stays", st["page"] is None and st["site"] == "the whole site", st)
+        x, err = a.tool("delete_note", url=f"{sv.BASE}/one")
+        t.ok("deleted again: nothing there, said as deleted: false", not err and x.get("deleted") is False, x)
+        x, err = a.tool("delete_note", url=f"{sv.BASE}/two")
+        t.ok("a note with a picture: deleted too", not err and x.get("deleted") is True and x.get("pictures") == 1, x)
+        t.ok("…gone", notes(two)["page"] is None)
+        x, err = a.tool("delete_note", url="127.0.0.1")
+        t.ok("a domain: the site's note deleted", not err and x.get("deleted") is True and x.get("scope") == "site", x)
+        t.ok("…gone from the person's tab", notes(one)["site"] is None)
+        x, err = a.tool("delete_note", url="mailto:a@b.c")
+        t.ok("delete_note: other schemes refused", err and ac.code(x) == "refused_address", x)
     finally:
         for c in clients:
             c.close()
