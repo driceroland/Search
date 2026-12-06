@@ -93,6 +93,49 @@ final class BrowserView: NSHostingView<ContentView> {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    /// How deep in its own layout passes it is now.
+    private var layingOut = 0
+    /// A constraints update asked for in one of them, still to be passed on.
+    private var constraintsDue = false
+
+    override func layout() {
+        duringLayout { super.layout() }
+    }
+
+    /// `body` run as part of this view's layout pass.
+    func duringLayout(_ body: () -> Void) {
+        layingOut += 1
+        defer { layingOut -= 1 }
+        body()
+    }
+
+    /// A constraints update SwiftUI asks for while this view lays itself out
+    /// is passed on at the next turn rather than at once. On macOS 15, in
+    /// SwiftUI's own window, where the view sits in a constraint-based host
+    /// (SceneRoot), each animation frame rendered in layout asked for one,
+    /// which marked the window for another pass inside the same one, and a
+    /// window with few views in it (no page left once the last tab closed)
+    /// ran over AppKit's limit: "Update Constraints in Window" raised and
+    /// Search quit (crash report, 1.0.25). Sized by its slot (sizingOptions
+    /// empty above), the view has no constraints of its own to wait for.
+    override var needsUpdateConstraints: Bool {
+        get { super.needsUpdateConstraints }
+        set {
+            guard newValue, layingOut > 0 else {
+                super.needsUpdateConstraints = newValue
+                return
+            }
+            guard !constraintsDue else { return }
+            constraintsDue = true
+            DispatchQueue.main.async { [weak self] in self?.passConstraintsOn() }
+        }
+    }
+
+    private func passConstraintsOn() {
+        constraintsDue = false
+        super.needsUpdateConstraints = true
+    }
 }
 
 /// What a browser window shows: the live view of the browser it holds,

@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+
+- Closing the last tab no longer quits Search on macOS 15: in the first window, an animation drawn as the window laid itself out asked AppKit for another constraints pass inside the same one, each frame, and a window left with no page in it ran over AppKit's limit ("Update Constraints in Window"). The window's view now asks on the next turn. Reported by email with a crash report (1.0.25). `swift test --filter BrowserViewConstraintsTests`
+
 ### Held back
 
 Not in this version, kept on main for a later one:
