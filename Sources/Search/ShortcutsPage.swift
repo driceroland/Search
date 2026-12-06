@@ -69,8 +69,7 @@ struct ShortcutsPage: View {
                     Caption("Added single-key shortcuts")
                     let tabKey = store.key(for: "file.newTab")?.display ?? "None"
                     let windowKey = store.key(for: "file.newWindow")?.display ?? "None"
-                    Text(browser.pageFocusMode ? "Focus mode is on. Press F on a page to resume the other shortcuts."
-                         : "Press Space or / to search in a new tab. New Tab (\(tabKey)) and New Window (\(windowKey)) are menu shortcuts.")
+                    Text("Press Space or / to search in a new tab. New Tab (\(tabKey)) and New Window (\(windowKey)) are menu shortcuts.")
                         .font(.callout)
                         .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)

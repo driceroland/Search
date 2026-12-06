@@ -870,8 +870,8 @@ enum SettingsIndex {
         // Keyboard & Mouse
         // Drawn with the shortcut list; also reachable from Find a setting.
         .init(id: "keys.singleNavigation", group: "shortcuts", icon: "keyboard",
-              title: "Single-key navigation", detail: "Add page shortcuts while browsing. Text fields and forms keep their usual keys.",
-              more: "Press C on a page to see the shortcuts, or F to give the page its own keys in Focus mode.",
+              title: "Single-key navigation", detail: "Use J, K, D, V, Space, or / when a page doesn't use the key",
+              more: "Text fields, forms, and a page's own shortcuts keep their keys.",
               keys: ["keys.singleNavigation"], words: ["single key", "keyboard shortcuts"], findOnly: true),
         .init(id: "links.peek", group: "mouse", icon: "eye",
               title: "Peek at a link", detail: "Its page opens in a panel over the one you're reading",

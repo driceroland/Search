@@ -119,14 +119,13 @@ final class ShortcutTests: XCTestCase {
         XCTAssertTrue(page.singleKeys(matching: "").isEmpty)
 
         prefs.singleKeyNavigation = true
+        XCTAssertEqual(page.singleKeys(matching: "").map(\.keys), [["J"], ["K"], ["D"], ["V"], ["/", "Space"]])
         XCTAssertEqual(page.singleKeys(matching: " split ").map(\.keys), [["V"]])
-        XCTAssertEqual(page.singleKeys(matching: "↓").map(\.keys), [["J", "↓"]])
         XCTAssertEqual(page.singleKeys(matching: "new tab").map(\.keys), [["/", "Space"]])
         XCTAssertTrue(page.singleKeys(matching: "unassigned command").isEmpty)
 
-        browser.pageFocusMode = true
-        XCTAssertEqual(page.singleKeys(matching: "").map(\.keys), [["F"]])
-        browser.pageFocusMode = false
+        prefs.splitView = false
+        XCTAssertEqual(page.singleKeys(matching: "").map(\.keys), [["J"], ["K"], ["D"], ["/", "Space"]])
         prefs.singleKeyNavigation = false
         XCTAssertTrue(page.singleKeys(matching: "split").isEmpty)
     }
@@ -152,7 +151,7 @@ final class ShortcutTests: XCTestCase {
         XCTAssertNil(ModernKeys.binding(for: try event([]), in: browser))
     }
 
-    func testSingleKeyNavigationRequiresANonEditingPageAndAFreshPress() async throws {
+    func testSingleKeyNavigationYieldsToPageHandlersAndFocusedControls() async throws {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
         Browsers.register(browser)
@@ -161,11 +160,6 @@ final class ShortcutTests: XCTestCase {
         let fixture = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".html")
         try """
             <title>Key test</title><select id="box"><option>Friday</option></select>
-            <script>
-              window.addEventListener('keydown', e => {
-                if (e.key === 'd' && e.target === document.body) e.stopImmediatePropagation();
-              }, true);
-            </script>
             """.write(to: fixture, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: fixture) }
         let tab = browser.open(fixture, foreground: true)
@@ -202,27 +196,41 @@ final class ShortcutTests: XCTestCase {
         XCTAssertNotNil(take(try closeKey(.shift)))
         XCTAssertNotNil(take(try closeKey(.option)))
         browser.snapping = true
-        XCTAssertNotNil(take(try closeKey()))
+        XCTAssertNil(ModernKeys.browser(for: web))
         browser.snapping = false
 
         let text = NSTextView()
         window.contentView?.addSubview(text)
         XCTAssertTrue(window.makeFirstResponder(text))
-        XCTAssertNotNil(take(try closeKey()))
+        XCTAssertNil(ModernKeys.browser(for: web))
         XCTAssertTrue(window.makeFirstResponder(web))
+
+        // A page's own key handler (even added dynamically on window in bubble phase)
+        // runs first and keeps the key when it calls preventDefault().
         _ = try await web.evaluateJavaScript("""
             window.seen = [];
+            window.claim = true;
             window.addEventListener('keydown', e => {
               window.seen.push(e.key);
+              if (window.claim && e.key === 'd') e.preventDefault();
               if (e.key === 'g') document.getElementById('box').focus();
-            }, true); true
+            }, false); true
             """)
+        web.keyDown(with: try closeKey())
+        for _ in 0..<100 {
+            if try await web.evaluateJavaScript("window.seen.includes('d')") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(browser.active === tab, "page preventDefault() must keep the tab open")
+
+        // The preceding key moves focus into a form control inside WebKit.
+        _ = try await web.evaluateJavaScript("window.seen = []; window.claim = false; true")
         let focus = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
             characters: "g", charactersIgnoringModifiers: "g", isARepeat: false, keyCode: 5))
         web.keyDown(with: focus)
-        // The preceding key moves focus inside WebKit, with no intervening native run-loop turn.
-        XCTAssertNil(take(try closeKey()))
+        web.keyDown(with: try closeKey())
         for _ in 0..<100 {
             if try await web.evaluateJavaScript("window.seen.includes('d')") as? Bool == true { break }
             try await Task.sleep(for: .milliseconds(10))
@@ -230,10 +238,13 @@ final class ShortcutTests: XCTestCase {
         let fieldKeys = try await web.evaluateJavaScript("window.seen") as? [String]
         XCTAssertEqual(fieldKeys, ["g", "d"])
         XCTAssertTrue(browser.active === tab)
+
+        // Blurring the control lets an unhandled fresh D close the tab, while repeat does not.
         _ = try await web.evaluateJavaScript("document.getElementById('box').blur(); true")
-        XCTAssertNil(take(try closeKey(repeat: true)))
+        web.keyDown(with: try closeKey(repeat: true))
+        try await Task.sleep(for: .milliseconds(50))
         XCTAssertTrue(browser.active === tab)
-        XCTAssertNil(take(try closeKey()))
+        web.keyDown(with: try closeKey())
         for _ in 0..<100 where browser.active === tab { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(browser.tabs.contains { $0 === tab })
     }

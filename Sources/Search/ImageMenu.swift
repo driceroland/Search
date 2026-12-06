@@ -209,7 +209,7 @@ enum PictureMenu {
     }
 
     static func copyAddress(_ url: URL, to board: NSPasteboard = .general) -> NSMenuItem {
-        ActionMenuItem("Copy Image Address") {
+        ImageMenuItem("Copy Image Address") {
             board.clearContents()
             board.setString(url.absoluteString, forType: .string)
         }
@@ -262,7 +262,7 @@ extension Browser {
     func pictureItems(for tab: Tab, at url: URL) -> [NSMenuItem] {
         guard let webView = tab.built else { return [] }
         let menu = NSMenu()
-        menu.addItem(ActionMenuItem("Open Image in New Tab") { [weak self] in
+        menu.addItem(ImageMenuItem("Open Image in New Tab") { [weak self] in
             self?.open(url, foreground: true, from: tab)
         })
         // As a link's menu has it: the picture beside its page (idea 474).
@@ -270,15 +270,15 @@ extension Browser {
         // only an address a tab can show again.
         if prefs.splitView, !tab.bench, tabs.contains(where: { $0.id == tab.id }),
            ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-            menu.addItem(ActionMenuItem("Open Image in Split View") { [weak self] in
+            menu.addItem(ImageMenuItem("Open Image in Split View") { [weak self] in
                 self?.openLinkBeside(url, from: tab)
             })
         }
         menu.addItem(.separator())
-        menu.addItem(ActionMenuItem("Copy Image") { [weak self] in
+        menu.addItem(ImageMenuItem("Copy Image") { [weak self] in
             self?.copyImage(at: url, in: tab)
         })
-        menu.addItem(ActionMenuItem("Download Image") { [weak self] in
+        menu.addItem(ImageMenuItem("Download Image") { [weak self] in
             self?.downloadImage(at: url, from: webView)
         })
         menu.addItem(.separator())
@@ -353,6 +353,23 @@ extension Browser {
             self?.keep(download)
         }
     }
+}
+
+/// A menu item that runs a closure. NSMenuItem wants a target and a
+/// selector; being both itself is simpler here than a second object to
+/// keep alive alongside it.
+private final class ImageMenuItem: NSMenuItem {
+    private let act: () -> Void
+
+    init(_ title: String, act: @escaping () -> Void) {
+        self.act = act
+        super.init(title: title, action: #selector(run), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError() }
+
+    @objc private func run() { act() }
 }
 
 /// One picture's bytes, read as they come in and let go of past the limit.

@@ -434,8 +434,6 @@ final class Browser: NSObject, ObservableObject {
         return searchURL(for: typed)
     }
 
-    @Published var pageFocusMode = false
-
     /// ⌘S: the column folded away, and slid out over the page for a look
     /// while it is (see Fold.swift). Written down with the window, so it is
     /// still folded at the next launch (idea 738).
@@ -7685,29 +7683,9 @@ final class Browser: NSObject, ObservableObject {
                shown.contains(active) {
                 selectedTabIDs.insert(active)
             }
-            toggleSelection(of: tab)
+            if !selectedTabIDs.insert(tab.id).inserted { selectedTabIDs.remove(tab.id) }
+            selectionAnchor = tab.id
         }
-    }
-
-    func toggleCurrentTabSelection() {
-        guard let tab = active, selectableTabs.contains(where: { $0.id == tab.id }) else { return }
-        toggleSelection(of: tab)
-    }
-
-    /// J and K move the keyboard selection cursor while X marks tabs along the way.
-    func stepKeepingSelection(_ direction: Int) {
-        let selected = selectedTabIDs
-        let anchor = selectionAnchor
-        step(direction)
-        if !selected.isEmpty {
-            selectedTabIDs = selected
-            selectionAnchor = anchor
-        }
-    }
-
-    private func toggleSelection(of tab: Tab) {
-        if !selectedTabIDs.insert(tab.id).inserted { selectedTabIDs.remove(tab.id) }
-        selectionAnchor = tab.id
     }
 
     private var selectableTabs: [Tab] {
