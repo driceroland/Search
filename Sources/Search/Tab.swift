@@ -143,10 +143,12 @@ enum Web {
         return config
     }
 
-    /// What a page may not play until it is clicked or a key pressed: sound,
-    /// and video as well with Settings › General › Videos wait for a click.
+    /// What a page may not play until it is clicked or a key pressed, as
+    /// Settings › Auto-play says: sound (Stop Media with Sound), video as
+    /// well (Never Auto-Play), or nothing (Allow All Auto-Play).
     static var playback: WKAudiovisualMediaTypes {
-        Store.settings.bool(forKey: Preferences.waitsKey) ? .all : .audio
+        if Store.settings.bool(forKey: Preferences.waitsKey) { return .all }
+        return Store.settings.bool(forKey: Preferences.soundKey) ? [] : .audio
     }
 
     /// Every live page view, for preferences that apply across windows and for the bench.
@@ -263,18 +265,17 @@ enum Muter {
 }
 
 /// Sites you let play sound by themselves, from the site card: Safari's
-/// per-site Allow All Auto-Play (#223). Every other site keeps the default,
-/// sound waiting for a click. Remembered for the site, as its zoom is, and
-/// never from a private tab. Settings › Videos wait for a click wins: with
-/// it on, no site plays by itself.
+/// per-site Allow All Auto-Play (#223). Every other site follows Settings ›
+/// Auto-play: Stop Media with Sound, the default, keeps sound waiting for a
+/// click; Allow All Auto-Play lets every site play with its sound; Never
+/// Auto-Play lets no site play by itself, whatever its card says. A site's
+/// switch is remembered, as its zoom is, and never from a private tab.
 ///
 /// WebKit takes it for each page as it loads, through the page's own
 /// preferences, under a name outside the public framework — asked for
 /// first, as `Muter` asks, so a WebKit without it only leaves the site
 /// waiting for a click. Its values, checked on macOS 26: 0 the default,
-/// 1 allow, 2 allow without sound, 3 deny. Allow lets video play whatever
-/// `mediaTypesRequiringUserActionForPlayback` says, which is why the
-/// global switch is asked here and not left to that.
+/// 1 allow, 2 allow without sound, 3 deny.
 enum Autoplay {
     private static func key(_ host: String) -> String { "autoplay." + host }
 
@@ -292,21 +293,22 @@ enum Autoplay {
     }
 
     /// For a page about to load at `url`, in a view made with `made`:
-    /// allowed to play, held to what Settings › Videos wait for a click says
-    /// now, or left alone. WebKit fixes `made` when the view is made, so a
-    /// tab open before the switch moved — and a link opened from it, with a
-    /// copy of its configuration — kept the old answer until it slept: with
-    /// the switch off again, its videos still waited for a click. The page's
-    /// own policy says what the switch says instead, from its next load.
+    /// allowed to play, held to what Settings › Auto-play says now, or left
+    /// alone. WebKit fixes `made` when the view is made, so a tab open
+    /// before the choice moved — and a link opened from it, with a copy of
+    /// its configuration — kept the old answer until it slept. The page's
+    /// own policy says what the choice says instead, from its next load.
     static func apply(to preferences: WKWebpagePreferences, for url: URL, shy: Bool,
                       made: WKAudiovisualMediaTypes) {
         let waits = Store.settings.bool(forKey: Preferences.waitsKey)
+        let all = !waits && Store.settings.bool(forKey: Preferences.soundKey)
         let policy: Int
-        if !waits, !shy, let host = url.host(), allowed(host) {
+        if all || (!waits && !shy && url.host().map(allowed) == true) {
             policy = 1
         } else if waits, !made.contains(.video) {
             policy = 3
-        } else if !waits, made.contains(.video) {
+        } else if !waits, made != .audio {
+            // Made under Never or Allow All: sound waits again.
             policy = 2
         } else {
             return
