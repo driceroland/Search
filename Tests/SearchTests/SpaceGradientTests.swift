@@ -351,6 +351,38 @@ final class SpaceGradientTests: XCTestCase {
         }
     }
 
+    /// Bold is the strongest, and its chrome still reads: every colour on
+    /// offer, toned and laid on over the column's ground, keeps the window's
+    /// ink at AA and Bold's quiet ink at 3:1, in the light and the dark.
+    func testBoldIsStrongestAndKeepsTheChromeLegible() {
+        func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        func luminance(_ c: (Double, Double, Double)) -> Double { 0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 * lin(c.2) }
+        func ratio(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+        func over(_ base: (Double, Double, Double), _ top: (Double, Double, Double), _ alpha: Double) -> (Double, Double, Double) {
+            (base.0 * (1 - alpha) + top.0 * alpha, base.1 * (1 - alpha) + top.1 * alpha, base.2 * (1 - alpha) + top.2 * alpha)
+        }
+        var picked = SpaceGradient.swatches.map { OKLab(hex: $0.hex)!.held }
+        for hue in stride(from: 0.0, to: 360, by: 15) {
+            for lightness in [OKLab.lightnessBand.lowerBound, OKLab.lightnessBand.upperBound] {
+                picked.append(OKLab(lightness: lightness, chroma: OKLab.mostChroma, hue: hue).held)
+            }
+        }
+        picked += ["#000000", "#FFFFFF", "#FF0000", "#00FF00", "#0000FF", "#FFFF00"].map { OKLab(hex: $0)!.held }
+        // (ground, ink, Bold's quiet ink as alpha; dark?)
+        for (ground, ink, quiet, dark) in [(0.955, 0.09, 0.66, false), (0.075, 0.93, 0.82, true)] {
+            XCTAssertLessThan(SpaceStrength.vivid.opacity(dark: dark), SpaceStrength.bold.opacity(dark: dark))
+            let shade = dark ? 1.0 : 0.0, g = (ground, ground, ground)
+            for lab in picked {
+                let colour = SpaceStrength.bold.tone(lab, dark: dark).srgb
+                let lum = luminance(over(g, colour, SpaceStrength.bold.opacity(dark: dark)))
+                let what = "bold, \(dark ? "dark" : "light"): \(colour)"
+                XCTAssertGreaterThan(ratio(lum, luminance((ink, ink, ink))), 4.5, "ink, AA: \(what)")
+                let washed = over(g, colour, SpaceStrength.bold.opacity(dark: dark))
+                XCTAssertGreaterThan(ratio(lum, luminance(over(washed, (shade, shade, shade), quiet))), 3, "quiet ink: \(what)")
+            }
+        }
+    }
+
     /// One line across the window: the column at the left edge shows the
     /// window's first stretch of it, not the whole of it squeezed in.
     func testItRunsAcrossTheWindow() {

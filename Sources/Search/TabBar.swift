@@ -346,6 +346,8 @@ struct TabBar: View {
                 }
             }
         }
+        // On a Bold space, its greys; otherwise as handed down.
+        .transformEnvironment(\.greys) { if browser.boldGround { $0 = .bold } }
         // Another space's run comes in at once, not tab by tab (see SideBar).
         .transaction(value: browser.spaceID) {
             $0.animation = nil

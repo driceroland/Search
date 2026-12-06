@@ -86,6 +86,9 @@ struct Greys {
     /// The faintest ink, New tab's, the same way: on Vivid the opaque grey
     /// all but vanished into the colour.
     let faint: Color
+    /// On a space painted Bold: light ink and tiles on the colour, and the
+    /// tab in front a plain card of the page's ground.
+    var bold = false
     /// The hover of something that rests on `tile` (a pinned square): a
     /// step above it, short of `pinLive`. The plain `hover` is no darker
     /// than `tile` on the white (0.035 against 0.035), so a pin under the
@@ -101,6 +104,13 @@ struct Greys {
                              tile: shade(0.063, 0.073).opacity(0.55), pinLive: shade(0.10, 0.112), markLive: shade(0.063, 0.112),
                              washOnTile: shade(0.0294, 0.0342), hoverOnTile: shade(0.004, 0.005),
                              muted: shade(0.45, 0.5281), faint: shade(0.17, 0.236))
+    /// A Bold space's: the colour laid on at near full strength, so the
+    /// greys that read on the plain ground are lost in it. Stronger steps of
+    /// the same black (light) or white (dark), and quiet ink further from it.
+    static let bold = Greys(wash: shade(0.10, 0.28), hover: shade(0.06, 0.16),
+                            tile: shade(0.07, 0.2), pinLive: shade(0.16, 0.42), markLive: shade(0.12, 0.32),
+                            washOnTile: shade(0.05, 0.14), hoverOnTile: shade(0.03, 0.08),
+                            muted: shade(0.66, 0.82), faint: shade(0.42, 0.62), bold: true)
     static let frame = Greys(wash: shade(0.0628, 0.0865), hover: shade(0.0419, 0.0595),
                              tile: shade(0.0314, 0.0432), pinLive: shade(0.0995, 0.1243), markLive: shade(0.0628, 0.1243),
                              washOnTile: shade(0.0324, 0.0452), hoverOnTile: shade(0.0108, 0.0169),
