@@ -4303,9 +4303,9 @@ final class Browser: NSObject, ObservableObject {
             .sink { [weak self] in self?.objectWillChange.send() }
             .store(in: &bag)
 
-        // Videos waiting for a click: every tab's next page view follows.
-        prefs.$waitsForPlay
-            .dropFirst()
+        // Settings › Auto-play: every tab's next page view follows.
+        prefs.$waitsForPlay.dropFirst().map { _ in () }
+            .merge(with: prefs.$playsSound.dropFirst().map { _ in () })
             .sink { [weak self] _ in
                 guard let self else { return }
                 DispatchQueue.main.async { for tab in self.tabs + self.parkedTabs { tab.playbackChanged() } }
