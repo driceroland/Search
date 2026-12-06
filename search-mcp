@@ -151,8 +151,8 @@ class Search:
         except OSError:
             s.close()
             raise Refusal("not_listening", "Search isn't open for coding agents", "Is Search running?") from None
-        # Search turns a connection away at once (another agent, or just
-        # told no): read that before saying anything, or the hello would
+        # Search turns a connection away at once (just told no, or just
+        # stopped): read that before saying anything, or the hello would
         # meet a closed socket and the reason would be lost.
         s.settimeout(0.3)
         try:
