@@ -583,6 +583,14 @@ final class Preferences: ObservableObject {
     @Published var menuBarOverPage: Bool {
         didSet { store.set(menuBarOverPage, forKey: "window.menuBarOver") }
     }
+    /// In full screen, macOS's title bar, the one with the window's buttons,
+    /// stays away: with Search's own buttons already beside the tabs (see
+    /// lightsInFullScreen) there is nothing in it to want, so the menu bar
+    /// comes down alone, as in Chrome, and the page keeps its place
+    /// (FullScreenReveal). Off unless turned on.
+    @Published var titleBarAway: Bool {
+        didSet { store.set(titleBarAway, forKey: "window.titleBarAway") }
+    }
     /// In edge-to-edge mode (`cards == false`), keeps the hidden or folded
     /// vertical sidebar floating as a rounded card over the page (#1952).
     /// Off unless turned on.
@@ -2003,6 +2011,7 @@ final class Preferences: ObservableObject {
         floatingColumn = store.bool(forKey: "sidebar.floating")
         lightsInFullScreen = store.bool(forKey: "window.lightsFullScreen")
         menuBarOverPage = store.bool(forKey: "window.menuBarOver")
+        titleBarAway = store.bool(forKey: "window.titleBarAway")
         squareFolded = store.bool(forKey: "window.squareFolded")
         addressLine = store.bool(forKey: "address.shown")
         let fades = store.bool(forKey: "scrollbars.fade")
@@ -2410,6 +2419,7 @@ final class Preferences: ObservableObject {
         take(\.floatingColumn, store.bool(forKey: "sidebar.floating"))
         take(\.lightsInFullScreen, store.bool(forKey: "window.lightsFullScreen"))
         take(\.menuBarOverPage, store.bool(forKey: "window.menuBarOver"))
+        take(\.titleBarAway, store.bool(forKey: "window.titleBarAway"))
         take(\.squareFolded, store.bool(forKey: "window.squareFolded"))
         take(\.addressLine, store.bool(forKey: "address.shown"))
         take(\.scrollbarsFade, store.bool(forKey: "scrollbars.fade"))
