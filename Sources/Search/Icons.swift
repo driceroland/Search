@@ -820,6 +820,28 @@ struct Mark: View {
     }
 }
 
+/// Swap the mark for a moon in the same slot while a manual sleep is confirmed.
+struct SleepMoon: ViewModifier {
+    let visible: Bool
+    var size: CGFloat = 11
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(visible ? 0 : 1)
+            .overlay {
+                if visible {
+                    Image(systemName: "moon")
+                        .font(.system(size: size, weight: .medium))
+                        .foregroundStyle(Palette.ink)
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .animation(Motion.quick, value: visible)
+    }
+}
+
 /// A page that changes its icon after it has loaded — GitHub swaps it with
 /// its theme, a chat puts a count on it — says so, and the icon is asked for
 /// again (see Favicons.fetch). Changes that come close together are taken as

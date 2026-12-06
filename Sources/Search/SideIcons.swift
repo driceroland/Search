@@ -156,6 +156,7 @@ struct IconTile: View {
                 // or icons; icons only has always shown icons.
                 Mark(icon: prefs.narrowStrip && prefs.glyph == .letters ? nil : tab.icon, letter: tab.monogram, size: 16, dim: tab.looksAsleep,
                      backdrop: tab.pin != nil)
+                    .modifier(SleepMoon(visible: interactive && tab.showsSleepMoon))
                     .opacity(live || hovering ? 1 : 0.85)
             }
         }
@@ -211,8 +212,7 @@ struct IconTile: View {
             // the field over the page, as ⌘L does in this column.
             if live { browser.beginTabEdit(tab) } else { browser.select(tab) }
         })
-        .modifier(ModifiedTabClick { if interactive { browser.extendTabSelection(to: tab, modifiers: $0) } })
-        .modifier(OptionClick { if interactive { browser.optionClick(tab) } })
+        .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: interactive))
         .overlay { if interactive { MiddleClick(act: close) } }
         .onHover { over in
             hovering = over

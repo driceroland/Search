@@ -241,10 +241,7 @@ private struct SplitTabHalf: View {
                 if focused { browser.beginTabEdit(tab) }
                 else { browser.focusPane(tab) }
             })
-            .modifier(ModifiedTabClick {
-                if interactive && !editing { browser.extendTabSelection(to: tab, modifiers: $0) }
-            })
-            .modifier(OptionClick { if interactive && !editing { browser.optionClick(tab) } })
+            .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: interactive && !editing))
             .overlay {
                 if browser.selectedTabIDs.contains(tab.id) {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -360,6 +357,7 @@ private struct SplitTabHalf: View {
             HStack(spacing: stacked ? 8 : 5) {
                 if prefs.glyph == .icons || !tab.isBlank || narrow {
                     Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: stacked ? 15 : 13, dim: tab.looksAsleep)
+                        .modifier(SleepMoon(visible: interactive && tab.showsSleepMoon, size: stacked ? 11 : 10))
                         .frame(width: stacked ? 15 : 13, height: stacked ? 15 : 13)
                 }
                 if tab.shy {

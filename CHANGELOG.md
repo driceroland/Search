@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- ⌥⇧-click a background tab to put it to sleep without opening it. Use the same gesture on a selected tab to put the selection to sleep. A moon briefly takes the place of the site icon after a tab goes to sleep by hand. `swift build` Thanks [@BeNDYGo](https://github.com/BeNDYGo) ([#2124](https://github.com/driceroland/Search/pull/2124))
+
 ### Fixed
 
 - Closing the last tab no longer quits Search on macOS 15: in the first window, an animation drawn as the window laid itself out asked AppKit for another constraints pass inside the same one, each frame, and a window left with no page in it ran over AppKit's limit ("Update Constraints in Window"). The window's view now asks on the next turn. Reported by email with a crash report (1.0.25). `swift test --filter BrowserViewConstraintsTests`

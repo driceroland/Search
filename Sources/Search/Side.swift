@@ -2580,6 +2580,8 @@ private struct PinSquare: View, Equatable {
             }
         }
         .frame(width: scale * 16 / 34, height: scale * 16 / 34)
+        .modifier(SleepMoon(visible: tab.showsSleepMoon && !inMap && !lettering && shortcutNumbers[tab.id] == nil,
+                            size: scale * 11 / 34))
         // What its page counts as waiting, as a row's title would have said
         // it: from the icon, not the square (UnreadBadge).
         .unreadBadge(prefs.showsPinCounts && peek == nil && !lettering && shortcutNumbers[tab.id] == nil ? tab.unread : nil,
@@ -2652,8 +2654,7 @@ private struct PinSquare: View, Equatable {
             browser.clearTabSelection()
             browser.select(tab)
         })
-        .modifier(ModifiedTabClick { browser.extendTabSelection(to: tab, modifiers: $0) })
-        .modifier(OptionClick { if !lettering { browser.optionClick(tab) } })
+        .modifier(ModifiedTabClick(browser: browser, tab: tab, allowsOptionActions: !lettering))
         // Put down, like ⌘W: close() is what knows a pin isn't removed.
         .overlay { MiddleClick { browser.close(tab) } }
         .onHover { on in
@@ -2811,6 +2812,7 @@ private struct SideRow: View, Equatable {
                     if !tab.isBlank {
                         Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: prefs.roomyTabs ? 17 : 15,
                              dim: putAway || dim, contrast: prefs.highContrastText)
+                            .modifier(SleepMoon(visible: interactive && tab.showsSleepMoon))
                             // A coding agent at work here: a dot on the
                             // icon's corner, the row as it was.
                             .overlay(alignment: .bottomTrailing) { AgentMark(tab: tab) }
@@ -2972,8 +2974,7 @@ private struct SideRow: View, Equatable {
             browser.clearTabSelection()
             if live { browser.beginTabEdit(tab) } else { browser.select(tab) }
         })
-        .modifier(ModifiedTabClick { if interactive && !editing { browser.extendTabSelection(to: tab, modifiers: $0) } })
-        .modifier(OptionClick { if interactive && !editing { browser.optionClick(tab) } })
+        .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: interactive && !editing))
         .overlay { if interactive { MiddleClick(act: close) } }
         .tabMemoryTitle(tab, enabled: prefs.showsTabMemory && interactive && !editing,
                         hovering: hovering, memory: $memory)
