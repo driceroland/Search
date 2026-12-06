@@ -12197,11 +12197,16 @@ extension Browser: WKDownloadDelegate {
     /// Downloads refused while the question after a refusal is up.
     private static var waitingAfterRefusal: [(Browser, FetchEntry)]?
     static var picksForTest: ((String) -> URL?)?
+    /// Running under XCTest: a modal save panel there would block the whole
+    /// run (and could come up on someone's screen), so with no pick set the
+    /// question counts as cancelled. Never true in the app.
+    private static let underTests = NSClassFromString("XCTestCase") != nil
 
     /// The save panel, opened at the downloads folder. Nil when cancelled.
     private func askWhere(_ name: String) -> URL? {
         let name = Browser.fileName(name)
         if let pick = Browser.picksForTest { return pick(name) }
+        if Browser.underTests { return nil }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name
         panel.directoryURL = downloadsFolder
