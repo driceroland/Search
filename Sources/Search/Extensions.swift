@@ -499,7 +499,41 @@ final class Extensions: NSObject, ObservableObject {
 
     /// The window a tab is in, when it is in one's row.
     func browser(of tab: Tab) -> Browser? {
-        Browsers.all.first { $0.tabs.contains { $0.id == tab.id } }
+        if batch != nil {
+            if batch?.homes == nil {
+                var homes: [Tab.ID: Browser] = [:]
+                for browser in Browsers.all { for each in browser.tabs where homes[each.id] == nil { homes[each.id] = browser } }
+                batch?.homes = homes
+            }
+            return batch?.homes?[tab.id]
+        }
+        return Browsers.all.first { $0.tabs.contains { $0.id == tab.id } }
+    }
+
+    /// While follow() tells WebKit of a whole row at once, what WebKit asks
+    /// back of every tab (its window, its index) looked up rather than
+    /// found by walking every row. Walked each time, a space of a thousand
+    /// pins was asked about a million times over and the window hung for
+    /// seconds on the switch. Nothing moves a tab while it runs.
+    private struct Batch {
+        var homes: [Tab.ID: Browser]?
+        var places: [ObjectIdentifier: [String: [Tab.ID: Int]]] = [:]
+    }
+    private var batch: Batch?
+
+    /// The tab's place among those an extension sees in its window.
+    func visibleIndex(of tab: Tab, in browser: Browser, for context: WKWebExtensionContext) -> Int {
+        guard batch != nil else {
+            return visibleTabs(of: browser, for: context).firstIndex { $0.id == tab.id } ?? NSNotFound
+        }
+        let window = ObjectIdentifier(browser), name = context.uniqueIdentifier
+        if let places = batch?.places[window]?[name] { return places[tab.id] ?? NSNotFound }
+        var places: [Tab.ID: Int] = [:]
+        for (index, each) in visibleTabs(of: browser, for: context).enumerated() where places[each.id] == nil {
+            places[each.id] = index
+        }
+        batch?.places[window, default: [:]][name] = places
+        return places[tab.id] ?? NSNotFound
     }
 
     func activeAdapter(for context: WKWebExtensionContext) -> ExtensionTab? {
@@ -574,12 +608,20 @@ final class Extensions: NSObject, ObservableObject {
     }
 
     private func follow(_ tabs: [Tab], in browser: Browser) {
+        let outer = batch == nil
+        if outer { batch = Batch() }
+        defer { if outer { batch = nil } }
         let key = ObjectIdentifier(browser)
         let order = orders[key] ?? []
         let oldOrders = visibleOrders(order)
         let now = tabs.filter(seen)
         let ids = now.map(\.id)
-        let gone = order.filter { !ids.contains($0) }
+        let kept = Set(ids)
+        let gone = order.filter { !kept.contains($0) }
+        // Each extension's open tabs, asked of WebKit once: it builds the
+        // set afresh on every ask, and asked per tab gone, a thousand tabs
+        // leaving with a space cost a thousand sets each.
+        let openBefore = contexts.values.map { ($0, $0.openTabs) }
         for id in gone {
             // Moved to another window rather than closed: that window says
             // so when it takes it (see below).
@@ -592,7 +634,7 @@ final class Extensions: NSObject, ObservableObject {
             // is, once the row has let it go.
             if let little = LittleWindow.holding(id) {
                 if let adapter = adapters[id] {
-                    for context in contexts.values where context.openTabs.contains(adapter) {
+                    for (context, open) in openBefore where open.contains(adapter) {
                         context.didCloseTab(adapter, windowIsClosing: false)
                     }
                 }
@@ -602,7 +644,7 @@ final class Extensions: NSObject, ObservableObject {
                 continue
             }
             if let adapter = adapters[id] {
-                for context in contexts.values where context.openTabs.contains(adapter) {
+                for (context, open) in openBefore where open.contains(adapter) {
                     context.didCloseTab(adapter, windowIsClosing: false)
                 }
             }
@@ -610,7 +652,8 @@ final class Extensions: NSObject, ObservableObject {
             watching[id] = nil
             leftSite(id, to: nil)
         }
-        for tab in now where !order.contains(tab.id) {
+        let before = Set(order)
+        for tab in now where !before.contains(tab.id) {
             // Kept from a peek or a small window: extensions hear of it as a
             // new tab in this window, as of any link opened into the row. The
             // windowless one they had goes without a word, as an offscreen
@@ -724,6 +767,10 @@ final class Extensions: NSObject, ObservableObject {
 
     private func activated(from old: Tab.ID?, to new: Tab.ID?, in browser: Browser) {
         guard let new, let tab = browser.tabs.first(where: { $0.id == new }), seen(tab) else { return }
+        // WebKit asks every open tab whether it is the one in front now.
+        let outer = batch == nil
+        if outer { batch = Batch() }
+        defer { if outer { batch = nil } }
         let previous = old.flatMap { id in browser.tabs.first(where: { $0.id == id }) }
         for context in contexts.values where seen(tab, for: context) {
             let visiblePrevious = previous.flatMap { seen($0, for: context) ? adapter(for: $0) : nil }
@@ -1821,20 +1868,53 @@ final class Extensions: NSObject, ObservableObject {
     /// extension pages, another's or all of them, nor for files on this Mac
     /// (see `fence`, which is set after).
     static func grantSites(_ context: WKWebExtensionContext) {
-        let patterns = context.webExtension.allRequestedMatchPatterns.filter { !withheld($0) }
-        for pattern in patterns {
-            // WebKit copies injected scripts per granted pattern. A wildcard
-            // already covers its named hosts, and a site's /* its narrower
-            // paths (Enhancer for YouTube's /embed/*, /live_chat*, /shorts/*
-            // had its scripts run four times on every YouTube page, #1465);
-            // keep schemes unchanged.
-            let covered = patterns.contains { other in
-                other.string != pattern.string && other.scheme == pattern.scheme
-                    && other.matches(pattern) && (!pattern.matches(other) || other.string < pattern.string)
-            }
-            guard !covered else { continue }
+        for pattern in fewest(context.webExtension.allRequestedMatchPatterns.filter { !withheld($0) }) {
             context.setPermissionStatus(.grantedExplicitly, for: pattern)
         }
+    }
+
+    /// The same sites in as few patterns as it takes. WebKit builds a copy
+    /// of an extension's content scripts for every granted pattern (every
+    /// one whose host meets a script's, paths aside), and hands each copy to
+    /// every page: a wildcard already covers its named hosts, and a site's
+    /// /* its narrower paths (Enhancer for YouTube's /embed/*, /live_chat*,
+    /// /shorts/* had its scripts run four times on every YouTube page,
+    /// #1465; Augmented Steam's hundreds of Steam paths on "Some sites" made
+    /// gigabytes, #2066). Only a pattern another one fully covers is left
+    /// out, so nothing is reached that wasn't; schemes are kept as written.
+    nonisolated static func fewest(_ patterns: [WKWebExtension.MatchPattern]) -> [WKWebExtension.MatchPattern] {
+        var seen = Set<String>()
+        let unique = patterns.filter { seen.insert($0.string).inserted }
+        return unique.filter { pattern in
+            !unique.contains { other in
+                other.string != pattern.string && covers(other, pattern)
+                    && (!covers(pattern, other) || other.string < pattern.string)
+            }
+        }
+    }
+
+    /// Whether every address `inner` reaches, `outer` reaches too, with the
+    /// same scheme as written. WebKit's own `matches` is used for the path
+    /// (a glob where only * is a wildcard) but not the host: it compares
+    /// hosts without their "*.", so to it https://example.com/* covers
+    /// https://*.example.com/news/*, which reaches news.example.com.
+    nonisolated static func covers(_ outer: WKWebExtension.MatchPattern, _ inner: WKWebExtension.MatchPattern) -> Bool {
+        if outer.string == inner.string { return true }
+        guard !outer.matchesAllURLs, !inner.matchesAllURLs,
+              let scheme = outer.scheme?.lowercased(), scheme == inner.scheme?.lowercased(),
+              let host = outer.host?.lowercased(), let other = inner.host?.lowercased()
+        else { return false }
+        let hostCovered: Bool
+        if host == "*" {
+            hostCovered = true
+        } else if host.hasPrefix("*.") {
+            let base = host.dropFirst(2)
+            let under = other.hasPrefix("*.") ? other.dropFirst(2) : Substring(other)
+            hostCovered = other != "*" && (under == base || under.hasSuffix("." + base))
+        } else {
+            hostCovered = other == host
+        }
+        return hostCovered && outer.matches(inner)
     }
 
     /// Other extensions' pages are never among "all sites" either: with
@@ -2620,7 +2700,7 @@ final class ExtensionTab: NSObject, WKWebExtensionTab {
             return owner.windowTabs(of: browser, for: context).firstIndex { $0.id == tab.id } ?? NSNotFound
         }
         guard !aside, let tab, let browser else { return NSNotFound }
-        return owner.visibleTabs(of: browser, for: context).firstIndex { $0.id == tab.id } ?? NSNotFound
+        return owner.visibleIndex(of: tab, in: browser, for: context)
     }
 
     /// A tab showing another extension's page gives an extension nothing of
@@ -2801,17 +2881,23 @@ struct ExtensionSlot: View {
     /// column draws its row of doors twice, up top and at the foot, and
     /// hides the one not in use (see FetchDoor.live).
     var live = true
+    /// One above the other, in the column of icons, the puzzle last: the
+    /// pinned ones stay in sight there too (#2117).
+    var vertical = false
 
     var body: some View {
         if #available(macOS 15.4, *) {
-            ExtensionButtons(browser: browser, extensions: .shared, edge: edge, room: room, puzzle: puzzle, live: live)
+            ExtensionButtons(browser: browser, extensions: .shared, edge: edge, room: room, puzzle: puzzle, live: live,
+                             vertical: vertical)
         }
     }
 
     static let step: CGFloat = 26 + 2
 
-    static func cells(_ count: Int) -> [CGRect] {
-        (0..<count).map { CGRect(x: CGFloat($0) * step, y: 0, width: 26, height: 26) }
+    static func cells(_ count: Int, vertical: Bool = false) -> [CGRect] {
+        (0..<count).map {
+            CGRect(x: vertical ? 0 : CGFloat($0) * step, y: vertical ? CGFloat($0) * step : 0, width: 26, height: 26)
+        }
     }
 }
 
@@ -2907,13 +2993,16 @@ private struct ExtensionButtons: View {
     var room: Int?
     var puzzle = true
     var live = true
+    var vertical = false
 
     var body: some View {
         if !extensions.installed.isEmpty {
-            HStack(spacing: 2) {
+            let stack = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
+            stack {
                 let pinned = Array(extensions.pinnedButtons.prefix(room ?? .max))
                 if !pinned.isEmpty {
-                    PinnedExtensions(browser: browser, extensions: extensions, buttons: pinned, cells: ExtensionSlot.cells(pinned.count))
+                    PinnedExtensions(browser: browser, extensions: extensions, buttons: pinned,
+                                     cells: ExtensionSlot.cells(pinned.count, vertical: vertical))
                 }
                 let key = Extensions.menuKey(browser)
                 Door(icon: "puzzlepiece.extension", on: PuzzleList.open(owner: extensions.menuOwner, key: key, live: live),
@@ -2931,7 +3020,7 @@ private struct ExtensionButtons: View {
                 // Hidden, it stays as a point to hang the list and popups
                 // from: an extension's own key still opens them.
                 .opacity(puzzle ? 1 : 0)
-                .frame(width: puzzle ? nil : 0)
+                .frame(width: puzzle || vertical ? nil : 0, height: puzzle || !vertical ? nil : 0)
                 .allowsHitTesting(puzzle)
             }
         }

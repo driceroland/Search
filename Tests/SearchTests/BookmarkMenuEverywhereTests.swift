@@ -25,7 +25,7 @@ final class BookmarkMenuEverywhereTests: XCTestCase {
             .appendingPathComponent("Sources/Search/Bookmarks.swift"), encoding: .utf8)
         // Both outlines are given the window, which turns on BookmarkActions.
         XCTAssertTrue(source.contains("BookmarkOutline(bookmarks: bookmarks, expanded: $expanded, browser: browser)"), "the dropdown")
-        XCTAssertTrue(source.contains("BookmarkOutline(bookmarks: bookmarks, expanded: $expanded, shown: shown, browser: browser)"), "the manager")
+        XCTAssertTrue(source.contains("BookmarkOutline(bookmarks: bookmarks, expanded: $expanded, shown: shown, browser: browser, editable: true)"), "the manager")
         XCTAssertTrue(source.contains("actions: browser.map { BookmarkActions(browser: $0, bookmarks: bookmarks, node: node) }"))
     }
 }

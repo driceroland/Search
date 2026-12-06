@@ -30,6 +30,7 @@ struct SettingsPanel: View {
     @ObservedObject private var icloud = ICloudSync.shared
     /// The keys rows name, as Settings › Shortcuts has them now.
     @ObservedObject private var shortcuts = ShortcutStore.shared
+    @ObservedObject private var profiles = Profiles.shared
     @State private var isDefault = Links.isDefault
     /// Whether Search opens email links, and which app does now.
     @State private var mailDefault = Mail.isDefault
@@ -650,7 +651,7 @@ struct SettingsPanel: View {
             SettingRow(
                 icon: item.icon,
                 title: relabel(title(of: item)),
-                detail: relabel(counts ? detail(of: item) : SettingsIndex.needs(item)),
+                detail: relabel(counts ? detail(of: item) : SettingsIndex.needs(item, prefs)),
                 more: counts ? item.more.map(relabel) : nil,
                 wide: item.kind == .wide,
                 lit: lit == item.id
@@ -768,7 +769,7 @@ struct SettingsPanel: View {
             if mailDefault { return "Email links from other apps open here" }
             return mailHandler.map { "Email links from other apps go to \($0) now" } ?? item.detail
         case "downloads.folder":
-            return prefs.downloads.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+            return profiles.several ? "Each profile's folder" : shortPath(prefs.downloads)
         case "sync": return sync.on ? sync.summary : item.detail
         case "icloud":
             // Which profile goes up, with more than one (idea 1330): only
@@ -929,9 +930,14 @@ struct SettingsPanel: View {
                 if alert.runModal() == .alertFirstButtonReturn { icloud.erase() }
             }
         case "quit.confirm": Switch(on: $prefs.confirmsQuit)
-        case "downloads.folder": Pill("Change…") { chooseFolder() }
+        case "downloads.folder":
+            // With several profiles, each has its own line under the row.
+            if !profiles.several {
+                Pill("Change…") { chooseFolder(from: prefs.downloads).map { prefs.downloads = $0 } }
+            }
         case "downloads.ask": Switch(on: $prefs.asksWhereToSave)
         case "downloads.button": Switch(on: $prefs.alwaysShowsDownloads)
+        case "downloads.icons": Switch(on: $prefs.downloadIcons)
         case "downloads.screenshots": ScreenshotsSwitch(prefs: prefs)
         case "downloads.open":
             Picker("Open Downloads", selection: $prefs.downloadsOpening) {
@@ -976,6 +982,7 @@ struct SettingsPanel: View {
         case "layout.cardsFullScreen": Switch(on: $prefs.cardsInFullScreen)
         case "sidebar.floating": Switch(on: $prefs.floatingColumn)
         case "window.lightsFullScreen": Switch(on: $prefs.lightsInFullScreen)
+        case "window.menuBarOver": Switch(on: $prefs.menuBarOverPage)
         case "window.squareFolded": Switch(on: $prefs.squareFolded)
         case "address.shown": Switch(on: $prefs.addressLine)
         case "fold.loadingLine": Switch(on: $prefs.showsLoadingLine)
@@ -995,6 +1002,7 @@ struct SettingsPanel: View {
                 set: { on in withAnimation(Motion.glide) { prefs.compactStrip = on } }
             ))
         case "tabs.liquid": Switch(on: $prefs.liquidTabs)
+        case "tabs.liquid.pins": Switch(on: $prefs.liquidPins)
         case "sidebar.roomy":
             Switch(on: Binding(
                 get: { prefs.roomyTabs },
@@ -1173,6 +1181,7 @@ struct SettingsPanel: View {
             Steps(stops: Preferences.zooms, value: $prefs.pageZoom, home: 1) { "\(Int(($0 * 100).rounded()))%" }
         case "pages.120": Segmented(options: FastPages.allCases.map { ($0, $0.title) }, selection: $prefs.fastPages)
         case "sites.styles": SiteStylesControl(prefs: prefs)
+        case "sites.scripts": UserScriptsControl(prefs: prefs)
         case "pages.capture.copyOnly": Switch(on: $prefs.copiesCapturesOnly)
         case "hiding.shapes": Switch(on: $prefs.hidingShapes)
         case "autocorrect": Switch(on: $prefs.autocorrect)
@@ -1206,12 +1215,14 @@ struct SettingsPanel: View {
         case "profiles.oneWindow": Switch(on: $prefs.profilesInOneWindow)
         case "spaces.links": Switch(on: $prefs.sendsLinksToSpaces)
         case "spaces.buttons": Switch(on: $prefs.spaceButtons)
+        case "spaces.dots": Switch(on: $prefs.spaceDots)
         case "spaces.spread": Switch(on: $prefs.spreadDoor)
         case "spaces.spreadPages": Switch(on: $prefs.spreadPages)
         case "links.ask": Switch(on: $prefs.asksSpaceForLinks)
         case "pins.sameTab": Switch(on: $prefs.pinsSameTab)
         case "pins.list": Switch(on: $prefs.listsPins)
         case "pins.folderPeek": Switch(on: $prefs.pinFolderPeek)
+        case "tabs.preview": Switch(on: $prefs.tabPreviews)
         case "pins.slash": Switch(on: $prefs.pinSlash)
         case "pins.commandNewTab": Switch(on: $prefs.pinCommandOpensTab)
         case "pins.linksNewTab": Switch(on: $prefs.pinLinksOpenTabs)
@@ -1308,8 +1319,10 @@ struct SettingsPanel: View {
         case "tabs.splitRow": Switch(on: $prefs.splitsSideBySide)
         case "keys.singleNavigation": Switch(on: $prefs.singleKeyNavigation)
         case "keys.backspaceBack": Switch(on: $prefs.backspaceGoesBack)
+        case "keys.tabLinks": Switch(on: $prefs.tabHighlightsLinks)
         case "keys.escapeStops": Switch(on: $prefs.escapeStopsLoading)
         case "media.keepKeys": Switch(on: $prefs.keepsMediaKeys)
+        case "swipe.taps": Switch(on: $prefs.swipeTaps)
         case "autoscroll": Switch(on: $prefs.autoScroll)
         case "wheel.smooth": Switch(on: $prefs.wheelGlides)
         case "launcher.on": Switch(on: $prefs.launcher)
@@ -1363,6 +1376,7 @@ struct SettingsPanel: View {
                 Group {
                     PermissionSites(browser: browser, prefs: prefs)
                     PopupSiteList(prefs: prefs)
+                    AppSiteList(prefs: prefs)
                 }
                 .under()
             }
@@ -1410,6 +1424,8 @@ struct SettingsPanel: View {
                 .under()
         case "contacts.fill":
             if !searched, prefs.fillsCards { SavedCardsSettings(browser: browser).under() }
+        case "downloads.folder":
+            ProfileDownloads(prefs: prefs).under()
         case "profiles":
             if !searched {
                 ProfileList(browser: browser)
@@ -1674,18 +1690,57 @@ struct SettingsPanel: View {
             Pill("Install", filled: true) { updater.install() }
         }
     }
+}
 
-    // MARK: - doing
+/// A downloads folder picked, starting in the one there is now.
+private func chooseFolder(from folder: URL) -> URL? {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.canCreateDirectories = true
+    panel.directoryURL = folder
+    panel.prompt = "Use this folder"
+    guard panel.runModal() == .OK else { return nil }
+    return panel.url
+}
 
-    private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.directoryURL = prefs.downloads
-        panel.prompt = "Use this folder"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        prefs.downloads = url
+private func shortPath(_ folder: URL) -> String {
+    folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+}
+
+/// Settings › General › Save to, once there is more than one profile: each
+/// profile's folder. Personal's is Settings' own, which the others use until
+/// given one of their own; a space's own folder still comes first.
+private struct ProfileDownloads: View {
+    @ObservedObject var prefs: Preferences
+    @ObservedObject var profiles = Profiles.shared
+
+    var body: some View {
+        if profiles.several {
+            ForEach(profiles.list) { profile in
+                let own = profile.downloads.map { URL(fileURLWithPath: $0) }
+                Rule()
+                Line(profile.name, place(of: profile, own: own)) {
+                    HStack(spacing: 6) {
+                        if own != nil {
+                            Pill("Reset") { profiles.setDownloads(profile.id, to: nil) }
+                                .help("Save to \(personal.name)'s folder again")
+                        }
+                        Pill("Change…") {
+                            guard let picked = chooseFolder(from: own ?? prefs.downloads) else { return }
+                            if profile.isPersonal { prefs.downloads = picked } else { profiles.setDownloads(profile.id, to: picked) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var personal: Profile { profiles.profile(Profile.personalID) }
+
+    private func place(of profile: Profile, own: URL?) -> String {
+        if let own { return shortPath(own) }
+        return profile.isPersonal ? shortPath(prefs.downloads) : "\(shortPath(prefs.downloads)), as \(personal.name)"
     }
 }
 

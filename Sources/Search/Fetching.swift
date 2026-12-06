@@ -65,6 +65,9 @@ final class FetchEntry: ObservableObject, Identifiable {
     /// History cleared while it was under way. `request` stays, for Resume
     /// and Retry, but its address is no longer offered or kept.
     @Published var addressForgotten = false
+    /// The profile of the window it was asked from: only that profile's
+    /// Downloads lists it.
+    var profile: UUID?
     /// When it was asked for: a partial Clear History forgets the
     /// addresses of the ones asked for in its range only.
     let began = Date()
@@ -315,22 +318,50 @@ final class FetchEntry: ObservableObject, Identifiable {
     }
 }
 
+/// One profile's downloads button: its circle shows only the downloads asked
+/// for from that profile's windows (Fetches.gauge).
+@MainActor
+final class FetchGauge: ObservableObject {
+    /// A running download, or one just done: the circle is up.
+    @Published fileprivate(set) var showing = false
+    /// How far the running ones are, together; nil while none says its size.
+    @Published fileprivate(set) var fraction: Double?
+    /// Everything finished, and the circle says so for a moment before it goes.
+    @Published fileprivate(set) var done = false
+    /// How many downloads have begun, for the button's pulse. A resume or a
+    /// retry is the same download going on, asked for from its own row, and
+    /// isn't counted. A private one is: it puts up the same circle.
+    @Published fileprivate(set) var started = 0
+    /// Rows in its Downloads list, which keep the button there.
+    @Published fileprivate(set) var listed = false
+    fileprivate var leaving: DispatchWorkItem?
+}
+
 // Downloads, seen while they happen. Successful files are recorded by Loot;
 // these entries only describe active and recoverable downloads.
 @MainActor
 final class Fetches: ObservableObject {
-    @Published private(set) var entries: [FetchEntry] = []
+    @Published private(set) var entries: [FetchEntry] = [] {
+        didSet { relist() }
+    }
 
-    /// A running download, or one just done: the circle is up.
-    @Published private(set) var showing = false
-    /// How far the running ones are, together; nil while none says its size.
-    @Published private(set) var fraction: Double?
-    /// Everything finished, and the circle says so for a moment before it goes.
-    @Published private(set) var done = false
-    /// How many downloads have begun, for the button's pulse. A resume or a
-    /// retry is the same download going on, asked for from its own row, and
-    /// isn't counted. A private one is: it puts up the same circle.
-    @Published private(set) var started = 0
+    private var gauges: [UUID: FetchGauge] = [:]
+
+    /// A profile's button, made the first time it is asked for.
+    func gauge(of profile: UUID) -> FetchGauge {
+        if let made = gauges[profile] { return made }
+        let made = FetchGauge()
+        made.listed = entries.contains { $0.profile == profile }
+        gauges[profile] = made
+        return made
+    }
+
+    private func relist() {
+        for (profile, gauge) in gauges {
+            let listed = entries.contains { $0.profile == profile }
+            if gauge.listed != listed { gauge.listed = listed }
+        }
+    }
 
     /// How long the circle stays once the last download is in.
     static let linger: TimeInterval = 5
@@ -367,6 +398,8 @@ final class Fetches: ObservableObject {
         /// this attempt only. A tab's own view is never kept here.
         let helper: WKWebView?
         let listed: Bool
+        /// Whose button shows it: the profile of the window it was asked from.
+        var profile: UUID { owner.profileID }
         var watch: NSKeyValueObservation?
         var shown: Progress?
         var stopAction: FetchEntry.StopAction?
@@ -382,7 +415,6 @@ final class Fetches: ObservableObject {
     }
 
     private var running: [ObjectIdentifier: Running] = [:]
-    private var leaving: DispatchWorkItem?
 
     /// How many downloads are actively transferring right now, private ones
     /// included, so Quit can warn before stopping them (#1528, idea 1154).
@@ -413,17 +445,19 @@ final class Fetches: ObservableObject {
             let name = suggested.flatMap { $0.isEmpty ? nil : $0 } ?? "download"
             let made = FetchEntry(name: name, request: request, webView: webView)
             made.download = download
+            made.profile = owner.profileID
             if listed { entries.append(made) }
             entry = made
-            started += 1
+            gauge(of: owner.profileID).started += 1
         }
 
         let item = Running(download, entry: entry, owner: owner, helper: helper, listed: listed || continuing != nil)
         running[ObjectIdentifier(download)] = item
-        leaving?.cancel()
-        leaving = nil
-        done = false
-        showing = true
+        let gauge = gauge(of: owner.profileID)
+        gauge.leaving?.cancel()
+        gauge.leaving = nil
+        gauge.done = false
+        gauge.showing = true
         item.watch = download.progress.observe(\.fractionCompleted) { [weak self] _, _ in
             DispatchQueue.main.async { self?.measureSoon() }
         }
@@ -507,7 +541,7 @@ final class Fetches: ObservableObject {
             if action == .cancel { remove(entry) }
         }
         guard let ended = take(operation.download) else { return nil }
-        settle(succeeded: false)
+        settle(ended.profile, succeeded: false)
         return Ended(owner: ended.owner, announceFailure: false)
     }
 
@@ -583,7 +617,7 @@ final class Fetches: ObservableObject {
                 name: Notification.Name("com.apple.DownloadFileFinished"), object: file.path
             )
         }
-        settle(succeeded: true)
+        settle(ended.profile, succeeded: true)
         return Ended(owner: ended.owner, announceFailure: false)
     }
 
@@ -604,7 +638,7 @@ final class Fetches: ObservableObject {
             if !item.listed { entry.discardOwnedPartialFile() }
         }
         guard let ended = take(download) else { return nil }
-        settle(succeeded: false)
+        settle(ended.profile, succeeded: false)
         return Ended(owner: ended.owner, announceFailure: true)
     }
 
@@ -614,7 +648,7 @@ final class Fetches: ObservableObject {
         guard let item = running[ObjectIdentifier(download)] else { return nil }
         if let entry = item.entry { remove(entry) }
         guard let ended = take(download) else { return nil }
-        settle(succeeded: false)
+        settle(ended.profile, succeeded: false)
         return Ended(owner: ended.owner, announceFailure: false)
     }
 
@@ -638,26 +672,28 @@ final class Fetches: ObservableObject {
         return item
     }
 
-    /// The last one in: the circle says so, then goes. One that failed with
-    /// nothing else running takes the circle away at once. Stopped entries do
-    /// not count as activity and cannot leave a spinning ring behind.
-    private func settle(succeeded: Bool) {
-        guard running.isEmpty else { return measure() }
+    /// The profile's last one in: its circle says so, then goes. One that
+    /// failed with nothing else of the profile's running takes the circle
+    /// away at once. Stopped entries do not count as activity and cannot
+    /// leave a spinning ring behind.
+    private func settle(_ profile: UUID, succeeded: Bool) {
+        guard !running.values.contains(where: { $0.profile == profile }) else { return measure() }
+        let gauge = gauge(of: profile)
         guard succeeded else {
-            showing = false
-            done = false
-            fraction = nil
+            gauge.showing = false
+            gauge.done = false
+            gauge.fraction = nil
             return
         }
-        fraction = 1
-        done = true
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, running.isEmpty else { return }
-            showing = false
-            done = false
-            fraction = nil
+        gauge.fraction = 1
+        gauge.done = true
+        let work = DispatchWorkItem { [weak self, weak gauge] in
+            guard let self, let gauge, !running.values.contains(where: { $0.profile == profile }) else { return }
+            gauge.showing = false
+            gauge.done = false
+            gauge.fraction = nil
         }
-        leaving = work
+        gauge.leaving = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Fetches.linger, execute: work)
     }
 
@@ -683,20 +719,20 @@ final class Fetches: ObservableObject {
         if measuring { measure() }
     }
 
-    /// The running downloads, together, in whole percents; each file's own
-    /// progress and row are brought up to date on the way.
+    /// Each profile's running downloads, together, in whole percents; each
+    /// file's own progress and row are brought up to date on the way.
     private func measure() {
-        var total: Int64 = 0
-        var completed: Int64 = 0
-        var sized = true
+        var sums: [UUID: (total: Int64, completed: Int64, sized: Bool)] = [:]
         for item in running.values {
             let progress = item.download.progress
+            var sum = sums[item.profile] ?? (0, 0, true)
             if progress.totalUnitCount > 0 {
-                total += progress.totalUnitCount
-                completed += progress.completedUnitCount
+                sum.total += progress.totalUnitCount
+                sum.completed += progress.completedUnitCount
             } else {
-                sized = false
+                sum.sized = false
             }
+            sums[item.profile] = sum
             if let shown = item.shown {
                 if progress.totalUnitCount > 0, shown.totalUnitCount != progress.totalUnitCount {
                     shown.totalUnitCount = progress.totalUnitCount
@@ -705,9 +741,12 @@ final class Fetches: ObservableObject {
             }
             item.entry?.record(progress)
         }
-        guard !running.isEmpty else { return }
-        let now: Double? = sized && total > 0 ? (Double(completed) / Double(total) * 100).rounded() / 100 : nil
-        if now != fraction { fraction = now }
+        for (profile, sum) in sums {
+            let now: Double? = sum.sized && sum.total > 0
+                ? (Double(sum.completed) / Double(sum.total) * 100).rounded() / 100 : nil
+            let gauge = gauge(of: profile)
+            if now != gauge.fraction { gauge.fraction = now }
+        }
     }
 }
 
@@ -726,7 +765,7 @@ struct FetchDoor: View {
     }
 
     @ObservedObject var browser: Browser
-    @ObservedObject var fetches: Fetches
+    @ObservedObject var gauge: FetchGauge
     @ObservedObject var prefs: Preferences
     /// Which side of it the floating card stands on: under it in the row,
     /// beside it at the column's foot.
@@ -749,9 +788,9 @@ struct FetchDoor: View {
         weak var view: NSView?
     }
 
-    init(browser: Browser, fetches: Fetches, arrowEdge: Edge = .bottom, live: Bool = true) {
+    init(browser: Browser, gauge: FetchGauge, arrowEdge: Edge = .bottom, live: Bool = true) {
         self.browser = browser
-        self.fetches = fetches
+        self.gauge = gauge
         self.prefs = browser.prefs
         self.arrowEdge = arrowEdge
         self.live = live
@@ -760,12 +799,12 @@ struct FetchDoor: View {
     /// Whether it is in the row, for those that make room for it. Its list
     /// hanging keeps it there: ⇧⌘J asks for the list with nothing coming in
     /// and the button otherwise away, and the list needs it to hang from.
-    static func shows(_ fetches: Fetches, _ prefs: Preferences, hanging: Bool = false) -> Bool {
-        fetches.showing || !fetches.entries.isEmpty || prefs.alwaysShowsDownloads || hanging
+    static func shows(_ gauge: FetchGauge, _ prefs: Preferences, hanging: Bool = false) -> Bool {
+        gauge.showing || gauge.listed || prefs.alwaysShowsDownloads || hanging
     }
 
     private var wantsCheck: Bool { prefs.animatesDownloads && !Motion.reduced }
-    private var checking: Bool { fetches.done && wantsCheck && !checkGone }
+    private var checking: Bool { gauge.done && wantsCheck && !checkGone }
 
     private func float(_ on: Bool) {
         guard on else { return DownloadsFloat.hide(for: browser, animated: true) }
@@ -776,9 +815,9 @@ struct FetchDoor: View {
     var body: some View {
         // Always there with Settings › Downloads › Always show the downloads
         // button: an arrow at rest, the circle while a file comes in.
-        if Self.shows(fetches, prefs, hanging: browser.downloadsHanging) {
+        if Self.shows(gauge, prefs, hanging: browser.downloadsHanging) {
             Button { browser.showDownloads(toggles: true) } label: {
-                FetchGlyph(fetches: fetches, rest: hovering ? Palette.ink.opacity(0.7) : Palette.muted,
+                FetchGlyph(gauge: gauge, rest: hovering ? Palette.ink.opacity(0.7) : Palette.muted,
                            check: checking)
                 // A quick file's ring is gone before anyone looks, and people
                 // click again. A timeline rather than a state set and set back:
@@ -811,12 +850,12 @@ struct FetchDoor: View {
                 if live { browser.doorSpot.view = view }
                 if browser.downloadsHanging { float(true) }
             })
-            // Every window's button pulses as a download begins, as before;
+            // Every button of the profile's windows pulses as one of its downloads begins;
             // the window a flight is coming to waits for it to land.
-            .onChange(of: fetches.started) { _, _ in
+            .onChange(of: gauge.started) { _, _ in
                 if live, browser.flight == nil { browser.doorBeat += 1 }
             }
-            .onChange(of: fetches.done) { _, done in
+            .onChange(of: gauge.done) { _, done in
                 checkGone = false
                 guard done, wantsCheck else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + DownloadFlight.check) {
@@ -834,9 +873,9 @@ struct FetchDoor: View {
                 if browser.doorSpot.view === spot.view { browser.doorSpot.view = nil }
             }
             .transition(.scale(scale: 0.6).combined(with: .opacity))
-            .animation(Motion.quick, value: fetches.done)
+            .animation(Motion.quick, value: gauge.done)
             .animation(.easeOut(duration: DownloadFlight.checkFade), value: checkGone)
-            .animation(Motion.quick, value: fetches.showing)
+            .animation(Motion.quick, value: gauge.showing)
             .animation(Motion.quick, value: hovering)
         }
     }
@@ -847,7 +886,7 @@ struct FetchDoor: View {
 /// Animate downloads, a check for a moment. Also the tab at the window's
 /// edge, the column folded away (DownloadsEdge).
 struct FetchGlyph: View {
-    @ObservedObject var fetches: Fetches
+    @ObservedObject var gauge: FetchGauge
     /// The resting arrow's colour.
     var rest: Color = Palette.muted
     var ink: Color = Palette.ink
@@ -855,12 +894,12 @@ struct FetchGlyph: View {
 
     var body: some View {
         ZStack {
-            if !fetches.showing {
+            if !gauge.showing {
                 Image(systemName: "arrow.down.circle")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(rest)
                     .transition(.opacity)
-            } else if fetches.done {
+            } else if gauge.done {
                 if check {
                     Image(systemName: "checkmark")
                         .font(.system(size: 10, weight: .bold))
@@ -872,7 +911,7 @@ struct FetchGlyph: View {
                         .foregroundStyle(ink.opacity(0.75))
                         .transition(.opacity)
                 }
-            } else if let fraction = fetches.fraction {
+            } else if let fraction = gauge.fraction {
                 Circle()
                     .stroke(Palette.muted.opacity(0.3), lineWidth: 1.5)
                 Circle()

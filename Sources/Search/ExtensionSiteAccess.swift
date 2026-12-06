@@ -145,9 +145,17 @@ struct SiteAccess: Equatable {
         !host.contains(".") || host.allSatisfy { $0.isNumber || $0 == "." }
     }
 
-    /// The patterns that let an extension onto `host` as far as it asked.
+    /// The patterns that let an extension onto `host` as far as it asked,
+    /// as few as reach the same (see `Extensions.fewest`).
     @available(macOS 15.4, *)
     static func patterns(_ asked: Set<WKWebExtension.MatchPattern>, on host: String, subdomains: Bool) -> [WKWebExtension.MatchPattern] {
+        Extensions.fewest(narrowed(asked, on: host, subdomains: subdomains))
+    }
+
+    /// Every asked-for pattern narrowed to `host`, one each, overlaps and
+    /// all: what "Some sites" granted before #2066.
+    @available(macOS 15.4, *)
+    static func narrowed(_ asked: Set<WKWebExtension.MatchPattern>, on host: String, subdomains: Bool) -> [WKWebExtension.MatchPattern] {
         var texts = Set<String>()
         for pattern in asked where !Extensions.withheld(pattern) {
             let text: String?
@@ -192,11 +200,11 @@ extension Extensions {
             if access.mode == .all { grantSites(context) }
             return
         }
+        // Across the sites too: example.com's *.example.com covers what
+        // news.example.com would add.
         let asked = context.webExtension.allRequestedMatchPatterns
-        for host in access.hosts {
-            for pattern in SiteAccess.patterns(asked, on: host, subdomains: true) {
-                grant(pattern, in: context)
-            }
+        for pattern in fewest(access.hosts.flatMap { SiteAccess.narrowed(asked, on: $0, subdomains: true) }) {
+            grant(pattern, in: context)
         }
     }
 

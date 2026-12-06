@@ -187,7 +187,22 @@ enum Vault {
             if status != errSecItemNotFound { NSLog("Vault: keychain read failed (%d)", status) }
             return nil
         }
-        return String(data: data, encoding: .utf8)
+        return decoded(data)
+    }
+
+    /// A password as the keychain keeps it: its UTF-8, exactly as typed. Never
+    /// normalized either way: a site compares the bytes it was sent, and an
+    /// é typed (one character) and an é pasted from somewhere that writes it
+    /// as e + ◌́ are two passwords to it.
+    nonisolated static func encoded(_ password: String) -> Data? { Data(password.utf8) }
+    nonisolated static func decoded(_ data: Data) -> String? { String(data: data, encoding: .utf8) }
+
+    /// Whether two passwords are the same one, as a site sees them: scalar
+    /// for scalar. Swift's == takes é and e + ◌́ for one, and a sign-in sent
+    /// in the other spelling was then taken as already kept — never offered
+    /// as an update, and the kept spelling filled in again and refused.
+    nonisolated static func same(_ one: String, _ other: String) -> Bool {
+        one.unicodeScalars.elementsEqual(other.unicodeScalars)
     }
 
     /// What an item's attributes say beyond its name: when it was last used,
@@ -235,7 +250,7 @@ enum Vault {
     static func save(host: String, user: String, password: String, used: Date? = nil, clear: Bool = false,
                      http: HTTPAuthSpace? = nil) -> Bool {
         guard !host.isEmpty, !password.isEmpty, http == nil || http?.host == host,
-              let data = password.data(using: .utf8)
+              let data = encoded(password)
         else { return false }
 
         // Ours only. Server and account alone also match what other apps
@@ -320,6 +335,7 @@ enum Vault {
     /// A password is shown only to the person the Mac belongs to. Touch ID,
     /// the watch, or the account password — whatever the Mac itself takes.
     @MainActor static func prove(_ reason: String, _ done: @escaping (Bool) -> Void) {
+        proofsAsked += 1
         // A test run may stand in for the Mac saying it can't ask (bench
         // `accounts` "proveError"), to see which of those lets it through.
         if Store.testing, let code = cannotAsk {
@@ -341,6 +357,10 @@ enum Vault {
             DispatchQueue.main.async { done(ok) }
         }
     }
+
+    /// How many times anything asked the Mac who you are, for the tests:
+    /// the eye on a password being typed in asks nothing (TypedPasswordBox).
+    @MainActor private(set) static var proofsAsked = 0
 
     /// When the Mac can't ask at all, only a Mac with no password set has
     /// nothing to prove. Any other reason it gives refuses: an error is

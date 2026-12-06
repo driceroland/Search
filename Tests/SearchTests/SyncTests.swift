@@ -666,3 +666,20 @@ final class SyncTests: XCTestCase {
                        "chosen here, this Mac's own value goes")
     }
 }
+
+/// #2126: the folder pass waits on the disk off the main thread; what it
+/// finds when it comes back decides whether it goes on.
+final class SyncPassCarriesOnTests: XCTestCase {
+    func testAPassStopsOnceSyncWasTurnedOffOnOrMoved() {
+        XCTAssertTrue(Sync.carriesOn(started: 3, now: 3, profile: nil, profiles: []))
+        XCTAssertFalse(Sync.carriesOn(started: 3, now: 4, profile: nil, profiles: []))
+        XCTAssertFalse(Sync.carriesOn(started: 3, now: nil, profile: nil, profiles: []))
+    }
+
+    func testAProfileDeletedWhileThePassWaitedIsLeftAlone() {
+        let kept = UUID(), gone = UUID()
+        XCTAssertTrue(Sync.carriesOn(started: 0, now: 0, profile: kept, profiles: [kept]))
+        XCTAssertFalse(Sync.carriesOn(started: 0, now: 0, profile: gone, profiles: [kept]))
+        XCTAssertFalse(Sync.carriesOn(started: 0, now: 1, profile: kept, profiles: [kept]))
+    }
+}

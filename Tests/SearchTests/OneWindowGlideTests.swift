@@ -55,7 +55,7 @@ final class OneWindowGlideTests: XCTestCase {
 
     func testGoToAnotherProfilesSpaceSlidesItsRowsIn() throws {
         let next = try goToAnotherProfile(reduced: false)
-        XCTAssertEqual(next.spaceSwipe, SpaceSwipe.page(next), "a page over, on the side of the step")
+        XCTAssertEqual(next.spaceSwipe, SpaceSwipe.page(next) * SpaceSwipe.profileGap, "a part of a page over, on the side of the step")
         let done = expectation(description: "the rows in place")
         func check() {
             if next.spaceSwipe == 0 { return done.fulfill() }
@@ -67,7 +67,7 @@ final class OneWindowGlideTests: XCTestCase {
 
     func testGoToThePreviousProfilesSpaceSlidesItsRowsInFromTheLeft() throws {
         let next = try goToAnotherProfile(reduced: false, back: true)
-        XCTAssertEqual(next.spaceSwipe, -SpaceSwipe.page(next))
+        XCTAssertEqual(next.spaceSwipe, -SpaceSwipe.page(next) * SpaceSwipe.profileGap)
     }
 
     func testGoToAnotherProfilesSpaceWithReducedMotionDoesNotSlide() throws {

@@ -554,6 +554,20 @@ final class Bench {
                 answer(["positions": seen, "last": seen.last?[1] ?? -1, "smooth": WheelGlide.on])
             }
 
+        case "pause-capture":
+            // A tab's camera or microphone mark pressed, or its menu item
+            // chosen (CaptureSign.swift): "device" camera or microphone,
+            // "paused" true or false. Only on a SEARCH_PROBE run.
+            guard Store.testing else { answer(["error": "pause-capture only works on a --test run"]); return }
+            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            let paused = request["paused"] as? Bool ?? true
+            switch request["device"] as? String {
+            case "camera": tab.pauseCamera(paused)
+            case "microphone": tab.pauseMicrophone(paused)
+            default: answer(["error": "pause-capture needs a device: camera or microphone"]); return
+            }
+            answer(["ok": true])
+
         case "mute":
             // The tab's speaker turned off, as its button would: for probes,
             // whose media must never be heard. Only on a SEARCH_PROBE run.
@@ -950,7 +964,7 @@ final class Bench {
                      "error": entry.errorDescription ?? "", "file": entry.destination?.path ?? ""] as [String: Any]
                 },
                 "completed": browser.loot.kept.map { ["name": $0.name, "path": $0.path] },
-                "started": browser.fetches.started,
+                "started": browser.gauge.started,
             ])
 
         case "devmode":
@@ -1685,7 +1699,7 @@ final class Bench {
             out["peekShown"] = browser.peekInFront
             // The size the peek's page is drawn at (see Tab.applyRememberedZoom).
             out["peekZoom"] = Double(browser.peekTab?.built?.pageZoom ?? 0)
-            out["fetching"] = ["showing": browser.fetches.showing, "fraction": browser.fetches.fraction ?? -1, "done": browser.fetches.done]
+            out["fetching"] = ["showing": browser.gauge.showing, "fraction": browser.gauge.fraction ?? -1, "done": browser.gauge.done]
             // Where the peek's page sits in the window, from its top-left corner, in points.
             if let web = browser.peekTab?.built, let window = web.window {
                 let r = web.convert(web.bounds, to: nil)
@@ -4437,6 +4451,7 @@ final class Bench {
                 if let id = browser.activeID, let live = SideBar.liveRows[id] {
                     out["live"] = [Double(live.minY), Double(live.maxY)]
                 }
+                if let row = SideBar.newTabRow { out["newTab"] = [Double(row.minY), Double(row.maxY)] }
                 answer(out)
             }
             // "peek": the column folded away (⌘S) and out over the page, as
@@ -7826,6 +7841,10 @@ final class Bench {
             "noisy": tab.noisy,
             "stilled": tab.stilled,
             "muted": tab.muted,
+            // The camera and the microphone the page has: "none", "active"
+            // or "muted" (CaptureSign.swift).
+            "camera": Bench.said(tab.capture.camera),
+            "microphone": Bench.said(tab.capture.microphone),
             // Darkened by Search, as the page last said, and what the page
             // was seen to be: dark by itself, light, or not looked at (see
             // Dusk.swift).
@@ -7920,6 +7939,15 @@ final class Bench {
 
     /// Shared with coding agents (PageRoom, in PageHands.swift).
     private var room: NSWindow? { PageRoom.shared.window }
+
+    /// A capture state as the bench says it.
+    static func said(_ state: WKMediaCaptureState) -> String {
+        switch state {
+        case .active: return "active"
+        case .muted: return "muted"
+        default: return "none"
+        }
+    }
 
     // MARK: - nothing on a screen
 

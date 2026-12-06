@@ -485,21 +485,28 @@ extension Browser {
     /// Every tab of the spaces not on screen, for the sleep timer.
     var parkedTabs: [Tab] { parked.values.flatMap(\.tabs) }
 
-    /// Where a download lands: the space's folder, or the one in Settings.
+    /// Where a download lands: the space's folder, else the profile's, else
+    /// the one in Settings.
     var downloadsFolder: URL {
-        guard prefs.usesSpaces, let path = space.downloads else { return prefs.downloads }
-        return URL(fileURLWithPath: path)
+        if prefs.usesSpaces, let path = space.downloads { return URL(fileURLWithPath: path) }
+        return profileDownloads
+    }
+
+    /// The profile's own folder, or Settings' (Personal's).
+    var profileDownloads: URL {
+        Profiles.shared.profile(profileID).downloads.map { URL(fileURLWithPath: $0) } ?? prefs.downloads
     }
 
     /// ⌃1–⌃9, and the menu on the space's dot. With profiles in one window,
     /// a space of another profile brings that profile's window into this
-    /// one's place (see OneWindow.swift).
-    func switchSpace(to id: UUID) {
+    /// one's place (see OneWindow.swift), its rows gliding in from the side
+    /// `arriving` says.
+    func switchSpace(to id: UUID, arriving step: Int? = nil) {
         // Here now, or somewhere else after all: the wash goes by spaceID again.
         if spaceHeading != nil { spaceHeading = nil }
         guard showsSpaces else { return }
         if merges, !spaces.contains(where: { $0.id == id }), Spaces.known[id] != nil {
-            Browsers.join(space: id, from: self)
+            Browsers.join(space: id, from: self, arriving: step)
             return
         }
         enter(id)
@@ -708,19 +715,29 @@ extension Browser {
     /// one's place at once, and its rows gliding in as a swipe's do
     /// (SpaceSwipe.arrive).
     func goToSpace(_ id: UUID) {
+        // A switch to another profile one turn away (ColumnCarry): nothing
+        // else this turn, this profile's spaces included.
+        guard ColumnCarry.pending == nil else { return }
         let shown = spaceComing ?? spaceID
         let glides = !Motion.reduced && (!NSApp.isHidden || SpaceSwipe.glidesHidden)
         guard showsSpaces, id != shown, !makingSpace, glides,
               let to = spaces.firstIndex(where: { $0.id == id }),
               let here = spaces.firstIndex(where: { $0.id == shown })
         else {
+            // The switch under a picture still to come (ColumnCarry.afterTurn).
             SpaceSwipe.shared.land(self)
             let list = glides ? everySpace : []
             let from = list.firstIndex { $0.id == shown }, target = list.firstIndex { $0.id == id }
-            switchSpace(to: id)
-            if let from, let target, let next = OneWindow.head(of: self), next !== self, next.spaceID == id {
-                SpaceSwipe.arrive(next, step: target > from ? 1 : -1)
+            let step = from.flatMap { from in target.map { $0 > from ? 1 : -1 } }
+            // Another profile's, in full screen: this column slides out on
+            // Core Animation, and the switch comes a turn later, under it.
+            // Only where switchSpace joins it: never rows parked for no switch.
+            if let step, merges, !spaces.contains(where: { $0.id == id }), Spaces.known[id] != nil,
+               ColumnCarry.start(self, step: step, speed: nil) {
+                ColumnCarry.afterTurn(self) { SpaceSwipe.switchProfile(self, to: id, arriving: step) }
+                return
             }
+            switchSpace(to: id, arriving: step)
             return
         }
         // Its colour from the click, while its rows are still on their way.
@@ -951,6 +968,19 @@ extension Browser {
 
     /// "New Space…": the card for a new space, in the column or the bar.
     func askForSpace(then onCreated: ((Space) -> Void)? = nil) {
+        // With every space side by side the column is under the panels, and
+        // the card would come in out of sight: the panels put away first, then
+        // the card slid in once the column is back.
+        if spacesSpread {
+            closeSpacesSpread()
+            let gone = Motion.reduced ? 0
+                : SpacesSpread.slideTime(spaces.count, going: true) + SpacesSpread.drop * SpacesSpread.goingPace + 0.35
+            DispatchQueue.main.asyncAfter(deadline: .now() + gone) { [weak self] in
+                guard let self, !self.spacesSpread else { return }
+                self.askForSpace(then: onCreated)
+            }
+            return
+        }
         afterSpaceCreated = onCreated
         // In place, where the next space would come in, in the column or the
         // bar alike; a question only while the tabs are folded out of sight.
@@ -1250,17 +1280,130 @@ struct SpaceButtons: View {
         browser.privateWindow ? 0 : count(browser.prefs, browser.spaces)
     }
 
+    /// The space whose button is in hand, dragged along the row to move it
+    /// (#1758); how far, along the row; and the place it would land.
+    @State private var held: UUID?
+    @State private var travel: CGFloat = 0
+    @State private var target = 0
+    /// Escape pressed mid-drag: the rest of that drag is ignored.
+    @State private var calledOff = false
+    @State private var escape: Any?
+
+    /// When a drag last ended: the click that ends it isn't a click.
+    @MainActor static var dropped = Date.distantPast
+    private static let gap: CGFloat = 2
+    private static let row = "spaceButtons"
+
     var body: some View {
         if SpaceButtons.count(for: browser) > 0 {
-            let layout = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
+            let layout = vertical ? AnyLayout(VStackLayout(spacing: Self.gap)) : AnyLayout(HStackLayout(spacing: Self.gap))
+            let here = browser.spaceHeading ?? browser.spaceID
+            let dots = browser.prefs.spaceDots
+            let sizes = browser.spaces.map { SpaceButton.slot(dot: dots && $0.id != here) }
             let numbers = browser.spaceShortcutNumbers
+            let from = held.flatMap { id in browser.spaces.firstIndex { $0.id == id } }
             layout {
                 ForEach(Array(browser.spaces.enumerated()), id: \.element.id) { index, space in
-                    SpaceButton(browser: browser, space: space, index: index, current: space.id == (browser.spaceHeading ?? browser.spaceID),
-                                squeezes: squeezes, number: numbers[space.id])
+                    let shift = self.shift(index, from: from, sizes: sizes)
+                    SpaceButton(browser: browser, space: space, index: index, current: space.id == here,
+                                squeezes: squeezes, number: numbers[space.id], dots: dots, vertical: vertical,
+                                carried: space.id == held)
+                        .offset(x: vertical ? 0 : shift, y: vertical ? shift : 0)
+                        // Under the fingers exactly; the others make room on a spring.
+                        .transaction { if space.id == held { $0.animation = nil } }
+                        .zIndex(space.id == held ? 1 : 0)
+                        .simultaneousGesture(drag(space, index: index, sizes: sizes))
                 }
             }
+            .coordinateSpace(name: Self.row)
         }
+    }
+
+    /// Where a button is drawn while one is in hand: the held one under the
+    /// fingers, those it has passed moved over by its width to make room.
+    private func shift(_ index: Int, from: Int?, sizes: [CGFloat]) -> CGFloat {
+        guard let from, sizes.indices.contains(from) else { return 0 }
+        if index == from { return travel }
+        let step = sizes[from] + Self.gap
+        if from < target, index > from, index <= target { return -step }
+        if from > target, index >= target, index < from { return step }
+        return 0
+    }
+
+    /// The place among the others a held button's centre has reached.
+    nonisolated static func target(from: Int, travel: CGFloat, sizes: [CGFloat], gap: CGFloat = 2) -> Int {
+        guard sizes.indices.contains(from) else { return from }
+        var starts: [CGFloat] = []
+        var at: CGFloat = 0
+        for size in sizes { starts.append(at); at += size + gap }
+        let centre = starts[from] + sizes[from] / 2 + travel
+        return sizes.indices.filter { $0 != from && centre > starts[$0] + sizes[$0] / 2 }.count
+    }
+
+    /// A drag along the row moves the space: a tap on the trackpad at each
+    /// place it passes, as a dragged tab gives; let go, and moveSpace puts it
+    /// there, so the swipe, ⌃1–⌃9 and the menu follow. Let go well off the
+    /// row, or Escape, and it goes back.
+    private func drag(_ space: Space, index: Int, sizes: [CGFloat]) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.row))
+            .onChanged { value in
+                if calledOff { return }
+                if held == nil {
+                    held = space.id
+                    target = index
+                    watchEscape(back: index)
+                }
+                guard held == space.id else { return }
+                travel = vertical ? value.translation.height : value.translation.width
+                let now = Self.target(from: index, travel: travel, sizes: sizes)
+                if now != target {
+                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                    withAnimation(Motion.settle) { target = now }
+                }
+            }
+            .onEnded { value in
+                defer { calledOff = false }
+                stopWatching()
+                guard !calledOff, held == space.id else { return }
+                SpaceButtons.dropped = Date()
+                let off = abs(vertical ? value.translation.width : value.translation.height)
+                let to = target
+                if off < 40, to != index {
+                    var quiet = Transaction()
+                    quiet.disablesAnimations = true
+                    withTransaction(quiet) {
+                        held = nil
+                        travel = 0
+                        browser.moveSpace(space.id, to: to)
+                    }
+                } else {
+                    withAnimation(Motion.settle) {
+                        held = nil
+                        travel = 0
+                        target = index
+                    }
+                }
+            }
+    }
+
+    private func watchEscape(back index: Int) {
+        stopWatching()
+        escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.keyCode == 53, held != nil else { return event }
+            calledOff = true
+            SpaceButtons.dropped = Date()
+            withAnimation(Motion.settle) {
+                held = nil
+                travel = 0
+                target = index
+            }
+            return nil
+        }
+    }
+
+    private func stopWatching() {
+        if let escape { NSEvent.removeMonitor(escape) }
+        escape = nil
     }
 }
 
@@ -1273,48 +1416,380 @@ private struct SpaceButton: View {
     var squeezes = false
     /// Its ⌃ number, while the spaces' key is held (idea 1451).
     var number: Int? = nil
+    /// Settings › Spaces › Other spaces as dots (#1756).
+    var dots = false
+    var vertical = false
+    /// In hand, dragged along the row (#1758): its icon and its name show.
+    var carried = false
     @State private var hovering = false
+    /// Where the button is in the window, for its name's tip (SpaceTip).
+    @State private var anchor = TipAnchor()
+
+    /// Its place in the row is a dot's: asked for, and not the space on screen.
+    private var dotted: Bool { dots && !current }
+    /// Drawn as a dot: in a dot's place, not in hand, not pointed at, and
+    /// not showing its number.
+    private var dot: Bool { dotted && !carried && !hovering && number == nil }
+    /// A dot's slot along the row: small, the row's height kept.
+    private static let dotSlot: CGFloat = 14
+    /// How much of the row a button takes, along it.
+    static func slot(dot: Bool) -> CGFloat { dot ? dotSlot : 26 }
 
     var body: some View {
         Button {
+            // The click that lets go of a drag doesn't switch or open the menu.
+            guard Date().timeIntervalSince(SpaceButtons.dropped) > 0.3 else { return }
             if current { SpaceMenu.show(for: browser) } else { browser.goToSpace(space.id) }
         } label: {
             ZStack {
-                if let number {
-                    TabShortcutNumber(number: number, space: true)
-                } else {
-                    Image(systemName: space.symbol)
-                        .font(.system(size: 11, weight: .medium))
+                Group {
+                    if let number {
+                        TabShortcutNumber(number: number, space: true)
+                    } else {
+                        Image(systemName: space.symbol)
+                            .font(.system(size: 11, weight: .medium))
+                    }
                 }
+                // Its colour only while it's the one on screen: the others
+                // all grey alike, coloured or not, so a coloured space's
+                // button didn't read as the one you're in.
+                // Hovered and at rest as the doors beside it are (Door, idea 1034).
+                // A dot pointed at or in hand shows its icon in its colour.
+                .foregroundStyle(current || (dotted && (hovering || carried)) ? (space.tint ?? Palette.ink)
+                                 : hovering ? Palette.ink.opacity(0.7) : greys.muted)
+                .opacity(dot ? 0 : current || hovering ? 1 : 0.75)
+                .scaleEffect(dot ? 0.3 : 1)
+                // A small dot in its space's colour, or, for a space with
+                // none, the grey the bookmarks and downloads doors rest in
+                // (#1756); the icon grows out of it as you go to the space.
+                Circle()
+                    .fill(space.tint ?? greys.muted)
+                    .frame(width: 4, height: 4)
+                    .opacity(dot ? 1 : 0)
+                    .scaleEffect(dot ? (hovering ? 1.25 : 1) : 0.3)
             }
-            // Its colour only while it's the one on screen: the others
-            // all grey alike, coloured or not, so a coloured space's
-            // button didn't read as the one you're in.
-            // Hovered and at rest as the doors beside it are (Door, idea 1034).
-            .foregroundStyle(current ? (space.tint ?? Palette.ink) : hovering ? Palette.ink.opacity(0.7) : greys.muted)
-            .opacity(current || hovering ? 1 : 0.75)
-            .frame(minWidth: squeezes ? 20 : 26, idealWidth: 26, maxWidth: 26, minHeight: 26, maxHeight: 26)
+            // A dot's place is narrow along the row, the row's height kept.
+            .frame(minWidth: dotted && !vertical ? Self.dotSlot : squeezes ? 20 : 26, idealWidth: dotted && !vertical ? Self.dotSlot : 26,
+                   maxWidth: dotted && !vertical ? Self.dotSlot : 26,
+                   minHeight: dotted && vertical ? Self.dotSlot : 26, maxHeight: dotted && vertical ? Self.dotSlot : 26)
             .background(
                 // The one on screen on a wash, of its colour if it has one.
+                // With dots, the icon among them says which it is: no wash.
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(current
-                          ? (space.tint.map { $0.opacity(0.18) } ?? greys.wash)
-                          : (hovering ? greys.hover : .clear))
+                          ? (dots ? .clear : space.tint.map { $0.opacity(0.18) } ?? greys.wash)
+                          : (carried ? greys.wash : hovering && !dots ? greys.hover : .clear))
             )
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .background(AnchorView(anchor: anchor))
+        .onHover { on in
+            hovering = on
+            if dots { SpaceTip.hover(on, space: space, over: anchor.view, beside: vertical) }
+        }
+        .onDisappear { if hovering { SpaceTip.hover(false, space: space, over: nil, beside: vertical) } }
         .animation(Motion.quick, value: hovering)
         .animation(Motion.quick, value: current)
+        .animation(Motion.quick, value: dots)
+        .animation(Motion.quick, value: carried)
+        .shadow(color: .black.opacity(carried ? 0.16 : 0), radius: 8, y: 2)
+        // Its name while it's in hand, so you know which space you hold.
+        .overlay(alignment: vertical ? .leading : .top) {
+            if carried {
+                Text(space.name)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .foregroundStyle(Palette.ground)
+                    .background(Palette.ink, in: Capsule())
+                    .offset(x: vertical ? 32 : 0, y: vertical ? 0 : -26)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
         // Its name and its key as it stands: ⌃N, ⌘N with ⌘1–⌘9 on spaces,
         // or one of yours. The one you're in says its click opens the menu.
+        // Dots have SpaceTip instead: the Mac's didn't come up over them.
         .shortcutHelp { keys in
+            guard !dots else { return "" }
             let named = keys.tip(space.name, index < 9 ? "spaces.\(index + 1)" : nil)
             return current ? named + " — click for the space’s menu" : named
         }
         .accessibilityLabel(space.name)
         .accessibilityAddTraits(current ? .isSelected : [])
+    }
+}
+
+/// A plain view behind a space's button, to say where it is in the window.
+@MainActor
+final class TipAnchor {
+    weak var view: NSView?
+}
+
+private struct AnchorView: NSViewRepresentable {
+    let anchor: TipAnchor
+
+    /// Clicks go through to the button.
+    final class Spot: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context: Context) -> Spot {
+        let view = Spot()
+        anchor.view = view
+        return view
+    }
+
+    func updateNSView(_ view: Spot, context: Context) { anchor.view = view }
+}
+
+/// A space's name over its button with Other spaces as dots on (#1756), a
+/// moment after the pointer comes to rest on one. Moving along the row, the
+/// one tip goes with it and its name gives way to the next, out of the side
+/// it's leaving as the next comes in from the side of the space pointed at.
+/// In a panel of its own above the window, so nothing in the column cuts
+/// it off: drawn only, clicks go through, and it goes at any click, key or
+/// scroll.
+@MainActor
+enum SpaceTip {
+    static let firstDelay: TimeInterval = 0.6
+    static let nextDelay: TimeInterval = 0.05
+    /// Left this long ago, the next one still comes at once.
+    static let warm: TimeInterval = 0.5
+    /// How far past the window the panel reaches, for a tip at its edge.
+    private static let reach: CGFloat = 160
+
+    private static let tip = SpaceTipModel()
+    private static var panel: NSPanel?
+    private static var waiting: DispatchWorkItem?
+    private static var leaving: DispatchWorkItem?
+    private static var retiring: DispatchWorkItem?
+    private static var monitor: Any?
+    private static var hiddenAt = Date.distantPast
+
+    static func hover(_ on: Bool, space: Space, over view: NSView?, beside: Bool) {
+        waiting?.cancel()
+        waiting = nil
+        guard on else {
+            // A moment's grace from one button to the next: the tip is
+            // taken by the next one, not put away first.
+            let away = DispatchWorkItem { MainActor.assumeIsolated { if tip.id == space.id { hide() } } }
+            leaving?.cancel()
+            leaving = away
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: away)
+            return
+        }
+        leaving?.cancel()
+        leaving = nil
+        guard NSEvent.pressedMouseButtons == 0 else { return }
+        let quick = tip.shown || Date().timeIntervalSince(hiddenAt) < warm
+        let work = DispatchWorkItem { [weak view] in
+            MainActor.assumeIsolated {
+                guard let view else { return }
+                show(space, over: view, beside: beside)
+            }
+        }
+        waiting = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (quick ? nextDelay : firstDelay), execute: work)
+    }
+
+    private static func show(_ space: Space, over view: NSView, beside: Bool) {
+        guard let window = view.window, window.isVisible, NSEvent.pressedMouseButtons == 0 else { return }
+        retiring?.cancel()
+        retiring = nil
+        let spot = window.convertToScreen(view.convert(view.bounds, to: nil))
+        let gap = 4 - SpaceTipLabel.air
+        // A strip along the row, wider than the window, the tip placed in
+        // it: above the row, or beside the column's strip of icons on the
+        // page's side.
+        let side: SpaceTipModel.Side = !beside ? .above : spot.midX < window.frame.midX ? .right : .left
+        let frame: NSRect
+        switch side {
+        case .above:
+            frame = NSRect(x: window.frame.minX - reach, y: spot.maxY + gap,
+                           width: window.frame.width + reach * 2, height: 64)
+        case .right:
+            frame = NSRect(x: spot.maxX + gap, y: window.frame.minY - reach,
+                           width: 320, height: window.frame.height + reach * 2)
+        case .left:
+            frame = NSRect(x: spot.minX - gap - 320, y: window.frame.minY - reach,
+                           width: 320, height: window.frame.height + reach * 2)
+        }
+        // Its middle along the row, in the panel's own top-down terms.
+        let along = side == .above ? spot.midX - frame.minX : frame.maxY - spot.midY
+
+        let panel = self.panel ?? make(in: window)
+        let fresh = panel.parent !== window || panel.frame != frame || tip.side != side
+        if fresh {
+            panel.setFrame(frame, display: false)
+            if panel.parent !== window {
+                panel.parent?.removeChildWindow(panel)
+                window.addChildWindow(panel, ordered: .above)
+            }
+            panel.appearance = window.appearance
+        }
+        let moving = tip.shown && !fresh && tip.id != space.id
+        guard !(tip.shown && tip.id == space.id) else { return }
+        if moving {
+            // Which way the pointer went: the next name comes from there.
+            // Set first, so the name going out leaves the other way.
+            tip.step = along >= tip.along ? 1 : -1
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    withAnimation(Motion.timed(.easeOut(duration: 0.2))) {
+                        tip.id = space.id
+                        tip.name = space.name
+                        tip.along = along
+                    }
+                }
+            }
+        } else {
+            // Coming up: in place at once, then in.
+            var quiet = Transaction()
+            quiet.disablesAnimations = true
+            withTransaction(quiet) {
+                tip.side = side
+                tip.id = space.id
+                tip.name = space.name
+                tip.along = along
+            }
+            withAnimation(Motion.timed(.easeOut(duration: 0.14))) { tip.shown = true }
+        }
+        panel.orderFront(nil)
+        self.panel = panel
+        if monitor == nil {
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]) { event in
+                MainActor.assumeIsolated { hide() }
+                return event
+            }
+        }
+    }
+
+    private static func make(in window: NSWindow) -> NSPanel {
+        let host = NSHostingView(rootView: SpaceTipLayer(tip: tip))
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+        panel.contentView = host
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.hidesOnDeactivate = true
+        return panel
+    }
+
+    static func hide() {
+        waiting?.cancel()
+        waiting = nil
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        guard tip.shown else { return }
+        hiddenAt = Date()
+        withAnimation(Motion.timed(.easeOut(duration: 0.12))) { tip.shown = false }
+        tip.id = nil
+        // The panel away once the tip has gone out.
+        let away = DispatchWorkItem {
+            MainActor.assumeIsolated {
+                guard let panel, !tip.shown else { return }
+                panel.parent?.removeChildWindow(panel)
+                panel.orderOut(nil)
+            }
+        }
+        retiring = away
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: away)
+    }
+}
+
+/// What the tip shows, and where along the row.
+@MainActor
+final class SpaceTipModel: ObservableObject {
+    enum Side { case above, right, left }
+    @Published var shown = false
+    @Published var id: UUID?
+    @Published var name = ""
+    /// The middle of the button pointed at, along the row, from the
+    /// panel's leading (or top) edge.
+    @Published var along: CGFloat = 0
+    @Published var side = Side.above
+    /// 1 when the pointer went on along the row (right, or down), -1 back.
+    @Published var step = 1
+}
+
+/// The panel's whole strip, with the tip set where the row's button is.
+private struct SpaceTipLayer: View {
+    @ObservedObject var tip: SpaceTipModel
+
+    var body: some View {
+        let above = tip.side == .above
+        let along = tip.along
+        ZStack {
+            if tip.shown {
+                SpaceTipLabel(tip: tip)
+                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: anchor)))
+            }
+        }
+        .alignmentGuide(HorizontalAlignment.leading) { d in
+            above ? d[HorizontalAlignment.center] - along : d[HorizontalAlignment.leading]
+        }
+        .alignmentGuide(VerticalAlignment.top) { d in
+            above ? d[VerticalAlignment.top] : d[VerticalAlignment.center] - along
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+    }
+
+    private var alignment: Alignment {
+        switch tip.side {
+        case .above: .bottomLeading
+        case .right: .topLeading
+        case .left: .topTrailing
+        }
+    }
+
+    private var anchor: UnitPoint {
+        switch tip.side {
+        case .above: .bottom
+        case .right: .leading
+        case .left: .trailing
+        }
+    }
+}
+
+/// The tip itself: the space's name on a small white pill.
+private struct SpaceTipLabel: View {
+    @ObservedObject var tip: SpaceTipModel
+    /// Room round it for its shadow.
+    static let air: CGFloat = 8
+    /// How far a name slides as it gives way to the next.
+    private static let slide: CGFloat = 10
+
+    var body: some View {
+        ZStack {
+            Text(tip.name)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .fixedSize()
+                .id(tip.id)
+                .transition(.asymmetric(insertion: .offset(shift(tip.step)).combined(with: .opacity),
+                                        removal: .offset(shift(-tip.step)).combined(with: .opacity)))
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Palette.ground)
+        .clipShape(Capsule())
+        .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+        .shadow(color: .black.opacity(0.14), radius: 6, y: 2)
+        .padding(Self.air)
+    }
+
+    /// Along the row: sideways above it, up and down beside the strip.
+    /// With Reduce Motion, the names only fade.
+    private func shift(_ step: Int) -> CGSize {
+        let slide = Motion.reduced ? 0 : CGFloat(step) * Self.slide
+        return tip.side == .above ? CGSize(width: slide, height: 0) : CGSize(width: 0, height: slide)
     }
 }
 

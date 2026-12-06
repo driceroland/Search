@@ -455,6 +455,41 @@ enum ExtensionShims {
         }
     }
 
+    /// The request-header rules of each ruleset a manifest declares, by its
+    /// id, with the allow rules beside them that can outrank them: what the
+    /// shim hands over with the extension's own fetches the browser sends
+    /// (see headerRules there). A ruleset's file is read only when it has
+    /// the word in it, so a blocker's lists of tens of megabytes cost a
+    /// search, not a parse; a ruleset without any is left out.
+    nonisolated static func staticHeaderRules(_ manifest: [String: Any], in folder: URL) -> [String: [[String: Any]]] {
+        guard let dnr = manifest["declarative_net_request"] as? [String: Any],
+              let resources = dnr["rule_resources"] as? [[String: Any]] else { return [:] }
+        var sets: [String: [[String: Any]]] = [:]
+        for resource in resources {
+            guard let set = resource["id"] as? String, let name = resource["path"] as? String,
+                  let url = inside(name, of: folder),
+                  let data = try? Data(contentsOf: url), data.range(of: Data("requestHeaders".utf8)) != nil,
+                  let rules = (try? JSONSerialization.jsonObject(with: data)) as? [Any]
+            else { continue }
+            var kept: [[String: Any]] = []
+            var headers = false
+            for case let rule as [String: Any] in rules {
+                guard let action = rule["action"] as? [String: Any], let type = action["type"] as? String else { continue }
+                if type == "modifyHeaders", action["requestHeaders"] is [Any] {
+                    headers = true
+                    kept.append(rule)
+                } else if type == "allow" {
+                    kept.append(rule)
+                }
+            }
+            if headers { sets[set] = kept }
+        }
+        return sets
+    }
+
+    /// staticHeaderRules for each extension, read once per version.
+    private static var staticHeaders: [String: (version: String, sets: [String: [[String: Any]]])] = [:]
+
     nonisolated private static let scriptTagExpression = try! NSRegularExpression(pattern: #"<script\b([^>]*)>\s*</script>"#, options: [.caseInsensitive])
     nonisolated private static let moduleTypeExpression = try! NSRegularExpression(pattern: #"\btype\s*=\s*["']?module\b"#, options: [.caseInsensitive])
     nonisolated private static let srcExpression = try! NSRegularExpression(pattern: #"\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#, options: [.caseInsensitive])
@@ -1031,14 +1066,18 @@ enum ExtensionShims {
       // gathered behind a single one of WebKit's that follows Chrome's rule.
       const worker = typeof ServiceWorkerGlobalScope !== "undefined" && root instanceof ServiceWorkerGlobalScope;
       // The extension's declarativeNetRequest rules that change request
-      // headers, as it wrote them ("updateSessionRules:<id>" and
-      // "updateDynamicRules:<id>"). WebKit applies them to its own requests,
+      // headers, as it wrote them ("updateSessionRules:<id>",
+      // "updateDynamicRules:<id>", and "static:<ruleset>:<id>" for its
+      // manifest's rulesets). WebKit applies them to its own requests,
       // but not to the extension's fetches the browser sends
       // (ExtensionFetch), which then went without them: VOT's translation
       // request lost the headers its rule sets for its service, and was
       // refused. Those are handed over with each such fetch; the browser
       // applies what matches, only to an address the extension has.
       const headerRules = new Map();
+      // Its manifest's own rulesets' header rules ("static:<ruleset>:<id>"),
+      // being read: a fetch waits for them (see staticHeaderRules).
+      let staticHeadersRead = Promise.resolve();
       // Chrome tells an extension of its own requests too: a webRequest
       // listener in its worker hears the worker's fetch, tab -1. WebKit
       // tells of the requests tabs make, and one the browser sends for the
@@ -1526,6 +1565,7 @@ enum ExtensionShims {
             if (request.method !== "GET" && request.method !== "HEAD") {
               try { body = encode(new Uint8Array(await request.arrayBuffer())); } catch (e) { return original.apply(self, args); }
             }
+            await staticHeadersRead;
             const number = ++sequence, id = number + "-" + Math.random().toString(36).slice(2);
             const hello = { fetch: id, url: request.url, method: request.method, headers: [...request.headers], body,
                             redirect: request.redirect, userAgent: navigator.userAgent, credentials, popup: popupPage,
@@ -4343,11 +4383,37 @@ enum ExtensionShims {
       // Rules built: WebKit compiled every one of them in the app, and what
       // it took is given back (Trim.swift).
       const built = () => { try { native("memory.rulesBuilt", []).catch(() => {}); } catch (x) {} };
+      // The header rules of the rulesets its manifest declares, the ones
+      // enabled now. The extension's own rules apply to its own requests in
+      // Chrome whether it declared them in its manifest or added them since:
+      // iCloud Hide My Email's rules.json sets Origin to www.icloud.com on
+      // its call to iCloud's validate, which without it was refused (421)
+      // and took every iCloud session cookie with its answer, so the
+      // icloud.com tab was signed out a second after signing in (#2022).
+      const readStaticHeaders = () => {
+        if (!dnr || !((manifest && manifest.declarative_net_request) || {}).rule_resources) return Promise.resolve();
+        // A fetch waits on this: never for more than two seconds.
+        const late = new Promise((resolve) => setTimeout(resolve, 2000));
+        return Promise.race([late, native("dnr.staticHeaderRules", []).then((sets) => {
+          if (!sets || !Object.keys(sets).length) return;
+          return Promise.resolve(typeof dnr.getEnabledRulesets === "function" ? dnr.getEnabledRulesets() : Object.keys(sets)).then((enabled) => {
+            for (const key of [...headerRules.keys()]) if (key.startsWith("static:")) headerRules.delete(key);
+            for (const set of enabled || []) {
+              for (const rule of sets[set] || []) {
+                if (headerRules.size >= 500) break;
+                headerRules.set("static:" + set + ":" + rule.id, rule);
+              }
+            }
+          });
+        }).catch(() => {})]);
+      };
+      staticHeadersRead = readStaticHeaders();
       if (dnr && typeof dnr.updateEnabledRulesets === "function") {
         const enable = dnr.updateEnabledRulesets.bind(dnr);
         put(dnr, "updateEnabledRulesets", (options, callback) => {
           const p = enable(options);
           p.then(built, () => {});
+          p.then(() => { staticHeadersRead = readStaticHeaders(); }, () => {});
           if (typeof callback !== "function") return p;
           p.then(() => callback(), (e) => withLastError(e, callback));
         });
@@ -6609,7 +6675,7 @@ enum ExtensionShims {
             browser.history.forget()
             // As Clear History does: the pages icons were kept for go too.
             Favicons.shared.forgetAll()
-            Shared.forgetDownloadAddresses()
+            Shared.forgetDownloadAddresses(of: browser.profileID)
             return nil
 
         // MARK: downloads
@@ -6657,7 +6723,7 @@ enum ExtensionShims {
             }
             return nil
         case "downloads.showDefaultFolder":
-            NSWorkspace.shared.open(browser.prefs.downloads)
+            NSWorkspace.shared.open(browser.downloadsFolder)
             return nil
         case "downloads.erase":
             return []
@@ -6948,6 +7014,18 @@ enum ExtensionShims {
             return ["given": owner.sessionRulesGiven.contains(id),
                     "age": owner.loadedAt[id].map { Date().timeIntervalSince($0) } ?? 0,
                     "spilled": owner.sessionRulesSpilled.contains(id)]
+
+        // The request-header rules of its manifest's rulesets, by ruleset
+        // (see staticHeaderRules); the shim keeps those of the enabled ones.
+        case "dnr.staticHeaderRules":
+            let manifest = context.webExtension.manifest
+            let version = context.webExtension.version ?? ""
+            if let kept = staticHeaders[id], kept.version == version { return kept.sets }
+            let folder = Extensions.folder(for: id)
+            nonisolated(unsafe) let given = manifest
+            let sets = await Task.detached { staticHeaderRules(given, in: folder) }.value
+            staticHeaders[id] = (version, sets)
+            return sets
 
         // MARK: what went wrong inside
         case "debug.error":
@@ -7549,7 +7627,7 @@ enum ExtensionShims {
             // Tabs Backups kept copies of are history too, whatever the range.
             await MainActor.run { Backups.wipe() }
             for trace in browser.history.everything() where trace.last >= since { browser.history.forget(trace.key) }
-            Shared.forgetDownloadAddresses()
+            Shared.forgetDownloadAddresses(of: browser.profileID)
         }
     }
 

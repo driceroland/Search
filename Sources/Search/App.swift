@@ -450,6 +450,16 @@ struct SearchApp: App {
                 Button("Close Other Tabs") { if let tab = browser.active { browser.closeOthers(but: tab) } }
                     .shortcut("tabs.closeOthers")
                     .disabled(browser.tabs.count < 2)
+                Button(browser.prefs.sidebar ? "Close Tabs Above" : "Close Tabs to the Left") {
+                    if let tab = browser.active { browser.closeTabsAbove(tab) }
+                }
+                .shortcut("tabs.closeAbove")
+                .disabled(browser.active.map { browser.tabsAbove($0).isEmpty } ?? true)
+                Button(browser.prefs.sidebar ? "Close Tabs Below" : "Close Tabs to the Right") {
+                    if let tab = browser.active { browser.closeTabsBelow(tab) }
+                }
+                .shortcut("tabs.closeBelow")
+                .disabled(browser.active.map { browser.tabsBelow($0).isEmpty } ?? true)
                 // The right-click menu's Put to Sleep, for the tab in front,
                 // where App Shortcuts and Settings › Shortcuts can reach it
                 // (#1729). Why a tab stays awake is said when it's chosen.
@@ -1128,17 +1138,33 @@ struct ContentView: View {
     /// own whenever a tab has nowhere to be yet.
     @ViewBuilder
     private var field: some View {
-        // SplitStage owns the field whenever Split View is enabled, including
-        // an ordinary tab that is not currently paired. Drawing it here too
-        // leaves two offset address fields on a blank tab.
+        // SplitStage draws fields within their panes. Draw window-centred
+        // fields here instead, with one owner for the keyboard.
         if browser.fieldOnWindow || browser.fieldOverPeek {
             // Settings › The field in the middle of the window: over the
             // whole window, as Arc's, in place of the page's (idea 753).
             // And over a peek, whose panel covers the pane's field. It
             // keeps the place the setting gives it (see fieldOverPeek).
             Omnibox(browser: browser, over: true, high: browser.prefs.fieldOnWindow)
-        } else if !browser.prefs.splitView {
+        } else if browser.prefs.splitView, browser.blankFieldOnWindow {
+            // Keep the blank page's tiles with its field and use the page's
+            // vertical room, with the full window's width.
             ZStack {
+                HomeGrid(browser: browser)
+                Omnibox(browser: browser, over: false, fitted: true, tab: browser.activeID)
+            }
+            .padding(.top, chrome.height)
+            .padding(.bottom, farGap)
+        } else if !browser.prefs.splitView {
+            let column = sidebar && !browser.blankFieldOnWindow ? columnRoom : 0
+            ZStack {
+                // Keep the arrow cursor across the New Tab canvas and site tiles
+                // when leaving the address field in any direction (#2039).
+                if browser.fieldShowing {
+                    CursorGround()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .ignoresSafeArea()
+                }
                 HomeGrid(browser: browser)
                 // The iPhone beta, a line under the field for now (IPhoneAsk.swift).
                 IPhoneAskNewTab(browser: browser)
@@ -1147,11 +1173,8 @@ struct ContentView: View {
                 Omnibox(browser: browser, over: !(browser.active?.isBlank ?? true),
                         high: browser.prefs.newTabFieldHigh && (browser.active?.isBlank ?? true))
             }
-            // Centred on the page, not on the window. The column of tabs
-            // is not what the field is standing over, and dimming it along
-            // with the page says otherwise.
-            .padding(.leading, sidebar && !sideOnRight ? columnRoom : 0)
-            .padding(.trailing, sidebar && sideOnRight ? columnRoom : 0)
+            .padding(.leading, sideOnRight ? 0 : column)
+            .padding(.trailing, sideOnRight ? column : 0)
         }
     }
 
@@ -1294,7 +1317,9 @@ struct ContentView: View {
                 if spreads {
                     // From the window's edge: the column is one of the panels
                     // while they are out, the tray in its place.
-                    SpacesSpread(browser: browser, onRight: sideOnRight, least: sideWidth)
+                    SpacesSpread(browser: browser, onRight: sideOnRight, least: sideWidth,
+                                 page: PageCard(corner: cardCorner, top: cardInsets.top,
+                                                bottom: cardInsets.bottom))
                         .frame(width: columnRoom, alignment: sideOnRight ? .trailing : .leading)
                         // Faded in and out: the panels themselves drop into
                         // place and fan out, and go back the same way
@@ -1308,7 +1333,7 @@ struct ContentView: View {
             // here watches the downloads at all.
             .overlay {
                 if browser.prefs.animatesDownloads || browser.downloadsEdge {
-                    DownloadFlightLayer(browser: browser, fetches: browser.fetches, onRight: sideOnRight)
+                    DownloadFlightLayer(browser: browser, gauge: browser.gauge, onRight: sideOnRight)
                 }
             }
             .overlay { switcherOverlay }
@@ -1327,8 +1352,9 @@ struct ContentView: View {
             // there is to watch.
             .animation(browser.fieldShowing ? Motion.settle : Motion.quick, value: browser.fieldShowing)
             // The menu bar brought down in full screen takes the top: the bars
-            // start under it (see FullScreenReveal).
-            .padding(.top, browser.revealInset)
+            // start under it (see FullScreenReveal), unless Settings has it
+            // lie over them, the page kept still (#2112).
+            .padding(.top, browser.revealPush)
             .ignoresSafeArea()
             .background(windowSetup)
             .onChange(of: browser.prefs.sidebar) { _, _ in
@@ -1407,7 +1433,12 @@ struct ContentView: View {
                 if let window = ours(note) { browser.fullScreen = true; FullScreenReveal.of(window, browser: browser).entering(); resting?.isHidden = true }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
-                if let window = ours(note) { browser.fullScreen = false; FullScreenReveal.of(window, browser: browser).leaving() }
+                if let window = ours(note) {
+                    browser.fullScreen = false
+                    FullScreenReveal.of(window, browser: browser).leaving()
+                    // The column's picture is full screen's alone (ColumnCarry).
+                    Browsers.slot(of: window).map(ColumnCarry.cancel(in:))
+                }
             }
             // And as it is once there, or back: a way in that macOS gave up
             // on half way says so only by where the window ends up.
@@ -1683,6 +1714,10 @@ struct ContentView: View {
             window.isExcludedFromWindowsMenu = false
         }
         window.tabbingMode = .disallowed
+        // Search's own zoom into and out of full screen, in place of macOS's
+        // crossfade. Again on each setup: should SwiftUI have put its own
+        // delegate back, that one goes behind the transition anew.
+        FullScreenTransition.adopt(window)
         // No picture of the window for macOS's state restoration: Search
         // brings its windows back itself, from its own files. AppKit drew
         // one a while after launch and after each change, a buffer the

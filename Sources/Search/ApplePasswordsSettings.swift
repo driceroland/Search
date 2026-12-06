@@ -53,27 +53,11 @@ struct ApplePasswordsCard: View {
             }
         case .code, .checking:
             Line("Enter the code your Mac shows", apple.state == .checking ? "Checking…" : "Six digits, from the Passwords window") {
-                HStack(spacing: 8) {
-                    TextField("000000", text: $code)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 13, design: .monospaced))
-                        .frame(width: 70)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(Palette.wash, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .focused($typing)
-                        .onChange(of: code) { _, typed in
-                            let digits = String(typed.filter(\.isNumber).prefix(6))
-                            if digits != typed { code = digits }
-                            // Six digits are the whole code: sent without OK.
-                            if digits.count == 6 { send() }
-                        }
-                        .onSubmit(send)
-                        .disabled(apple.state == .checking)
-                    Pill("OK", filled: true, action: send)
-                    Pill("Cancel") { apple.disconnect() }
-                }
+                Pill("Cancel") { apple.disconnect() }
             }
+            PairingCodeField(code: $code, checking: apple.state == .checking, focus: $typing, send: send)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 12)
         case .paired:
             Line("Connected", "\(apple.kept && prefs.appleStaysConnected ? "Until you disconnect or restart your Mac" : "Until Search quits"). Accounts show under sign-in boxes, marked Apple Passwords; macOS may ask for Touch ID before one is filled.") {
                 Pill("Disconnect") { apple.disconnect() }
@@ -97,12 +81,15 @@ struct ApplePairingCard: View {
     @ObservedObject var browser: Browser
     @ObservedObject var apple: ApplePasswords
     let pairing: Browser.ApplePairing
+    /// Where the card is, from its host's top-left: the host takes a click
+    /// only there (PairingHost.card).
+    var onFrame: ((CGRect) -> Void)? = nil
     @State private var code = ""
     @FocusState private var typing: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "key.icloud")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(Palette.ink)
@@ -120,29 +107,18 @@ struct ApplePairingCard: View {
                 }
                 Spacer(minLength: 0)
             }
+            if apple.state == .code || apple.state == .checking {
+                // Under the words, not the icon, as the Passwords window
+                // sets its code under its own.
+                PairingCodeField(code: $code, checking: apple.state == .checking, focus: $typing, send: send)
+                    .padding(.leading, 30)
+            }
             HStack(spacing: 8) {
-                if apple.state == .code || apple.state == .checking {
-                    TextField("000000", text: $code)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 13, design: .monospaced))
-                        .frame(width: 70)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(Palette.wash, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .focused($typing)
-                        .disabled(apple.state == .checking)
-                        .onChange(of: code) { _, typed in
-                            let digits = String(typed.filter(\.isNumber).prefix(6))
-                            if digits != typed { code = digits }
-                            if digits.count == 6 { send() }
-                        }
-                        .onSubmit(send)
-                } else if !apple.refused, apple.state == .idle || apple.state == .starting {
-                    Pill("Try again", filled: true) { Task { await apple.connect() } }
-                        .disabled(apple.state == .starting)
-                }
                 Spacer(minLength: 0)
                 Pill("Cancel") { browser.endApplePairing(paired: false) }
+                if !apple.refused, apple.state == .idle {
+                    Pill("Try again", filled: true) { Task { await apple.connect() } }
+                }
             }
         }
         .padding(10)
@@ -153,6 +129,10 @@ struct ApplePairingCard: View {
                 .strokeBorder(Palette.hairline, lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.14), radius: 22, y: 8)
+        // Measured inside the offset, so where it is drawn, not laid out:
+        // measured after it, the host took clicks at the page's corner and
+        // a click on the card went to the page.
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(FromTopLeft<ApplePairingCard>.space)) }) { onFrame?($0) }
         .offset(x: pairing.spot.minX, y: pairing.spot.maxY + 6)
         .onExitCommand { browser.endApplePairing(paired: false) }
         .onAppear { if apple.state == .code { typing = true } }
@@ -185,5 +165,78 @@ struct ApplePairingCard: View {
         let typed = code
         code = ""
         Task { await apple.enter(typed) }
+    }
+}
+
+/// The box the six-digit code goes in: as wide as the words above it, the
+/// digits large and in two threes, as the Passwords window shows them, so
+/// what is typed reads against what is shown at a glance. The digits are
+/// drawn here, the places still to fill as faint zeros, with no caret; a
+/// field nobody sees takes the keys, so only digits ever land and a click
+/// anywhere on the box gives it the keys again. The sixth digit sends, a
+/// moment after it shows.
+struct PairingCodeField: View {
+    @Binding var code: String
+    var checking: Bool
+    var focus: FocusState<Bool>.Binding
+    var send: () -> Void
+    /// What the unseen field holds: put back to the digits at once, so a
+    /// letter never stays in it to be deleted later.
+    @State private var typed = ""
+
+    var body: some View {
+        ZStack {
+            TextField("", text: $typed)
+                .textFieldStyle(.plain)
+                .focused(focus)
+                .disabled(checking)
+                .onSubmit(send)
+                .opacity(0)
+                .accessibilityHidden(true)
+            shown
+                .font(.system(size: 24, design: .monospaced))
+                .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 7)
+        .background(Palette.wash, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            // With no caret, the edge says the box has the keys.
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(focus.wrappedValue && !checking ? 0.7 : 0), lineWidth: 1.5)
+        )
+        .opacity(checking ? 0.6 : 1)
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .onTapGesture { if !checking { focus.wrappedValue = true } }
+        .accessibilityElement()
+        .accessibilityLabel("Verification code")
+        .accessibilityValue(code.isEmpty ? "Empty" : code.map(String.init).joined(separator: " "))
+        .onChange(of: typed) { _, now in
+            let digits = String(now.filter { $0.isASCII && $0.isNumber }.prefix(6))
+            if digits != now { typed = digits }
+            if digits != code { code = digits }
+        }
+        .onChange(of: code) { _, digits in
+            if typed != digits { typed = digits }
+        }
+        // The sixth digit is seen before the card goes: sent 200ms after it,
+        // and not at all if it is taken back meanwhile (the task is
+        // cancelled as the code changes).
+        .task(id: code) {
+            guard code.count == 6 else { return }
+            try? await Task.sleep(for: .milliseconds(200))
+            if !Task.isCancelled, code.count == 6 { send() }
+        }
+    }
+
+    /// The typed digits in ink, the rest as faint zeros, a space after the third.
+    private var shown: Text {
+        let all = Array(code.prefix(6)) + Array(repeating: Character("0"), count: max(0, 6 - code.count))
+        var ink = Text(""), faint = Text("")
+        for (at, digit) in all.enumerated() {
+            let piece = at == 3 ? " \(digit)" : String(digit)
+            if at < code.count { ink = ink + Text(piece) } else { faint = faint + Text(piece) }
+        }
+        return ink.foregroundColor(Palette.ink) + faint.foregroundColor(Palette.faint)
     }
 }

@@ -6,9 +6,11 @@ import SwiftUI
 /// (Preferences.splitsInOneLine), they share one line instead, side by side
 /// as they are on the stage, each an even share of the column's width, each
 /// with its own cross at its end while the pointer is on it. Across the top
-/// they sit side by side, with a single cross at the end for the half under
-/// the pointer — two crosses next to each other are two chances to close the
-/// wrong page.
+/// they sit side by side, and the half under the pointer shows its cross at
+/// its own end, making room for it as a tab does: one cross at a time, never
+/// two next to each other. It had one cross at the end of the whole item,
+/// laid over the right half's title, so the left half's cross was out on
+/// the right page and the right one sat on its own words (#2108).
 ///
 /// The page the keys go to wears the live grey, the same one that glides
 /// from tab to tab, so it glides from one half to the other too.
@@ -34,7 +36,8 @@ struct SplitTabItem: View {
     let pill: Namespace.ID
 
     @Environment(\.greys) private var greys
-    @State private var hovered: Tab.ID?
+    /// The page under the pointer. Not private: a test starts it on a half.
+    @State var hovered: Tab.ID? = nil
     /// Carried and about to come apart: the half that stays dims.
     @ObservedObject private var separation = PairSeparation.shared
 
@@ -98,10 +101,9 @@ struct SplitTabItem: View {
                     }
                 }
                 .frame(width: width, height: height)
-                .overlay(alignment: .trailing) { cross }
-                // The pointer over the cross is over the cross, not over
-                // either half, so a half losing it can't take the cross away
-                // under it: only leaving the whole item clears the half.
+                // Only leaving the whole item clears the half: the line
+                // between two halves is no half's, and must not blink the
+                // cross away on the way from one to the other.
                 .onHover { if !$0 { hovered = nil } }
             }
         }
@@ -158,28 +160,6 @@ struct SplitTabItem: View {
     private func staying(_ tab: Tab) -> Bool {
         guard let leaving = separation.leaving, leaving != tab.id else { return false }
         return pages.contains { $0.id == leaving }
-    }
-
-    /// Across the top: one cross, at the end of the item, for whichever half
-    /// the pointer is over.
-    @ViewBuilder
-    private var cross: some View {
-        if interactive, let id = hovered, let tab = pages.first(where: { $0.id == id }),
-           browser.editingTab == nil {
-            Image(systemName: "xmark")
-                .font(.system(size: 8, weight: .semibold))
-                .foregroundStyle(Palette.muted)
-                .frame(width: 15, height: 15)
-                .background(Palette.ink.opacity(0.07), in: Circle())
-                .overlay {
-                    CloseClick(armed: true) { browser.close(tab) }
-                        .frame(width: 30, height: 28)
-                }
-                .padding(.trailing, 7)
-                .transition(.opacity)
-                .help(tab.id == pages.first?.id ? "Close the left page"
-                      : tab.id == pages.last?.id ? "Close the right page" : "Close this page")
-        }
     }
 }
 
@@ -261,10 +241,7 @@ private struct SplitTabHalf: View {
                 if focused { browser.beginTabEdit(tab) }
                 else { browser.focusPane(tab) }
             })
-            .modifier(ModifiedTabClick {
-                if interactive && !editing { browser.extendTabSelection(to: tab, modifiers: $0) }
-            })
-            .modifier(OptionClick { if interactive && !editing { browser.optionClick(tab) } })
+            .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: interactive && !editing))
             .overlay {
                 if browser.selectedTabIDs.contains(tab.id) {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -278,7 +255,7 @@ private struct SplitTabHalf: View {
             .onHover { over in
                 if over { hovered = tab.id }
                 // In the column each line is on its own; across the top the
-                // item clears it, so the shared cross keeps its half.
+                // item clears it, so a half keeps its cross till another takes it.
                 else if stacked, hovered == tab.id { hovered = nil }
             }
             .contextMenu {
@@ -358,8 +335,15 @@ private struct SplitTabHalf: View {
                 }
                 status
                 // In the column each line has its own cross at its own end,
-                // one under the other; across the top the item has one.
+                // one under the other. Across the top the half under the
+                // pointer has its own, taking its place from the title, as a
+                // tab's does (#2108).
                 if interactive && stacked { closeButton }
+                else if interactive && hovering && browser.editingTab == nil {
+                    closeButton
+                        .help(first ? "Close the left page" : last ? "Close the right page" : "Close this page")
+                        .transition(.opacity)
+                }
             }
         }
     }
@@ -373,6 +357,7 @@ private struct SplitTabHalf: View {
             HStack(spacing: stacked ? 8 : 5) {
                 if prefs.glyph == .icons || !tab.isBlank || narrow {
                     Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: stacked ? 15 : 13, dim: tab.looksAsleep)
+                        .modifier(SleepMoon(visible: interactive && tab.showsSleepMoon, size: stacked ? 11 : 10))
                         .frame(width: stacked ? 15 : 13, height: stacked ? 15 : 13)
                 }
                 if tab.shy {
@@ -427,8 +412,8 @@ private struct SplitTabHalf: View {
             .background(shows ? Palette.ink.opacity(0.07) : .clear, in: Circle())
             .opacity(shows ? 1 : 0)
             .overlay {
-                CloseClick(armed: shows) { deletes ? browser.deletePin(tab) : browser.close(tab) }
-                    .frame(width: 26, height: height)
+                CloseClick(armed: shows, tab: tab.id) { deletes ? browser.deletePin(tab) : browser.close(tab) }
+                    .frame(width: 26, height: stacked ? height : Self.pillHeight)
             }
     }
 }

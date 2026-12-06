@@ -238,19 +238,28 @@ enum OneWindow {
 
 extension Browsers {
     /// A space of another profile chosen in `current`: that profile's window
-    /// takes its place, at that space.
-    static func join(space id: UUID, from current: Browser) {
+    /// takes its place, at that space, its rows gliding in from the side
+    /// `arriving` says (SpaceSwipe.ready). The space is taken and the rows
+    /// set aside before the window comes: in full screen it is on screen in
+    /// the same frame (rehost), and it showed the space it was last in, its
+    /// rows in place, for a frame before they went (a quick swipe).
+    /// The window that shows it now.
+    @discardableResult
+    static func join(space id: UUID, from current: Browser, arriving step: Int? = nil) -> Browser {
         let profile = Spaces.profile(of: id)
         guard profile != current.profileID else {
             current.enter(id)
-            return
+            return current
         }
         let next = sibling(of: current, in: profile, at: id)
-        bring(next, over: current)
         if next.prefs.usesSpaces {
             next.quietArrival = (id, Date())
             next.enter(id)
         }
+        if let step { SpaceSwipe.ready(next, step: step) }
+        bring(next, over: current)
+        if step != nil { SpaceSwipe.arrive(next) }
+        return next
     }
 
     /// Another profile chosen in `current` (its badge, the Profile menu):

@@ -34,20 +34,40 @@ final class PinPreviewTests: XCTestCase {
         store.set(false, forKey: "pins.preview")
         XCTAssertFalse(Preferences().pinPreviews)
         XCTAssertNotNil(SettingsIndex.items.first { $0.id == "pins.preview" })
+        // Every tab's card is a switch of its own under the peek's row, off
+        // unless turned on (#2057).
+        let saved2 = store.object(forKey: "tabs.preview")
+        defer { if let saved2 { store.set(saved2, forKey: "tabs.preview") } else { store.removeObject(forKey: "tabs.preview") } }
+        store.removeObject(forKey: "tabs.preview")
+        XCTAssertFalse(Preferences().tabPreviews)
+        let item = SettingsIndex.items.first { $0.id == "tabs.preview" }
+        XCTAssertEqual(item?.within, "pins.folderPeek")
+        XCTAssertEqual(item?.findOnly, false)
         // Screenshots in Downloads stays off.
         XCTAssertFalse(Preferences().screenshotsInDownloads)
     }
 
-    func testRefusedOffAndForAPlainTab() {
+    func testAPlainTabIsPreviewedToo() {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
         let tab = Tab()
         let prefs = browser.prefs
-        let was = prefs.pinPreviews
-        defer { prefs.pinPreviews = was }
+        let was = (prefs.pinPreviews, prefs.tabPreviews)
+        defer { (prefs.pinPreviews, prefs.tabPreviews) = was }
         prefs.pinPreviews = true
-        XCTAssertEqual(PinPreview.refusal(tab, in: browser), "not a pin")
+        prefs.tabPreviews = false
+        XCTAssertEqual(PinPreview.refusal(tab, in: browser), "not a pin", "a plain tab only with every tab on")
+        prefs.tabPreviews = true
+        XCTAssertEqual(PinPreview.refusal(tab, in: browser), "window not in front")
+        XCTAssertEqual(PinPreview.refusal(tab, in: browser, anchor: NSView()), "window not in front")
         prefs.pinPreviews = false
         XCTAssertEqual(PinPreview.refusal(tab, in: browser), "off")
+    }
+
+    func testACardGoesWithItsOwnWindowOnly() {
+        let peek = NSWindow(), other = NSWindow()
+        XCTAssertTrue(PinPreview.hangs(from: peek, in: peek))
+        XCTAssertFalse(PinPreview.hangs(from: other, in: peek))
+        XCTAssertFalse(PinPreview.hangs(from: nil, in: peek))
     }
 }

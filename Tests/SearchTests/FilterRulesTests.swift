@@ -13,10 +13,49 @@ final class FilterRulesTests: XCTestCase {
             XCTAssertTrue(matches(patterns, url), url)
         }
         for url in ["https://notads.example.com/", "https://ads.example.com.evil.test/",
-                    "https://example.com/ads.example.com/x", "https://ads.example.com:123@evil.test/",
-                    "https://ads.example.com@evil.test/"] {
+                    "https://example.com/ads.example.com/x", "https://ads.example.com@evil.test/"] {
             XCTAssertFalse(matches(patterns, url), url)
         }
+        XCTAssertTrue(matches(patterns, "https://ads.example.com:123@evil.test/"),
+                      "A colon after the host pattern counts as a boundary even inside userinfo")
+        for url in ["https://user@ads.example.com/", "https://user:pw@sub.ads.example.com:8443/x",
+                    "https://a.b@ads.example.com/"] {
+            XCTAssertTrue(matches(patterns, url), "credentials before the host must not hide it: \(url)")
+        }
+        for url in ["https://user@notads.example.com/", "https://ads.example.com.evil.test@x.test/",
+                    "https://evil.test/?u=.ads.example.com/", "https://evil.test/@ads.example.com/"] {
+            XCTAssertFalse(matches(patterns, url), url)
+        }
+    }
+
+    func testDomainOnlyExceptionNeverReachesIntoCredentials() throws {
+        let result = convertSingleChunk("@@||good.example.com^")
+        XCTAssertEqual(result.rules.count, 1)
+        let patterns = try result.rules.map { try NSRegularExpression(pattern: XCTUnwrap(trigger($0)["url-filter"] as? String)) }
+        for url in ["https://good.example.com/", "https://sub.good.example.com:8443/x", "https://user@good.example.com/"] {
+            XCTAssertTrue(matches(patterns, url), url)
+        }
+        for url in ["https://good.example.com:123@tracker.test/", "https://good.example.com@tracker.test/",
+                    "https://notgood.example.com/", "https://good.example.com.tracker.test/"] {
+            XCTAssertFalse(matches(patterns, url), url)
+        }
+    }
+
+    func testDomainAnchorWithPathKeepsTheLongPrefix() throws {
+        let result = convertSingleChunk("||ads.example.com/path")
+        XCTAssertEqual(result.skipped, 0)
+        XCTAssertEqual(result.rules.count, 1)
+        let pattern = try XCTUnwrap(result.rules.first.flatMap { trigger($0)["url-filter"] as? String })
+        XCTAssertEqual(pattern, #"^[a-z][a-z0-9+.\-]*://([^/?#@]+@)?([^/:?#@]+\.)?ads\.example\.com/path"#)
+    }
+
+    func testDomainOnlyPatternIsShortAndHasNoAlternation() throws {
+        let result = convertSingleChunk("||ads.example.com^")
+        XCTAssertEqual(result.skipped, 0)
+        XCTAssertEqual(result.rules.count, 1)
+        let pattern = try XCTUnwrap(result.rules.first.flatMap { trigger($0)["url-filter"] as? String })
+        XCTAssertFalse(pattern.contains("|"))
+        XCTAssertLessThan(pattern.count, 60)
     }
 
     func testNetworkOptionsAndExceptionOrdering() throws {
@@ -53,10 +92,10 @@ final class FilterRulesTests: XCTestCase {
         XCTAssertEqual(result.rules.count, 5)
         XCTAssertEqual(result.rules[0]["action"] as? [String: String],
                        ["type": "css-display-none", "selector": ".generic, .also-generic"])
-        XCTAssertEqual(trigger(result.rules[1])["if-domain"] as? [String], ["a.com", "*.a.com", "b.com", "*.b.com"])
-        XCTAssertEqual(trigger(result.rules[2])["unless-domain"] as? [String], ["a.com", "*.a.com"])
-        XCTAssertEqual(trigger(result.rules[3])["if-domain"] as? [String], ["example.com", "*.example.com", "news.test", "*.news.test"])
-        XCTAssertEqual(trigger(result.rules[4])["unless-domain"] as? [String], ["example.com", "*.example.com"])
+        XCTAssertEqual(trigger(result.rules[1])["if-domain"] as? [String], ["*a.com", "*b.com"])
+        XCTAssertEqual(trigger(result.rules[2])["unless-domain"] as? [String], ["*a.com"])
+        XCTAssertEqual(trigger(result.rules[3])["if-domain"] as? [String], ["*example.com", "*news.test"])
+        XCTAssertEqual(trigger(result.rules[4])["unless-domain"] as? [String], ["*example.com"])
     }
 
     func testCosmeticExceptionsRunBeforeNetworkRules() {

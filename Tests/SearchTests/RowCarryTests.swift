@@ -216,7 +216,10 @@ final class RowCarryTests: XCTestCase {
             try await send(.leftMouseDragged, at: NSPoint(x: x, y: point(y: y, in: window).y), in: window)
         }
         XCTAssertEqual(TabLift.shared.shown, t[2].id)
-        try await send(.leftMouseUp, at: NSPoint(x: browser.prefs.columnWidth + 30, y: point(y: y, in: window).y), in: window)
+        // Back in the column before letting go: let go out there, it would
+        // leave for a window of its own.
+        try await send(.leftMouseDragged, at: point(y: y, in: window), in: window)
+        try await send(.leftMouseUp, at: point(y: y, in: window), in: window)
         try await settle()
     }
 
@@ -240,6 +243,61 @@ final class RowCarryTests: XCTestCase {
         TabDrag.testPointer = inside
         try await send(.leftMouseUp, at: NSPoint(x: 816, y: y), in: window)
         try await settle()
+    }
+
+    /// Pulled down off the row across the top and let go over the window's
+    /// own page: a window of its own, as in Chrome and Safari (#734). A
+    /// window that fills the screen has no outside to let go in.
+    func testATabPulledOffTheTopRowAndLetGoOverThePageGetsAWindow() async throws {
+        let browser = makeBrowser()
+        let before = Set(Browsers.all.map(ObjectIdentifier.init))
+        addTeardownBlock { @MainActor in
+            for other in Browsers.all where !before.contains(ObjectIdentifier(other)) {
+                other.window?.close()
+                other.closeAll()
+            }
+        }
+        let count = browser.tabs.count
+        let window = try await liftOffTheTopRow(browser)
+        browser.window = window
+        let carried = try XCTUnwrap(TabLift.shared.shown)
+        // Let go over this window, not past its edge.
+        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        XCTAssertFalse(browser.isPastEdge(TabDrag.testPointer!))
+        try await send(.leftMouseUp, at: NSPoint(x: 400, y: -40), in: window)
+        try await settle()
+        XCTAssertEqual(browser.tabs.count, count - 1, "gone from its row")
+        XCTAssertFalse(browser.tabs.contains { $0.id == carried })
+        let made = Browsers.all.filter { !before.contains(ObjectIdentifier($0)) }
+        XCTAssertEqual(made.count, 1, "one new window")
+        XCTAssertEqual(made.first?.tabs.map(\.id), [carried], "holding the tab")
+    }
+
+    /// Let go back on the row it came from: it stays, and nothing opens.
+    func testATabLiftedAndPutBackOnTheRowStays() async throws {
+        let browser = makeBrowser()
+        let windowsBefore = Browsers.all.count
+        let count = browser.tabs.count
+        let window = try await liftOffTheTopRow(browser)
+        browser.window = window
+        try await send(.leftMouseDragged, at: NSPoint(x: 400, y: Metrics.strip / 2), in: window)
+        XCTAssertFalse(TabLift.shared.carrying, "back on the row")
+        try await send(.leftMouseUp, at: NSPoint(x: 400, y: Metrics.strip / 2), in: window)
+        try await settle()
+        XCTAssertEqual(browser.tabs.count, count)
+        XCTAssertEqual(Browsers.all.count, windowsBefore)
+    }
+
+    /// The new window is kept on the screen it lands on.
+    func testANewWindowIsKeptInsideItsScreen() {
+        let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let low = Browser.keep(NSRect(x: 600, y: -500, width: 1180, height: 780), in: screen)
+        XCTAssertEqual(low.origin, NSPoint(x: 260, y: 0))
+        let inside = NSRect(x: 100, y: 50, width: 800, height: 600)
+        XCTAssertEqual(Browser.keep(inside, in: screen), inside)
+        let tall = Browser.keep(NSRect(x: -50, y: -300, width: 1000, height: 1200), in: screen)
+        XCTAssertEqual(tall.minX, 0)
+        XCTAssertEqual(tall.maxY, screen.maxY, "its top on the screen")
     }
 
     /// A pin can't leave its window (Browser.dragOut), so nothing says it could.
@@ -285,8 +343,67 @@ final class RowCarryTests: XCTestCase {
         XCTAssertFalse(TabLift.shared.carrying, "just past the right edge")
         try await send(.leftMouseDragged, at: NSPoint(x: width + 10, y: y), in: window)
         XCTAssertTrue(TabLift.shared.carrying, "well past the right edge")
-        try await send(.leftMouseUp, at: NSPoint(x: width + 10, y: y), in: window)
+        try await send(.leftMouseDragged, at: NSPoint(x: 70, y: y), in: window)
+        XCTAssertFalse(TabLift.shared.carrying, "back in the column")
+        try await send(.leftMouseUp, at: NSPoint(x: 70, y: y), in: window)
         try await settle()
+    }
+
+    /// Pulled out to the side of the column and let go over the window's own
+    /// page: a window of its own, as from the row across the top (#734).
+    func testARowPulledOutOfTheColumnAndLetGoOverThePageGetsAWindow() async throws {
+        let browser = makeBrowser()
+        let before = Set(Browsers.all.map(ObjectIdentifier.init))
+        addTeardownBlock { @MainActor in
+            for other in Browsers.all where !before.contains(ObjectIdentifier(other)) {
+                other.window?.close()
+                other.closeAll()
+            }
+        }
+        let count = browser.tabs.count
+        let (window, y) = try await liftOutOfTheColumn(browser)
+        let carried = try XCTUnwrap(TabLift.shared.shown)
+        XCTAssertFalse(browser.isPastEdge(TabDrag.testPointer!), "over this window")
+        try await send(.leftMouseUp, at: NSPoint(x: browser.prefs.columnWidth + 60, y: y), in: window)
+        try await settle()
+        XCTAssertEqual(browser.tabs.count, count - 1, "gone from the column")
+        XCTAssertFalse(browser.tabs.contains { $0.id == carried })
+        let made = Browsers.all.filter { !before.contains(ObjectIdentifier($0)) }
+        XCTAssertEqual(made.count, 1, "one new window")
+        XCTAssertEqual(made.first?.tabs.map(\.id), [carried], "holding the tab")
+    }
+
+    /// Brought back into the column before letting go: it stays, and
+    /// nothing opens.
+    func testARowLiftedAndPutBackInTheColumnStays() async throws {
+        let browser = makeBrowser()
+        let windowsBefore = Browsers.all.count
+        let count = browser.tabs.count
+        let (window, y) = try await liftOutOfTheColumn(browser)
+        try await send(.leftMouseDragged, at: NSPoint(x: 70, y: y), in: window)
+        XCTAssertFalse(TabLift.shared.carrying, "back in the column")
+        try await send(.leftMouseUp, at: NSPoint(x: 70, y: y), in: window)
+        try await settle()
+        XCTAssertEqual(browser.tabs.count, count)
+        XCTAssertEqual(Browsers.all.count, windowsBefore)
+    }
+
+    /// A row of the column, carried out past its right edge and still held,
+    /// with the hand over the window.
+    private func liftOutOfTheColumn(_ browser: Browser) async throws -> (NSWindow, CGFloat) {
+        browser.select(browser.tabs[0])
+        let window = makeWindow(browser)
+        browser.window = window
+        try await settle()
+        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        addTeardownBlock { @MainActor in TabDrag.testPointer = nil }
+        let y = point(y: 14, in: window).y
+        try await send(.leftMouseDown, at: NSPoint(x: 70, y: y), in: window)
+        for x in stride(from: CGFloat(76), through: browser.prefs.columnWidth + 60, by: 6) {
+            try await send(.leftMouseDragged, at: NSPoint(x: x, y: y), in: window)
+        }
+        XCTAssertTrue(floating, "lifted")
+        return (window, y)
     }
 
     private var floating: Bool { TabLift.shared.content?.window?.isVisible == true }

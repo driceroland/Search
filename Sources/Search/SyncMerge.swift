@@ -25,7 +25,7 @@ import Foundation
 // Items this build can't read (a newer Search's, a damaged one) are carried
 // along untouched and never turned into tombstones.
 
-struct SyncEntry: Codable, Equatable {
+struct SyncEntry: Codable, Equatable, Sendable {
     /// The item's JSON; nil for one deleted.
     var v: String?
     /// When it was set, seconds since 1970 — or later, see `SyncMerge.stamp`.
@@ -35,7 +35,7 @@ struct SyncEntry: Codable, Equatable {
 }
 
 /// One Mac's file in one scope's folder: only that Mac writes it.
-struct SyncFile: Codable, Equatable {
+struct SyncFile: Codable, Equatable, Sendable {
     var format: Int
     var device: String
     /// The Mac's name, for Settings to say who was last seen.

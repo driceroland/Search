@@ -19,6 +19,7 @@ final class CustomFilters: ObservableObject {
     @Published private(set) var listTrouble: [String: String] = [:]
     @Published private(set) var lastUpdated: [String: Date] = [:]
     @Published private(set) var refreshing = false
+    @Published private(set) var compiling = false
 
     private let settings: UserDefaults
     private let cache: URL
@@ -81,6 +82,7 @@ final class CustomFilters: ObservableObject {
             refresh?.cancel()
             refresh = nil
             refreshing = false
+            compiling = false
             installed.removeAll()
             shield.setCustomList([])
             finishStartupLookup()
@@ -141,6 +143,7 @@ final class CustomFilters: ObservableObject {
         refresh = Task {
             // Compile from the cache first so a slow subscription never
             // holds up the rules already available on this Mac.
+            var changed = false
             for list in due {
                 guard !Task.isCancelled else { return }
                 guard lists.contains(list), let url = Self.subscriptionURL(list) else { continue }
@@ -154,14 +157,15 @@ final class CustomFilters: ObservableObject {
                     guard String(data: data, encoding: .utf8) != nil else { throw FilterError.encoding }
                     try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
                     try data.write(to: cacheFile(for: list), options: .atomic)
+                    changed = true
                     lastUpdated[list] = cachedDate(for: list)
                     listTrouble[list] = nil
-                    compile()
                 } catch {
                     guard !Task.isCancelled else { return }
                     if lists.contains(list) { listTrouble[list] = error.localizedDescription }
                 }
             }
+            if changed { compile() }
             refresh = nil
             refreshing = false
             scheduleRefresh()
@@ -198,7 +202,7 @@ final class CustomFilters: ObservableObject {
         }
 
         // Bump when conversion changes so an old WebKit list is rebuilt.
-        var format = 1
+        var format = 2
         let textHash: String
         let subscriptions: [Subscription]
     }
@@ -277,7 +281,10 @@ final class CustomFilters: ObservableObject {
         // Run one compile at a time so an obsolete job cannot remove the
         // identifiers just written by a newer job.
         compilation = Task {
-            defer { compilation = nil }
+            defer {
+                compilation = nil
+                compiling = false
+            }
             prepare: while enabled {
                 let current = revision
                 let text = myFilters
@@ -293,6 +300,7 @@ final class CustomFilters: ObservableObject {
                     if restored != nil { break }
                 }
                 do {
+                    if !compiling { compiling = true }
                     onPrepare()
                     let prepared = try await Task.detached(priority: .utility) {
                         try Prepared(text: text, files: files)

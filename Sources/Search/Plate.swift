@@ -245,6 +245,38 @@ struct Nothing: View {
     }
 }
 
+/// Quick as an SF Symbol in place of its word, the word kept as its tooltip
+/// and as its name for VoiceOver. A wash behind it under the pointer.
+struct QuickIcon: View {
+    let symbol: String
+    let title: String
+    var tint: Color = Palette.ink
+    let act: () -> Void
+    @State private var hovering = false
+
+    init(_ symbol: String, _ title: String, tint: Color = Palette.ink, act: @escaping () -> Void) {
+        self.symbol = symbol
+        self.title = title
+        self.tint = tint
+        self.act = act
+    }
+
+    var body: some View {
+        Button(action: act) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(tint)
+                .frame(width: 24, height: 22)
+                .background(hovering ? Palette.wash : .clear, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+        .onHover { hovering = $0 }
+    }
+}
+
 /// A small text action inside a row — Show, Copy, Remove.
 struct Quick: View {
     let title: String

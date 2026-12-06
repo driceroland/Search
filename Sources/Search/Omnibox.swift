@@ -45,8 +45,17 @@ struct Omnibox: View {
     /// Settings › The field in the middle of the window (idea 753).
     var high = false
 
-    init(browser: Browser, over: Bool, fitted: Bool = false, tab: Tab.ID? = nil, listOnly: CGFloat? = nil, high: Bool = false) {
+    /// The page's card corners, for the cover over a pane (see CardClip):
+    /// cut to them, as the page under it is, not square over them. Nought
+    /// for a cover over more than a card (the whole window's field).
+    var corner: CGFloat = 0
+    var squareTop = false
+
+    init(browser: Browser, over: Bool, fitted: Bool = false, tab: Tab.ID? = nil, listOnly: CGFloat? = nil, high: Bool = false,
+         corner: CGFloat = 0, squareTop: Bool = false) {
         self.high = high
+        self.corner = corner
+        self.squareTop = squareTop
         self.browser = browser
         self.typing = browser.typing
         self.over = over
@@ -89,11 +98,20 @@ struct Omnibox: View {
             // ⌘T's and ⌘L's field had no caret (idea 1033).
             if browser.fieldShowing, !browser.editingInline, high || !browser.fieldOnWindow {
                 if over {
+                    // Reset the cursor over the dimmed cover and floating tiles
+                    // when leaving the address field (#2039).
+                    CursorGround()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .ignoresSafeArea(.all, edges: fitted ? [] : .all)
                     // The page is still there, just out of the way.
                     // Or out of sight, for whoever asked (Settings › Hide
                     // the page behind the field).
-                    Rectangle()
+                    Metrics.cardOutline(corner, squareTop: squareTop)
                         .fill(Palette.ground.opacity(browser.prefs.fieldHidesPage ? 1 : 0.74))
+                        // The whole pane still puts the field away: the
+                        // page's view, cut round only to the eye, would take
+                        // a click in its corners.
+                        .contentShape(Rectangle())
                         .ignoresSafeArea(.all, edges: fitted ? [] : .all)
                         .onTapGesture { browser.dismiss() }
                         .transition(.opacity)
@@ -1055,6 +1073,7 @@ class WebsiteAddressField: RoomyField {
     var pasteAndGo: ((URL) -> Void)?
     var canPasteAndGo: () -> Bool = { true }
     var pasteAndGoPasteboard: () -> NSPasteboard = { .general }
+    var copyExpandedAddress: ((String, NSRange) -> String?)?
 
     fileprivate lazy var addressEditor: AddressEditor = {
         // This initializer builds the text storage and layout machinery.
@@ -1076,6 +1095,16 @@ class WebsiteAddressField: RoomyField {
 
 private final class AddressEditor: NSTextView {
     weak var field: WebsiteAddressField?
+
+    override func copy(_ sender: Any?) {
+        guard let field,
+              let text = field.copyExpandedAddress?(string, selectedRange()) else {
+            return super.copy(sender)
+        }
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setString(text, forType: .string)
+    }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let native = super.menu(for: event)

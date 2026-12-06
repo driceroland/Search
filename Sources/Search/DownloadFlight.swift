@@ -143,7 +143,7 @@ extension Browser {
 /// tab at the window's edge while the column is folded away.
 struct DownloadFlightLayer: View {
     @ObservedObject var browser: Browser
-    @ObservedObject var fetches: Fetches
+    @ObservedObject var gauge: FetchGauge
     /// The column on the right: the edge tab comes in there.
     let onRight: Bool
 
@@ -152,7 +152,7 @@ struct DownloadFlightLayer: View {
             let origin = box.frame(in: .global).origin
             ZStack(alignment: .topLeading) {
                 if browser.downloadsEdge {
-                    DownloadsEdge(browser: browser, fetches: fetches)
+                    DownloadsEdge(browser: browser, gauge: gauge)
                         .position(edgeCenter(in: box.size))
                         .transition(.offset(x: onRight ? DownloadFlight.edgeTravel : -DownloadFlight.edgeTravel)
                             .combined(with: .opacity))
@@ -178,13 +178,13 @@ struct DownloadFlightLayer: View {
         .allowsHitTesting(false)
         // The file in: the edge tab shows its check, then goes out the way
         // it came. A failure, or the column back out, takes it at once.
-        .onChange(of: fetches.done) { _, done in
+        .onChange(of: gauge.done) { _, done in
             guard done, browser.downloadsEdge else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + DownloadFlight.check) {
                 withAnimation(.timingCurve(0.4, 0, 1, 1, duration: 0.26)) { browser.downloadsEdge = false }
             }
         }
-        .onChange(of: fetches.showing) { _, showing in
+        .onChange(of: gauge.showing) { _, showing in
             if !showing, browser.downloadsEdge { browser.downloadsEdge = false }
         }
         .onChange(of: browser.folded) { _, folded in
@@ -211,10 +211,10 @@ struct DownloadFlightLayer: View {
 /// away: what the button would show, on the ground the Saved line has.
 private struct DownloadsEdge: View {
     @ObservedObject var browser: Browser
-    @ObservedObject var fetches: Fetches
+    @ObservedObject var gauge: FetchGauge
 
     var body: some View {
-        FetchGlyph(fetches: fetches, check: true)
+        FetchGlyph(gauge: gauge, check: true)
             .keyframeAnimator(initialValue: CGFloat(1), trigger: browser.doorBeat) { icon, scale in
                 icon.scaleEffect(scale)
             } keyframes: { _ in
@@ -226,7 +226,7 @@ private struct DownloadsEdge: View {
             .background(Palette.ground, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
             .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
-            .animation(Motion.quick, value: fetches.done)
-            .animation(Motion.quick, value: fetches.showing)
+            .animation(Motion.quick, value: gauge.done)
+            .animation(Motion.quick, value: gauge.showing)
     }
 }

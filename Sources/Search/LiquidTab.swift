@@ -16,9 +16,10 @@ import SwiftUI
 // scrolled out of sight takes its glass with it, never over the pins or
 // the foot.
 //
-// Only the tabs of the column with titles and of the row across the top:
-// a pinned square, the column as icons only and two pages split keep the
-// grey they have.
+// The tabs of the column with titles, of the row across the top and the
+// pinned squares (unless Glass on pinned squares is off), which have a pane
+// of their own over the grid. A pinned square in colour keeps its own
+// ground, as do the column as icons only and two pages split.
 //
 // Both panes are moved by one spring of their own (LensMotion) rather than
 // by an animation: what they have is a speed, and the speed shows. The
@@ -48,6 +49,24 @@ enum LiquidTab {
         if #available(macOS 26, *) { return true }
         return false
     }
+
+    /// A live pinned square stands on glass instead of its grey when the
+    /// glass is on and Glass on pinned squares with it; in colour (Arc's
+    /// look) it keeps its own ground and border.
+    static func glassOnPin(liquid: Bool, pins: Bool, colours: Bool) -> Bool { liquid && pins && !colours }
+
+    /// How far past the room the glass may reach where it spills (liveLens):
+    /// more than its rim, less than the column's margin beside the rows (10)
+    /// or the top row's room above and below its tabs.
+    static let spill: CGFloat = 4
+
+    /// The edges the glass reaches past, from the ways it spills.
+    static func reach(_ spills: Axis.Set) -> Edge.Set {
+        var edges: Edge.Set = []
+        if spills.contains(.horizontal) { edges.formUnion(.horizontal) }
+        if spills.contains(.vertical) { edges.formUnion(.vertical) }
+        return edges
+    }
 }
 
 /// Where a live tab's ground is, said by the ground itself.
@@ -68,16 +87,21 @@ struct LiveLensKey: PreferenceKey {
 
 extension View {
     /// The live tab's glass, under the rows and over them while it moves,
-    /// held to this view's bounds: the room the rows scroll in.
-    func liveLens(_ browser: Browser, motion: LensMotion) -> some View {
+    /// held to this view's bounds: the room the rows scroll in. Across the
+    /// way the rows don't scroll (`spills`) it may reach a few points past
+    /// them: a tab as wide as the room had its glass's rim shaved off a
+    /// point at each end, jagged, and whole again only while pressed in
+    /// (#2125).
+    func liveLens(_ browser: Browser, motion: LensMotion, spills: Axis.Set = []) -> some View {
         backgroundPreferenceValue(LiveLensKey.self) { marks in
             if !marks.isEmpty {
-                LiveLens(marks: marks, active: browser.activeID, space: browser.spaceID, motion: motion)
+                LiveLens(marks: marks, active: browser.activeID, space: browser.spaceID, motion: motion, spills: spills)
             }
         }
         .overlayPreferenceValue(LiveLensKey.self) { marks in
             if !marks.isEmpty {
-                LiveLens(marks: marks, active: browser.activeID, space: browser.spaceID, motion: motion, over: true)
+                LiveLens(marks: marks, active: browser.activeID, space: browser.spaceID, motion: motion, over: true,
+                         spills: spills)
             }
         }
     }
@@ -94,6 +118,8 @@ private struct LiveLens: View {
     /// Over the rows: there only while the glass moves. The pane under them
     /// is the one that aims the spring.
     var over = false
+    /// The ways it may reach past the room (liveLens).
+    var spills: Axis.Set = []
 
     private struct Aim: Equatable {
         let rect: CGRect
@@ -115,7 +141,7 @@ private struct LiveLens: View {
                     .onChange(of: aim) { _, now in if !over { motion.aim(now.rect, tab: now.tab, space: now.space) } }
             }
         }
-        .clipped()
+        .mask { Rectangle().padding(LiquidTab.reach(spills), -LiquidTab.spill) }
         .allowsHitTesting(false)
     }
 }

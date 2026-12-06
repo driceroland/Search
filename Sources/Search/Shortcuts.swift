@@ -354,6 +354,14 @@ struct Command: Identifiable {
         Command("tabs.closeOthers", "Close Other Tabs", .tabs, nil) { browser in
             if let tab = browser.active { browser.closeOthers(but: tab) }
         },
+        // No key until you give one: the right-click menu's, for the tab in
+        // front, so a key can be given in Settings › Shortcuts.
+        Command("tabs.closeBelow", "Close Tabs Below", .tabs, nil) { browser in
+            if let tab = browser.active { browser.closeTabsBelow(tab) }
+        },
+        Command("tabs.closeAbove", "Close Tabs Above", .tabs, nil) { browser in
+            if let tab = browser.active { browser.closeTabsAbove(tab) }
+        },
         // No key until you give one, as Pin Tab (#1790).
         Command("tabs.sleep", "Put Tab to Sleep", .tabs, nil) { $0.sleepFront() },
         Command("tabs.mute", "Stop Sound in Tab", .tabs, KeyCombo("m", shift: true)) { $0.pauseMedia() },

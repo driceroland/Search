@@ -668,28 +668,41 @@ struct LittleView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                // Room for the window's own buttons, which sit on this line.
-                Spacer().frame(width: 64)
-                Spacer(minLength: 0)
-                Text(site)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
-                    // The end of a long name is the part that counts: the
-                    // registrable domain, which a cut tail would lose.
-                    .truncationMode(.head)
-                Spacer(minLength: 0)
-                if let keep, let spaces, keepIn != nil {
-                    OpenInPill(keep: keep, home: home(), spaces: spaces)
-                } else if let keep {
-                    Pill("Open in Search", action: keep)
-                        .help("Open in Search   ⌘O")
-                } else {
+            HStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    // Room for the window's own buttons, which sit on this line.
                     Spacer().frame(width: 64)
+                    Spacer(minLength: 0)
+                    Text(site)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                        // The end of a long name is the part that counts: the
+                        // registrable domain, which a cut tail would lose.
+                        .truncationMode(.head)
+                    Spacer(minLength: 0)
                 }
+                .padding(.horizontal, 10)
+                .frame(maxHeight: .infinity)
+                // The line is the window's title bar: a press there moves
+                // the window and a double-click does what a title bar's does
+                // (fills the screen and back, as System Settings says). The
+                // page's view took the clicks a title bar would have had, and
+                // a double-click did nothing. Not under Open in, which is a
+                // real view's to press, as a strip lying over it would be.
+                .background(LittleTitleStrip(spaces: spaces))
+                Group {
+                    if let keep, let spaces, keepIn != nil {
+                        OpenInPill(keep: keep, home: home(), spaces: spaces)
+                    } else if let keep {
+                        Pill("Open in Search", action: keep)
+                            .help("Open in Search   ⌘O")
+                    } else {
+                        Spacer().frame(width: 64)
+                    }
+                }
+                .padding(.trailing, 10)
             }
-            .padding(.horizontal, 10)
             .frame(height: 34)
             ZStack {
                 WebStage(page: tab.built ?? tab.web)
@@ -732,6 +745,25 @@ struct LittleView: View {
     private var opened: URL? {
         guard let id = tab.opener else { return nil }
         return Browsers.all.lazy.flatMap { $0.tabs }.first { $0.id == id }?.committed
+    }
+}
+
+/// The small window's line as title bar (DragStrip), but not while the
+/// spaces menu is open: the strip is a real view, and would take the click
+/// on the line that closes the menu, as a click anywhere off it does.
+private struct LittleTitleStrip: View {
+    let spaces: LittleSpaces?
+
+    var body: some View {
+        if let spaces { Watching(spaces: spaces) } else { DragStrip() }
+    }
+
+    private struct Watching: View {
+        @ObservedObject var spaces: LittleSpaces
+
+        var body: some View {
+            if !spaces.open { DragStrip() }
+        }
     }
 }
 

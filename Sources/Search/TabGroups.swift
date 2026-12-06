@@ -104,6 +104,11 @@ struct GroupHeading: View {
 
     private var editing: Bool { !inMap && browser.editingGroupID == group.id }
 
+    /// A look inside, folded, when it is asked for (FolderPeek.swift); not in the map.
+    private var measured: Bool { !inMap && browser.prefs.pinFolderPeek }
+    private var peeks: Bool { measured && !FolderPeek.listed(group.id, in: browser).isEmpty }
+    @State private var spot = FolderPeek.Spot()
+
     /// Soft grey by default; full ink with Settings › Appearance › Tabs ›
     /// High contrast text, as a tab's title is.
     private func titleColour(hovering: Bool) -> Color {
@@ -156,8 +161,13 @@ struct GroupHeading: View {
         .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .onTapGesture { browser.toggleTabGroup(group.id) }
         .modifier(GroupHeadingShared(browser: browser, group: group, dragSpace: dragSpace, dropping: $dropping))
-        .onHover { hovering = $0 }
-        .help(group.collapsed ? "\(group.name) — folded" : group.name)
+        .onHover {
+            hovering = $0
+            if measured { FolderPeek.hover($0, folder: group.id, view: spot.view, in: browser) }
+        }
+        .background { if measured { FolderPeek.Holder(spot: spot) } }
+        .onDisappear { if measured { FolderPeek.gone(group.id, from: browser) } }
+        .help(peeks ? "" : group.collapsed ? "\(group.name) — folded" : group.name)
         .accessibilityLabel(group.name)
         // Rename Group: no room for the name here, so it is typed beside.
         .popover(isPresented: Binding(get: { editing }, set: { if !$0 { browser.editingGroupID = nil } }),
@@ -219,7 +229,12 @@ struct GroupHeading: View {
         .onTapGesture { if !editing { browser.toggleTabGroup(group.id) } }
         .modifier(GroupHeadingShared(browser: browser, group: group, dragSpace: dragSpace, dropping: $dropping,
                                      horizontal: horizontal))
-        .onHover { hovering = $0 }
+        .onHover {
+            hovering = $0
+            if measured { FolderPeek.hover($0, folder: group.id, view: spot.view, in: browser) }
+        }
+        .background { if measured { FolderPeek.Holder(spot: spot) } }
+        .onDisappear { if measured { FolderPeek.gone(group.id, from: browser) } }
         .onChange(of: editing) { _, now in
             if now {
                 draft = group.name

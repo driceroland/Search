@@ -329,6 +329,72 @@ final class HostPipeTests: XCTestCase {
         XCTAssertEqual(exits.count, 1)
     }
 
+    // A one-shot message gives back every descriptor it took: an extension
+    // asking its app now and then for hours ran Search out of them, and a
+    // pipe that couldn't be made took the browser down on its first write.
+    func testOneShotRequestsLeaveNoDescriptorsBehind() async throws {
+        let (script, _) = try host("""
+        send({"echo": read()["n"]})
+        """)
+        func open() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? -1 }
+        // One round first, for what Foundation keeps for good.
+        for n in 0..<41 {
+            if n == 1 { try await Task.sleep(nanoseconds: UInt64((HostPipe.killGrace + 0.5) * 1e9)) }
+            let before = n == 1 ? open() : nil
+            let pipe = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
+            try pipe.start()
+            let reply = try await pipe.request(["n": n]) as? [String: Int]
+            XCTAssertEqual(reply?["echo"], n)
+            pipe.stop()
+            if let before { baseline = before }
+        }
+        try await Task.sleep(nanoseconds: UInt64((HostPipe.killGrace + 1) * 1e9))
+        XCTAssertLessThanOrEqual(open(), baseline + 2, "descriptors left open by 40 one-shot messages")
+    }
+    private var baseline = 0
+
+    // With no descriptor left, the host can't start, and Search goes on:
+    // Foundation's Pipe gave back nothing there, and writing to it crashed.
+    func testNoDescriptorsLeftRefusesTheHostWithoutCrashing() throws {
+        let (script, _) = try host("""
+        send({"echo": read()["n"]})
+        """)
+        var limit = rlimit()
+        XCTAssertEqual(getrlimit(RLIMIT_NOFILE, &limit), 0)
+        let saved = limit
+        var fillers: [Int32] = []
+        let pipe: HostPipe
+        do {
+            defer {
+                fillers.forEach { close($0) }
+                var back = saved
+                setrlimit(RLIMIT_NOFILE, &back)
+            }
+            let open = (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? 64
+            limit.rlim_cur = rlim_t(open + 8)
+            XCTAssertEqual(setrlimit(RLIMIT_NOFILE, &limit), 0)
+            while true {
+                let fd = Darwin.open("/dev/null", O_RDONLY)
+                if fd < 0 { break }
+                fillers.append(fd)
+            }
+            pipe = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
+            XCTAssertThrowsError(try pipe.start()) {
+                XCTAssertEqual($0.localizedDescription, "Native host could not start: Search has no file descriptors left.")
+            }
+            XCTAssertThrowsError(try pipe.write(["n": 1])) { XCTAssertEqual($0.localizedDescription, "Native host has exited.") }
+            pipe.stop()
+        }
+        // And once there are descriptors again, a new one runs as ever.
+        let again = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/", wholeGroup: false)
+        let exits = Counter()
+        again.onExit = { exits.bump() }
+        try again.start()
+        try again.write(["n": 2])
+        XCTAssertTrue(settle { exits.count == 1 })
+        again.stop()
+    }
+
     // (h) a host that answers at once is always heard.
     func testRequestToQuickHostAlwaysGetsTheReply() async throws {
         let (script, _) = try host("""
@@ -529,5 +595,130 @@ extension HostPipeTests {
         XCTAssertTrue(settle { self.alive(childFile) })
         try await Task.sleep(for: .seconds(HostPipe.killGrace + 0.5))
         XCTAssertTrue(alive(childFile), "what the host started was stopped with it")
+    }
+}
+
+// (n) A connected host's child that leaves the host's process group — a
+// session of its own (setsid), as a program going to the background makes —
+// was out of reach of the group's signals: once the port went it ran on,
+// parent pid 1, ignoring the end of its input, one more at each connection
+// (74 of 1Password's helper in a day). And Search's own ends of each pipe
+// stayed open for as long as anything held the connection object.
+@available(macOS 15.4, *)
+extension HostPipeTests {
+    /// A host whose child leaves the group, ignores SIGTERM and the end of
+    /// its input, and answers until then; `twice` forks once more after the
+    /// setsid, as a daemon does. The host itself exits at once.
+    private func escaping(_ childFile: URL, twice: Bool = false) -> String {
+        """
+        import signal
+        if os.fork() == 0:
+            os.setsid()
+            if \(twice ? "True" : "False") and os.fork() != 0: os._exit(0)
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            open(\(String(reflecting: childFile.path)) + ".tmp", "w").write(str(os.getpid()))
+            os.rename(\(String(reflecting: childFile.path)) + ".tmp", \(String(reflecting: childFile.path)))
+            while True:
+                m = read()
+                if m is None: break
+                send({"echo": m["n"], "from": os.getpid()})
+            while True: time.sleep(60)
+        time.sleep(0.05)
+        """
+    }
+
+    private func openDescriptors() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? -1 }
+
+    func testAChildThatLeftTheGroupKeepsTheConnectionAndGoesWithThePort() async throws {
+        let childFile = folder.appendingPathComponent("child.pid")
+        pids.append(childFile)
+        let (script, pidFile) = try host(escaping(childFile))
+        let exits = Counter()
+        let pipe = pipe(script, exits: exits)
+        try pipe.start()
+        XCTAssertTrue(settle { self.alive(childFile) && !self.alive(pidFile) }, "the host handed over and exited")
+        let child = try XCTUnwrap(pid(childFile))
+        XCTAssertNotEqual(getpgid(child), pid(pidFile), "the child is meant to have left the host's group")
+        // The same program, started after the host, holding nothing of the
+        // connection: never signalled.
+        let (bystanderScript, bystanderPid) = try host("""
+        import signal
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        while True: time.sleep(60)
+        """)
+        let bystander = Process()
+        bystander.executableURL = bystanderScript
+        bystander.standardInput = FileHandle.nullDevice
+        bystander.standardOutput = FileHandle.nullDevice
+        try bystander.run()
+        defer { if bystander.isRunning { kill(bystander.processIdentifier, SIGKILL) } }
+        XCTAssertTrue(settle { self.alive(bystanderPid) })
+        try await Task.sleep(for: .seconds(HostPipe.exitGrace + 1))
+        XCTAssertEqual(exits.count, 0, "the connection ended with the host's exit")
+        let reply = try await result(Task { try await pipe.request(["n": 3]) }, within: 5).get() as? [String: Any]
+        XCTAssertEqual(reply?["echo"] as? Int, 3)
+        XCTAssertEqual((reply?["from"] as? Int).map { pid_t($0) }, child)
+        pipe.stop()
+        XCTAssertTrue(settle(HostPipe.killGrace + 3) { !self.alive(childFile) }, "the child outside the group was left running")
+        XCTAssertTrue(alive(bystanderPid), "a process that held nothing of the connection was stopped")
+    }
+
+    func testADaemonizedGrandchildIsStoppedWhenSearchQuits() throws {
+        let childFile = folder.appendingPathComponent("grandchild.pid")
+        pids.append(childFile)
+        let (script, _) = try host(escaping(childFile, twice: true))
+        let pipe = pipe(script, exits: Counter())
+        try pipe.start()
+        XCTAssertTrue(settle { self.alive(childFile) })
+        // Gone from the host's view: no exit grace runs out meanwhile.
+        HostPipe.stopAll()
+        XCTAssertTrue(settle(1) { !self.alive(childFile) }, "a daemonized grandchild outlived the quit")
+        withExtendedLifetime(pipe) {}
+    }
+
+    // Connect after connect, each host stubborn (SIGTERM and the end of its
+    // input ignored) or leaving a child outside its group, and every
+    // connection object kept, as a port WebKit keeps would: afterwards no
+    // host or child runs (nor waits unreaped: a zombie still answers
+    // kill 0) and Search holds no more descriptors than before.
+    func testManyConnectionsLeaveNoProcessAndNoDescriptor() async throws {
+        let stubborn = """
+        import signal
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        while True:
+            m = read()
+            if m is None: break
+            send({"echo": m["n"]})
+        while True: time.sleep(60)
+        """
+        var kept: [HostPipe] = []
+        var files: [URL] = []
+        var baseline = 0
+        for n in 0..<24 {
+            if n == 1 {
+                try await Task.sleep(for: .seconds(HostPipe.killGrace + 1))
+                baseline = openDescriptors()
+            }
+            let pipe: HostPipe
+            if n % 2 == 0 {
+                pipe = HostPipe(program: try host(stubborn).0, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/")
+            } else {
+                let childFile = folder.appendingPathComponent("child-\(n).pid")
+                pids.append(childFile)
+                files.append(childFile)
+                let (script, _) = try host(escaping(childFile))
+                pipe = HostPipe(program: script, origin: "chrome-extension://madeupmadeupmadeupmadeupmadeupma/")
+            }
+            try pipe.start()
+            let reply = try await result(Task { try await pipe.request(["n": n]) }, within: 10).get() as? [String: Any]
+            XCTAssertEqual(reply?["echo"] as? Int, n)
+            pipe.stop()
+            kept.append(pipe)
+        }
+        try await Task.sleep(for: .seconds(HostPipe.killGrace + 1))
+        let left = (pids + files).filter { alive($0) }
+        XCTAssertTrue(settle(5) { (self.pids + files).allSatisfy { !self.alive($0) } }, "processes left: \(left.map(\.lastPathComponent))")
+        XCTAssertLessThanOrEqual(openDescriptors(), baseline + 2, "descriptors left open by 24 connections")
+        withExtendedLifetime(kept) {}
     }
 }

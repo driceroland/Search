@@ -104,6 +104,29 @@ final class MovePickedTests: XCTestCase {
         XCTAssertNil(browser.group(of: t[3]))
     }
 
+    func testDraggingPickedTabsToAnotherWindowMovesAllInOrder() {
+        let (browser, t, _, picked) = setUpPicked()
+        let destination = Browser(record: WindowRecord(space: browser.spaceID))
+        browsers.append(destination)
+
+        browser.moveToWindow(browser.carried(with: picked[2]), destination)
+
+        XCTAssertEqual(destination.tabs.map(\.id), picked.map(\.id))
+        XCTAssertEqual(browser.tabs.map(\.id), t.filter { tab in !picked.contains(where: { $0.id == tab.id }) }.map(\.id))
+    }
+
+    func testDraggingOneUnpickedTabMovesOnlyThatTab() {
+        let (browser, t, _, picked) = setUpPicked()
+        let destination = Browser(record: WindowRecord(space: browser.spaceID))
+        browsers.append(destination)
+
+        browser.moveToWindow(browser.carried(with: t[0]), destination)
+
+        XCTAssertEqual(destination.tabs.map(\.id), [t[0].id])
+        XCTAssertEqual(browser.tabs.map(\.id), t.dropFirst().map(\.id))
+        XCTAssertEqual(browser.pickedTabs.map(\.id), picked.map(\.id))
+    }
+
     func testDraggingPickedUnpinnedTabsIntoAPinFolderPinsAndMovesAllInOrder() {
         let browser = makeBrowser()
         browser.prefs.listsPins = true

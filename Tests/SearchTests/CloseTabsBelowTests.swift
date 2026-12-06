@@ -44,6 +44,41 @@ final class CloseTabsBelowTests: XCTestCase {
         }
     }
 
+    func testClosesTabsAboveAsOneStepAndKeepsPinsAndTheSplit() {
+        withBrowser(count: 5) { browser, tabs in
+            browser.select(tabs[0])
+            XCTAssertTrue(browser.tabsAbove(tabs[0]).isEmpty)
+            browser.closeTabsAbove(tabs[0])
+            XCTAssertEqual(browser.tabs.count, 5)
+            browser.closeTabsAbove(tabs[2])
+            XCTAssertEqual(browser.tabs.map(\.id), tabs.suffix(3).map(\.id))
+            XCTAssertEqual(browser.activeID, tabs[2].id)
+            XCTAssertEqual(browser.reopenTitle, "Reopen 2 Closed Tabs")
+            browser.reopen()
+            XCTAssertEqual(browser.tabs.compactMap(\.address), tabs.compactMap(\.address))
+        }
+        withBrowser(count: 4) { browser, tabs in
+            browser.pin(tabs[0])
+            defer { browser.unpin(tabs[0]) }
+            browser.prefs.splitView = true
+            browser.pair(tabs[2], with: tabs[3], onLeft: false)
+            browser.closeTabsAbove(tabs[3])
+            XCTAssertEqual(Set(browser.tabs.map(\.id)), Set([tabs[0].id, tabs[2].id, tabs[3].id]))
+            XCTAssertNotNil(tabs[0].pin)
+        }
+    }
+
+    func testCloseAboveAndBelowAreCommandsForTheTabInFront() {
+        withBrowser { browser, tabs in
+            browser.select(tabs[1])
+            Command.all.first { $0.id == "tabs.closeBelow" }?.run(browser)
+            XCTAssertEqual(browser.tabs.map(\.id), tabs.prefix(2).map(\.id))
+            Command.all.first { $0.id == "tabs.closeAbove" }?.run(browser)
+            XCTAssertEqual(browser.tabs.map(\.id), [tabs[1].id])
+            XCTAssertNil(Command.all.first { $0.id == "tabs.closeAbove" }?.defaultKey)
+        }
+    }
+
     func testPinsStayWhenClosingBelowFirstTab() {
         withBrowser { browser, tabs in
             browser.pin(tabs[0])

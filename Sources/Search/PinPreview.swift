@@ -1,19 +1,20 @@
 import AppKit
 import SwiftUI
 
-// A glance at a pin (idea 1205): rest the pointer on a pinned Gmail, Calendar
-// or any other pin in the column, square or row (#1834) and, after a moment, a small card beside it
-// shows a picture of its page, its title and, for a mailbox, how many are
+// A glance at a tab (idea 1205): rest the pointer on any tab in the column,
+// a pinned square or a row (#1834), and, after a moment, a small card beside
+// it shows a picture of its page, its title and, for a mailbox, how many are
 // unread — the way Chrome's tab hover cards and Arc's previews do, without
-// going to it. Moving along the pins while one is up shows the next at once.
+// going to it. Moving along the tabs while one is up shows the next at once.
 //
 // Only what is already there is shown: a page that is loaded is pictured as
 // it is, one asleep by the picture kept for its waking, and one never opened
 // since launch by its name alone. Nothing is loaded or woken to be shown.
 //
 // The card is drawn only: clicks go through it, and it goes as the pointer
-// leaves the pin, at a click, or as Search goes to the back. Settings ›
-// Spaces › Pins › Preview pins on hover; on unless turned off.
+// leaves the tab, at a click, or as Search goes to the back. Settings ›
+// Spaces › Pins › Preview pins on hover, on unless turned off; every tab
+// with Preview every tab on hover, off unless turned on (#2057).
 
 /// What a page's title says is waiting, beyond the "(3) …" at its front
 /// that Unread reads: a mailbox's own way of saying it, "Inbox (3) – … –
@@ -48,6 +49,10 @@ enum PinPreview {
 
     private static var panel: NSPanel?
     private static weak var shownTab: Tab?
+    /// The windows the shown card, and the one waiting to be, hang from:
+    /// nil for the column's own window (anchor-less) or none at all.
+    private static weak var shownFrom: NSWindow?
+    private static weak var pendingFrom: NSWindow?
     private static var waiting: DispatchWorkItem?
     private static var leaving: DispatchWorkItem?
     private static var monitor: Any?
@@ -57,12 +62,15 @@ enum PinPreview {
 
     static var isShown: Bool { panel != nil }
 
-    /// The pointer onto a pin's square (`on`) or off it.
-    static func hover(_ on: Bool, tab: Tab, in browser: Browser) {
+    /// The pointer onto a tab's square or row (`on`) or off it. `anchor` is
+    /// the view the card hangs from when the tab is not in the column, as in
+    /// a peek list.
+    static func hover(_ on: Bool, tab: Tab, in browser: Browser, anchor: NSView? = nil) {
         waiting?.cancel()
         waiting = nil
+        pendingFrom = nil
         guard on else {
-            // A moment's grace, for the pointer going from one pin to the
+            // A moment's grace, for the pointer going from one tab to the
             // next: the card is taken by the next one, not put away first.
             let away = DispatchWorkItem { MainActor.assumeIsolated { hide() } }
             leaving = away
@@ -73,32 +81,37 @@ enum PinPreview {
         leaving?.cancel()
         leaving = nil
         let delay = panel == nil ? firstDelay : nextDelay
-        let work = DispatchWorkItem { [weak tab, weak browser] in
+        let work = DispatchWorkItem { [weak tab, weak browser, weak anchor] in
             MainActor.assumeIsolated {
                 guard let tab, let browser else { return }
-                show(tab, in: browser)
+                show(tab, in: browser, anchor: anchor)
             }
         }
         waiting = work
+        pendingFrom = anchor?.window
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     /// Why a card for `tab` would not be shown now, nil when it would.
-    static func refusal(_ tab: Tab, in browser: Browser) -> String? {
+    /// `anchor`, when given, is the place the card hangs from, in place of
+    /// the tab's own square or row.
+    static func refusal(_ tab: Tab, in browser: Browser, anchor: NSView? = nil) -> String? {
         if !browser.prefs.pinPreviews { return "off" }
-        if tab.pin == nil { return "not a pin" }
-        if browser.active === tab { return "the pin in front" }
+        // Any tab, not only a pin, with Preview every tab on hover (#2057).
+        if tab.pin == nil, !browser.prefs.tabPreviews { return "not a pin" }
+        if browser.active === tab { return "the tab in front" }
+        if browser.visibleTabIDs.contains(tab.id) { return "the tab in front" }
         if browser.editingPin == tab.id { return "being renamed" }
         if NSEvent.pressedMouseButtons != 0 { return "a button is down" }
         guard let window = browser.window, window.isVisible, window.isKeyWindow, NSApp.isActive else {
             return "window not in front"
         }
-        if SiteCardPanel.pin(for: tab.id, in: window) == nil { return "no square" }
+        if anchor == nil, SiteCardPanel.pin(for: tab.id, in: window) == nil { return "no place" }
         return nil
     }
 
-    private static func show(_ tab: Tab, in browser: Browser) {
-        let why = refusal(tab, in: browser)
+    private static func show(_ tab: Tab, in browser: Browser, anchor: NSView?) {
+        let why = refusal(tab, in: browser, anchor: anchor)
         last = ["tab": tab.id.uuidString, "shown": why == nil, "why": why ?? "",
                 "unread": glance(tab) ?? "", "picture": tab.keptPicture != nil || !tab.asleep]
         guard why == nil else { return }
@@ -107,11 +120,11 @@ enum PinPreview {
         // kept for a sleeping page, or the page as it is. A private tab's
         // page is never pictured outside it.
         asked = tab.id
-        guard !tab.shy else { return present(tab, picture: nil, in: browser) }
-        tab.preview(width: PinPreviewCard.width) { [weak tab, weak browser] image in
+        guard !tab.shy else { return present(tab, picture: nil, in: browser, anchor: anchor) }
+        tab.preview(width: PinPreviewCard.width) { [weak tab, weak browser, weak anchor] image in
             MainActor.assumeIsolated {
                 guard let tab, let browser, asked == tab.id else { return }
-                present(tab, picture: image, in: browser)
+                present(tab, picture: image, in: browser, anchor: anchor)
             }
         }
     }
@@ -119,12 +132,14 @@ enum PinPreview {
     /// The pin a picture is on its way for.
     private static var asked: UUID?
 
-    private static func present(_ tab: Tab, picture: NSImage?, in browser: Browser) {
-        // Still on it, and still nothing in the way.
-        guard refusal(tab, in: browser) == nil, let window = browser.window,
-              let square = SiteCardPanel.pin(for: tab.id, in: window) else { return }
+    private static func present(_ tab: Tab, picture: NSImage?, in browser: Browser, anchor: NSView?) {
+        // Still on it, and still nothing in the way. A weak anchor that has
+        // gone (its list closed) is a refusal too.
+        guard refusal(tab, in: browser, anchor: anchor) == nil, let window = browser.window,
+              let square = anchor ?? SiteCardPanel.pin(for: tab.id, in: window) else { return }
         hide()
         shownTab = tab
+        shownFrom = square.window
         last["pictured"] = picture != nil
 
         let card = PinPreviewCard(tab: tab, unread: glance(tab), picture: picture)
@@ -143,8 +158,9 @@ enum PinPreview {
 
         // Beside the square, on the page's side of it, its top in line with
         // the square's; kept on the screen.
-        let rect = square.window.map { _ in square.convert(square.bounds, to: nil) } ?? .zero
-        let onScreen = window.convertToScreen(rect)
+        // The anchor may sit in another window (the peek list's own panel),
+        // so it is converted through its own.
+        let onScreen = square.window.map { $0.convertToScreen(square.convert(square.bounds, to: nil)) } ?? .zero
         let pageOnRight = onScreen.midX < window.frame.midX
         var origin = NSPoint(x: pageOnRight ? onScreen.maxX + 10 : onScreen.minX - 10 - size.width,
                              y: onScreen.maxY - size.height + 4)
@@ -174,15 +190,34 @@ enum PinPreview {
                                                         queue: .main) { _ in MainActor.assumeIsolated { hide() } }
     }
 
+    /// Whether a card hanging from `from` is the one that goes with `window`.
+    static func hangs(from: NSWindow?, in window: NSWindow) -> Bool { from === window }
+
+    /// Away only the card that hangs from `window` (a peek list closing),
+    /// shown or waiting; a column row's card is left alone.
+    static func hide(ifIn window: NSWindow) {
+        if hangs(from: pendingFrom, in: window) {
+            waiting?.cancel()
+            waiting = nil
+            asked = nil
+        }
+        if hangs(from: shownFrom, in: window) { close() }
+    }
+
     static func hide() {
         waiting?.cancel()
         waiting = nil
         asked = nil
+        close()
+    }
+
+    private static func close() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         if let resign { NotificationCenter.default.removeObserver(resign) }
         resign = nil
         shownTab = nil
+        shownFrom = nil
         guard let panel else { return }
         self.panel = nil
         panel.parent?.removeChildWindow(panel)

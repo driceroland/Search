@@ -70,6 +70,10 @@ final class DownloadLifecycleTests: XCTestCase {
             browser.loot.forgetAll()
             browser.history.forget()
         }
+        // Only now, with every download stopped, do the stand-ins for the
+        // save panel go: one still running could otherwise ask for real.
+        Browser.picksForTest = nil
+        Browser.checksFolderForTest = nil
         fixture?.stop()
         try? nothingShown()
         window?.orderOut(nil)
@@ -145,7 +149,7 @@ final class DownloadLifecycleTests: XCTestCase {
         // not from nothing: the first measure after the resume already
         // counts the bytes on disk.
         var ring: Double?
-        let watching = browser.fetches.$fraction.sink { if let value = $0, ring == nil { ring = value } }
+        let watching = browser.gauge.$fraction.sink { if let value = $0, ring == nil { ring = value } }
         try await waitUntil { entry.completedBytes > 0 && ring != nil || browser.loot.kept.contains { $0.path == destination.path } }
         watching.cancel()
         XCTAssertGreaterThanOrEqual(entry.completedBytes, pausedBytes, "the row started over after the resume")
@@ -198,8 +202,10 @@ final class DownloadLifecycleTests: XCTestCase {
         Browser.checksFolderForTest = { _ in true }
         var asked = 0
         Browser.picksForTest = { name in asked += 1; return picked.appendingPathComponent(name) }
+        // The stand-ins are cleared in tearDown, after its downloads are
+        // cancelled: cleared here, a download still running when a wait
+        // timed out would reach the real save panel.
         defer {
-            Browser.checksFolderForTest = nil; Browser.picksForTest = nil
             try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: refused.path)
         }
 
@@ -255,28 +261,28 @@ final class DownloadLifecycleTests: XCTestCase {
     func testANewDownloadIsCountedOnceAndItsResumeIsNot() async throws {
         let tab = try await openFixturePage()
         // Every window shares one Fetches, so earlier tests have counted too.
-        let before = browser.fetches.started
+        let before = browser.gauge.started
         let entry = try await startDownload("/range.bin", in: tab)
-        XCTAssertEqual(browser.fetches.started, before + 1, "a new download should be counted once")
+        XCTAssertEqual(browser.gauge.started, before + 1, "a new download should be counted once")
 
         try await waitUntil { entry.completedBytes >= 64 * 1024 && entry.destination != nil }
         browser.pauseDownload(entry)
         try await waitUntil { entry.state == .paused }
         browser.resumeDownload(entry)
         try await waitUntil { entry.state == .downloading }
-        XCTAssertEqual(browser.fetches.started, before + 1, "a resume is the same download going on")
+        XCTAssertEqual(browser.gauge.started, before + 1, "a resume is the same download going on")
     }
 
     func testARetryIsNotCountedAsANewDownload() async throws {
         let tab = try await openFixturePage()
-        let before = browser.fetches.started
+        let before = browser.gauge.started
         let entry = try await startDownload("/retry.bin", in: tab)
         try await waitUntil { entry.state == .failed }
-        XCTAssertEqual(browser.fetches.started, before + 1)
+        XCTAssertEqual(browser.gauge.started, before + 1)
 
         browser.retryDownload(entry)
         try await waitUntil { entry.state == .downloading && fixture.count("/retry.bin") == 2 }
-        XCTAssertEqual(browser.fetches.started, before + 1, "a retry is the same download going on")
+        XCTAssertEqual(browser.gauge.started, before + 1, "a retry is the same download going on")
     }
 
     func testAPrivateDownloadIsCountedThoughItHasNoRow() async throws {
@@ -288,9 +294,10 @@ final class DownloadLifecycleTests: XCTestCase {
         try await waitUntil { tab.committed == fixture.url("/page") && !tab.loading }
         try await waitUntil { fixture.completed("/page") == 1 }
 
-        let before = browser.fetches.started
-        _ = try await requestDownload("/private.bin", from: tab.web)
-        XCTAssertEqual(browser.fetches.started, before + 1, "a private download puts up the ring, so it pulses too")
+        let before = browser.gauge.started
+        let started = await requestDownload("/private.bin", from: tab.web, timeout: Self.startTimeout)
+        _ = try XCTUnwrap(started, "WebKit didn't start /private.bin")
+        XCTAssertEqual(browser.gauge.started, before + 1, "a private download puts up the ring, so it pulses too")
         XCTAssertTrue(browser.fetches.entries.isEmpty)
         try await waitUntil { fixture.completed("/private.bin") == 1 && browser.downloading.isEmpty }
     }
@@ -336,7 +343,8 @@ final class DownloadLifecycleTests: XCTestCase {
         try await waitUntil { tab.committed == fixture.url("/page") && !tab.loading }
         try await waitUntil { fixture.completed("/page") == 1 }
 
-        _ = try await requestDownload("/private.bin", from: tab.web)
+        let started = await requestDownload("/private.bin", from: tab.web, timeout: Self.startTimeout)
+        _ = try XCTUnwrap(started, "WebKit didn't start /private.bin")
         XCTAssertTrue(browser.fetches.entries.isEmpty)
 
         try await waitUntil {
@@ -458,23 +466,51 @@ final class DownloadLifecycleTests: XCTestCase {
         return tab
     }
 
-    private func startDownload(_ path: String, in tab: BrowserTab) async throws -> FetchEntry {
-        let download = try await requestDownload(path, from: tab.web)
-        return try XCTUnwrap(browser.fetches.entry(for: download))
+    /// The entry is read in WebKit's callback, right after it is kept: read
+    /// after the await, a fast download on a loaded machine could already
+    /// have finished or been refused and left the list.
+    private func startDownload(
+        _ path: String,
+        in tab: BrowserTab,
+        timeout: TimeInterval = DownloadLifecycleTests.startTimeout,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws -> FetchEntry {
+        let started = await requestDownload(path, from: tab.web, timeout: timeout)
+        let (download, entry) = try XCTUnwrap(started, "WebKit didn't start \(path) within \(timeout)s", file: file, line: line)
+        return try XCTUnwrap(entry, "\(path) started but never got an entry (\(download))", file: file, line: line)
     }
 
-    private func requestDownload(_ path: String, from webView: WKWebView) async throws -> WKDownload {
+    /// Nil when WebKit hasn't answered in time: the test fails, it never hangs.
+    private func requestDownload(
+        _ path: String,
+        from webView: WKWebView,
+        timeout: TimeInterval
+    ) async -> (WKDownload, FetchEntry?)? {
         let request = URLRequest(url: fixture.url(path))
+        let once = Once()
         return await withCheckedContinuation { continuation in
             webView.startDownload(using: request) { download in
                 // WebKit requires the delegate before this callback returns.
                 // Attaching after await leaves a scheduling gap in which the
                 // destination or failure callback can be lost on a cold runner.
                 self.browser.keep(download, from: webView)
-                continuation.resume(returning: download)
+                let entry = self.browser.fetches.entry(for: download)
+                guard once.claim() else { download.cancel { _ in }; return }
+                continuation.resume(returning: (download, entry))
+            }
+            // Off the main queue: a timer waiting there changed WebKit's
+            // timing enough to lose a refused download's failure.
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                if once.claim() { continuation.resume(returning: nil) }
             }
         }
     }
+
+    // A loaded machine (the whole suite, a build alongside) can take many
+    // seconds to start WebKit's download service; hosted runners more.
+    nonisolated private static let onCI = ProcessInfo.processInfo.environment["CI"] == "true"
+    nonisolated private static let startTimeout: TimeInterval = onCI ? 60 : 30
 
     /// What a right-click offers anywhere down the panel: the question AppKit
     /// asks when the button goes down, without a menu coming up.
@@ -527,7 +563,7 @@ final class DownloadLifecycleTests: XCTestCase {
     // Hosted runners initialize WebKit services from a clean image.
     // Preserve the state assertions with a larger bounded CI deadline.
     private func waitUntil(
-        timeout: TimeInterval = ProcessInfo.processInfo.environment["CI"] == "true" ? 60 : 15,
+        timeout: TimeInterval = DownloadLifecycleTests.onCI ? 60 : 30,
         file: StaticString = #filePath,
         line: UInt = #line,
         _ condition: @MainActor () -> Bool
@@ -548,6 +584,35 @@ final class DownloadLifecycleTests: XCTestCase {
         return Int(header[header.index(after: equals)..<dash]) ?? 0
     }
 
+    /// Whichever comes first, WebKit's answer or the deadline, and only it.
+    private final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done = false
+        func claim() -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            if done { return false }
+            done = true
+            return true
+        }
+    }
+
     private enum WaitError: Error { case timedOut }
+
     private enum SnapshotError: Error { case couldNotRender, couldNotEncode }
+}
+
+/// #2118 review: a profile deleted while one of its downloads still comes in
+/// gets no downloads file back when it lands.
+@MainActor
+final class DeletedProfileDownloadsTests: XCTestCase {
+    func testADeletedProfilesListIsNeverWrittenAgain() {
+        let kept = UUID(), gone = UUID()
+        XCTAssertTrue(Loot.of(kept).persists)
+        Loot.forget(profile: gone)
+        let late = Loot.of(gone)
+        XCTAssertFalse(late.persists)
+        late.add(Keep(name: "late.zip", from: "example.com", path: "/nowhere/late.zip", date: Date(), address: nil))
+        XCTAssertTrue(Loot.of(gone) === late)
+        XCTAssertTrue(Loot.of(Profile.personalID).persists)
+    }
 }

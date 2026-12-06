@@ -213,7 +213,6 @@ in it is stale. Whoever works on Search keeps it that way, with `./ideas`
 - [ ] **Choose which space comes first** Pick the space Search opens on and lists first, instead of the original first space. *(email)*
 - [ ] **Rounded corners in full screen** An option to keep the page as a card, with its rounded corners, in full screen. *(email)*
 - [ ] **The page as a card with tabs across the top** The card around the page (Settings › Appearance) is offered only with tabs in the column; asked for with tabs across the top too. *([#712](https://github.com/driceroland/Search/issues/712))*
-- [ ] **Drag a tab to another window** Drag a tab from one window's tabs into another open window, as its menu's Move to Window does now. *([#734](https://github.com/driceroland/Search/issues/734))*
 - [ ] **Choose Left or Right under vertical tabs** Settings › Appearance › Tabs as two levels: across the top or down the side, then which side, then icons only. *([#728](https://github.com/driceroland/Search/issues/728))*
 - [ ] **Page menu items in the tab's right-click menu** Sound, keep alive and the other page settings also reachable from a tab's right-click menu, and from the icons-only column, where a click doesn't open the address field's menu. *([#728](https://github.com/driceroland/Search/issues/728))*
 - [ ] **Pinned extensions in the icons-only column** The icons-only column shows only the puzzle; pinned extensions could stand under it. *([#728](https://github.com/driceroland/Search/issues/728))*

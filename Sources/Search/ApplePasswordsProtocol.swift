@@ -597,6 +597,22 @@ enum AppleMessages {
             .sorted { $0.0 < $1.0 }.compactMap { answer[$0.1] as? [String: Any] }
     }
 
+    /// The sites an entry is kept for, as the helper says: its `sites`, or,
+    /// with none listed, its `highLevelDomain` (the registrable domain the
+    /// Passwords app files it under, which the helper sends beside them).
+    /// `sites` lists only where an account was used; an entry whose list
+    /// came back empty was dropped by every filter (`belongs`) though the
+    /// helper had answered for this very site. The domain reaches as far as
+    /// `wide` does already (a host sharing it), and no further: a box that
+    /// only might be a sign-in's still needs the host itself.
+    static func sites(of entry: [String: Any]) -> [String] {
+        let listed = entry["sites"] as? [String] ?? []
+        guard !listed.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }),
+              let domain = (entry["highLevelDomain"] as? String)?.trimmingCharacters(in: .whitespaces), !domain.isEmpty
+        else { return listed }
+        return [domain]
+    }
+
     /// Names only. The helper's marker for a site you told never to save is
     /// not an account.
     static func readLoginNames(_ answer: [String: Any]) throws -> [AppleLogin] {
@@ -605,7 +621,7 @@ enum AppleMessages {
             return entries(answer).compactMap { entry in
                 guard let user = entry["USR"] as? String, user != "Passwords not saved" else { return nil }
                 let title = (entry["title"] as? String) ?? (entry["customTitle"] as? String)
-                return AppleLogin(user: user, sites: entry["sites"] as? [String] ?? [], title: title)
+                return AppleLogin(user: user, sites: sites(of: entry), title: title)
             }
         case 3: return []
         case let status: throw ApplePasswordsError.status(status ?? -1)
@@ -620,7 +636,7 @@ enum AppleMessages {
                 guard let name = entry["USR"] as? String, name == user,
                       let password = entry["PWD"] as? String, !password.isEmpty, password != "Not Included"
                 else { continue }
-                return (name, password, entry["sites"] as? [String] ?? [])
+                return (name, password, sites(of: entry))
             }
             return nil
         case 3: return nil

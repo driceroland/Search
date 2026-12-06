@@ -104,11 +104,11 @@ BASE = f"http://127.0.0.1:{srv.server_port}"
 class Client:
     """./search-mcp, as an agent runs it."""
 
-    def __init__(self, name="claude-code", via=None):
+    def __init__(self, name="claude-code", via=None, flags=()):
         # `via`: a program that starts search-mcp as its child, standing in
-        # for claude as its parent.
+        # for claude as its parent. `flags`: more of search-mcp's own.
         self.p = subprocess.Popen(
-            ([via] if via else []) + [str(ROOT / "search-mcp"), "--world", sv.W],
+            ([via] if via else []) + [str(ROOT / "search-mcp"), "--world", sv.W, *flags],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
             # A group of its own: closed, the launcher's child goes with it.
             start_new_session=True,
@@ -183,7 +183,12 @@ def raw_connect():
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
         c.settimeout(5)
         c.connect(AGENT_SOCK)
-        c.sendall(b'{"do":"hello","client":"other"}\n')
+        try:
+            c.sendall(b'{"do":"hello","client":"other"}\n')
+        except BrokenPipeError:
+            # Turned away before it spoke, as search-mcp expects: the
+            # refusal is already there to be read.
+            pass
         data = b""
         while b"\n" not in data:
             chunk = c.recv(4096)
@@ -227,7 +232,7 @@ t = sv.T()
 def main():
     clients = []
     try:
-        sv.setup(agents=True)
+        sv.setup(agents=True, spaces=True)
         # A notification grant you gave the test site before, which the
         # agent's tab never gets (M1).
         subprocess.run(["defaults", "write", sv.SUITE, f"capture.{BASE}|notifications", "-bool", "true"])
@@ -634,8 +639,69 @@ def main():
             m.close()
             time.sleep(11)
             agents("trust", client="Claude Code", requirement=requirement)
+
+            # Remembered, but asking for a space of another profile than the
+            # window's: asked, never let straight in, and nothing moves.
+            time.sleep(11)
+            sv.cmd({"do": "profile", "action": "new", "name": "Other"}); time.sleep(0.8)
+            here = sv.cmd({"do": "profile"}).get("window")
+            q = Client("claude-code", via=launcher, flags=["--profile", "Other"]); clients.append(q)
+            n = q.send("tools/call", {"name": "list_tabs", "arguments": {}})
+            t.ok("always: a space of another profile is asked",
+                 until(lambda: agents().get("state") == "asking") and agents().get("auto") is False, agents())
+            t.ok("always: the question names that profile", "Other" in agents().get("askedFor", ""), agents())
+            agents("deny")
+            out, err = said("list_tabs", {}, q.answer(n))
+            t.ok("always: refused, it stays where it was", err and code(out) == "not_allowed"
+                 and sv.cmd({"do": "profile"}).get("window") == here, out)
+            q.close()
+
+            # "Always allow" ticked on a space that isn't there: answered as
+            # Don't Allow, and nothing is remembered.
+            time.sleep(11)
+            agents("forget")
+            r = Client("claude-code", via=launcher, flags=["--space", "Nowhere"]); clients.append(r)
+            n = r.send("tools/call", {"name": "list_tabs", "arguments": {}})
+            t.ok("always: a space that isn't there is asked", until(lambda: agents().get("state") == "asking"), agents())
+            agents("allow", simulate=True)
+            out, err = said("list_tabs", {}, r.answer(n))
+            t.ok("always: ticked on a space that isn't there, refused and nothing remembered",
+                 err and code(out) == "not_allowed" and agents().get("trusted") == [], (out, agents().get("trusted")))
+            r.close()
+            time.sleep(11)
+            agents("trust", client="Claude Code", requirement=requirement)
         finally:
             subprocess.run(["rm", "-rf", folder])
+
+        # ---- a space asked for: named in the question, gone to only once allowed;
+        # one that isn't there answered as Don't Allow, after the question
+        time.sleep(11)
+        sv.cmd({"do": "space", "action": "new", "name": "Errands"}); time.sleep(0.5)
+        sv.cmd({"do": "space", "action": "go", "index": 1}); time.sleep(1)
+        first = sv.cmd({"do": "space"}).get("current")
+        t.ok("space: the first space on screen before", first != "Errands", first)
+        s = Client("spaces", flags=["--space", "errands"]); clients.append(s)
+        n = s.send("tools/call", {"name": "open_tab", "arguments": {"url": f"{BASE}/form"}})
+        t.ok("space: the question is up", until(lambda: agents().get("state") == "asking"), agents())
+        t.ok("space: the question names the space", "Errands" in agents().get("askedFor", ""), agents())
+        t.ok("space: nothing moves while asking", sv.cmd({"do": "space"}).get("current") == first)
+        agents("allow")
+        opened, err = said("open_tab", {}, s.answer(n))
+        t.ok("space: allowed, it goes there and its tab opens there", not err and opened["url"].endswith("/form")
+             and sv.cmd({"do": "space"}).get("current") == "Errands", opened)
+        s.close()
+        t.ok("space: let go", until(lambda: agents().get("connected") is False), agents())
+        sv.cmd({"do": "space", "action": "go", "index": 1}); time.sleep(1)
+        for flags in (["--space", "Nowhere"], ["--profile", "Nobody"]):
+            time.sleep(11)
+            s = Client("spaces", flags=flags); clients.append(s)
+            n = s.send("tools/call", {"name": "list_tabs", "arguments": {}})
+            t.ok(f"space: {flags[1]} isn't there, and is still asked", until(lambda: agents().get("state") == "asking"), agents())
+            agents("allow")
+            out, err = said("list_tabs", {}, s.answer(n))
+            t.ok(f"space: {flags[1]}, allowed, is answered as Don't Allow", err and code(out) == "not_allowed"
+                 and sv.cmd({"do": "space"}).get("current") == first, out)
+            s.close()
 
         # ---- L4: search-mcp won't speak to a socket that isn't Search's
         fake_world = f"agent-fake-{os.getpid()}"

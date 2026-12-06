@@ -207,7 +207,7 @@ final class PaneStage: NSView {
             pairingFor = nil
             return
         }
-        let view = ApplePairingCard(browser: pairing.browser, apple: pairing.browser.applePasswords, pairing: pairing.pairing)
+        var view = ApplePairingCard(browser: pairing.browser, apple: pairing.browser.applePasswords, pairing: pairing.pairing)
         if pairingCard == nil {
             let host = PairingHost(rootView: FromTopLeft(content: view))
             host.sizingOptions = []
@@ -215,6 +215,7 @@ final class PaneStage: NSView {
             addSubview(host, positioned: .above, relativeTo: nil)
         }
         guard let host = pairingCard else { return }
+        view.onFrame = { [weak host] in host?.card = $0 }
         host.rootView = FromTopLeft(content: view)
         host.spot = pairing.pairing.spot
         pairingFor = pairing.pairing.tab
@@ -1267,13 +1268,15 @@ struct FromTopLeft<Content: View>: View {
 final class PairingHost: NSHostingView<FromTopLeft<ApplePairingCard>> {
     /// The sign-in box, from the page's top-left (Browser.ApplePairing.spot).
     var spot = CGRect.zero
+    /// Where the card is drawn, from the host's top-left (ApplePairingCard.onFrame).
+    var card = CGRect.zero
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let inside = convert(point, from: superview)
-        // Where ApplePairingCard puts itself: under the box, as wide as it
-        // within 240–360, about as tall as its two lines and its field.
-        let card = CGRect(x: spot.minX, y: spot.maxY + 6, width: max(240, min(360, spot.width)), height: 110)
-        return card.contains(inside) ? super.hitTest(point) : nil
+        // Only the card, where it really is: its height follows its state
+        // (the code box, a second line of words, Try again).
+        return RoundedRectangle(cornerRadius: 10, style: .continuous).path(in: card).contains(inside)
+            ? super.hitTest(point) : nil
     }
 }
 
@@ -1366,7 +1369,9 @@ private struct PairingOver: NSViewRepresentable {
     }
 
     func updateNSView(_ host: PairingHost, context: Context) {
-        host.rootView = FromTopLeft(content: card)
+        var view = card
+        view.onFrame = { [weak host] in host?.card = $0 }
+        host.rootView = FromTopLeft(content: view)
         host.spot = pairing.spot
     }
 

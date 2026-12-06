@@ -108,6 +108,59 @@ final class OneWindowRehostTests: XCTestCase {
         XCTAssertEqual(nextTurn { moves.count }, 2, "out of the window on screen and into the other, once")
     }
 
+    /// Rows on their way in (SpaceSwipe.ready): the move waits for them to
+    /// stand still rather than taking the main thread a turn later, which
+    /// stalled their glide at its start; ended by their landing.
+    func testTheMoveWaitsForTheRowsComingIn() throws {
+        let (a, b) = tuckedPair()
+        let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
+        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first)
+        b.spaceSwipe = 40
+        defer { b.spaceSwipe = 0 }
+        Browsers.rehost(b, over: a)
+        XCTAssertFalse(va.isHidden, "a's over b's until b's first frame is drawn")
+        XCTAssertEqual(nextTurn { [self] in views(wb) }, [], "not moved a turn later while the rows come")
+        Browsers.slot(of: wa)?.revealComing()
+        XCTAssertTrue(va.isHidden, "hidden as the rows set off")
+        Browsers.slot(of: wa)?.endMove()
+        XCTAssertEqual(views(wb), [ObjectIdentifier(va)], "moved once they stand still")
+        XCTAssertFalse(va.isHidden)
+    }
+
+    /// The leaving rows stay out while the leaving view still shows over the
+    /// coming one: put back in place then, they flashed in for a frame or two.
+    /// They come back once the view is hidden, or moved if that came first.
+    func testTheLeavingRowsStayOutWhileTheLeavingViewShows() throws {
+        let (a, b) = tuckedPair()
+        let wa = try XCTUnwrap(a.window)
+        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first)
+        a.spaceSwipe = -120
+        b.spaceSwipe = 40
+        defer { a.spaceSwipe = 0; b.spaceSwipe = 0 }
+        Browsers.rehost(b, over: a)
+        XCTAssertEqual(a.spaceSwipe, -120, "still out while its view shows")
+        XCTAssertFalse(va.isHidden)
+        Browsers.slot(of: wa)?.revealComing()
+        XCTAssertTrue(va.isHidden)
+        XCTAssertEqual(a.spaceSwipe, 0, "back in place once hidden")
+    }
+
+    /// The move before the reveal (a second trade, a close): the rows back in
+    /// place as the view goes to the tucked window, shown there.
+    func testTheLeavingRowsComeBackWhenTheMoveComesFirst() throws {
+        let (a, b) = tuckedPair()
+        let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
+        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first)
+        a.spaceSwipe = -120
+        b.spaceSwipe = 40
+        defer { a.spaceSwipe = 0; b.spaceSwipe = 0 }
+        Browsers.rehost(b, over: a)
+        Browsers.slot(of: wa)?.endMove()
+        XCTAssertEqual(a.spaceSwipe, 0)
+        XCTAssertEqual(views(wb), [ObjectIdentifier(va)])
+        XCTAssertFalse(va.isHidden)
+    }
+
     /// The move ended early (a second trade, a close): at once, the view
     /// shown again where it goes.
     func testEndingTheMoveMovesTheLeavingViewAtOnce() throws {
