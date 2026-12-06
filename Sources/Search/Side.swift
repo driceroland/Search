@@ -435,7 +435,7 @@ struct SideBar: View {
                 $0.modifier(EndInset(bottom: footHeight))
             }
             .padding(.bottom, CGFloat(browser.players.count) * (rowHeight + SideBar.playerGap)
-                     + (agentHere && !icons ? agentCard + SideBar.playerGap : 0)
+                     + (!icons ? agentCards : 0)
                      + (updateHere ? rowHeight + SideBar.playerGap : 0))
 
             VStack(spacing: 0) {
@@ -443,7 +443,7 @@ struct SideBar: View {
                 // A coding agent allowed in this window: its card and Stop,
                 // in the column rather than over the page (AgentBanner).
                 if agentHere, !icons {
-                    AgentStatus(browser: browser, style: .row)
+                    AgentStatus(browser: browser, style: .row, spacing: SideBar.playerGap)
                         .padding(.horizontal, 10)
                         .padding(.bottom, SideBar.playerGap)
                         .transition(.opacity)
@@ -2281,13 +2281,16 @@ struct SideBar: View {
     }
     /// Between what plays in another tab and the foot's doors.
     private static let playerGap: CGFloat = 4
-    /// The agent's card at the column's foot (AgentStatus).
-    private var agentCard: CGFloat { AgentStatus.cardHeight(row: rowHeight, auto: agents.session?.auto == true) }
+    /// The agents' cards at the column's foot (AgentStatus), each with the
+    /// gap above the next.
+    private var agentCards: CGFloat {
+        agents.shown(in: browser).reduce(0) { $0 + AgentStatus.cardHeight(row: rowHeight, auto: $1.auto) + SideBar.playerGap }
+    }
     /// "Update ready" is showing at the foot (UpdateNotice); not in the
     /// column of icons, where there is no room for its words.
     private var updateHere: Bool { !icons && UpdateNotice.shown(updater, prefs) != nil }
-    /// An agent's pill is showing in this window (AgentControl).
-    private var agentHere: Bool { agents.shownIn == ObjectIdentifier(browser) }
+    /// An agent's card is showing in this window (AgentControl).
+    private var agentHere: Bool { !agents.shown(in: browser).isEmpty }
 
     /// The row that makes another: under the last tab, or above the loose
     /// tabs with New tab position on Top, where the tab it makes goes
