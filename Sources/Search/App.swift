@@ -2113,11 +2113,7 @@ struct ContentView: View {
         guard let window, event.window === window else { return false }
         // Settings, History and the rest are tabs, and ⌃Tab goes to and
         // from them like any other.
-        return !browser.welcoming &&
-            !browser.reviewing && browser.styling == nil && !browser.bookmarksOpen &&
-            !browser.veiling && !browser.summoning && !browser.makingSpace &&
-            !browser.peekInFront && browser.editingTab == nil &&
-            browser.asking == nil && browser.offering == nil && browser.cardOffering == nil && browser.suggesting == nil
+        return browser.allowsTabSwitcher
     }
 
     /// The keys of the top row, by where they sit rather than what they type.

@@ -202,6 +202,12 @@ final class Browser: NSObject, ObservableObject {
     }
 
     let tabSwitcher = TabSwitcher()
+
+    var allowsTabSwitcher: Bool {
+        !welcoming && !reviewing && styling == nil && !bookmarksOpen && !veiling && !summoning &&
+        !makingSpace && !peekInFront && editingTab == nil && asking == nil && offering == nil &&
+        cardOffering == nil && suggesting == nil
+    }
     private(set) var tabJumps = TabJumps()
 
     /// The tab whose page is currently out in the little window. Nothing
