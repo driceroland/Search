@@ -11463,8 +11463,10 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, queryPermission name: String, forOrigin origin: WKSecurityOrigin,
                  completionHandler: @escaping (WKPermissionDecision) -> Void) {
         // An extension's own page in a tab: what was answered for the
-        // extension (#2122).
+        // extension (#2122) — "prompt" in a coding agent's tab or a private
+        // popup, where askedForCapture neither grants nor remembers.
         if Browser.extensionScheme(origin.protocol) {
+            guard tab(for: webView)?.agent != true, !(popupTab(for: webView)?.shy ?? false) else { return completionHandler(.prompt) }
             return completionHandler(Browser.extensionPermission(name, origin: origin, in: webView))
         }
         let kind: CaptureChoices.Kind? = name == "camera" ? .camera : name == "microphone" ? .microphone : nil
