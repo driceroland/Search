@@ -1520,6 +1520,16 @@ private struct SpaceButton: View {
         }
         .accessibilityLabel(space.name)
         .accessibilityAddTraits(current ? .isSelected : [])
+        // A right click on any space's button, or its dot, brings up the
+        // space menu, as it does on a Mac's other buttons with a menu: a
+        // left click only opens it on the space you're in, so on the
+        // others the right click found nothing.
+        .overlay {
+            RightClick(menu: {
+                SpaceLookPopover.anchor = NSEvent.mouseLocation
+                return SpaceMenu.menu(for: browser)
+            })
+        }
     }
 }
 
