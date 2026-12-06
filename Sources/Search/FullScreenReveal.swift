@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 /// In full screen, moving the pointer to the top of the screen brings macOS's
 /// menu bar and the bar with the window's buttons down over the window. With
@@ -18,6 +19,12 @@ import AppKit
 /// how far it is out (its revealAmount, which Chrome follows the same way),
 /// and sits beside the window's buttons, where it adds no height to what
 /// comes down (idea 934, see makeAccessory).
+///
+/// That is the bars' way by default. With Settings' No title bar in full
+/// screen on, and the window's buttons already beside the tabs, there is
+/// nothing in the bar worth bringing down: it is kept hidden, and the menu
+/// bar comes down alone, as in Chrome, with nothing moving under it
+/// (barAway).
 @MainActor
 final class FullScreenReveal: NSObject {
     private weak var window: NSWindow?
@@ -27,6 +34,9 @@ final class FullScreenReveal: NSObject {
     private var sliding = false
     private var moves: [NSObjectProtocol] = []
     private weak var watched: NSWindow?
+    /// Settings asked for while the window is in full screen: the title bar
+    /// goes, or comes back, without waiting for the pointer to go to the top.
+    private var watchPrefs: AnyCancellable?
 
     /// The accessory's own word for how far the title bar is out in full
     /// screen, 0 to 1, changed at every step of the slide. Not in AppKit's
@@ -74,6 +84,16 @@ final class FullScreenReveal: NSObject {
         watch = window.observe(\.contentLayoutRect, options: [.new]) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.measure() }
         }
+        // The two switches that decide whether the bar is there at all; the
+        // other prefs say nothing of it. Their willChange comes before the
+        // value, so the look is made on the next turn of the run loop.
+        watchPrefs = browser.prefs.$titleBarAway
+            .merge(with: browser.prefs.$lightsInFullScreen)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { self?.measure() }
+                }
+            }
     }
 
     /// Entering full screen: the accessory goes in, so there is something in
@@ -118,6 +138,7 @@ final class FullScreenReveal: NSObject {
         accessory = nil
         follow(nil)
         browser?.revealInset = 0
+        barAway()
     }
 
     override nonisolated func observeValue(forKeyPath keyPath: String?, of object: Any?,
@@ -130,6 +151,18 @@ final class FullScreenReveal: NSObject {
     /// accessories too. In full screen it lives in a window of its own.
     private var container: NSView? {
         window?.standardWindowButton(.closeButton)?.superview?.superview
+    }
+
+    /// Settings › No title bar in full screen: with the window's buttons
+    /// already beside the tabs, the bar macOS brings down for its own has
+    /// nothing left to show, and it is hidden. Nothing of it is measured
+    /// while it is away, so the tabs and the page keep their place and the
+    /// menu bar comes down alone, as in Chrome. Out of full screen the
+    /// window's own title bar is untouched.
+    private func barAway() {
+        guard let window, let bar = container else { return }
+        let away = window.styleMask.contains(.fullScreen) && browser?.titleBarAway == true
+        if bar.isHidden != away { bar.isHidden = away }
     }
 
     /// The window the title bar slides in, followed as it moves.
@@ -148,6 +181,7 @@ final class FullScreenReveal: NSObject {
 
     func measure() {
         guard let window, let browser else { return }
+        barAway()
         let full = window.styleMask.contains(.fullScreen)
         var inset: CGFloat = 0
         if full, let content = window.contentView, let bar = container, let barWindow = bar.window {

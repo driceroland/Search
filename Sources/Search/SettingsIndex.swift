@@ -143,6 +143,17 @@ enum SettingsIndex {
 
     // MARK: - rows
 
+    /// The line itself, named rather than written into the list: the one
+    /// more row written out inside it took the compiler past its limit for
+    /// the whole literal (6 Dec 2026, "unable to type-check this expression
+    /// in reasonable time"), while a name costs it nothing.
+    private static let titleBarAwayRow: SettingsItem = .init(
+        id: "window.titleBarAway", group: "window", icon: "menubar.arrow.up.rectangle",
+        title: "No title bar in full screen", detail: "Only the menu bar comes down, and the tabs keep their place",
+        more: "With the buttons already beside the tabs, the bar macOS brings down for its own has nothing to show: hidden, it leaves the menu bar to come down alone, as in Chrome, with nothing moving under it. Only with Window buttons beside the tabs in full screen on.",
+        keys: ["window.titleBarAway"], words: ["title bar", "titlebar", "toolbar", "top bar", "menu bar", "chrome", "full screen", "fullscreen", "hover", "reveal", "hide", "away", "overlay"],
+        parent: "window.lightsFullScreen", advanced: true, within: "window.column")
+
     static let items: [SettingsItem] = ([
         // General
         .init(id: "general.default", group: "browser", icon: "link.badge.plus",
@@ -290,6 +301,7 @@ enum SettingsIndex {
               title: "Window buttons beside the tabs in full screen", detail: "Close and leave full screen without the pointer going to the top",
               more: "When the window fills the screen, its three buttons stay where they are in a window, in the column's corner or before the tabs across the top. The menu bar still comes down at the top of the screen.",
               keys: ["window.lightsFullScreen"], words: ["traffic lights", "window buttons", "close", "full screen", "fullscreen", "exit full screen", "red yellow green"], advanced: true, within: "window.column"),
+        titleBarAwayRow,
         .init(id: "window.menuBarOver", group: "window", icon: "menubar.rectangle",
               title: "Menu bar over the page in full screen", detail: "The page stays still as the menu bar comes down, rather than moving down with it",
               more: "Off, the tabs, the bars and the page move down by what the menu bar brings down at the top of the screen, as in Safari and Chrome. On, it lies over them, as before 1.0.17.",
@@ -1170,6 +1182,7 @@ enum SettingsIndex {
         case "layout.cardsFullScreen": return prefs.sidebar && prefs.cards
         case "sidebar.floating": return prefs.sidebar && !prefs.cards
         case "window.squareFolded": return prefs.sidebar
+        case "window.titleBarAway": return prefs.lightsInFullScreen
         case "sidebar.icons.crossMiddle": return prefs.sidebar && (prefs.sideIcons || prefs.narrowsToIcons)
         case "address.width": return prefs.addressLine && !prefs.sidebar
         case "address.place": return prefs.addressLine && prefs.sidebar
@@ -1237,6 +1250,7 @@ enum SettingsIndex {
         case "sidebar.foldIcons", "sidebar.foldStays": return "Only with the column down a side and not hidden until the edge"
         case "layout.cardsFullScreen": return "Only with the tabs down a side and The page as a card on"
         case "sidebar.floating": return "Only with the tabs down a side and Edge to edge"
+        case "window.titleBarAway": return "Only with Window buttons beside the tabs in full screen on"
         case "icloud.erase": return "Only while Sync with iCloud is on"
         case "tabs.clickKeepsName": return "Only with the address bar always shown, titles in the column or tabs across the top, and Double click to rename off"
         case "tabs.clickRenames": return "Only with titles in the column or tabs across the top"
@@ -1575,6 +1589,9 @@ extension SettingsIndex {
         case "window.menuBarOver":
             guard let on = value as? Bool else { return false }
             prefs.menuBarOverPage = on
+        case "window.titleBarAway":
+            guard let on = value as? Bool else { return false }
+            prefs.titleBarAway = on
         case "profiles.oneWindow":
             guard let on = value as? Bool else { return false }
             prefs.profilesInOneWindow = on

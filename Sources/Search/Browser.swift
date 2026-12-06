@@ -3592,6 +3592,10 @@ final class Browser: NSObject, ObservableObject {
     var lightsAway: Bool { fullScreen && !prefs.lightsInFullScreen }
     /// The window's buttons are Search's own, in the room macOS's leave.
     var ownLights: Bool { fullScreen && prefs.lightsInFullScreen }
+    /// Settings › No title bar in full screen: with the buttons already
+    /// beside the tabs, the bar macOS brings down for its own is not wanted,
+    /// and FullScreenReveal keeps it away.
+    var titleBarAway: Bool { ownLights && prefs.titleBarAway }
     /// Native macOS always-on-top mode for this window (#1974): raises
     /// `window.level` to `.floating` so it stays above ordinary windows of
     /// other apps while remaining interactive.
@@ -3613,8 +3617,9 @@ final class Browser: NSObject, ObservableObject {
     /// FullScreenReveal). Zero when nothing is revealed.
     @Published var revealInset: CGFloat = 0
     /// How far the bars and the page move down for it: by the whole reveal,
-    /// or not at all with Settings' menu bar over the page on (#2112).
-    var revealPush: CGFloat { prefs.menuBarOverPage ? 0 : revealInset }
+    /// or not at all with Settings' menu bar over the page on (#2112), or
+    /// with the title bar kept away and nothing to move for.
+    var revealPush: CGFloat { prefs.menuBarOverPage || titleBarAway ? 0 : revealInset }
     /// The page as a card on the window's ground, the one switch for it
     /// (see CardEdge): with the tabs down the side, unless Settings › Tabs ›
     /// The page as a card is off, and never with the window filling the
