@@ -20,6 +20,34 @@ import SwiftUI
 // Browser.handOff), and is not changed by it.
 
 enum AppSites {
+    /// The site a question is kept for, or nil for none (always asked, no
+    /// box): the page on https, and the frame asking from that same site
+    /// on https too — the page itself or a frame of its own. A frame from
+    /// another site (an advertisement clicked in), an opaque frame, a page
+    /// on plain http, or a frame whose site isn't the address shown (a page
+    /// still asking while the tab goes elsewhere) never rides the page's
+    /// allowance, nor gets one of its own.
+    static func site(top: URL?, frameScheme: String?, frameHost: String?) -> String? {
+        guard let top, secure(top.scheme, top.host()),
+              let frameScheme, secure(frameScheme, frameHost),
+              let site = BlockedPopups.site(of: top),
+              let asker = BlockedPopups.site(scheme: frameScheme, host: frameHost ?? ""),
+              asker == site else { return nil }
+        return site
+    }
+
+    /// https, or this Mac itself (a page served here is as trustworthy to
+    /// the web as https).
+    private static func secure(_ scheme: String?, _ host: String?) -> Bool {
+        switch scheme?.lowercased() {
+        case "https": return true
+        case "http":
+            let host = (host ?? "").lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+            return ["localhost", "127.0.0.1", "::1"].contains(host)
+        default: return false
+        }
+    }
+
     /// Whether `site` may open the app `app` without the question.
     static func allows(_ kept: [String: Set<String>], site: String?, app: String?) -> Bool {
         guard let site, let app else { return false }
@@ -74,8 +102,9 @@ extension Browser {
 
     /// The box ticked: kept in Settings › Privacy; from a private tab, only
     /// for that tab, until it closes, and written nowhere.
-    func allowApp(_ app: String, site: String, in tab: Tab?) {
-        if let tab, tab.shy {
+    func allowApp(_ app: String, site: String, in tab: Tab?, shy: Bool) {
+        if shy {
+            guard let tab else { return }
             tab.appSites = AppSites.adding(app, for: site, to: tab.appSites)
         } else {
             prefs.appSites = AppSites.adding(app, for: site, to: prefs.appSites)

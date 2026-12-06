@@ -10801,7 +10801,11 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // page's registrable domain, and the app's bundle id. Either missing,
         // the question is asked as before, with no box.
         let page = popupTab(for: webView)
-        let site = BlockedPopups.site(of: webView.url)
+        // Private: the tab's, or a page in a store written nowhere. A private
+        // page with no tab to hold the choice is never offered the box.
+        let shy = page?.shy == true || !webView.configuration.websiteDataStore.isPersistent
+        let site = shy && page == nil ? nil
+            : AppSites.site(top: webView.url, frameScheme: source?.securityOrigin.protocol, frameHost: source?.securityOrigin.host)
         let appID = AppSites.id(of: app)
         if appAllowed(appID, site: site, in: page) {
             if Store.testing {
@@ -10835,13 +10839,13 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             let offered = site.flatMap { site in appID.map { (site, $0) } }
             if case let (site, _)? = offered {
                 alert.showsSuppressionButton = true
-                alert.suppressionButton?.title = AppSites.offer(site: site, app: name, shy: page?.shy ?? false)
+                alert.suppressionButton?.title = AppSites.offer(site: site, app: name, shy: shy)
                 alert.suppressionButton?.state = .off
             }
             Dialogs.show(alert, over: webView) { answer in
                 guard answer == .alertFirstButtonReturn else { return }
                 if case let (site, appID)? = offered, alert.suppressionButton?.state == .on {
-                    self.allowApp(appID, site: site, in: page)
+                    self.allowApp(appID, site: site, in: page, shy: shy)
                 }
                 NSWorkspace.shared.open(url)
             }
