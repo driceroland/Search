@@ -680,6 +680,9 @@ struct SideBar: View {
         .overlay(alignment: .topLeading) {
             SwipeCard(side: browser.swipeSide, browser: browser, at: spaceAt, width: width)
         }
+        // The ring that closes as a stroke goes far enough to bring it, at
+        // the edge it comes in from (#1757).
+        .overlay { CardRing(pull: browser.cardPull) }
             // The pages are the column's whole width, each with its own margin.
             .padding(.horizontal, -10)
             // The room there is, and never more: another space's rows, drawn
