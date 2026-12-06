@@ -708,6 +708,13 @@ final class Preferences: ObservableObject {
     @Published var popupSites: Set<String> {
         didSet { store.set(Array(popupSites).sorted(), forKey: "privacy.popupSites") }
     }
+    /// Sites that may open an app without asking (AppSites.swift): each a
+    /// registrable domain, with the bundle ids of the apps it may open.
+    /// Empty until you tick the box in the Open app question; Settings ›
+    /// Privacy lists them.
+    @Published var appSites: [String: Set<String>] {
+        didSet { store.set(appSites.mapValues { Array($0).sorted() }, forKey: "privacy.appSites") }
+    }
     /// Tabs nobody has looked at for half an hour give their page back and
     /// keep where they were. On unless turned off.
     @Published var sleepsTabs: Bool {
@@ -2022,6 +2029,8 @@ final class Preferences: ObservableObject {
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         popupWindows = Retired.on("tabs.popupWindows", store)
         popupSites = Set(store.stringArray(forKey: "privacy.popupSites") ?? [])
+        appSites = (store.dictionary(forKey: "privacy.appSites") as? [String: [String]])?
+            .mapValues { Set($0) }.filter { !$0.value.isEmpty } ?? [:]
         sleepsTabs = store.object(forKey: "tabs.sleep") as? Bool ?? true
         dimsSleepingTabs = store.bool(forKey: "tabs.sleep.dim")
         sleepsSelfSaving = store.bool(forKey: "tabs.sleep.selfSaving")

@@ -10797,6 +10797,20 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             if Store.testing { Browser.handedOff.append("\(scheme): no app") }
             return
         }
+        // The site and the app, for Always allow (AppSites.swift): a web
+        // page's registrable domain, and the app's bundle id. Either missing,
+        // the question is asked as before, with no box.
+        let page = popupTab(for: webView)
+        let site = BlockedPopups.site(of: webView.url)
+        let appID = AppSites.id(of: app)
+        if appAllowed(appID, site: site, in: page) {
+            if Store.testing {
+                Browser.handedOff.append("\(scheme): allowed")
+            } else {
+                NSWorkspace.shared.open(url)
+            }
+            return
+        }
         // A test run can't show the question (see Dialogs): it says it would.
         if Store.testing {
             Browser.handedOff.append("\(scheme): asked")
@@ -10816,8 +10830,19 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             alert.informativeText = "\(webView.url?.host() ?? "This page") wants to open \(name)."
             alert.addButton(withTitle: "Open")
             alert.addButton(withTitle: "Cancel")
+            // The box, only where there is a pair to keep. Unticked each
+            // time: a yes for this link is not a yes for every one after.
+            let offered = site.flatMap { site in appID.map { (site, $0) } }
+            if case let (site, _)? = offered {
+                alert.showsSuppressionButton = true
+                alert.suppressionButton?.title = AppSites.offer(site: site, app: name, shy: page?.shy ?? false)
+                alert.suppressionButton?.state = .off
+            }
             Dialogs.show(alert, over: webView) { answer in
                 guard answer == .alertFirstButtonReturn else { return }
+                if case let (site, appID)? = offered, alert.suppressionButton?.state == .on {
+                    self.allowApp(appID, site: site, in: page)
+                }
                 NSWorkspace.shared.open(url)
             }
         }, drop: {})
