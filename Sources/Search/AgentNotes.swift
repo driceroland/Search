@@ -10,7 +10,8 @@ import AppKit
 // set_note writes plain text: the note there is replaced, unless it has
 // formatting or pictures, which plain text would lose: then the words go at
 // its end. An empty note is refused, not taken as a delete; so is one longer
-// than a note holds. get_note reads, as plain text: a page's address gives
+// than a note holds. search_notes finds notes by the words in them or in
+// their address, as the Notes page's search does. get_note reads, as plain text: a page's address gives
 // both notes that show on it, its own and its site's. delete_note deletes
 // the one note there, as the sticky's delete does (kept as a mark for sync).
 
@@ -50,13 +51,7 @@ enum AgentNotes {
     /// all: the setting on, never a private window.
     private static func place(_ request: [String: Any], in browser: Browser) throws
         -> (url: URL, scope: PageNote.Scope, key: String) {
-        guard browser.prefs.stickyNotes else {
-            throw AgentRefusal(code: "notes_off", message: "Sticky Notes are off in Search",
-                               hint: "Ask the person to turn on Settings › Browsing › Use Sticky Notes.")
-        }
-        guard !browser.privateWindow else {
-            throw AgentRefusal(code: "private", message: "Notes are never kept in a private window")
-        }
+        try usable(browser)
         let given = request["url"] as? String ?? ""
         guard let place = AgentRules.notePlace(given) else {
             throw AgentRefusal(code: "refused_address", message: "A note can't go on “\(given)”",
@@ -64,6 +59,53 @@ enum AgentNotes {
                                    + "Search's own pages, files and other schemes have no notes.")
         }
         return place
+    }
+
+    /// Notes may be used here: the setting on, never a private window.
+    private static func usable(_ browser: Browser) throws {
+        guard browser.prefs.stickyNotes else {
+            throw AgentRefusal(code: "notes_off", message: "Sticky Notes are off in Search",
+                               hint: "Ask the person to turn on Settings › Browsing › Use Sticky Notes.")
+        }
+        guard !browser.privateWindow else {
+            throw AgentRefusal(code: "private", message: "Notes are never kept in a private window")
+        }
+    }
+
+    /// The most notes search_notes gives back, and the most of each one's
+    /// words: get_note gives a note whole.
+    static let mostFound = 100
+    static let shownChars = 500
+
+    /// The profile's notes that have every word asked for in their text,
+    /// title, address or key, as the Notes page's search finds them, newest
+    /// edit first. No words: all of them. Each note's words cut short past
+    /// shownChars, said so.
+    static func search(_ request: [String: Any], in browser: Browser) throws -> [String: Any] {
+        try usable(browser)
+        let words = (request["query"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        var scope: PageNote.Scope?
+        if let given = request["scope"] as? String, !given.isEmpty {
+            guard let named = PageNote.Scope(rawValue: given) else {
+                throw AgentRefusal(code: "bad_request", message: "scope is page or site")
+            }
+            scope = named
+        }
+        let most = max(1, min(request["limit"] as? Int ?? 20, mostFound))
+        let found = browser.stickyNotes.listed(matching: words, scope: scope)
+        let notes: [Any] = found.prefix(most).map { note in
+            var out = described(note) as? [String: Any] ?? [:]
+            out["scope"] = note.scope.rawValue
+            if note.text.count > shownChars {
+                out["text"] = String(note.text.prefix(shownChars))
+                out["cut"] = note.text.count
+            }
+            return out
+        }
+        var answer: [String: Any] = ["found": found.count, "notes": notes,
+                                     "profile": Profiles.shared.profile(browser.profileID).name]
+        if found.count > most { answer["more"] = "\(found.count - most) more: a larger limit, or more words" }
+        return answer
     }
 
     /// A note as an agent is given it: its words, never its pictures.

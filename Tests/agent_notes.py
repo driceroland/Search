@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""A coding agent's sticky notes (set_note, get_note, delete_note: AgentNotes.swift),
+"""A coding agent's sticky notes (set_note, get_note, search_notes, delete_note:
+AgentNotes.swift),
 in a hidden probe.
 
 Build first (`./build.sh`), then `python3 Tests/agent_notes.py [-v]`. As
@@ -16,7 +17,9 @@ own pages, an empty note and one too long refused, nothing written; a note
 with a picture keeps it, the words added at its end, and refused when
 together they'd be too long. get_note: a domain gives the site's note, a
 page's address its own and its site's, with a picture counted, never sent;
-refused while notes are off. delete_note: the one note there, a page's
+refused while notes are off. search_notes: by words in a note's text or its
+address, every word, a scope, a limit and how many more, all with no words.
+delete_note: the one note there, a page's
 leaving its site's, a note with a picture too, gone from the person's tab;
 nothing there said as deleted: false.
 """
@@ -59,7 +62,7 @@ def main():
         asked, (x, err) = first(a, url="example.com", note="hello")
         t.ok("off: the first call asks in the window", asked)
         t.ok("off: refused as notes_off", err and ac.code(x) == "notes_off" and "Sticky Notes" in x["error"]["hint"], x)
-        for verb in ("get_note", "delete_note"):
+        for verb in ("get_note", "delete_note", "search_notes"):
             x, err = a.tool(verb, url="example.com")
             t.ok(f"off: {verb} refused as notes_off", err and ac.code(x) == "notes_off", x)
         a.close(); clients.clear()
@@ -150,6 +153,26 @@ def main():
         x, err = a.tool("get_note", url=f"{sv.BASE}/two")
         t.ok("get_note: the picture counted, its words given",
              not err and x["page"]["pictures"] == 1 and x["page"]["text"] == before, x)
+
+        # ---- search_notes
+        x, err = a.tool("search_notes")
+        t.ok("search_notes with no words: every note, newest first",
+             not err and x.get("found") == 4 and x["notes"][0]["key"].endswith("/two"), x)
+        x, err = a.tool("search_notes", query="AGAIN")
+        t.ok("by a note's words, any case",
+             not err and sorted(n["text"] for n in x["notes"]) == ["for example, again", "written again\nover two lines"], x)
+        x, err = a.tool("search_notes", query="example.com")
+        t.ok("by its address", not err and [n["key"] for n in x["notes"]] == ["example.com"], x)
+        x, err = a.tool("search_notes", query="again example")
+        t.ok("every word must match", not err and [n["text"] for n in x["notes"]] == ["for example, again"], x)
+        x, err = a.tool("search_notes", query="again", scope="page")
+        t.ok("a scope", not err and [n["scope"] for n in x["notes"]] == ["page"], x)
+        x, err = a.tool("search_notes", limit=1)
+        t.ok("a limit, and how many more", not err and len(x["notes"]) == 1 and x["found"] == 4 and "3 more" in x["more"], x)
+        x, err = a.tool("search_notes", query="nothing like this")
+        t.ok("nothing found: an empty list", not err and x["found"] == 0 and x["notes"] == [], x)
+        x, err = a.tool("search_notes", scope="everywhere")
+        t.ok("a scope that isn't one is refused", err and ac.code(x) == "bad_request", x)
 
         # ---- delete_note
         x, err = a.tool("delete_note", url=f"{sv.BASE}/one")
