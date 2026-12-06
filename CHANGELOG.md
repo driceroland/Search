@@ -36,6 +36,7 @@ in [ROADMAP.md](ROADMAP.md).
 - Escape on a New Tab no longer opens a pin you closed: with every tab closed and the pins put down, it woke the pin touched last. It goes back only to a tab still open, and otherwise leaves the New Tab as it is. `swift test --filter EscapeBlankBackTests` Thanks [@AKwasTaken](https://github.com/AKwasTaken) ([#2141](https://github.com/driceroland/Search/issues/2141))
 - ⌘Return in a tab's own address, typed into in the column or across the top, opens what you typed in a new tab behind, as in ⌘L's field; ⇧⌘Return goes to it. It went there in the same tab. `swift test --filter TabEditAsideTests` Thanks [@amithvik1](https://github.com/amithvik1) ([#2142](https://github.com/driceroland/Search/issues/2142))
 - With Settings › General › When Search opens set to a New Tab page, the window the Dock icon, ⌘N or a link brings back after you closed the last one starts fresh too, as a launch does: pins, groups and named tabs stay, the others go (⇧⌘T brings them back) and a New Tab is in front. It came back with all its tabs. `swift test --filter FreshAgainTests` Thanks [@npcmail010](https://github.com/npcmail010) ([#2130](https://github.com/driceroland/Search/issues/2130))
+- With Glass on and The page as a card off, the column no longer draws a light line down its edge beside the page, which read as a white border down every dark page; the glass and the page meet without it, as beside the card. Folded out over the page, the column keeps its edge. `swift test --filter GlassColumnEdgeTests` (reported by email, idea 1829)
 
 ### Held back
 

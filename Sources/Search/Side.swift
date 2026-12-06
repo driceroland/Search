@@ -31,6 +31,16 @@ struct SideBar: View {
     /// The greys for that ground, handed down to every row, pin and door.
     private var greys: Greys { onFrame ? .frame : .white }
 
+    /// Whether the column draws its hairline down its inner edge: off the
+    /// frame, where the page meets it edge to edge, or with Home behind the
+    /// tabs. Not while it lies on the glass beside the page: there the
+    /// light hairline read as a white border down a dark page, the glass and
+    /// the page meeting plainly enough without it, as beside the card.
+    /// Folded out over the page, the column keeps it.
+    static func edgeLine(onFrame: Bool, onGlass: Bool, homeBehind: Bool, folded: Bool) -> Bool {
+        (!onFrame && !onGlass) || (homeBehind && !folded)
+    }
+
     @Namespace private var pill
     /// The live tab's glass, when it is glass (LiquidTab.swift). Kept, not
     /// watched: only its panes read it, and they watch it themselves. As a
@@ -542,7 +552,8 @@ struct SideBar: View {
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         }
         .overlay(alignment: innerEdge) {
-            if !onFrame || (browser.homeBehindChrome && !browser.folded) {
+            if Self.edgeLine(onFrame: onFrame, onGlass: browser.glassUnder,
+                             homeBehind: browser.homeBehindChrome, folded: browser.folded) {
                 Rectangle().fill(Palette.hairline).frame(width: 1)
             }
         }
