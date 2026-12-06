@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+
+- ⌘T from a page leaves the keys in the new tab's address field again with The field in the middle of the window on (since 1.0.25): the field of the page just left, made in the moment before its pane went, was put on show over the window's own, which was then refused the keys, and typing went nowhere until the field was clicked. A field over a page no longer in front no longer takes over from the one that wants the keys. `swift test --filter NewTabFieldFocusTests`, `python3 Tests/new_tab_keys_later.py`. Thanks [@bhargavdwadasi](https://github.com/bhargavdwadasi) ([#2150](https://github.com/driceroland/Search/issues/2150), [#2149](https://github.com/driceroland/Search/issues/2149))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
