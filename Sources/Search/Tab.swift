@@ -4015,8 +4015,33 @@ final class PageView: WKWebView {
     /// rounding, is given this one's bounds, as at full size. Seen at its
     /// own size, AppKit's rounding is kept: it puts a side of a split half a
     /// point wide on whole pixels.
+    /// While ⌘S slides the column away and the page grows with it, the ground
+    /// WebKit shows where it hasn't drawn the page at its new size yet, in
+    /// the page's own colour. WebKit sets the view's layer's colour itself as
+    /// the view is resized, so it is put back over WebKit's each time.
+    var ground: CGColor? {
+        didSet {
+            guard ground != oldValue else { return }
+            if oldValue == nil { webGround = layer?.backgroundColor }
+            layer?.backgroundColor = ground ?? webGround
+        }
+    }
+    private var webGround: CGColor?
+
+    override func updateLayer() {
+        super.updateLayer()
+        if let ground {
+            webGround = layer?.backgroundColor
+            layer?.backgroundColor = ground
+        }
+    }
+
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
+        if let ground, layer?.backgroundColor != ground {
+            webGround = layer?.backgroundColor
+            layer?.backgroundColor = ground
+        }
         for view in subviews where view.autoresizingMask.contains([.width, .height]) && view.frame != bounds {
             let off = [view.frame.minX - bounds.minX, view.frame.minY - bounds.minY,
                        view.frame.maxX - bounds.maxX, view.frame.maxY - bounds.maxY]

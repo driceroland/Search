@@ -524,19 +524,20 @@ final class StageView: NSView {
                                              : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         let corners: CACornerMask = cardSquareTop ? bottom : [.layerMinXMinYCorner, .layerMaxXMinYCorner,
                                                                .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        let corner = cardCorner < 0.01 ? 0 : cardCorner
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if cardShort.width < 0.25, cardShort.height < 0.25 {
             if layer.mask != nil { layer.mask = nil }
-            layer.cornerRadius = cardCorner
+            layer.cornerRadius = corner
             layer.cornerCurve = .continuous
             layer.maskedCorners = corners
-            layer.masksToBounds = cardCorner > 0
+            layer.masksToBounds = corner > 0
         } else {
             layer.cornerRadius = 0
             layer.masksToBounds = false
             let size = CGSize(width: max(0, bounds.width - cardShort.width), height: max(0, bounds.height - cardShort.height))
-            cardMask.cornerRadius = cardCorner
+            cardMask.cornerRadius = corner
             cardMask.maskedCorners = corners
             cardMask.frame = CGRect(x: 0, y: isFlipped ? 0 : bounds.height - size.height, width: size.width, height: size.height)
             if layer.mask !== cardMask { layer.mask = cardMask }
@@ -583,6 +584,12 @@ final class StageView: NSView {
             dock.removeFromSuperview()
         }
         let chosen = page !== wanted
+        if !chosen, let wanted, wanted.superview === self, wanted.alphaValue == 1, subviews.count == 1,
+           (wanted as? WKWebView)?.fullscreenState ?? .notInFullscreen == .notInFullscreen,
+           (wanted as? PageView)?.unpainted != true {
+            if wanted.frame != bounds { needsLayout = true }
+            return
+        }
         if chosen, let leaving = wanted as? WKWebView, leaving.fullscreenState != .notInFullscreen,
            subviews.contains(where: Self.isPlaceholder) {
             leftFullScreen = leaving

@@ -720,12 +720,15 @@ struct ContentView: View {
                             .padding(.horizontal, cardCorner)
                     }
                 }
-                .padding(.leading, sideOnRight ? laidFar + panelRoom : 0)
-                .padding(.trailing, sideOnRight ? 0 : laidFar + panelRoom)
-                .padding(.bottom, laidFar)
-                .padding(.leading, sideOnRight ? 0 : roomed.width)
-                .padding(.trailing, sideOnRight ? roomed.width : 0)
-                .padding(.top, roomed.height)
+                .modifier(PixelPadding(
+                    insets: EdgeInsets(
+                        top: roomed.height,
+                        leading: sideOnRight ? laidFar + panelRoom : roomed.width,
+                        bottom: laidFar,
+                        trailing: sideOnRight ? roomed.width : laidFar + panelRoom
+                    ),
+                    scale: displayScale
+                ))
                 // On whole pixels as it slides: between them, the page was
                 // drawn resampled, soft, for the length of the slide.
                 .modifier(PixelOffset(offset: CGSize(width: sideOnRight ? farGap - laidFar : chrome.width - roomed.width,
@@ -734,7 +737,10 @@ struct ContentView: View {
                 .modifier(CardEdge(on: cards && !browser.prefs.splitView && !browser.homeBehindChrome, insets: cardInsets,
                                    corner: cardCorner, scale: displayScale))
                 // The page's own view cut to the card, on the same frames.
-                .modifier(CardClip(card: cardInsets, corner: cardCorner, scale: displayScale,
+                // While following the column (`following`), the stage already tracks
+                // the card's pixel-snapped frame directly, so no mask is needed.
+                .modifier(CardClip(card: following ? EdgeInsets() : cardInsets,
+                                   corner: cardCorner, scale: displayScale,
                                    on: cards && !browser.homeBehindChrome, squareTop: rowsInCard))
 
             // An extension's side panel, on the side away from the column
@@ -934,7 +940,7 @@ struct ContentView: View {
     }
 
     /// The far gap the page is laid out to leave (see `farRoom`).
-    private var laidFar: CGFloat { farRoom ?? farGap }
+    private var laidFar: CGFloat { following ? farGap : (farRoom ?? farGap) }
 
     /// The column's width: the setting, or where its edge is while held.
     private var sideWidth: CGFloat { edges.side ?? browser.prefs.laidColumnWidth }
@@ -1026,8 +1032,13 @@ struct ContentView: View {
         rowsInCard ? .card : cards && !edgeToEdge ? .frame : .own
     }
 
-    /// The room the page is laid out to leave them, which is not animated.
-    private var roomed: CGSize { room ?? chrome }
+    /// ⌘S toggling the folded column or strip without holding the column's
+    /// edge, so the page grows or narrows in sync with the chrome.
+    private var following: Bool { browser.foldFollowing && edges.side == nil }
+
+    /// The room the page is laid out to leave them, which is not animated
+    /// except while following a toggle (`following`).
+    private var roomed: CGSize { following ? chrome : (room ?? chrome) }
 
     private var sideOnRight: Bool {
         browser.prefs.sidebar && browser.prefs.sidePosition == .right
@@ -1060,6 +1071,19 @@ struct ContentView: View {
         // over, the card closing in over it.
         let far = farGap
         let farComing = far > laidFar
+        // ⌘S bringing the column or strip back out: the page narrows with it
+        // (`roomed` and `laidFar` follow `chrome` and `farGap`), so keep the
+        // stored values in sync without scheduling a post-slide snap.
+        if following {
+            roomTicket += 1
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) {
+                room = new
+                farRoom = far
+            }
+            return
+        }
         // Given already, with the chrome itself (see `immersing`).
         if now == new, !farComing {
             roomTicket += 1

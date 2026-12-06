@@ -634,8 +634,9 @@ enum Motion {
     /// match them. Going in is damped all the way, since nothing is arriving
     /// to settle. Fold.slide moves the window's buttons on the same numbers,
     /// in Core Animation's terms.
-    static func fold(out: Bool) -> (response: Double, damping: Double) {
-        out ? (0.14, 0.86) : (0.13, 1)
+    static func fold(out: Bool, toggle: Bool = false) -> (response: Double, damping: Double) {
+        if toggle { return out ? (0.28, 0.92) : (0.26, 0.96) }
+        return out ? (0.14, 0.86) : (0.13, 1)
     }
 
     /// How long the folded column takes to slide back in, or fade, and
@@ -647,12 +648,19 @@ enum Motion {
         return slide(out: false) ?? 0.2
     }
 
-    static func folding(out: Bool) -> Animation? {
+    /// How long a full-column toggle (⌘S) takes to settle.
+    static func columnToggle(out: Bool) -> TimeInterval {
+        if reduced { return 0 }
+        if fadesColumn { return fade }
+        return slide(out: out) ?? (out ? 0.35 : 0.32)
+    }
+
+    static func folding(out: Bool, toggle: Bool = false) -> Animation? {
         if reduced { return nil }
         if let slide = slide(out: out) {
             return out ? .easeOut(duration: slide) : .easeIn(duration: slide)
         }
-        let spring = fold(out: out)
+        let spring = fold(out: out, toggle: toggle)
         return .spring(response: spring.response, dampingFraction: spring.damping)
     }
 
@@ -922,6 +930,28 @@ struct PixelOffset: GeometryEffect {
     }
 }
 
+/// Padding kept to the screen's pixels on every frame of an animation, so
+/// an animated web view isn't resized to fractional points or out of step
+/// with its pixel-snapped card border and clip.
+struct PixelPadding: ViewModifier, Animatable {
+    var insets: EdgeInsets
+    var scale: CGFloat
+
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
+        get { .init(.init(insets.top, insets.leading), .init(insets.bottom, insets.trailing)) }
+        set {
+            insets = EdgeInsets(top: newValue.first.first, leading: newValue.first.second,
+                                bottom: newValue.second.first, trailing: newValue.second.second)
+        }
+    }
+
+    func body(content: Content) -> some View {
+        func pixel(_ x: CGFloat) -> CGFloat { scale > 0 ? (x * scale).rounded() / scale : x }
+        return content.padding(EdgeInsets(top: pixel(insets.top), leading: pixel(insets.leading),
+                                          bottom: pixel(insets.bottom), trailing: pixel(insets.trailing)))
+    }
+}
+
 /// The window's page cut to its card on every frame the card moves (see
 /// StageView.clip): what the card is short of the page laid out under it,
 /// across and down, and its corners, handed on as SwiftUI works each frame
@@ -946,7 +976,8 @@ struct CardClip: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         func pixel(_ x: CGFloat) -> CGFloat { scale > 0 ? (x * scale).rounded() / scale : x }
-        let across = CGSize(width: pixel(card.leading + card.trailing), height: pixel(card.top + card.bottom))
+        let across = CGSize(width: pixel(card.leading) + pixel(card.trailing),
+                            height: pixel(card.top) + pixel(card.bottom))
         return content.background(Rider(across: on ? across : nil, corner: on ? max(0, corner) : 0,
                                         squareTop: on && squareTop))
     }

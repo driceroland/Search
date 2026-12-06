@@ -445,6 +445,11 @@ final class Browser: NSObject, ObservableObject {
     /// ⌘S on its way to folding the column: the page already has the room,
     /// the column has not moved yet (see Browser.toggleFold).
     @Published var foldingAway = false
+    /// ⌘S toggling the column or strip: the page grows or narrows smoothly
+    /// with it instead of jumping before or snapping after (see
+    /// Browser.moveColumn).
+    @Published var foldFollowing = false
+    var foldFollowTicket = 0
     /// ⌘S folding the column away on glass: the column keeps the glass it
     /// sat on until it has gone (see Browser.columnGlass, idea 1317).
     @Published var leavingOnGlass = false

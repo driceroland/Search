@@ -107,7 +107,7 @@ extension Browser {
         // had been, the window's buttons over it — and slid out again.
         if folded, peeking {
             foldTicket += 1
-            moveColumn(out: true) {
+            moveColumn(out: true, toggle: true) {
                 self.peeking = false
                 self.folded = false
             }
@@ -117,10 +117,6 @@ extension Browser {
         // again, 30 of them with 30 tabs, before the slide starts.
         if peeking { peeking = false }
         foldTicket += 1
-        // Going away, however the column or the strip moves, what a page
-        // grows into is in its own colour until WebKit has drawn it there
-        // (see cover). Called off, it shrinks back and the cover goes.
-        if !folded, !foldingAway { Browser.cover(shownPages) }
         // Pressed again before the column went: it stays.
         if foldingAway {
             foldingAway = false
@@ -129,35 +125,40 @@ extension Browser {
         }
         // On glass, the column keeps it until it has gone (columnGlass).
         if prefs.sidebar, glassy { leaveOnGlass(!folded) }
-        // Going away, the page is given the column's room first, and the
-        // column slides only once WebKit has drawn the page at that size.
-        // Given it as the slide started, the page grew while it slid, and
-        // what WebKit hadn't drawn yet came in from the far edge as a bar
-        // of the web view's own ground, black or white with the theme. Out
-        // over the far edge, where the room goes, nothing of it shows.
-        // Under Reduce Motion or Reduce animations too, where the column
-        // then goes at once: gone before the page was drawn, its place was
-        // a flat band of the page's ground until WebKit caught up (idea
-        // 1254). It now goes the moment the page is there, still in a
-        // single step. Not when it fades instead (Motion.fadesColumn),
-        // which gives the page its room at once and fades over it.
+        // Under Reduce Motion (without fade), wait for WebKit to draw at the
+        // new size before the column vanishes in one step (idea 1254).
         let pages = shownPages
-        if !folded, prefs.sidebar, !Motion.fadesColumn, !pages.isEmpty {
+        if !folded, Motion.reduced, !Motion.fadesColumn, prefs.sidebar, !pages.isEmpty {
+            Browser.cover(pages)
             let ticket = foldTicket
             foldingAway = true
             Browser.drawn(pages, within: 0.12) { [weak self] in
                 guard let self, ticket == self.foldTicket, self.foldingAway else { return }
-                self.moveColumn(out: false) {
+                self.moveColumn(out: false, toggle: true) {
                     self.foldingAway = false
                     self.folded = true
                 }
-                self.leaveOnGlass(false, after: Motion.columnAway + 0.1)
+                self.leaveOnGlass(false, after: Motion.columnToggle(out: false) + 0.1)
             }
             return
         }
         let away = !folded
-        moveColumn(out: folded) { self.folded.toggle() }
-        if away, leavingOnGlass { leaveOnGlass(false, after: Motion.columnAway + 0.1) }
+        if away, Motion.reduced || Motion.fadesColumn { Browser.cover(pages) }
+        moveColumn(out: folded, toggle: true) { self.folded.toggle() }
+        if away, leavingOnGlass { leaveOnGlass(false, after: Motion.columnToggle(out: false) + 0.1) }
+    }
+
+    private func stopFoldFollowing() {
+        foldFollowTicket += 1
+        for page in FoldCover.grounded.allObjects {
+            (page as? PageView)?.ground = nil
+            FoldCover.coming.remove(page)
+        }
+        FoldCover.grounded.removeAllObjects()
+        guard foldFollowing else { return }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { foldFollowing = false }
     }
 
     /// `change`, which brings the column out (`out`) or puts it away, on
@@ -168,9 +169,32 @@ extension Browser {
     /// only then sent off the window's edge, where it waits for the next
     /// time; coming back, it is put in its place, still clear, a turn
     /// before it fades in.
-    func moveColumn(out: Bool, _ change: @escaping () -> Void) {
+    func moveColumn(out: Bool, toggle: Bool = false, _ change: @escaping () -> Void) {
         guard prefs.sidebar, Motion.fadesColumn else {
-            withAnimation(Motion.folding(out: out)) { change() }
+            stopFoldFollowing()
+            let animation = Motion.folding(out: out, toggle: toggle && prefs.sidebar)
+            if toggle, !Motion.reduced {
+                let ticket = foldFollowTicket
+                if !out {
+                    for case let page as PageView in shownPages {
+                        FoldCover.coming.add(page)
+                        FoldCover.grounded.add(page)
+                        page.effectiveAppearance.performAsCurrentDrawingAppearance {
+                            page.ground = page.underPageBackgroundColor.cgColor
+                        }
+                    }
+                }
+                withAnimation(animation) {
+                    foldFollowing = true
+                    change()
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + Motion.columnToggle(out: out) + 0.12) { [weak self] in
+                    guard let self, ticket == self.foldFollowTicket else { return }
+                    self.stopFoldFollowing()
+                }
+                return
+            }
+            withAnimation(animation) { change() }
             return
         }
         fadeTicket += 1
@@ -811,7 +835,7 @@ struct Fold: View {
             resetPending()
             guard prefs.sidebar else { return }
             browser.peeking = false
-            browser.moveColumn(out: !hides) { browser.folded = hides }
+            browser.moveColumn(out: !hides, toggle: true) { browser.folded = hides }
         }
         // The address typed into a row is done with, and the pointer went
         // elsewhere while it was: the column goes the way it would have.
@@ -1471,6 +1495,9 @@ final class FoldCover: NSView {
     /// the stage doesn't clear their ground for it as well (see
     /// PaneStage.backPages).
     @MainActor static let coming = NSHashTable<WKWebView>.weakObjects()
+    /// Pages following the column as it folds away, wearing their own
+    /// colour as their ground (`PageView.ground`).
+    @MainActor static let grounded = NSHashTable<WKWebView>.weakObjects()
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override var isOpaque: Bool { true }
