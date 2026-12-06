@@ -30,6 +30,7 @@ struct SettingsPanel: View {
     @ObservedObject private var icloud = ICloudSync.shared
     /// The keys rows name, as Settings › Shortcuts has them now.
     @ObservedObject private var shortcuts = ShortcutStore.shared
+    @ObservedObject private var profiles = Profiles.shared
     @State private var isDefault = Links.isDefault
     /// Whether Search opens email links, and which app does now.
     @State private var mailDefault = Mail.isDefault
@@ -765,7 +766,7 @@ struct SettingsPanel: View {
             if mailDefault { return "Email links from other apps open here" }
             return mailHandler.map { "Email links from other apps go to \($0) now" } ?? item.detail
         case "downloads.folder":
-            return prefs.downloads.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+            return profiles.several ? "Each profile's folder" : shortPath(prefs.downloads)
         case "sync": return sync.on ? sync.summary : item.detail
         case "icloud":
             // Which profile goes up, with more than one (idea 1330): only
@@ -926,7 +927,11 @@ struct SettingsPanel: View {
                 if alert.runModal() == .alertFirstButtonReturn { icloud.erase() }
             }
         case "quit.confirm": Switch(on: $prefs.confirmsQuit)
-        case "downloads.folder": Pill("Change…") { chooseFolder() }
+        case "downloads.folder":
+            // With several profiles, each has its own line under the row.
+            if !profiles.several {
+                Pill("Change…") { chooseFolder(from: prefs.downloads).map { prefs.downloads = $0 } }
+            }
         case "downloads.ask": Switch(on: $prefs.asksWhereToSave)
         case "downloads.button": Switch(on: $prefs.alwaysShowsDownloads)
         case "downloads.icons": Switch(on: $prefs.downloadIcons)
@@ -1413,6 +1418,8 @@ struct SettingsPanel: View {
                 .under()
         case "contacts.fill":
             if !searched, prefs.fillsCards { SavedCardsSettings(browser: browser).under() }
+        case "downloads.folder":
+            ProfileDownloads(prefs: prefs).under()
         case "profiles":
             if !searched {
                 ProfileList(browser: browser)
@@ -1677,18 +1684,57 @@ struct SettingsPanel: View {
             Pill("Install", filled: true) { updater.install() }
         }
     }
+}
 
-    // MARK: - doing
+/// A downloads folder picked, starting in the one there is now.
+private func chooseFolder(from folder: URL) -> URL? {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.canCreateDirectories = true
+    panel.directoryURL = folder
+    panel.prompt = "Use this folder"
+    guard panel.runModal() == .OK else { return nil }
+    return panel.url
+}
 
-    private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.directoryURL = prefs.downloads
-        panel.prompt = "Use this folder"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        prefs.downloads = url
+private func shortPath(_ folder: URL) -> String {
+    folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+}
+
+/// Settings › General › Save to, once there is more than one profile: each
+/// profile's folder. Personal's is Settings' own, which the others use until
+/// given one of their own; a space's own folder still comes first.
+private struct ProfileDownloads: View {
+    @ObservedObject var prefs: Preferences
+    @ObservedObject var profiles = Profiles.shared
+
+    var body: some View {
+        if profiles.several {
+            ForEach(profiles.list) { profile in
+                let own = profile.downloads.map { URL(fileURLWithPath: $0) }
+                Rule()
+                Line(profile.name, place(of: profile, own: own)) {
+                    HStack(spacing: 6) {
+                        if own != nil {
+                            Pill("Reset") { profiles.setDownloads(profile.id, to: nil) }
+                                .help("Save to \(personal.name)'s folder again")
+                        }
+                        Pill("Change…") {
+                            guard let picked = chooseFolder(from: own ?? prefs.downloads) else { return }
+                            if profile.isPersonal { prefs.downloads = picked } else { profiles.setDownloads(profile.id, to: picked) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var personal: Profile { profiles.profile(Profile.personalID) }
+
+    private func place(of profile: Profile, own: URL?) -> String {
+        if let own { return shortPath(own) }
+        return profile.isPersonal ? shortPath(prefs.downloads) : "\(shortPath(prefs.downloads)), as \(personal.name)"
     }
 }
 

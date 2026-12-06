@@ -12295,12 +12295,15 @@ extension Browser: WKDownloadDelegate {
     }
 
     /// The folder you picked in place of one that refused, kept where the
-    /// refused one was set: the space's own, or Settings' downloads folder.
+    /// refused one was set: the space's own, the profile's, or Settings'
+    /// downloads folder.
     private func keepDownloadsFolder(_ folder: URL, for refused: URL) {
         guard folder.standardizedFileURL != refused.standardizedFileURL,
               downloadsFolder.standardizedFileURL == refused.standardizedFileURL else { return }
         if prefs.usesSpaces, space.downloads != nil {
             setSpaceDownloads(space.id, to: folder)
+        } else if Profiles.shared.profile(profileID).downloads != nil {
+            Profiles.shared.setDownloads(profileID, to: folder)
         } else {
             prefs.downloads = folder
         }

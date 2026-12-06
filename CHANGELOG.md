@@ -13,6 +13,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Added
 
+- Settings › General › Downloads › Save to has a folder for each profile once there is more than one: each profile's line shows where its downloads land, with Change… to pick another and Reset to go back to Personal's. Personal's is the folder Save to always had, and the others use it until given their own; a space's own folder still comes first. An extension's "show the downloads folder" opens the folder of the window's profile. Find a setting finds it with "profile" too. `swift test --filter SettingsIndexTests` Thanks [@devxoul](https://github.com/devxoul) ([#2116](https://github.com/driceroland/Search/pull/2116))
 - ⌥⇧-click a background tab to put it to sleep without opening it. Use the same gesture on a selected tab to put the selection to sleep. A moon briefly takes the place of the site icon after a tab goes to sleep by hand. `swift build` Thanks [@BeNDYGo](https://github.com/BeNDYGo) ([#2124](https://github.com/driceroland/Search/pull/2124))
 
 ### Fixed
