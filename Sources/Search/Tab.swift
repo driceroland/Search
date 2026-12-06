@@ -953,6 +953,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// and whether the page is kept already, for its title.
     var onBookmark: ((Tab) -> Void)?
     var isKept: ((Tab) -> Bool)?
+    /// Sticky Notes on the page's right-click menu (StickyNotesMenus.swift).
+    var noteChoices: ((Tab) -> NoteChoices?)?
+    var onNote: ((Tab, PageNote.Scope) -> Void)?
     /// "Add to Search" was pressed on the Chrome Web Store page this tab shows.
     var onStoreAdd: ((Tab) -> Void)?
     /// The middle button was let go over a link. The browser opens it in a
@@ -1368,6 +1371,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.searchName = { [weak self] in self?.searchName?() }
         web.bookmarked = { [weak self] in self.flatMap { $0.isKept?($0) } ?? false }
         web.onBookmark = { [weak self] in if let self { self.onBookmark?(self) } }
+        web.noteChoices = { [weak self] in self.flatMap { $0.noteChoices?($0) } }
+        web.onNote = { [weak self] scope in if let self { self.onNote?(self, scope) } }
         web.translating = { [weak self] in self.map { $0.translator != nil && $0.translation?.failed != true } ?? false }
         web.onTranslate = { [weak self] in self?.toggleTranslation() }
         web.onImage = { [weak self] url, copy in
@@ -3155,6 +3160,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.searchName = nil
         web.bookmarked = nil
         web.onBookmark = nil
+        web.noteChoices = nil
+        web.onNote = nil
         web.translating = nil
         web.onTranslate = nil
         web.onImage = nil
@@ -3580,6 +3587,15 @@ final class PageView: WKWebView {
             item.target = self
             menu.insertItem(item, at: at)
         }
+        // Add Note (Sticky Notes), on the page as Bookmark This Page is:
+        // after it, or after Reload.
+        if let choices = noteChoices?(), let onNote,
+           let reload = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierReload" }) {
+            var at = reload + 1
+            while at < menu.items.count,
+                  ["SearchCopyCleanLink", "SearchBookmarkPage"].contains(menu.items[at].identifier?.rawValue ?? "") { at += 1 }
+            menu.insertItem(NoteMenuItem(choices, pick: onNote), at: at)
+        }
         // Go to example.com (GoToSelection.swift): above Search with, when
         // the words selected where the right-click was are an address, or
         // have one in them. Told by the page just before this menu.
@@ -3667,6 +3683,9 @@ final class PageView: WKWebView {
     var bookmarked: (() -> Bool)?
     var onBookmark: (() -> Void)?
     @objc private func bookmarkPage(_ item: NSMenuItem) { onBookmark?() }
+    /// Sticky Notes' Add Note on the page, and what its items do.
+    var noteChoices: (() -> NoteChoices?)?
+    var onNote: ((PageNote.Scope) -> Void)?
 
     /// The words selected where the right-click was, read when the menu
     /// opens. The selection of a text field is its own, not the page's, so a

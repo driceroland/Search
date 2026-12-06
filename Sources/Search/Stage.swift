@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import WebKit
 
@@ -56,7 +57,8 @@ struct Page: View {
             // the stage was never told to take it back when it landed, and
             // the tab stayed empty. Nothing, then the page, is a change.
             if holdsPage {
-                WebStage(page: !tab.isWeb || tab.asleep || tab.floating ? nil : tab.web, corner: corner)
+                WebStage(page: !tab.isWeb || tab.asleep || tab.floating ? nil : tab.web, corner: corner,
+                         notes: browser.map { ($0, tab) })
             }
 
             if let page = tab.page, let browser {
@@ -292,6 +294,9 @@ private struct HistoryList: View {
 struct WebStage: NSViewRepresentable {
     let page: NSView?
     var corner: CGFloat = 0
+    /// The window and tab whose stickies go over the top of the page
+    /// (StickyNotesUI.swift); none where notes have no place.
+    var notes: (browser: Browser, tab: Tab)? = nil
 
     // The hosted page's previous bounds are not an ideal size for this layout.
     // Accept the offered room so a window can shrink around its browser chrome.
@@ -305,6 +310,7 @@ struct WebStage: NSViewRepresentable {
 
     func updateNSView(_ view: StageView, context: Context) {
         view.corner = corner
+        view.showNotes(notes?.browser, notes?.tab)
         view.show(page)
     }
 }
@@ -322,6 +328,97 @@ final class StageView: NSView {
     /// Now there is one fact and one rule: show `wanted`, and put that right on
     /// every layout. Nothing to fall out of step with.
     private weak var wanted: NSView?
+
+    // MARK: stickies (StickyNotesUI.swift)
+
+    /// Their host across the top, and how tall they are: the page is that
+    /// much shorter, under them.
+    private var stickyHost: StickyHost?
+    private weak var stickyBrowser: Browser?
+    private(set) weak var stickyTab: Tab?
+    private var stickySize: CGSize = .zero
+    private var stickyTurn = 0
+    /// Which are open, and the notes themselves, changing: laid out again
+    /// at once, the window shown or not.
+    private var stickyWatch: [AnyCancellable] = []
+    private(set) var band: CGFloat = 0
+    /// Each tab's band as last laid out, for Bench.
+    static var bands: [UUID: CGFloat] = [:]
+
+    /// Where the page goes: the whole stage, less the stickies' band.
+    private var pageFrame: NSRect {
+        let band = min(self.band, bounds.height)
+        return NSRect(x: 0, y: isFlipped ? band : 0, width: bounds.width, height: max(0, bounds.height - band))
+    }
+
+    /// The stickies of this tab, over this page. Nil, none.
+    func showNotes(_ browser: Browser?, _ tab: Tab?) {
+        guard let browser, let tab, browser.prefs.stickyNotes else {
+            stickyWatch = []
+            if let host = stickyHost {
+                host.removeFromSuperview()
+                stickyHost = nil
+                stickyTab = nil
+                stickyBrowser = nil
+                stickySize = .zero
+                if band != 0 { band = 0; needsLayout = true }
+            }
+            return
+        }
+        let changed = stickyTab !== tab || stickyBrowser !== browser
+        stickyBrowser = browser
+        stickyTab = tab
+        if stickyHost == nil {
+            let host = StickyHost(rootView: AnyView(EmptyView()))
+            host.sizingOptions = []
+            host.onResize = { [weak self] in self?.needsLayout = true }
+            addSubview(host)
+            stickyHost = host
+        }
+        if changed || stickyWatch.isEmpty {
+            let again = { [weak self] in
+                DispatchQueue.main.async {
+                    guard let self, self.stickyHost != nil else { return }
+                    self.needsLayout = true
+                    self.layoutSubtreeIfNeeded()
+                }
+            }
+            stickyWatch = [StickyPanes.shared.objectWillChange.sink { _ in again() },
+                           StickyPanes.shared.drafted.sink { [weak tab] id in if id == tab?.id { again() } },
+                           browser.stickyNotes.objectWillChange.sink { _ in again() },
+                           browser.prefs.objectWillChange.sink { _ in again() }]
+        }
+        if changed {
+            stickySize = .zero
+            needsLayout = true
+        }
+    }
+
+    /// The stickies laid out across the top, and the band they take.
+    private func placeSticky() {
+        guard let host = stickyHost, let browser = stickyBrowser, let tab = stickyTab else {
+            if band != 0 { band = 0 }
+            return
+        }
+        // A video filling the screen has the page elsewhere: nothing here.
+        let away = (wanted as? WKWebView).map { $0.fullscreenState != .notInFullscreen } ?? false
+        let tallest = max(StickyNote.least, (bounds.height * 0.4).rounded())
+        let tall = away || bounds.width < 1 ? 0
+            : min(StickyLayout.band(browser, tab, width: bounds.width, tallest: tallest), bounds.height * 0.5).rounded()
+        // Drawn again whenever its size or its band changes: a draft's new
+        // height is known here first (StickyLayout), not to SwiftUI.
+        if bounds.size != stickySize || tall != band {
+            stickySize = bounds.size
+            stickyTurn += 1
+            host.rootView = AnyView(StickyStack(browser: browser, tab: tab, width: bounds.width,
+                                                tallest: tallest, turn: stickyTurn))
+        }
+        if host.superview !== self { addSubview(host) }
+        band = tall
+        StageView.bands[tab.id] = band
+        host.isHidden = tall == 0
+        host.frame = NSRect(x: 0, y: isFlipped ? 0 : bounds.height - tall, width: bounds.width, height: tall)
+    }
 
     /// A page on its way out to the floating window (Browser.lift), kept
     /// here unseen under the one on show until the little window takes it,
@@ -547,6 +644,7 @@ final class StageView: NSView {
     override func layout() {
         super.layout()
         applyCard()
+        placeSticky()
         settle()
         // The glass under the window leaves the page out only while it
         // stands still (GlassPanes).
@@ -689,7 +787,8 @@ final class StageView: NSView {
         let homeHere = awayFromHere.map { $0.superview === self } ?? false
         let stale = !anyPageAway() && (!homeHere || overdue)
         var landed = false
-        for view in subviews where view !== wanted && !(docked && Self.isInspector(view)) {
+        // The stickies over the page are the stage's own, never a page.
+        for view in subviews where view !== wanted && view !== stickyHost && !(docked && Self.isInspector(view)) {
             if Self.isPlaceholder(view), stale {
                 view.removeFromSuperview()
                 continue
@@ -772,8 +871,9 @@ final class StageView: NSView {
             }
             Self.docks.removeObject(forKey: wanted)
             // Full size, which WebKit, with its inspector back, cuts down to
-            // make room for it again at the stage's size now.
-            wanted.frame = bounds
+            // make room for it again at the stage's size now. Under the
+            // stickies, when there are some.
+            wanted.frame = pageFrame
             // A web view coming back into a window sometimes keeps the last
             // picture it had — which, after a while out of one, is nothing.
             // Asking it to draw again is cheap and is what brings it back.
@@ -785,7 +885,7 @@ final class StageView: NSView {
         // side as this view changes size; setting the page's frame here would
         // cover the inspector.
         if !(docked && subviews.contains(where: Self.isInspector)) {
-            wanted.frame = bounds
+            wanted.frame = pageFrame
         }
     }
 
@@ -795,7 +895,7 @@ final class StageView: NSView {
     /// go on taking what you type in the tab in front.
     private func hold(_ view: NSView) {
         view.alphaValue = 0
-        if !(inspecting && subviews.contains(where: Self.isInspector)) { view.frame = bounds }
+        if !(inspecting && subviews.contains(where: Self.isInspector)) { view.frame = pageFrame }
         SecureInput.resign(view)
         SecureInput.scheduleRelease()
         guard Self.onCall(view) else { return }

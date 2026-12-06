@@ -6756,6 +6756,111 @@ final class Bench {
         case "split":
             splitCommand(request, browser: browser, answer)
 
+        case "notes":
+            // Sticky Notes (StickyNotes.swift): the mark's click, a note
+            // written, and what a tab's page shows of them.
+            guard let tab = (request["id"] as? String).flatMap({ id in browser.tabs.first { $0.id.uuidString.lowercased().hasPrefix(id.lowercased()) } }) ?? browser.active
+            else { answer(["error": "no tab"]); return }
+            let panes = StickyPanes.shared
+            let scope = (request["scope"] as? String).flatMap(PageNote.Scope.init(rawValue:)) ?? .page
+            switch request["action"] as? String ?? "state" {
+            case "export":
+                // File › Export Notes… without its panel, to `path` (.md or
+                // .json): what it said.
+                guard Store.testing, let path = request["path"] as? String else { answer(["error": "export needs a path, on a --test run"]); return }
+                answer(["said": browser.exportNotes(browser.profileID, to: URL(fileURLWithPath: path)),
+                        "command": Command.named("file.exportNotes") != nil])
+                return
+            case "toggle": panes.toggle(tab, in: browser)
+            case "hideall": browser.toggleAllNotes()
+            case "keyhide": if let command = Command.named("notes.hideAll") { command.run(browser) }
+            case "show": panes.show(scope, on: tab, focus: false)
+            case "close": panes.close(scope, on: tab)
+            case "set":
+                if let url = tab.address {
+                    browser.stickyNotes.set(scope, for: url, title: Browser.ownTitle(of: tab), text: request["text"] as? String ?? "")
+                }
+            case "paste":
+                // Into the open sticky's own text view, as a paste or a drop
+                // reads it: words, or a picture of [width, height] pixels.
+                func find(_ view: NSView) -> NoteTextNSView? {
+                    if let text = view as? NoteTextNSView, text.key == StickyPanes.draftKey(tab, scope) { return text }
+                    for sub in view.subviews { if let found = find(sub) { return found } }
+                    return nil
+                }
+                guard let view = NSApp.windows.lazy.compactMap({ $0.contentView.flatMap(find) }).first
+                else { answer(["error": "no sticky open"]); return }
+                let board = NSPasteboard(name: NSPasteboard.Name("bench-notes"))
+                board.clearContents()
+                if let size = request["picture"] as? [Int], size.count == 2,
+                   let context = CGContext(data: nil, width: size[0], height: size[1], bitsPerComponent: 8, bytesPerRow: 0,
+                                           space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) {
+                    context.setFillColor(CGColor(red: 0.2, green: 0.5, blue: 0.9, alpha: 1))
+                    context.fill(CGRect(x: 0, y: 0, width: size[0], height: size[1]))
+                    if let image = context.makeImage(),
+                       let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+                        board.setData(png, forType: .png)
+                    }
+                } else {
+                    board.setString(request["text"] as? String ?? "", forType: .string)
+                }
+                view.setSelectedRange(NSRange(location: view.string.utf16.count, length: 0))
+                view.take(board)
+                board.releaseGlobally()
+            case "pick":
+                // A menu's Add Note item: on this tab, or with `url`, on a
+                // page from a list (bookmarks, history, archive).
+                if let text = request["url"] as? String, let url = URL(string: text) {
+                    browser.openNote(scope, at: url)
+                } else {
+                    browser.openNote(scope, on: tab)
+                }
+            case "command":
+                // ⌥⌘K, as the menu and the command field run it.
+                Command.named("notes.toggle")?.run(browser)
+            case "list":
+                // Bookmarks › Show All Notes…, its tray button with the spaces
+                // out, or a row of it clicked (`row`, from the top).
+                if let row = request["row"] as? Int {
+                    let listed = browser.stickyNotes.listed()
+                    if listed.indices.contains(row) { browser.openListedNote(listed[row]) }
+                } else if request["spread"] as? Bool == true {
+                    if !browser.spacesSpread { browser.toggleSpacesSpread() }
+                    browser.showInSpread(.notes)
+                } else {
+                    Command.named("notes.show")?.run(browser)
+                }
+            case "draw":
+                // The tab's stickies drawn to a PNG at `path`, the window
+                // shown or not.
+                func host(_ view: NSView) -> StickyHost? {
+                    if let found = view as? StickyHost, StageView.bands[tab.id] != nil,
+                       (found.superview as? StageView)?.stickyTab === tab { return found }
+                    for sub in view.subviews { if let found = host(sub) { return found } }
+                    return nil
+                }
+                guard let path = request["path"] as? String,
+                      let found = NSApp.windows.lazy.compactMap({ $0.contentView.flatMap(host) }).first,
+                      let picture = found.bitmapImageRepForCachingDisplay(in: found.bounds)
+                else { answer(["error": "no stickies to draw"]); return }
+                found.cacheDisplay(in: found.bounds, to: picture)
+                try? picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            default: break
+            }
+            let found = tab.address.map(browser.stickyNotes.notes(for:))
+            answer(["shows": browser.notesShow(for: tab), "hidden": browser.prefs.notesHidden,
+                    "page": found?.page?.text ?? NSNull(), "site": found?.site?.text ?? NSNull(),
+                    "pagePictures": found?.page?.pictures.count ?? 0, "sitePictures": found?.site?.pictures.count ?? 0,
+                    "siteKey": found?.site?.key ?? NSNull(),
+                    "open": panes.shown(for: tab)?.scopes.map(\.rawValue) ?? [],
+                    "count": browser.stickyNotes.count,
+                    "choices": browser.noteChoices(for: tab).map { ["title": $0.title, "page": $0.page, "site": $0.site ?? ""] } ?? NSNull(),
+                    "front": browser.active?.id.uuidString ?? "", "tabs": browser.tabs.count,
+                    "listed": browser.stickyNotes.listed().map { ["scope": $0.scope.rawValue, "title": $0.title, "text": $0.text] },
+                    "listing": browser.notesListing, "frontPage": browser.active?.page?.url.absoluteString ?? NSNull(),
+                    "spreadNotes": browser.spacesSpread && !browser.spreadClosing && browser.spreadShows == .notes,
+                    "band": StageView.bands[tab.id].map { Double($0) } ?? NSNull()])
+
         case "ui":
             // Open or close the app's own panels, to reproduce what a person
             // did without a person.

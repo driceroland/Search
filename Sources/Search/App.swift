@@ -134,6 +134,12 @@ struct SearchApp: App {
                 // imports (BookmarksExport.swift).
                 Button("Export Bookmarks…") { browser.exportBookmarks() }
                     .shortcut("file.exportBookmarks")
+                // The profile's sticky notes, as Markdown or JSON
+                // (StickyNotesExport.swift).
+                if browser.prefs.stickyNotes, !browser.privateWindow {
+                    Button("Export Notes…") { browser.exportNotes() }
+                        .shortcut("file.exportNotes")
+                }
                 Divider()
                 Button("Close Tab") { browser.closeFront() }
                     .shortcut("file.closeTab")
@@ -473,6 +479,17 @@ struct SearchApp: App {
                 Button(browser.pageKept ? "Edit Bookmark\u{2026}" : "Add This Page") { browser.bookmarkCurrent() }
                     .shortcut("bookmarks.add")
                     .disabled(!(browser.active?.isWeb ?? false))
+                // Sticky Notes (StickyNotesMenus.swift): the tab in front's.
+                if browser.prefs.stickyNotes, !browser.privateWindow {
+                    NoteMenu(browser: browser, tab: browser.active)
+                    Button("Show Note") { browser.toggleNote() }
+                        .shortcut("notes.toggle")
+                        .disabled(browser.active.flatMap(browser.noteChoices(for:)) == nil)
+                    Button(browser.prefs.notesHidden ? "Show Sticky Notes" : "Hide Sticky Notes") { browser.toggleAllNotes() }
+                        .shortcut("notes.hideAll")
+                    Button("Show All Notes\u{2026}") { browser.notesListing = true }
+                        .shortcut("notes.show")
+                }
                 if browser.prefs.homeTiles {
                     // Settings › Site tiles on a new tab (HomeTiles.swift).
                     Button("Add This Page to New Tabs") { browser.active.map { browser.addTile(from: $0) } }

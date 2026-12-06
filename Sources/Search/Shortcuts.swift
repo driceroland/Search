@@ -247,6 +247,7 @@ struct Command: Identifiable {
         Command("file.import", "Bring Things Over…", .file, nil) { $0.bringingIn = "" },
         Command("file.exportSpaces", "Export Spaces…", .file, nil) { $0.exportSpaces() },
         Command("file.exportBookmarks", "Export Bookmarks…", .file, nil) { $0.exportBookmarks() },
+        Command("file.exportNotes", "Export Notes…", .file, nil) { $0.exportNotes() },
         Command("file.share", "Share…", .file, nil) { $0.share() },
         Command("file.savePage", "Save Page As…", .file, nil) { $0.savePage() },
         Command("file.exportPDF", "Export as PDF…", .file, nil) { $0.exportPDF() },
@@ -380,6 +381,10 @@ struct Command: Identifiable {
 
         Command("bookmarks.add", "Add This Page", .bookmarks, KeyCombo("b", shift: true)) { $0.bookmarkCurrent() },
         Command("bookmarks.show", "Show Bookmarks…", .bookmarks, nil) { $0.bookmarking = true },
+        // Sticky Notes: the mark in the address field's click.
+        Command("notes.toggle", "Show Note", .bookmarks, KeyCombo("k", option: true)) { $0.toggleNote() },
+        Command("notes.hideAll", "Hide or Show Sticky Notes", .bookmarks, KeyCombo("k", shift: true)) { $0.toggleAllNotes() },
+        Command("notes.show", "Show All Notes…", .bookmarks, nil) { $0.notesListing = true },
         Command("bookmarks.bar", "Show Bookmarks Bar", .bookmarks, nil) { browser in
             withAnimation(Motion.glide) { browser.prefs.bookmarksBar.toggle() }
         },

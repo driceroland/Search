@@ -1856,6 +1856,15 @@ struct TabAddressField: NSViewRepresentable {
             addressField.pasteAndGo = { [weak coordinator = context.coordinator] url in
                 coordinator?.browser.commitTabEdit(address: url)
             }
+            addressField.noteMenu = { [weak coordinator = context.coordinator] in
+                guard let browser = coordinator?.browser, let id = coordinator?.tab,
+                      let tab = browser.tabs.first(where: { $0.id == id }), let choices = browser.noteChoices(for: tab) else { return nil }
+                return (choices, { [weak browser, weak tab] scope in
+                    guard let browser, let tab else { return }
+                    browser.dismiss()
+                    browser.openNote(scope, on: tab)
+                })
+            }
             addressField.copyExpandedAddress = { [weak coordinator = context.coordinator] text, selection in
                 guard let coordinator, let id = coordinator.tab,
                       let page = coordinator.browser.tabs.first(where: { $0.id == id })?.address else { return nil }
@@ -2312,6 +2321,8 @@ struct TabMenu: View {
             }
             .disabled(!tab.isWeb || tab.address == nil)
         }
+        // Sticky Notes: wherever a page can be bookmarked (StickyNotesMenus.swift).
+        NoteMenu(browser: browser, tab: tab)
         // Settings › Site tiles on a new tab: this page as one (HomeTiles.swift).
         if browser.offersTile(tab) {
             Button("Add to New Tabs") { browser.addTile(from: tab) }

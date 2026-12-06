@@ -612,6 +612,16 @@ struct AddressField: NSViewRepresentable {
         field.pasteAndGo = { [weak coordinator = context.coordinator] url in
             coordinator?.browser.submit(address: url)
         }
+        // Over a page: its notes. In the floating field for a new tab, none.
+        field.noteMenu = { [weak coordinator = context.coordinator] in
+            guard let browser = coordinator?.browser, browser.editingInline || browser.fieldMode == .thisTab,
+                  let tab = browser.active, let choices = browser.noteChoices(for: tab) else { return nil }
+            return (choices, { [weak browser, weak tab] scope in
+                guard let browser, let tab else { return }
+                browser.dismiss()
+                browser.openNote(scope, on: tab)
+            })
+        }
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -1074,6 +1084,9 @@ class WebsiteAddressField: RoomyField {
     var canPasteAndGo: () -> Bool = { true }
     var pasteAndGoPasteboard: () -> NSPasteboard = { .general }
     var copyExpandedAddress: ((String, NSRange) -> String?)?
+    /// Sticky Notes' Add Note for the page the field stands on, and what
+    /// its items do: nil where no note can be.
+    var noteMenu: (() -> (NoteChoices, (PageNote.Scope) -> Void)?)?
 
     fileprivate lazy var addressEditor: AddressEditor = {
         // This initializer builds the text storage and layout machinery.
@@ -1108,17 +1121,24 @@ private final class AddressEditor: NSTextView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let native = super.menu(for: event)
-        guard let native, let field, field.currentEditor() === self,
-              field.pasteAndGo != nil, field.canPasteAndGo(), Self.website(on: field.pasteAndGoPasteboard()) != nil
-        else { return native }
+        guard let native, let field, field.currentEditor() === self else { return native }
+        let pastes = field.pasteAndGo != nil && field.canPasteAndGo() && Self.website(on: field.pasteAndGoPasteboard()) != nil
+        let note = field.noteMenu?()
+        guard pastes || note != nil else { return native }
 
         let menu = native.copy() as! NSMenu
-        let item = NSMenuItem(title: "Paste and Go", action: #selector(go(_:)), keyEquivalent: "")
-        item.target = self
-        if let paste = menu.items.firstIndex(where: { $0.action == #selector(NSText.paste(_:)) }) {
-            menu.insertItem(item, at: paste + 1)
-        } else {
-            menu.addItem(item)
+        if pastes {
+            let item = NSMenuItem(title: "Paste and Go", action: #selector(go(_:)), keyEquivalent: "")
+            item.target = self
+            if let paste = menu.items.firstIndex(where: { $0.action == #selector(NSText.paste(_:)) }) {
+                menu.insertItem(item, at: paste + 1)
+            } else {
+                menu.addItem(item)
+            }
+        }
+        if let note {
+            menu.addItem(.separator())
+            menu.addItem(NoteMenuItem(note.0, pick: note.1))
         }
         return menu
     }

@@ -9401,6 +9401,8 @@ final class Browser: NSObject, ObservableObject {
         tab.searchName = { [weak self] in self.map { $0.prefs.engine.name(custom: $0.prefs.customEngine) } }
         tab.onBookmark = { [weak self] tab in self?.bookmark(tab) }
         tab.isKept = { [weak self] tab in self.flatMap { browser in tab.address.map(browser.bookmarks.contains) } ?? false }
+        tab.noteChoices = { [weak self] tab in self?.noteChoices(for: tab) }
+        tab.onNote = { [weak self] tab, scope in self?.openNote(scope, on: tab) }
         tab.onSearch = { [weak self] tab, text in
             guard let self, let url = self.searchURL(for: text) else { return }
             // From a private tab, the search is private too (see open(_:foreground:atEnd:from:)).
