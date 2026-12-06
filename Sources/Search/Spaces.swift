@@ -1459,10 +1459,11 @@ private struct SpaceButton: View {
                                  : hovering ? Palette.ink.opacity(0.7) : greys.muted)
                 .opacity(dot ? 0 : current || hovering ? 1 : 0.75)
                 .scaleEffect(dot ? 0.3 : 1)
-                // A small dot in the grey the bookmarks and downloads doors
-                // rest in; the icon grows out of it as you go to the space.
+                // A small dot in its space's colour, or, for a space with
+                // none, the grey the bookmarks and downloads doors rest in
+                // (#1756); the icon grows out of it as you go to the space.
                 Circle()
-                    .fill(greys.muted)
+                    .fill(space.tint ?? greys.muted)
                     .frame(width: 4, height: 4)
                     .opacity(dot ? 1 : 0)
                     .scaleEffect(dot ? (hovering ? 1.25 : 1) : 0.3)

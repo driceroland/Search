@@ -690,7 +690,7 @@ enum SettingsIndex {
               words: ["arc", "spaces", "buttons", "icons", "switcher", "dot", "footer", "bottom"], advanced: true, within: "spaces.extras"),
         .init(id: "spaces.dots", group: "spaces", icon: "circle.grid.3x1",
               title: "Other spaces as dots", detail: "The space you're in keeps its icon",
-              more: "The others are small grey dots, in the same order. Point at one for its name; a click goes to that space.",
+              more: "The others are small dots in their colour (grey for a space without one), in the same order. Point at one for its name; a click goes to that space.",
               keys: [Preferences.spaceDotsKey],
               words: ["zen", "dots", "spaces", "buttons", "small", "compact", "footer"], parent: "spaces.buttons", advanced: true, within: "spaces.extras"),
         .init(id: "spaces.spread", group: "spaces", icon: "rectangle.split.3x1",

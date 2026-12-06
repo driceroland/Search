@@ -1441,8 +1441,8 @@ final class Preferences: ObservableObject {
         didSet { store.set(spaceButtons, forKey: Preferences.spaceButtonsKey) }
     }
     nonisolated static let spaceButtonsKey = "spaces.buttons"
-    /// With a button per space, the spaces you aren't in as small grey
-    /// dots; the one on screen keeps its icon (#1756). Off unless asked for.
+    /// With a button per space, the spaces you aren't in as small dots
+    /// in their colour; the one on screen keeps its icon (#1756). Off unless asked for.
     @Published var spaceDots: Bool {
         didSet { store.set(spaceDots, forKey: Preferences.spaceDotsKey) }
     }
