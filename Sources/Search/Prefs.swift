@@ -1460,6 +1460,14 @@ final class Preferences: ObservableObject {
         didSet { store.set(spaceDots, forKey: Preferences.spaceDotsKey) }
     }
     nonisolated static let spaceDotsKey = "spaces.dots"
+    /// The space's icon and name above the column's rows, as Arc heads its
+    /// pinned tabs with the space's name. Off unless asked for, and only with
+    /// spaces on.
+    @Published var spaceHeading: Bool {
+        didSet { store.set(spaceHeading, forKey: Preferences.spaceHeadingKey) }
+    }
+    nonisolated static let spaceHeadingKey = "spaces.heading"
+    var showsSpaceHeading: Bool { spaceHeading && usesSpaces }
     /// Whether the space buttons stand in for the dot: asked for, with spaces on.
     var showsSpaceButtons: Bool { spaceButtons && usesSpaces }
     /// A button at the column's foot that lays every space's column out
@@ -2252,6 +2260,7 @@ final class Preferences: ObservableObject {
         sendsLinksToSpaces = store.bool(forKey: SpaceRoutes.key)
         spaceButtons = store.bool(forKey: Preferences.spaceButtonsKey)
         spaceDots = store.bool(forKey: Preferences.spaceDotsKey)
+        spaceHeading = store.bool(forKey: Preferences.spaceHeadingKey)
         spreadDoor = store.bool(forKey: Preferences.spreadDoorKey)
         spreadPages = store.bool(forKey: Preferences.spreadPagesKey)
         spaceRoutes = (store.array(forKey: SpaceRoutes.rulesKey) ?? []).compactMap(SpaceRoute.init(plist:))
