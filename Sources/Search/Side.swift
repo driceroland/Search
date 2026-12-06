@@ -794,6 +794,11 @@ struct SideBar: View {
                             // over them, not under.
                             .zIndex(carriedPin ? 1 : 0)
                     }
+                    // The space's name over its rows, fixed like the pins
+                    // while they scroll. Not in the column of icons.
+                    if prefs.showsSpaceHeading, !icons {
+                        SpaceHeading(space: browser.spaces[index], size: prefs.sideTitle)
+                    }
                     // The bookmarks bar, with it in the column: the same in
                     // every space, so it stays put while the rows under it
                     // scroll, and while a swipe brings another space in.
@@ -1000,6 +1005,9 @@ struct SideBar: View {
                     }
                 }
                 .padding(.bottom, 10)
+            }
+            if prefs.showsSpaceHeading, !icons, let named = browser.spaces.first(where: { $0.id == space }) {
+                SpaceHeading(space: named, size: prefs.sideTitle)
             }
             if showsMarks {
                 SideBookmarks(browser: browser, prefs: prefs, bookmarks: browser.bookmarks, compact: icons, room: width - 20,
@@ -3159,6 +3167,35 @@ struct KeepLine: View {
         .onAppear { if Store.testing, !inMap { KeepLine.drawn += 1 } }
         .onDisappear { if Store.testing, !inMap { KeepLine.drawn -= 1 } }
         .animation(Motion.quick, value: hovering)
+    }
+}
+
+/// The space's icon and name above the column's rows, as Arc heads its
+/// pinned tabs with the space's name (Settings › Spaces & Pins › Advanced ›
+/// Space name above the tabs). One quiet line: the icon in the space's
+/// colour, the name in the muted ink, and nothing to press.
+struct SpaceHeading: View {
+    static let height: CGFloat = 28
+    let space: Space
+    let size: CGFloat
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: space.symbol)
+                .font(.system(size: size - 1, weight: .medium))
+                .foregroundStyle(space.tint ?? Palette.muted)
+                .frame(width: 16)
+            Text(space.name)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: SpaceHeading.height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(space.name)
     }
 }
 

@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Settings › Spaces & Pins › Advanced › More for spaces › Space name above the tabs, off unless turned on: the space's icon, in its colour, and its name stand in one quiet line under the pinned squares, as Arc heads its pinned tabs with the space's name. It stays put while the rows under it scroll, and is not drawn in the column of icons.
+
 ### Held back
 
 Not in this version, kept on main for a later one:
