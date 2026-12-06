@@ -1534,6 +1534,12 @@ final class Preferences: ObservableObject {
     @Published var stickyNotes: Bool {
         didSet { store.set(stickyNotes, forKey: "notes.on") }
     }
+    /// Bookmarks › Hide Sticky Notes (⇧⌘K): every sticky and every mark
+    /// out of sight in every window, the notes and which were open kept,
+    /// until shown again, a relaunch included.
+    @Published var notesHidden: Bool {
+        didSet { store.set(notesHidden, forKey: "notes.hidden") }
+    }
     /// Bookmark This Tab in a tab's right-click menu, and Bookmark This Page
     /// in the page's, beside ⇧⌘B. Off unless asked for.
     @Published var bookmarksFromMenu: Bool {
@@ -2270,6 +2276,7 @@ final class Preferences: ObservableObject {
         bookmarksNewTabOnly = store.bool(forKey: "bookmarks.newTabOnly")
         bookmarksFromMenu = store.bool(forKey: "bookmarks.fromMenu")
         stickyNotes = store.bool(forKey: "notes.on")
+        notesHidden = store.bool(forKey: "notes.hidden")
         goToSelection = store.object(forKey: "menu.goToSelection") as? Bool ?? true
         alwaysShowsDownloads = store.bool(forKey: "downloads.button")
         downloadIcons = store.bool(forKey: "downloads.icons")

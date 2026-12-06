@@ -103,6 +103,33 @@ try:
     kept = json.load(open(out / "notes.json"))
     t.ok("export: JSON when the name ends in .json", kept["format"] == "search-notes" and len(kept["notes"]) >= 1, kept)
     shutil.rmtree(out, ignore_errors=True)
+
+    # Hide Sticky Notes (⇧⌘K): every sticky and mark out of sight, which
+    # were open kept; shown again by the same key, ⌥⌘K or opening a note.
+    c = sv.page("three"); time.sleep(0.8)
+    notes(c, "set", text="hide me")
+    notes(c, "show", scope="page"); time.sleep(0.8)
+    open_band = notes(c)["band"] or 0
+    t.ok("hide: a sticky open first", open_band > 0 and notes(c)["hidden"] is False, notes(c))
+    notes(c, "keyhide"); time.sleep(0.8)
+    st = notes(c)
+    t.ok("⇧⌘K: hidden, the page has its full height", st["hidden"] is True and (st["band"] or 0) == 0, st)
+    t.ok("…which were open is kept", st["open"] == ["page"], st)
+    t.ok("…the note itself kept", st["page"] == "hide me", st)
+    t.ok("…Add Note is still offered", st["choices"] is not None, st)
+    sv.quit(); sv.launch()
+    c2 = notes(None)["front"]
+    t.ok("still hidden after a relaunch", notes(c2)["hidden"] is True, notes(c2))
+    c = sv.page("three"); time.sleep(0.8)
+    notes(c, "keyhide"); time.sleep(0.8)
+    t.ok("⇧⌘K again: shown", notes(c)["hidden"] is False, notes(c))
+    notes(c, "hideall"); time.sleep(0.5)
+    notes(c, "command"); time.sleep(0.8)
+    st = notes(c)
+    t.ok("⌥⌘K while hidden: shown, this page's sticky open", st["hidden"] is False and "page" in st["open"] and (st["band"] or 0) > 0, st)
+    notes(c, "hideall"); time.sleep(0.5)
+    notes(c, "pick", scope="site"); time.sleep(0.8)
+    t.ok("Add Note while hidden: shown again", notes(c)["hidden"] is False, notes(c))
 finally:
     sv.finish()
     t.done()

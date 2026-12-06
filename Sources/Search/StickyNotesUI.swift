@@ -200,7 +200,7 @@ struct NoteSign: View {
     }
 
     var body: some View {
-        if browser.notesShow(for: tab), tab.page == nil, let url = tab.address, StickyNotes.pageKey(for: url) != nil {
+        if browser.notesShow(for: tab), !prefs.notesHidden, tab.page == nil, let url = tab.address, StickyNotes.pageKey(for: url) != nil {
             let found = notes.notes(for: url)
             let has = found.page != nil || found.site != nil
             let open = panes.isOpen(tab)
@@ -257,7 +257,7 @@ enum StickyLayout {
     /// The stickies on this tab's page now, at this width, all of them
     /// together no taller than `tallest`.
     static func stickies(_ browser: Browser, _ tab: Tab, width: CGFloat, tallest: CGFloat) -> [Sticky] {
-        guard browser.notesShow(for: tab), tab.page == nil, let url = tab.address,
+        guard browser.notesShow(for: tab), !browser.prefs.notesHidden, tab.page == nil, let url = tab.address,
               let opened = StickyPanes.shared.shown(for: tab) else { return [] }
         let each = max(StickyNote.least, tallest / CGFloat(max(1, opened.scopes.count)))
         return opened.scopes.map { scope in

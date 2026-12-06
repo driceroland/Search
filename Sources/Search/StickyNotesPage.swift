@@ -39,6 +39,7 @@ extension Browser {
     func openListedNote(_ note: PageNote, newTab: Bool = false) {
         guard let url = Browser.address(of: note) else { return }
         if spacesSpread { closeSpacesSpread() }
+        prefs.notesHidden = false
         if newTab {
             let tab = open(url, foreground: true)
             withAnimation(Motion.quick) { StickyPanes.shared.show(note.scope, on: tab, focus: false) }

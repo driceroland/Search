@@ -6772,6 +6772,8 @@ final class Bench {
                         "command": Command.named("file.exportNotes") != nil])
                 return
             case "toggle": panes.toggle(tab, in: browser)
+            case "hideall": browser.toggleAllNotes()
+            case "keyhide": if let command = Command.named("notes.hideAll") { command.run(browser) }
             case "show": panes.show(scope, on: tab, focus: false)
             case "close": panes.close(scope, on: tab)
             case "set":
@@ -6846,7 +6848,7 @@ final class Bench {
             default: break
             }
             let found = tab.address.map(browser.stickyNotes.notes(for:))
-            answer(["shows": browser.notesShow(for: tab),
+            answer(["shows": browser.notesShow(for: tab), "hidden": browser.prefs.notesHidden,
                     "page": found?.page?.text ?? NSNull(), "site": found?.site?.text ?? NSNull(),
                     "pagePictures": found?.page?.pictures.count ?? 0, "sitePictures": found?.site?.pictures.count ?? 0,
                     "siteKey": found?.site?.key ?? NSNull(),

@@ -383,6 +383,7 @@ struct Command: Identifiable {
         Command("bookmarks.show", "Show Bookmarks…", .bookmarks, nil) { $0.bookmarking = true },
         // Sticky Notes: the mark in the address field's click.
         Command("notes.toggle", "Show Note", .bookmarks, KeyCombo("k", option: true)) { $0.toggleNote() },
+        Command("notes.hideAll", "Hide or Show Sticky Notes", .bookmarks, KeyCombo("k", shift: true)) { $0.toggleAllNotes() },
         Command("notes.show", "Show All Notes…", .bookmarks, nil) { $0.notesListing = true },
         Command("bookmarks.bar", "Show Bookmarks Bar", .bookmarks, nil) { browser in
             withAnimation(Motion.glide) { browser.prefs.bookmarksBar.toggle() }

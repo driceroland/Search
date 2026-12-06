@@ -38,6 +38,7 @@ extension Browser {
     /// sticky is where you are looking.
     func openNote(_ scope: PageNote.Scope, on tab: Tab) {
         guard noteChoices(for: tab) != nil else { return }
+        prefs.notesHidden = false
         if active !== tab { select(tab) }
         withAnimation(Motion.quick) { StickyPanes.shared.show(scope, on: tab) }
     }
@@ -49,6 +50,7 @@ extension Browser {
         if let tab = tabs.first(where: { $0.page == nil && $0.address.flatMap(StickyNotes.pageKey) == key }) {
             return openNote(scope, on: tab)
         }
+        prefs.notesHidden = false
         let tab = open(url, foreground: true)
         withAnimation(Motion.quick) { StickyPanes.shared.show(scope, on: tab) }
     }
@@ -57,7 +59,27 @@ extension Browser {
     /// in the address field does.
     func toggleNote() {
         guard let tab = active, noteChoices(for: tab) != nil else { return }
+        if prefs.notesHidden {
+            // Hidden: ⌥⌘K brings them back with this tab's open.
+            prefs.notesHidden = false
+            if !StickyPanes.shared.isOpen(tab) { withAnimation(Motion.quick) { StickyPanes.shared.toggle(tab, in: self) } }
+            return
+        }
         withAnimation(Motion.quick) { StickyPanes.shared.toggle(tab, in: self) }
+    }
+
+    /// ⇧⌘K, Bookmarks › Hide Sticky Notes and Show Sticky Notes: every
+    /// sticky and mark in every window, out of sight or back. Which were
+    /// open stays as it was, so showing brings back the same ones.
+    func toggleAllNotes() {
+        guard prefs.stickyNotes, !privateWindow else { return }
+        let hide = !prefs.notesHidden
+        if hide, let window, window.firstResponder is NoteTextNSView {
+            // The caret goes back to the page, not into a sticky out of sight.
+            window.makeFirstResponder(active?.built ?? window.contentView)
+        }
+        withAnimation(Motion.quick) { prefs.notesHidden = hide }
+        announce(hide ? "Sticky notes hidden. \u{21E7}\u{2318}K shows them again." : "Sticky notes shown")
     }
 }
 

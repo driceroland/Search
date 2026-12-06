@@ -303,6 +303,11 @@ no notes either. search-mcp exposes no bookmarks, so no notes tools there;
 Bench's `notes` has `export`. What's New: a 1.0.27 switch for Use Sticky
 Notes; CHANGELOG: one Added line.)*
 
+*(Added after step 7: Bookmarks › Hide Sticky Notes / Show Sticky Notes,
+⇧⌘K (`notes.hideAll`), `notes.hidden` in Preferences. Hides every sticky
+and mark in every window, keeps which were open, lasts across a relaunch;
+⌥⌘K, Add Note or a row in the Notes list shows them again.)*
+
 ## 9. Other touch points
 
 - **WhatsNew.swift**: an entry for the release.

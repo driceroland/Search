@@ -1051,7 +1051,7 @@ enum SettingsIndex {
               keys: ["panel.sites"], words: ["side panel", "claude", "chatgpt"], kind: .note, findOnly: true),
         .init(id: "notes.on", group: "notes", icon: "note.text",
               title: "Use Sticky Notes", detail: "Leave a note or a reminder on a page, or on a whole site",
-              more: "A tiny sticky note in the address field marks a page with a note; click it to read or write one. A site's note is on every page of that site, www and other subdomains included. Never shown or made in a private window or tab. Each profile keeps its own notes, and clearing history leaves them. With sync on, your Personal notes and their pictures go to your other Macs too. File › Export Notes… saves them all as Markdown. Not for usernames or passwords: those belong in Passwords.",
+              more: "A tiny sticky note in the address field marks a page with a note; click it to read or write one. A site's note is on every page of that site, www and other subdomains included. Never shown or made in a private window or tab. Each profile keeps its own notes, and clearing history leaves them. With sync on, your Personal notes and their pictures go to your other Macs too. File › Export Notes… saves them all as Markdown. Bookmarks › Hide Sticky Notes (⇧⌘K) puts every sticky and mark out of sight until you show them again. Not for usernames or passwords: those belong in Passwords.",
               keys: ["notes.on"],
               words: ["sticky", "sticky note", "note", "notes", "reminder", "memo", "annotate", "annotation", "comment", "post-it"],
               advanced: true),

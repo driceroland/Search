@@ -485,6 +485,8 @@ struct SearchApp: App {
                     Button("Show Note") { browser.toggleNote() }
                         .shortcut("notes.toggle")
                         .disabled(browser.active.flatMap(browser.noteChoices(for:)) == nil)
+                    Button(browser.prefs.notesHidden ? "Show Sticky Notes" : "Hide Sticky Notes") { browser.toggleAllNotes() }
+                        .shortcut("notes.hideAll")
                     Button("Show All Notes\u{2026}") { browser.notesListing = true }
                         .shortcut("notes.show")
                 }
