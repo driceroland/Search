@@ -551,3 +551,19 @@ final class DownloadLifecycleTests: XCTestCase {
     private enum WaitError: Error { case timedOut }
     private enum SnapshotError: Error { case couldNotRender, couldNotEncode }
 }
+
+/// #2118 review: a profile deleted while one of its downloads still comes in
+/// gets no downloads file back when it lands.
+@MainActor
+final class DeletedProfileDownloadsTests: XCTestCase {
+    func testADeletedProfilesListIsNeverWrittenAgain() {
+        let kept = UUID(), gone = UUID()
+        XCTAssertTrue(Loot.of(kept).persists)
+        Loot.forget(profile: gone)
+        let late = Loot.of(gone)
+        XCTAssertFalse(late.persists)
+        late.add(Keep(name: "late.zip", from: "example.com", path: "/nowhere/late.zip", date: Date(), address: nil))
+        XCTAssertTrue(Loot.of(gone) === late)
+        XCTAssertTrue(Loot.of(Profile.personalID).persists)
+    }
+}

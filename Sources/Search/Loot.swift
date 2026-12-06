@@ -65,15 +65,21 @@ extension Shared {
 final class Loot: ObservableObject {
     @Published private(set) var kept: [Keep] = []
     private let file: URL
+    /// Written to disk: not the list of a profile deleted this run, which a
+    /// download of its still finishing would otherwise bring back.
+    let persists: Bool
 
-    init(file: URL) {
+    init(file: URL, persists: Bool = true) {
         self.file = file
-        load()
+        self.persists = persists
+        if persists { load() }
     }
 
     // MARK: - each profile's
 
     private static var made: [UUID: Loot] = [:]
+    /// Profiles deleted this run (ids are never used again).
+    private static var gone: Set<UUID> = []
 
     /// downloads.json for Personal, one of its own for each other profile,
     /// as history is (see Profiles.history).
@@ -83,13 +89,14 @@ final class Loot: ObservableObject {
 
     static func of(_ profile: UUID) -> Loot {
         if let loot = made[profile] { return loot }
-        let loot = Loot(file: file(of: profile))
+        let loot = Loot(file: file(of: profile), persists: !gone.contains(profile))
         made[profile] = loot
         return loot
     }
 
     /// A profile deleted: its list's file gone, opened this run or not.
     static func forget(profile: UUID) {
+        gone.insert(profile)
         made.removeValue(forKey: profile)
         Disk.remove(file(of: profile))
     }
@@ -145,6 +152,7 @@ final class Loot: ObservableObject {
     }
 
     private func save() {
+        guard persists else { return }
         let snapshot = kept
         // One after another, the newest last (see Disk).
         Disk.write(file) { try? JSONEncoder().encode(snapshot) }
