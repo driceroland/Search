@@ -305,6 +305,27 @@ enum WhatsNew {
 
     /// Newest first. A release fills in its counts, settings and lines.
     static let releases: [Release] = [
+        Release(version: "1.0.26", changes: 8, fixes: 16,
+                settings: ["spaces.dots", "tabs.sleep.dimWaitingPins"],
+                lines: [
+                    "Downloads are each profile's own, with a Save to folder for each profile.",
+                    "⌥⇧-click a tab in the background to put it to sleep without opening it.",
+                    "Drag a space's button along its row to put the spaces in another order.",
+                    "Always allow a meeting site to open its app, on the Open app question.",
+                    "A ring shows how far a swipe has to go for a new space.",
+                ],
+                highlights: [
+                    Highlight(symbol: "checkmark.shield", title: "No more quitting on macOS 15",
+                              text: "Opening, changing or closing tabs no longer quits Search on macOS 15."),
+                    Highlight(symbol: "arrow.down.circle", title: "Downloads by profile",
+                              text: "Each profile has its own Downloads list and its own Save to folder."),
+                    Highlight(symbol: "circle.grid.2x1", title: "Spaces as dots",
+                              text: "Other spaces as small dots at the column's foot, and a space's button dragged to reorder."),
+                    Highlight(symbol: "moon.zzz", title: "Sleep a tab unopened",
+                              text: "⌥⇧-click a tab in the background to put it to sleep."),
+                    Highlight(symbol: "puzzlepiece.extension", title: "Extensions keep up",
+                              text: "Switching spaces with many pins no longer hangs, and iCloud.com keeps you signed in with Hide My Email."),
+                ]),
         Release(version: "1.0.25", changes: 44, fixes: 85,
                 settings: ["window.menuBarOver", "window.lightsFullScreen", "sidebar.floating", "tabs.preview",
                            "keys.tabLinks", "swipe.taps", "keys.escapeStops", "tabs.newEveryTime", "tabs.newPrivate",
@@ -535,6 +556,31 @@ enum WhatsNew {
 
     /// Newest first.
     static let notes: [Notes] = [
+        Notes(
+            version: "1.0.26", date: "6 December 2026",
+            headline: "No more quitting on macOS 15, and your fixes.",
+            new: [
+                "Downloads are each profile's own, with a Save to folder for each profile.",
+                "⌥⇧-click a tab in the background to put it to sleep without opening it.",
+                "Always allow a meeting site to open its app, on the Open app question.",
+                "A space's button dragged along its row puts the spaces in another order.",
+                "Other spaces as dots and pins not opened since launch dimmed, each off until you turn it on.",
+            ],
+            better: [
+                "A ring shows how far a swipe in the column has to go for a new space.",
+                "A new space's card brings in its parts one after another.",
+            ],
+            fixed: [
+                "Search quitting on macOS 15 as tabs opened, changed or had their address typed in, or as the last tab closed.",
+                "Switching spaces hanging with an extension installed and many tabs or pins.",
+                "Syncing through a folder stalling the window after a change.",
+                "iCloud.com signing you out with a Hide My Email extension installed.",
+                "An extension asking for the microphone or camera again at every open.",
+                "Pinned extensions out of sight with the column as icons, and the Liquid Glass tab's rim.",
+                "⌘Return in a tab's own address, and Escape on a New Tab opening a pin you closed.",
+                "A light line down the column's edge beside dark pages.",
+            ]
+        ),
         Notes(
             version: "1.0.25", date: "5 December 2026",
             headline: "Full screen that zooms in and out, a narrower column, calls marked on their tabs, and your fixes.",

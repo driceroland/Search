@@ -34,11 +34,15 @@ struct Toolbar: View {
     static let inCard: CGFloat = 2 * (Metrics.strip / 2 - Metrics.cardGap)
     /// The address field: a tab's height, as it is in the column.
     private static let field: CGFloat = 28
+    /// The site card under the line's right end, where its button is: the
+    /// bar above the page is nearly the window's width, as the row across
+    /// the top is (#1967, #2137).
+    static let cardAtEnd = true
 
     var body: some View {
         HStack(spacing: 8) {
             if prefs.helmDoors > 0 { Helm(browser: browser) }
-            AddressLine(browser: browser, height: Toolbar.field)
+            AddressLine(browser: browser, height: Toolbar.field, cardAtEnd: Toolbar.cardAtEnd)
                 // Its suggestions hang over the page below.
                 .zIndex(1)
             ExtensionSlot(browser: browser, edge: .bottom, puzzle: !prefs.hidesExtensionsDoor)

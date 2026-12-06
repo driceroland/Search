@@ -18,6 +18,12 @@ final class SiteCardPlacementTests: XCTestCase {
         XCTAssertFalse(above)
     }
 
+    /// The bar above the page is as wide as the row across the top: its
+    /// card goes under the button's end too (#2137).
+    func testTheBarAboveThePageLinesUpAtTheEndToo() {
+        XCTAssertTrue(Toolbar.cardAtEnd)
+    }
+
     func testElsewhereItStaysAtTheStart() {
         let (origin, above) = SiteCardPanel.placement(card, under: bar, on: nil)
         XCTAssertEqual(origin.x, bar.minX - 12)

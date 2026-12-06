@@ -3139,7 +3139,10 @@ final class Browser: NSObject, ObservableObject {
         return tab.pin == nil || (tab.listed && prefs.showsPinRows)
     }
 
-    func commitTabEdit(address: URL? = nil) {
+    /// `aside`: ⌘Return, as in ⌘L's field: the place opens in a new tab and
+    /// the tab being edited keeps its page, behind unless `front` (⇧⌘Return)
+    /// (#2142).
+    func commitTabEdit(address: URL? = nil, aside: Bool = false, front: Bool = false) {
         guard let id = editingTab, let tab = tabs.first(where: { $0.id == id }) else { return }
         if renamingTab {
             guard address == nil else { return }
@@ -3158,7 +3161,13 @@ final class Browser: NSObject, ObservableObject {
             return
         }
         if address == nil, let picked = tabPicked, tabOffers.indices.contains(picked) {
-            takeTabOffer(tabOffers[picked])
+            let offer = tabOffers[picked]
+            if aside, offer.tab == nil, !offer.kind.isCommand {
+                cancelTabEdit()
+                open(offer.url, foreground: front, from: tab, mayWait: true)
+                return
+            }
+            takeTabOffer(offer)
             return
         }
         guard let url = address ?? destination(for: tabDraft) else {
@@ -3169,6 +3178,11 @@ final class Browser: NSObject, ObservableObject {
         editingTab = nil
         tabOffers = []
         tabPicked = nil
+        if aside {
+            tabDraft = ""
+            open(url, foreground: front, from: tab, mayWait: true)
+            return
+        }
         tab.go(to: url)
     }
 
@@ -5867,6 +5881,15 @@ final class Browser: NSObject, ObservableObject {
     /// loading on, once nothing else wanted it: the page in front stops, as
     /// the ✕ in place of reload does (#1950; idea 1636). A page done loading
     /// keeps Escape for itself.
+    /// Where Escape on a new tab never sent anywhere goes back to: the tab
+    /// touched last, of those still open. Not a pin holding no page: put
+    /// down with ⌘W, or not opened since launch, it is closed as far as you
+    /// can tell, and Escape woke it (#2141). Nil keeps the new tab.
+    static func escapeBack(from blank: Tab, among tabs: [Tab]) -> Tab? {
+        tabs.filter { $0.id != blank.id && !($0.pin != nil && $0.asleep) }
+            .max { $0.touched < $1.touched }
+    }
+
     func escapeStops() -> Bool {
         guard prefs.escapeStopsLoading, let tab = active, tab.isWeb, tab.loading else { return false }
         tab.stop()
@@ -6571,6 +6594,17 @@ final class Browser: NSObject, ObservableObject {
         let behind = loose.filter { !onScreen.contains($0.id) }
         let going = prefs.clearKeepsFront && !behind.isEmpty ? behind : loose
         closingTogether { batch in clear(going, batch: batch) }
+    }
+
+    /// The window brought back by the Dock icon, ⌘N or a link after the
+    /// last one was closed, with Settings › General › When Search opens on
+    /// a New Tab page: fresh, as a launch leaves it. Pins, groups and named
+    /// tabs stay; the others go together, so one ⇧⌘T brings them back,
+    /// and a New Tab is in front (#2130).
+    func startFreshAgain() {
+        let going = tabs.filter { $0.pin == nil && $0.name == nil && !$0.bench && group(of: $0) == nil }
+        if !going.isEmpty { closingTogether { batch in clear(going, batch: batch) } }
+        if active?.isBlank != true { newTab() }
     }
 
     /// Tabs closed as one act: remembered together, so
