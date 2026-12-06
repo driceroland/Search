@@ -327,6 +327,10 @@ struct SideBookmarks: View {
     @ObservedObject var prefs: Preferences
     let bookmarks: Bookmarks
     var compact = false
+    /// With the column of icons opened over the page (Preferences.iconsOpened):
+    /// each mark's name in the room beside it. The marks keep their lines and
+    /// their heights, so opening the names moves nothing down the column.
+    var names = false
     /// The width the column has for it, inside its margins: how many tiles
     /// go across with icons only.
     var room: CGFloat = 0
@@ -407,7 +411,7 @@ struct SideBookmarks: View {
         let open = SideBookmarks.open(bookmarks, compact: compact)
         let lines = SideBookmarks.lines(bookmarks.roots, tiles: tiles, room: room, row: prefs.sideRow, open: open)
         VStack(spacing: 0) {
-            VStack(alignment: compact ? .center : .leading, spacing: SideBookmarks.gap) {
+            VStack(alignment: compact && !names ? .center : .leading, spacing: SideBookmarks.gap) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     Group {
                         if tiles, let first = line.nodes.first, !first.isFolder {
@@ -420,7 +424,7 @@ struct SideBookmarks: View {
                         } else {
                             ForEach(line.nodes) { node in
                                 Row(browser: browser, prefs: prefs, bookmarks: bookmarks, node: node, compact: compact,
-                                    tree: open != nil, isOpen: open?.contains(node.id) == true)
+                                    tree: open != nil, isOpen: open?.contains(node.id) == true, named: names)
                             }
                         }
                     }
@@ -452,6 +456,8 @@ struct SideBookmarks: View {
         /// A folder folds open in place: not with the column icons only.
         var tree = false
         var isOpen = false
+        /// Its name beside its mark (the icons opened over the page).
+        var named = false
         @State private var hovering = false
 
         private var url: URL? { node.url.flatMap(URL.init(string:)) }
@@ -459,7 +465,19 @@ struct SideBookmarks: View {
 
         var body: some View {
             Group {
-                if compact {
+                if compact, named {
+                    HStack(spacing: 8) {
+                        mark.frame(width: Metrics.iconTile, height: Metrics.iconTile)
+                        Text(title)
+                            .font(.system(size: prefs.sideTitle))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.trailing, 10)
+                    .frame(height: Metrics.iconTile)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else if compact {
                     mark.frame(width: Metrics.iconTile, height: Metrics.iconTile)
                 } else if tile {
                     mark.frame(width: prefs.sideRow, height: prefs.sideRow)
@@ -511,7 +529,7 @@ struct SideBookmarks: View {
             }
             .onHover { hovering = $0 }
             .contextMenu { BookmarkActions(browser: browser, bookmarks: bookmarks, node: node) }
-            .help(compact ? title : tile ? BookmarksBar.Item.tip(node, iconsOnly: true) : (node.url ?? node.title))
+            .help(compact && !named ? title : tile ? BookmarksBar.Item.tip(node, iconsOnly: true) : (node.url ?? node.title))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
             .accessibilityAddTraits(node.isFolder ? .isButton : .isLink)

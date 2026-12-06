@@ -14,7 +14,9 @@ and those rows were laid out again at every width it passed through: with
 three spaces the main thread missed every other frame (frames 20 ms apart
 at 120 Hz against 8 with one space, 1.0.15's pace). They are left out
 while the width glides, and made again once it rests (Browser.columnTurning). Checked: the display's frames come
-one frame apart (95th percentile), every press.
+one frame apart (95th percentile), every press, where a frame is the one
+the display keeps at rest (frameMs): 8.3 ms on a ProMotion at 120, 16.7
+on an Air or in low power.
 """
 import json
 import os
@@ -50,8 +52,8 @@ try:
     time.sleep(3)
     sv.cmd({"do": "foldframes", "times": 2, "slides": True})  # staged, warmed up
     a = sv.cmd({"do": "foldframes", "times": 10, "slides": True})
-    frame = 1000 / (a["hz"] or 60)
     presses = a["presses"]
+    frame = statistics.median(p["frameMs"] for p in presses) or 1000 / (a["hz"] or 60)
     t.ok("staged off every screen", a["frame"][0] <= -10000, a["frame"])
     t.ok("⌘S turned the column, never folded it", not any(p["folded"] for p in presses))
     p95 = statistics.median(p["tickP95"] for p in presses)
