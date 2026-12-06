@@ -188,6 +188,9 @@ final class Sync: ObservableObject {
     private var pending: DispatchWorkItem?
     private var watchers: [String: DispatchSourceFileSystemObject] = [:]
     private var running = false
+    /// Turned on, off or to another folder: a pass still under way when it
+    /// changes writes nothing and changes nothing here.
+    private var generation = 0
 
     private init() {}
 
@@ -257,6 +260,7 @@ final class Sync: ObservableObject {
     }
 
     private func stop() {
+        generation += 1
         bag.removeAll()
         timer?.invalidate()
         timer = nil
@@ -308,23 +312,40 @@ final class Sync: ObservableObject {
         running = true
         let prefs = Shared.prefs
         let profiles = Profiles.shared.list.map(\.id)
+        let started = generation
         Task { @MainActor [weak self] in
             guard let self else { return }
             defer { self.running = false }
             var seen = Set<String>()
             seen.formUnion(await self.run(scope: "app", in: root, current: { SyncSettings.items(prefs, agreed: $0) }, apply: { live in
                 SyncSettings.apply(live, to: prefs)
-            }, always: true))
-            for id in profiles {
+            }, always: true, live: { [weak self] in
+                Sync.carriesOn(started: started, now: self?.generation, profile: nil, profiles: [])
+            }))
+            for id in profiles where self.generation == started {
                 // A profile removed while the pass waited is left alone.
                 guard let profile = Profiles.shared.list.first(where: { $0.id == id }) else { continue }
                 seen.formUnion(await self.run(scope: Sync.scope(id), in: root,
                                               current: { Sync.items(of: id, base: $0) },
-                                              apply: { Sync.apply($0, to: profile) }))
+                                              apply: { Sync.apply($0, to: profile) },
+                                              live: { [weak self] in
+                    Sync.carriesOn(started: started, now: self?.generation, profile: id, profiles: Profiles.shared.list.map(\.id))
+                }))
             }
+            guard self.generation == started else { return }
             self.others = seen.sorted()
             if self.problem == nil { self.lastSynced = Date() }
         }
+    }
+
+    /// Whether a pass carries on after waiting on the disk: not once sync was
+    /// turned off, on again or to another folder (`now` moved on from
+    /// `started`), nor for a profile deleted meanwhile, whose spaces, pins
+    /// and bookmarks it would bring back.
+    nonisolated static func carriesOn(started: Int, now: Int?, profile: UUID?, profiles: [UUID]) -> Bool {
+        guard now == started else { return false }
+        guard let profile else { return true }
+        return profiles.contains(profile)
     }
 
     /// What a scope's pass reads before it merges, read off the main thread.
@@ -377,7 +398,8 @@ final class Sync: ObservableObject {
     /// settings, whose `current` may stand in what was agreed for what this
     /// Mac shows (SyncSettings.defaultChanged); applying writes only what differs.
     private func run(scope: String, in root: URL, current: ([String: String]) -> [String: String],
-                     apply: ([String: String]) -> Void, always: Bool = false) async -> [String] {
+                     apply: ([String: String]) -> Void, always: Bool = false,
+                     live: () -> Bool) async -> [String] {
         let folder = root.appendingPathComponent(scope, isDirectory: true)
         let stateURL = Sync.stateFile(scope)
         let device = self.device
@@ -385,6 +407,7 @@ final class Sync: ObservableObject {
         let got = await Task.detached(priority: .utility) {
             Sync.read(folder: folder, state: stateURL, own: own, scope: scope, device: device)
         }.value
+        guard live() else { return [] }
         guard got.made else {
             problem = "Search can\u{2019}t write in that folder"
             return []
@@ -406,6 +429,7 @@ final class Sync: ObservableObject {
         let newFile = got.written?.items != merged || got.written?.name != name
         let changed = merged != base
         guard changed || newFile else { return got.names }
+        let started = generation
         await Task.detached(priority: .utility) {
             if changed, let data = try? JSONEncoder().encode(merged) {
                 try? FileManager.default.createDirectory(at: stateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -416,6 +440,13 @@ final class Sync: ObservableObject {
                 if let data = SyncMerge.encode(file) { try? data.write(to: own, options: .atomic) }
             }
         }.value
+        // Turned off or moved while writing: what was just written goes, as
+        // Turn Off took it away (a new pass waits for `running`).
+        if generation != started {
+            if changed { try? FileManager.default.removeItem(at: stateURL) }
+            if newFile { try? FileManager.default.removeItem(at: own) }
+            return []
+        }
         return got.names
     }
 
