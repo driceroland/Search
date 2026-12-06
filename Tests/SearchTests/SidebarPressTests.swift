@@ -306,15 +306,22 @@ final class SidebarPressTests: XCTestCase {
         }
     }
 
-    func testStripPillStillSelectsOnClick() async throws {
+    func testStripPillSelectsOnPressWithoutEditingOnRelease() async throws {
         let browser = makeBrowser()
         browser.prefs.sidebar = false
         let second = browser.tabs[1]
         let window = makeStripWindow(browser)
         try await settle()
+        XCTAssertNotEqual(browser.activeID, second.id)
+        try await send(.leftMouseDown, at: pillPoint(1), in: window)
+        XCTAssertEqual(browser.activeID, second.id, "The tab must come forward while the button is held, not on the release")
+        XCTAssertNil(browser.editingTab)
+        try await send(.leftMouseUp, at: pillPoint(1), in: window)
+        XCTAssertNil(browser.editingTab, "Releasing the press that picked the tab must not open its address")
+        // A fresh click on the tab you are on still opens its address.
         try await send(.leftMouseDown, at: pillPoint(1), in: window)
         try await send(.leftMouseUp, at: pillPoint(1), in: window)
-        XCTAssertEqual(browser.activeID, second.id, "Watching the press for the pill to give must leave its click alone")
+        XCTAssertEqual(browser.editingTab, second.id)
     }
 
     func testStripPillPressThenDragStillReorders() async throws {
