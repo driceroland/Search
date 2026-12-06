@@ -122,8 +122,13 @@ struct SideBar: View {
     private var stripUp: Bool { strip && prefs.doorsUp }
     /// The foot's doors one above the other, and the margin under them.
     private var stackedDoors: CGFloat {
-        CGFloat(SideFoot.doors(prefs, browser.fetches, hanging: browser.downloadsHanging, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces)) * 28 + 8
+        let counted = CGFloat(SideFoot.doors(prefs, browser.fetches, hanging: browser.downloadsHanging, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces)) * 28 + 8
+        // With pinned extensions stacked over the puzzle (#2117), what
+        // the foot measures is the more.
+        return max(counted, prefs.toolbar ? 0 : stackedFoot)
     }
+    /// The stacked foot's height as drawn, with icons only (foot).
+    @State private var stackedFoot: CGFloat = 0
     /// With icons only, the band the stacked lights take: gone in full
     /// screen, with them, unless Search draws them there (idea 1679).
     private var lightsBand: CGFloat { browser.lightsAway ? 8 : Metrics.iconLights }
@@ -908,7 +913,7 @@ struct SideBar: View {
                     .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
                     // The live tab as a pane of Liquid Glass, held to the
                     // room (LiquidTab.swift). Nothing unless it is on.
-                    .liveLens(browser, motion: lens)
+                    .liveLens(browser, motion: lens, spills: .horizontal)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
                         room.height = $0
                         refit()
@@ -1380,7 +1385,7 @@ struct SideBar: View {
             }
         } }
         .coordinateSpace(name: "pins")
-        .liveLens(browser, motion: pinLens)
+        .liveLens(browser, motion: pinLens, spills: [.horizontal, .vertical])
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("column")) }) { [frames] in frames.grid = $0 }
     }
 
@@ -2182,6 +2187,9 @@ struct SideBar: View {
     /// One small door at the bottom: the settings.
     private var foot: some View {
         SideFoot(browser: browser, prefs: prefs, fetches: browser.fetches, vertical: icons, live: doorsFoot, width: width)
+            // One above the other, as tall as it is drawn: the pinned
+            // extensions among them aren't counted (stackedDoors).
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if icons { stackedFoot = $0 } }
     }
 
 }
@@ -2195,8 +2203,8 @@ private struct SideFoot: View {
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject var fetches: Fetches
-    /// The column of icons: one above the other, centred, no pinned
-    /// extensions (their list is still the puzzle's).
+    /// The column of icons: one above the other, centred, the pinned
+    /// extensions too, above the puzzle (#2117).
     var vertical = false
     /// Up in the lights' row, right of back, forward and reload, laid out
     /// to its far end: `width` is then what that row has left.
@@ -2213,7 +2221,7 @@ private struct SideFoot: View {
                 // An agent connected in this window: a click on it is Stop.
                 AgentStatus(browser: browser, style: .icon)
                 FetchDoor(browser: browser, fetches: fetches, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
-                if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: 0, puzzle: !prefs.hidesExtensionsDoor, live: live) }
+                if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, puzzle: !prefs.hidesExtensionsDoor, live: live, vertical: true) }
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
                 SpaceButtons(browser: browser, vertical: true)
                 if browser.showsSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser) }

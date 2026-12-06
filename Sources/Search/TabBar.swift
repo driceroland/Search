@@ -203,7 +203,7 @@ struct TabBar: View {
                                 .frame(height: TabBar.band)
                                 // The live tab as a pane of Liquid Glass, held
                                 // to the run (LiquidTab.swift).
-                                .liveLens(browser, motion: lens)
+                                .liveLens(browser, motion: lens, spills: .vertical)
                                 .onAppear {
                                     revealedSpace = browser.spaceID
                                     reveal(reader, in: geo.size.width)

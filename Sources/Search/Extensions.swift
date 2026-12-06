@@ -2834,17 +2834,23 @@ struct ExtensionSlot: View {
     /// column draws its row of doors twice, up top and at the foot, and
     /// hides the one not in use (see FetchDoor.live).
     var live = true
+    /// One above the other, in the column of icons, the puzzle last: the
+    /// pinned ones stay in sight there too (#2117).
+    var vertical = false
 
     var body: some View {
         if #available(macOS 15.4, *) {
-            ExtensionButtons(browser: browser, extensions: .shared, edge: edge, room: room, puzzle: puzzle, live: live)
+            ExtensionButtons(browser: browser, extensions: .shared, edge: edge, room: room, puzzle: puzzle, live: live,
+                             vertical: vertical)
         }
     }
 
     static let step: CGFloat = 26 + 2
 
-    static func cells(_ count: Int) -> [CGRect] {
-        (0..<count).map { CGRect(x: CGFloat($0) * step, y: 0, width: 26, height: 26) }
+    static func cells(_ count: Int, vertical: Bool = false) -> [CGRect] {
+        (0..<count).map {
+            CGRect(x: vertical ? 0 : CGFloat($0) * step, y: vertical ? CGFloat($0) * step : 0, width: 26, height: 26)
+        }
     }
 }
 
@@ -2940,13 +2946,16 @@ private struct ExtensionButtons: View {
     var room: Int?
     var puzzle = true
     var live = true
+    var vertical = false
 
     var body: some View {
         if !extensions.installed.isEmpty {
-            HStack(spacing: 2) {
+            let stack = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
+            stack {
                 let pinned = Array(extensions.pinnedButtons.prefix(room ?? .max))
                 if !pinned.isEmpty {
-                    PinnedExtensions(browser: browser, extensions: extensions, buttons: pinned, cells: ExtensionSlot.cells(pinned.count))
+                    PinnedExtensions(browser: browser, extensions: extensions, buttons: pinned,
+                                     cells: ExtensionSlot.cells(pinned.count, vertical: vertical))
                 }
                 let key = Extensions.menuKey(browser)
                 Door(icon: "puzzlepiece.extension", on: PuzzleList.open(owner: extensions.menuOwner, key: key, live: live),
@@ -2964,7 +2973,7 @@ private struct ExtensionButtons: View {
                 // Hidden, it stays as a point to hang the list and popups
                 // from: an extension's own key still opens them.
                 .opacity(puzzle ? 1 : 0)
-                .frame(width: puzzle ? nil : 0)
+                .frame(width: puzzle || vertical ? nil : 0, height: puzzle || !vertical ? nil : 0)
                 .allowsHitTesting(puzzle)
             }
         }
