@@ -36,7 +36,6 @@ in it is stale. Whoever works on Search keeps it that way, with `./ideas`
   is fixed, it ships, and only then is it credited in CHANGELOG.md.
 
 ## Being built now
-
 - [ ] **Window stutters between screens** Dragging the window from one screen to another stutters. Needs a trace recorded on two screens. *(X)*
 - [ ] **Figma and LinkedIn feel slow** Figma blurs for a moment as you zoom in; LinkedIn's feed and profiles scroll with lag. *(email)*
 
