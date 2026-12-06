@@ -305,7 +305,7 @@ enum WhatsNew {
 
     /// Newest first. A release fills in its counts, settings and lines.
     static let releases: [Release] = [
-        Release(version: "1.0.26", changes: 7, fixes: 16,
+        Release(version: "1.0.26", changes: 8, fixes: 16,
                 settings: ["spaces.dots", "tabs.sleep.dimWaitingPins"],
                 lines: [
                     "Downloads are each profile's own, with a Save to folder for each profile.",

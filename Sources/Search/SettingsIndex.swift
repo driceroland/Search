@@ -693,7 +693,7 @@ enum SettingsIndex {
               more: "In place of the space's single icon and its menu. A click on the space you are in opens that menu. At the foot of the column the buttons are centred.",
               keys: [Preferences.spaceButtonsKey],
               words: ["arc", "spaces", "buttons", "icons", "switcher", "dot", "footer", "bottom"], advanced: true, within: "spaces.extras"),
-        .init(id: "spaces.dots", group: "spaces", icon: "circle.grid.3x1",
+        .init(id: "spaces.dots", group: "spaces", icon: "circle.grid.2x1",
               title: "Other spaces as dots", detail: "The space you're in keeps its icon",
               more: "The others are small dots in their colour (grey for a space without one), in the same order. Point at one for its name; a click goes to that space.",
               keys: [Preferences.spaceDotsKey],
