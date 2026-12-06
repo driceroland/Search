@@ -2020,6 +2020,44 @@ final class Bench {
                         "coveredAfter": web.subviews.filter { $0 is FoldCover }.count])
             }
 
+        case "selecttime":
+            // Two tabs picked in turn, the way a click picks one and then the
+            // other: what the model does, then the window's layout and its
+            // drawing, apart. The two have pages already built, so nothing
+            // here is a page being made. Test runs only.
+            guard Store.testing else { answer(["error": "selecttime is for test runs"]); return }
+            guard let window = browser.window else { answer(["error": "selecttime needs a window"]); return }
+            let awake = browser.tabs.filter { $0.built != nil }
+            guard awake.count >= 2 else { answer(["error": "selecttime needs two pages built"]); return }
+            let picks = min(400, request["picks"] as? Int ?? 20)
+            let before = Bench.bodies["row", default: 0]
+            var times: [Double] = []
+            var models: [Double] = []
+            var layouts: [Double] = []
+            for step in 0..<picks {
+                let tab = awake[step % 2]
+                let start = CFAbsoluteTimeGetCurrent()
+                browser.select(tab)
+                let modelled = CFAbsoluteTimeGetCurrent()
+                window.contentView?.layoutSubtreeIfNeeded()
+                let laid = CFAbsoluteTimeGetCurrent()
+                window.displayIfNeeded()
+                models.append((modelled - start) * 1000)
+                layouts.append((laid - modelled) * 1000)
+                times.append((CFAbsoluteTimeGetCurrent() - start) * 1000)
+            }
+            let sorted = times.sorted()
+            let model = models.sorted()
+            let laid = layouts.sorted()
+            answer(["picks": times.count, "tabs": browser.tabs.count,
+                    "p50": (sorted[sorted.count / 2] * 10).rounded() / 10,
+                    "max": (sorted.last! * 10).rounded() / 10,
+                    "total": (times.reduce(0, +) * 10).rounded() / 10,
+                    "modelP50": (model[model.count / 2] * 10).rounded() / 10,
+                    "laidP50": (laid[laid.count / 2] * 10).rounded() / 10,
+                    "drawnP50": ((sorted[sorted.count / 2] - model[model.count / 2] - laid[laid.count / 2]) * 10).rounded() / 10,
+                    "rows": Bench.bodies["row", default: 0] - before])
+
         case "bodies":
             // How many times each counted body was drawn (Bench.count) since
             // the last ask, and cleared. Test runs only.
