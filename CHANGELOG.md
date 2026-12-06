@@ -23,6 +23,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- A coding agent's question says where it will work when it named no space or profile: in that window's space and profile, where it said nothing before. `swift test --filter AgentQuestionPlaceTests`. Reported by [@devxoul](https://github.com/devxoul) ([#2147](https://github.com/driceroland/Search/issues/2147))
 - Closing the last tab no longer quits Search on macOS 15: in the first window, an animation drawn as the window laid itself out asked AppKit for another constraints pass inside the same one, each frame, and a window left with no page in it ran over AppKit's limit ("Update Constraints in Window"). The window's view now asks on the next turn. Reported by email with a crash report (1.0.25). `swift test --filter BrowserViewConstraintsTests`
 - ⌘T's floating field over a page keeps the page's card round: the cover that dims the page is cut to the card's corners, as the page under it is, where it was square, filling them in over the window's ground. `python3 Tests/field_cover_card.py` Thanks [@jtr860830](https://github.com/jtr860830) ([#2120](https://github.com/driceroland/Search/pull/2120))
 - Pinned extensions stay in sight with the column as icons only: they stand one above the other over the puzzle, where they used to go and be reachable only from its list. `swift test --filter ExtensionsAtAddressTests`. Reported by [@AtharvaKolekar](https://github.com/AtharvaKolekar) ([#2117](https://github.com/driceroland/Search/issues/2117))
