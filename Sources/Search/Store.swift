@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import WebKit
+import CryptoKit
 
 // Where everything this browser keeps is kept.
 //
@@ -46,15 +47,57 @@ enum Store {
         testing && getenv("SEARCH_MEASURE") != nil
     }
 
+    /// A caller-selected root for Search's own files. WebKit still owns its
+    /// website data location; its persistent stores are separated by the
+    /// identifiers derived below.
+    static let userDataDirectory: URL? = {
+        do {
+            guard let parsed = try UserDataDirectory.parse(
+                CommandLine.arguments,
+                workingDirectory: URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            ) else { return nil }
+            return try UserDataDirectory.prepare(parsed)
+        } catch {
+            fputs("Search: \(error)\n", stderr)
+            exit(EXIT_FAILURE)
+        }
+    }()
+
+    /// WebKit's identifiers have to differ when a user chooses another data
+    /// root, while the identifiers under the default root stay compatible.
+    static func websiteStoreIdentifier(_ identifier: UUID, root: URL? = userDataDirectory) -> UUID {
+        guard let root else { return identifier }
+        let input = Data("\(root.path)|\(identifier.uuidString.lowercased())".utf8)
+        var bytes = Array(SHA256.hash(data: input).prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
+    }
+
+    /// Personal's persistent store on a custom root. The rootless install
+    /// keeps using WebKit's bundle-default store, as it always has.
+    static func personalWebsiteStoreIdentifier(root: URL? = userDataDirectory) -> UUID? {
+        guard let root else { return nil }
+        return websiteStoreIdentifier(probeStore(1), root: root)
+    }
+
     /// Cookies, sign-ins, caches. WebKit keeps its default store per bundle,
     /// not per folder, so a test run got every site already signed in — and
     /// "sign out of everything" in a test run signed the real browser out.
     /// A test run gets a store of its own, under a fixed name so it persists
     /// between probes the way the real one does. Wiping the test store is
-    /// then as safe as wiping its folder.
+    /// then as safe as wiping its folder. A custom root also gets its own
+    /// persistent store; with no custom root, production keeps WebKit's
+    /// bundle-default store.
     static var websites: WKWebsiteDataStore {
+        if let identifier = personalWebsiteStoreIdentifier() {
+            return WKWebsiteDataStore(forIdentifier: identifier)
+        }
         guard testing, !ownContainer else { return .default() }
-        return WKWebsiteDataStore(forIdentifier: probeStore(1))
+        return WKWebsiteDataStore(forIdentifier: websiteStoreIdentifier(probeStore(1)))
     }
 
     /// Settings › Privacy › Prevent cross-site tracking, turned off. WebKit's
@@ -203,6 +246,7 @@ enum Store {
     /// — moves to the new name the first time the new name runs, and the
     /// settings are copied across. Nothing is left to be lost.
     static let folder: URL = {
+        if let userDataDirectory { return userDataDirectory }
         let support = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let home = support.appendingPathComponent(world.map { "Search (\($0))" } ?? "Search", isDirectory: true)
@@ -556,8 +600,17 @@ enum Backups {
 extension Store {
 
     /// Settings live apart too: a test that changes what the tabs wear or
-    /// where the tabs go must not change yours.
+    /// where the tabs go must not change yours. An explicit data root gets
+    /// its own persistent defaults suite; the normal install keeps its bundle
+    /// defaults exactly where they are today.
     static let settings: UserDefaults = {
+        if let userDataDirectory {
+            guard let isolated = userDefaults(forDataRoot: userDataDirectory) else {
+                fputs("Search: couldn't create preferences for the selected data directory.\n", stderr)
+                exit(EXIT_FAILURE)
+            }
+            return isolated
+        }
         guard testing else {
             carryOver(into: .standard)
             return .standard
@@ -565,6 +618,19 @@ extension Store {
         let suite = world == "test" ? "com.officecommun.search.test" : "com.officecommun.search.test.\(world ?? "")"
         return UserDefaults(suiteName: suite) ?? .standard
     }()
+
+    static func settingsSuiteName(for root: URL?) -> String? {
+        guard let root else { return nil }
+        let digest = SHA256.hash(data: Data(root.standardizedFileURL.path.utf8))
+        let suffix = digest.map { String(format: "%02x", $0) }.joined()
+        return "com.officecommun.search.data.\(suffix)"
+    }
+
+    static func userDefaults(forDataRoot root: URL?) -> UserDefaults? {
+        guard let root else { return .standard }
+        guard let suite = settingsSuiteName(for: root) else { return nil }
+        return UserDefaults(suiteName: suite)
+    }
 
     /// The old bundle's defaults, read once and written under the new one.
     private static func carryOver(into fresh: UserDefaults) {

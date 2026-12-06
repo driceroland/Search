@@ -191,10 +191,11 @@ final class Extensions: NSObject, ObservableObject {
 
     private override init() {
         WKWebExtension.MatchPattern.registerCustomURLScheme(Extensions.scheme)
-        // A test run keeps its extensions' storage apart, as it does its
-        // cookies and passwords.
-        let configuration: WKWebExtensionController.Configuration = Store.testing && !Store.ownContainer
-            ? .init(identifier: Store.probeStore(2))
+        // A test run keeps its extensions apart from the installed browser;
+        // an explicit data root keeps them apart from the other roots too.
+        let configuration: WKWebExtensionController.Configuration = Store.userDataDirectory != nil
+            || Store.testing && !Store.ownContainer
+            ? .init(identifier: Store.websiteStoreIdentifier(Store.probeStore(2)))
             : .default()
         configuration.defaultWebsiteDataStore = Store.websites
         // Taken straight from Store, not through Profiles.store, so the proxy
