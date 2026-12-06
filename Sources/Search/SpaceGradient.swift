@@ -365,6 +365,9 @@ extension EnvironmentValues {
 struct GradientWash: View {
     let gradient: SpaceGradient
     let strength: SpaceStrength
+    /// The share of its strength it is drawn at: less while a swipe mixes
+    /// it with another space's look (WashCrossfade).
+    var weight: Double = 1
     @Environment(\.washRoom) private var room
     @Environment(\.colorScheme) private var scheme
 
@@ -374,11 +377,11 @@ struct GradientWash: View {
             let dark = scheme == .dark
             ZStack {
                 LinearGradient(stops: gradient.stops(strength: strength, dark: dark), startPoint: ends.start, endPoint: ends.end)
-                    .opacity(strength.opacity(dark: dark))
+                    .opacity(strength.opacity(dark: dark) * weight)
                 if gradient.grain {
                     Image(nsImage: Grain.tile)
                         .resizable(resizingMode: .tile)
-                        .opacity(strength.grain(dark: dark))
+                        .opacity(strength.grain(dark: dark) * weight)
                 }
             }
         }

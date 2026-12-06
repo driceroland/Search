@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Spaces: a swipe between spaces is one motion. The space's colour goes with your fingers, from one space's into the next's, whether it is a colour, a gradient, glass or none, and so does the Home background behind the chrome (Settings › Themes); one stroke brings one space, the rows giving only a little past it; and with profiles in one window the next profile's tabs are already there beside the last space as you swipe, and come in where you left them. `python3 Tests/space_swipe_plain.py`, `python3 Tests/space_swipe_colour.py`, `python3 Tests/profiles_one_window.py`
+
 ### Held back
 
 Not in this version, kept on main for a later one:
