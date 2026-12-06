@@ -80,11 +80,13 @@ def main():
         t.ok("on: the first call asks in the window", asked)
         t.ok("a domain alone: the site's note, created",
              not err and x.get("note") == "created" and x.get("scope") == "site" and x.get("key") == "127.0.0.1", x)
+        t.ok("…with a link to the site", x.get("link") == "https://127.0.0.1", x)
         st = notes(one)
         t.ok("…shown on the person's tab of that site", st["site"] == "the whole site" and st["siteKey"] == "127.0.0.1", st)
 
         x, err = a.tool("set_note", url=f"{sv.BASE}/one", note="just this page")
         t.ok("a full address: that page's note, created", not err and x.get("note") == "created" and x.get("scope") == "page", x)
+        t.ok("…with a link to the page", x.get("link") == f"{sv.BASE}/one", x)
         st = notes(one)
         t.ok("…shown on that page, beside the site's", st["page"] == "just this page" and st["site"] == "the whole site", st)
         t.ok("…its title the tab's", any(n["scope"] == "page" and n["title"] == "one" for n in st["listed"]), st["listed"])
@@ -110,6 +112,8 @@ def main():
         t.ok("get_note, a domain: the site's note only",
              not err and x.get("site", {}).get("text") == "for example, again" and "page" not in x, x)
         x, err = a.tool("get_note", url=f"{sv.BASE}/one")
+        t.ok("get_note: each note with its link",
+             x["page"]["link"] == f"{sv.BASE}/one" and x["site"]["link"] == "https://127.0.0.1", x)
         t.ok("get_note, a page: its own note and its site's",
              not err and x["page"]["text"] == "written again\nover two lines" and x["site"]["text"] == "the whole site"
              and x["site"]["key"] == "127.0.0.1", x)
@@ -163,6 +167,7 @@ def main():
              not err and sorted(n["text"] for n in x["notes"]) == ["for example, again", "written again\nover two lines"], x)
         x, err = a.tool("search_notes", query="example.com")
         t.ok("by its address", not err and [n["key"] for n in x["notes"]] == ["example.com"], x)
+        t.ok("…with its link", x["notes"] and x["notes"][0].get("link") == "https://example.com", x)
         x, err = a.tool("search_notes", query="again example")
         t.ok("every word must match", not err and [n["text"] for n in x["notes"]] == ["for example, again"], x)
         x, err = a.tool("search_notes", query="again", scope="page")

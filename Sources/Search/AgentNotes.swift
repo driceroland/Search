@@ -108,11 +108,19 @@ enum AgentNotes {
         return answer
     }
 
+    /// Where the person sees a note, to hand them: the address it was left
+    /// on, a page's own or the page of the site it was written on (port and
+    /// all), else the site itself. Opened in Search, the sticky is there.
+    static func link(_ note: PageNote) -> String {
+        if let url = note.url, let parsed = URL(string: url), StickyNotes.isWeb(parsed) { return url }
+        return "https://\(note.key)/"
+    }
+
     /// A note as an agent is given it: its words, never its pictures.
     private static func described(_ note: PageNote?) -> Any {
         guard let note else { return NSNull() }
         var out: [String: Any] = [
-            "key": note.key, "text": note.text, "title": note.title,
+            "key": note.key, "text": note.text, "title": note.title, "link": link(note),
             "edited": ISO8601DateFormatter().string(from: note.edited),
         ]
         if let url = note.url { out["url"] = url }
@@ -194,7 +202,7 @@ enum AgentNotes {
             "note": done, "scope": scope.rawValue, "key": key,
             "shows": scope == .site ? "on every page of \(key)" : "on \(written.url ?? url.absoluteString)",
             "profile": Profiles.shared.profile(browser.profileID).name,
-            "chars": written.text.count,
+            "chars": written.text.count, "link": link(written),
         ]
         if done == "appended" {
             answer["why"] = "The note there has formatting or pictures, kept: your words were added at its end."
