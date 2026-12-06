@@ -73,6 +73,12 @@ struct SplitStage: View {
                                    hovered: hovered == tab.id, corner: corner, squareTop: squareTop)
                             .frame(width: frame.width, height: frame.height)
                             .offset(x: frame.minX, y: frame.minY)
+                            // At the pages' own frames, never on a spring:
+                            // sprung down to nothing as a tab closed or the
+                            // field came up, they overshot below zero, and
+                            // AppKit got views of negative size on every
+                            // frame before the loop that quit Search (#2139).
+                            .transaction { $0.animation = nil }
                     }
                 }
                 // Move, take out or close the page under the pointer, with

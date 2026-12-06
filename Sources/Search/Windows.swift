@@ -98,6 +98,11 @@ final class BrowserView: NSHostingView<ContentView> {
     private var layingOut = 0
     /// A constraints update asked for in one of them, still to be passed on.
     private var constraintsDue = false
+    /// Constraints updates passed on at once in this turn of the run loop.
+    private var markedThisTurn = 0
+    /// How many a turn passes on at once: SwiftUI asks for one or two in a
+    /// turn of its own; any more in the same turn is a loop.
+    static let marksPerTurn = 8
 
     override func layout() {
         duringLayout { super.layout() }
@@ -110,20 +115,31 @@ final class BrowserView: NSHostingView<ContentView> {
         body()
     }
 
-    /// A constraints update SwiftUI asks for while this view lays itself out
-    /// is passed on at the next turn rather than at once. On macOS 15, in
-    /// SwiftUI's own window, where the view sits in a constraint-based host
-    /// (SceneRoot), each animation frame rendered in layout asked for one,
-    /// which marked the window for another pass inside the same one, and a
-    /// window with few views in it (no page left once the last tab closed)
-    /// ran over AppKit's limit: "Update Constraints in Window" raised and
-    /// Search quit (crash report, 1.0.25). Sized by its slot (sizingOptions
-    /// empty above), the view has no constraints of its own to wait for.
+    /// A constraints update SwiftUI asks for while this view lays itself out,
+    /// or past the first few in one turn, is passed on at the next turn
+    /// rather than at once. On macOS 15, in SwiftUI's own window, where the
+    /// view sits in a constraint-based host (SceneRoot), each animation frame
+    /// rendered in layout asked for one, and so did each Update Constraints
+    /// pass that called off SwiftUI's drawing in the background
+    /// (cancelAsyncRendering), which marked the window for another pass
+    /// inside the same one. A window ran over AppKit's limit, "Update
+    /// Constraints in Window" raised and Search quit: once the last tab
+    /// closed, with few views left (crash report, 1.0.25), and as tabs
+    /// opened, changed or had their address typed in (#2139). Sized by its slot (sizingOptions empty above), the view has
+    /// no constraints of its own to wait for.
     override var needsUpdateConstraints: Bool {
         get { super.needsUpdateConstraints }
         set {
-            guard newValue, layingOut > 0 else {
-                super.needsUpdateConstraints = newValue
+            guard newValue else {
+                super.needsUpdateConstraints = false
+                return
+            }
+            if layingOut == 0, markedThisTurn < Self.marksPerTurn {
+                if markedThisTurn == 0 {
+                    DispatchQueue.main.async { [weak self] in self?.markedThisTurn = 0 }
+                }
+                markedThisTurn += 1
+                super.needsUpdateConstraints = true
                 return
             }
             guard !constraintsDue else { return }
