@@ -11462,6 +11462,11 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     @objc(_webView:queryPermission:forOrigin:completionHandler:)
     func webView(_ webView: WKWebView, queryPermission name: String, forOrigin origin: WKSecurityOrigin,
                  completionHandler: @escaping (WKPermissionDecision) -> Void) {
+        // An extension's own page in a tab: what was answered for the
+        // extension (#2122).
+        if Browser.extensionScheme(origin.protocol) {
+            return completionHandler(Browser.extensionPermission(name, origin: origin, in: webView))
+        }
         let kind: CaptureChoices.Kind? = name == "camera" ? .camera : name == "microphone" ? .microphone : nil
         guard let kind, !origin.host.isEmpty, !Browser.extensionScheme(origin.protocol),
               tab(for: webView)?.agent != true,
@@ -11480,6 +11485,32 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // inside Meet's page hears "prompt" as it would anywhere else.
         case true?: completionHandler(MeetPiP.grants(page: webView.url, asker: site) ? .grant : .prompt)
         case nil: completionHandler(.prompt)
+        }
+    }
+
+    /// navigator.permissions.query for the camera or microphone from an
+    /// extension's own page (its popup, side panel, a tab of its own or a
+    /// recording offscreen document): what was answered for the extension,
+    /// which askedForCapture keeps under its scheme://id and lets its next
+    /// getUserMedia straight in by. It heard "prompt" for ever, so an
+    /// extension that waits for "granted" (Shani's popup) asked again at
+    /// every open (#2122). The device-name worry of idea 1440 is a site's:
+    /// told "granted", an extension's page is let straight in as soon as it
+    /// asks, and the names come with that. A private window's, or any other
+    /// permission: "prompt", as before.
+    static func extensionPermission(_ name: String, origin: WKSecurityOrigin, in webView: WKWebView) -> WKPermissionDecision {
+        extensionPermission(name, scheme: origin.protocol, host: origin.host,
+                            persistent: webView.configuration.websiteDataStore.isPersistent)
+    }
+
+    static func extensionPermission(_ name: String, scheme: String, host: String, persistent: Bool,
+                                    settings: UserDefaults = Store.settings) -> WKPermissionDecision {
+        let kind: CaptureChoices.Kind? = name == "camera" ? .camera : name == "microphone" ? .microphone : nil
+        guard let kind, persistent, extensionScheme(scheme), !host.isEmpty else { return .prompt }
+        switch CaptureChoices.mediaDecision(kind, origin: "\(scheme.lowercased())://\(host.lowercased())", in: settings) {
+        case true?: return .grant
+        case false?: return .deny
+        case nil: return .prompt
         }
     }
 

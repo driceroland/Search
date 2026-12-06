@@ -53,6 +53,14 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
         browser.askedForCapture(webView, origin: origin, frame: frame, type: type, decisionHandler: decisionHandler)
     }
 
+    /// navigator.permissions for the camera or microphone: what was answered
+    /// for the extension (Browser.extensionPermission, #2122).
+    @objc(_webView:queryPermission:forOrigin:completionHandler:)
+    func webView(_ webView: WKWebView, queryPermission name: String, forOrigin origin: WKSecurityOrigin,
+                 completionHandler: @escaping (WKPermissionDecision) -> Void) {
+        completionHandler(Browser.extensionPermission(name, origin: origin, in: webView))
+    }
+
     /// Recording the screen from the popup: only Search's own call
     /// (ExtensionCapture), never the extension's on its own.
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
