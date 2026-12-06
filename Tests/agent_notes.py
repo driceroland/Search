@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""A coding agent's sticky note (set_note, AgentNotes.swift), in a hidden probe.
+
+Build first (`./build.sh`), then `python3 Tests/agent_notes.py [-v]`. As
+Tests/agent_control.py does: the build started hidden in a world of its own
+with "Let coding agents use Search" on, spoken to through ./search-mcp, the
+question answered through the bench's `agents` verb. What the person's tab
+shows of its notes is read through the bench's `notes` verb.
+
+Checked: Use Sticky Notes off, refused; on, the first call still asks in the
+window; a domain alone writes the site's note and a full address the page's,
+both shown on the person's tab, with the keys the stickies use; written
+again, replaced; www. and a scheme on a domain are the same site; Search's
+own pages, an empty note and one too long refused, nothing written; a note
+with a picture keeps it, the words added at its end, and refused when
+together they'd be too long.
+"""
+
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agent_control as ac  # noqa: E402  (its Client, its world's harness)
+
+sv = ac.sv
+sv.use("agent-notes")
+AGENT_SOCK = f"{sv.SUPPORT}/Agent/agent.sock"
+t = sv.T()
+
+
+def notes(tab, action="state", **f):
+    return sv.cmd({"do": "notes", "id": tab, "action": action, **f})
+
+
+def first(client, **args):
+    """The first call, which asks in the window: allowed there."""
+    n = client.send("tools/call", {"name": "set_note", "arguments": args})
+    asked = ac.until(lambda: ac.agents().get("state") == "asking")
+    ac.agents("allow")
+    out = ac.said("set_note", args, client.answer(n))
+    return asked, out
+
+
+def main():
+    clients = []
+    try:
+        # ---- off: refused, and said why
+        sv.setup(agents=True)
+        sv.launch()
+        ac.until(lambda: Path(AGENT_SOCK).exists())
+        a = ac.Client("claude-code"); clients.append(a)
+        t.ok("set_note is listed", "set_note" in {x["name"] for x in a.rpc("tools/list")["tools"]})
+        asked, (x, err) = first(a, url="example.com", note="hello")
+        t.ok("off: the first call asks in the window", asked)
+        t.ok("off: refused as notes_off", err and ac.code(x) == "notes_off" and "Sticky Notes" in x["error"]["hint"], x)
+        a.close(); clients.clear()
+        sv.finish()
+
+        # ---- on
+        sv.setup(agents=True, **{"notes.on": True})
+        sv.launch()
+        ac.until(lambda: Path(AGENT_SOCK).exists())
+        one = sv.page("one")
+        time.sleep(1)
+        a = ac.Client("claude-code"); clients.append(a)
+
+        asked, (x, err) = first(a, url="127.0.0.1", note="the whole site")
+        t.ok("on: the first call asks in the window", asked)
+        t.ok("a domain alone: the site's note, created",
+             not err and x.get("note") == "created" and x.get("scope") == "site" and x.get("key") == "127.0.0.1", x)
+        st = notes(one)
+        t.ok("…shown on the person's tab of that site", st["site"] == "the whole site" and st["siteKey"] == "127.0.0.1", st)
+
+        x, err = a.tool("set_note", url=f"{sv.BASE}/one", note="just this page")
+        t.ok("a full address: that page's note, created", not err and x.get("note") == "created" and x.get("scope") == "page", x)
+        st = notes(one)
+        t.ok("…shown on that page, beside the site's", st["page"] == "just this page" and st["site"] == "the whole site", st)
+        t.ok("…its title the tab's", any(n["scope"] == "page" and n["title"] == "one" for n in st["listed"]), st["listed"])
+
+        x, err = a.tool("set_note", url=f"{sv.BASE}/one", note="written again\nover two lines")
+        t.ok("written again: replaced", not err and x.get("note") == "replaced", x)
+        t.ok("…and shown", notes(one)["page"] == "written again\nover two lines")
+        x, err = a.tool("set_note", url=f"{sv.BASE}/one", note="written again\nover two lines")
+        t.ok("the same words: unchanged", not err and x.get("note") == "unchanged", x)
+
+        x, err = a.tool("set_note", url="example.com", note="for example")
+        t.ok("a site not open anywhere", not err and x.get("note") == "created" and x.get("key") == "example.com", x)
+        x, err = a.tool("set_note", url="https://www.example.com/", note="for example, again")
+        t.ok("www. and a scheme: the same site, replaced",
+             not err and x.get("note") == "replaced" and x.get("key") == "example.com", x)
+        listed = notes(one)["listed"]
+        t.ok("…one note for it in the list",
+             [n["text"] for n in listed if n["scope"] == "site" and n["title"] == "example.com"] == ["for example, again"], listed)
+        count = notes(one)["count"]
+
+        # ---- refused, nothing written
+        for url, code in (("search://settings", "refused_address"), ("file:///etc/hosts", "refused_address"),
+                          ("mailto:a@b.c", "refused_address"), ("", "bad_request")):
+            x, err = a.tool("set_note", url=url, note="no")
+            t.ok(f"{url or 'no url'}: {code}", err and ac.code(x) == code, x)
+        x, err = a.tool("set_note", url=f"{sv.BASE}/one", note="   \n ")
+        t.ok("an empty note is refused, not a delete", err and ac.code(x) == "empty_note", x)
+        x, err = a.tool("set_note", url=f"{sv.BASE}/one", note="x" * 4001)
+        t.ok("a note too long is refused", err and ac.code(x) == "too_long" and "4,000" in x["error"]["message"], x)
+        st = notes(one)
+        t.ok("…nothing written by any of them", st["page"] == "written again\nover two lines" and st["count"] == count, st)
+
+        # ---- a note with a picture: kept, the words added at its end
+        two = sv.page("two")
+        time.sleep(1)
+        notes(two, "show", scope="page"); time.sleep(0.6)
+        notes(two, "paste", text="mine"); time.sleep(0.3)
+        notes(two, "paste", picture=[400, 200]); time.sleep(0.9)
+        notes(two, "close", scope="page"); time.sleep(0.6)
+        st = notes(two)
+        t.ok("the person's note on page two has a picture", st["pagePictures"] == 1 and st["page"].startswith("mine"), st)
+        x, err = a.tool("set_note", url=f"{sv.BASE}/two", note="added by the agent")
+        t.ok("set on it: appended, and said why", not err and x.get("note") == "appended" and "pictures" in x.get("why", ""), x)
+        st = notes(two)
+        t.ok("…the picture kept, the words at its end",
+             st["pagePictures"] == 1 and st["page"].startswith("mine") and st["page"].endswith("\nadded by the agent"), st)
+        before = st["page"]
+        x, err = a.tool("set_note", url=f"{sv.BASE}/two", note="y" * 3995)
+        t.ok("together too long: refused", err and ac.code(x) == "too_long" and "together" in x["error"]["message"], x)
+        st = notes(two)
+        t.ok("…nothing written", st["page"] == before and st["pagePictures"] == 1, st)
+    finally:
+        for c in clients:
+            c.close()
+        t.done()
+        sv.finish()
+    sys.exit(1 if t.failed else 0)
+
+
+if __name__ == "__main__":
+    main()

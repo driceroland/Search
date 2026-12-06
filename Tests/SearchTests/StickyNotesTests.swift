@@ -171,4 +171,33 @@ final class StickyNotesTests: XCTestCase {
         let other = UUID()
         XCTAssertEqual(StickyNotes.fileName(of: other), "notes-\(other.uuidString).json")
     }
+
+    // MARK: - an agent's note (AgentNotes.swift)
+
+    /// set_note's url: a domain alone is the site's note, any other address
+    /// that page's, with the keys the stickies use; nothing but the web.
+    func testWhereAnAgentsNoteGoes() {
+        for site in ["example.com", "www.example.com", "https://example.com", "https://www.example.com/",
+                     "http://example.com", "shop.example.com", " example.com ", "example.com#top"] {
+            let place = AgentRules.notePlace(site)
+            XCTAssertEqual(place?.scope, .site, site)
+            XCTAssertEqual(place?.key, "example.com", site)
+        }
+        XCTAssertEqual(AgentRules.notePlace("127.0.0.1:8080")?.key, "127.0.0.1")
+        XCTAssertEqual(AgentRules.notePlace("127.0.0.1:8080")?.scope, .site)
+        for (page, key) in [("https://www.example.com/a/b?c=1#d", StickyNotes.pageKey(for: url("https://example.com/a/b?c=1"))),
+                            ("example.com/docs", StickyNotes.pageKey(for: url("https://example.com/docs"))),
+                            ("https://example.com/?q=1", StickyNotes.pageKey(for: url("https://example.com/?q=1"))),
+                            ("http://127.0.0.1:8080/one", StickyNotes.pageKey(for: url("http://127.0.0.1:8080/one")))] {
+            let place = AgentRules.notePlace(page)
+            XCTAssertEqual(place?.scope, .page, page)
+            XCTAssertNotNil(key, page)
+            XCTAssertEqual(place?.key, key, page)
+        }
+        for refused in ["", "   ", "search://settings", InternalPage.scheme + "://notes", "file:///etc/hosts",
+                        "about:blank", "mailto:a@b.c", "javascript:alert(1)", "data:text/html,hi", "ftp://example.com/",
+                        "https://user:pw@example.com/", "two words", "example.com:http"] {
+            XCTAssertNil(AgentRules.notePlace(refused), refused)
+        }
+    }
 }

@@ -1348,6 +1348,9 @@ final class AgentControl: ObservableObject {
                 try waitFor(request, session, browser, answer)
             case "shot":
                 try shot(request, session, browser, answer)
+            case "set_note":
+                guard live(session) else { throw AgentRefusal(code: "stopped", message: "Stopped in Search") }
+                answer(try AgentNotes.set(request, in: browser))
             case "bye":
                 answer(["bye": true])
                 DispatchQueue.main.async { [weak self] in self?.end(session, "it said goodbye") }

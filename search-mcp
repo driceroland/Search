@@ -634,6 +634,18 @@ def tool_screenshot(args):
     ]
 
 
+def tool_set_note(args):
+    """A sticky note left on a page, or on a whole site, in the profile of
+    the window the agent works in. Search decides the rest: the setting on,
+    the address one a note can go on, never a private window."""
+    url, note = args.get("url"), args.get("note")
+    if not isinstance(url, str) or not url.strip():
+        raise Refusal("bad_request", "set_note needs url: a page's address, or a site's domain such as example.com")
+    if not isinstance(note, str):
+        raise Refusal("bad_request", "set_note needs note: the note's text")
+    return search.ask({"do": "set_note", "url": url, "note": note})
+
+
 def tool_disconnect(_args):
     if search.sock is None:
         return {"disconnected": True}
@@ -771,6 +783,17 @@ TOOLS = [
         tool_screenshot,
         "PNG of a tab of yours, secrets blacked out. Costly: only when layout matters.",
         page_arg({"width": {"type": "number"}}),
+    ),
+    (
+        "set_note",
+        tool_set_note,
+        "Leave a sticky note the person sees in Search. url: a domain alone (example.com) for the site's note, on "
+        "every page of it; a full address for that page's note. Replaces the note there (one with formatting or "
+        "pictures gets yours added at its end). Plain text, at most 4000 characters; empty is refused.",
+        {"type": "object", "properties": {
+            "url": {"type": "string", "description": "A site's domain (example.com) or a page's address"},
+            "note": {"type": "string", "description": "The note's text"},
+        }, "required": ["url", "note"]},
     ),
     ("disconnect", tool_disconnect, "Let go of Search when done.", {"type": "object", "properties": {}}),
 ]
