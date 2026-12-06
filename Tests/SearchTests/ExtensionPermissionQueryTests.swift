@@ -4,6 +4,7 @@ import WebKit
 
 /// navigator.permissions.query from an extension's own page hears what was
 /// answered for the extension, not "prompt" for ever (#2122).
+@MainActor
 final class ExtensionPermissionQueryTests: XCTestCase {
     func testAnExtensionHearsWhatWasAnsweredForIt() throws {
         let name = "ExtensionPermissionQueryTests.\(UUID().uuidString)"
