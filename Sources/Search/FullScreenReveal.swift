@@ -128,8 +128,23 @@ final class FullScreenReveal: NSObject {
 
     /// The title bar's container: the buttons' bar's parent, which holds the
     /// accessories too. In full screen it lives in a window of its own.
-    private var container: NSView? {
-        window?.standardWindowButton(.closeButton)?.superview?.superview
+    /// Ask the window first: its close button's grandparent, as before. In
+    /// full screen, with our own buttons on, the window answers with ours
+    /// (FullScreenLights). They sit in the content the push moves, so each
+    /// pass added their slot again: 208 points after four (#2135). An answer
+    /// in the content is no good. Then walk up from our accessory, to the
+    /// outermost title bar view short of a window's root or content.
+    var container: NSView? {
+        if let window, let content = window.contentView,
+           let asked = window.standardWindowButton(.closeButton)?.superview?.superview,
+           !asked.isDescendant(of: content) { return asked }
+        guard var view = accessory?.view else { return nil }
+        while let parent = view.superview {
+            // Stop below a window's root or its content: the container sits in one.
+            if parent.superview == nil || parent === parent.window?.contentView { return view }
+            view = parent
+        }
+        return nil
     }
 
     /// The window the title bar slides in, followed as it moves.
@@ -158,6 +173,7 @@ final class FullScreenReveal: NSObject {
             inset = FullScreenReveal.inset(
                 fullScreen: true,
                 shown: barWindow.isVisible && barWindow.alphaValue > 0.01 && !bar.isHiddenOrHasHiddenAncestor,
+                inContent: bar.isDescendant(of: content),
                 revealAmount: amount,
                 contentTop: contentTop,
                 barBottom: barBottom)
@@ -173,9 +189,11 @@ final class FullScreenReveal: NSObject {
     /// once, whatever room the window already left for it, and nothing
     /// outside full screen (where the buttons' own room is kept by the bars
     /// themselves), with the title bar away, or before it has begun to slide.
-    nonisolated static func inset(fullScreen: Bool, shown: Bool, revealAmount: CGFloat?,
+    /// Nothing from a bar in the content either (`inContent`). The push moves
+    /// that bar, so each measure would add to the last (#2135).
+    nonisolated static func inset(fullScreen: Bool, shown: Bool, inContent: Bool, revealAmount: CGFloat?,
                                   contentTop: CGFloat, barBottom: CGFloat) -> CGFloat {
-        guard fullScreen, shown else { return 0 }
+        guard fullScreen, shown, !inContent else { return 0 }
         if let revealAmount, revealAmount <= 0 { return 0 }
         return max(0, (contentTop - barBottom).rounded())
     }
