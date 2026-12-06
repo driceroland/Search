@@ -45,8 +45,17 @@ struct Omnibox: View {
     /// Settings › The field in the middle of the window (idea 753).
     var high = false
 
-    init(browser: Browser, over: Bool, fitted: Bool = false, tab: Tab.ID? = nil, listOnly: CGFloat? = nil, high: Bool = false) {
+    /// The page's card corners, for the cover over a pane (see CardClip):
+    /// cut to them, as the page under it is, not square over them. Nought
+    /// for a cover over more than a card (the whole window's field).
+    var corner: CGFloat = 0
+    var squareTop = false
+
+    init(browser: Browser, over: Bool, fitted: Bool = false, tab: Tab.ID? = nil, listOnly: CGFloat? = nil, high: Bool = false,
+         corner: CGFloat = 0, squareTop: Bool = false) {
         self.high = high
+        self.corner = corner
+        self.squareTop = squareTop
         self.browser = browser
         self.typing = browser.typing
         self.over = over
@@ -97,8 +106,12 @@ struct Omnibox: View {
                     // The page is still there, just out of the way.
                     // Or out of sight, for whoever asked (Settings › Hide
                     // the page behind the field).
-                    Rectangle()
+                    Metrics.cardOutline(corner, squareTop: squareTop)
                         .fill(Palette.ground.opacity(browser.prefs.fieldHidesPage ? 1 : 0.74))
+                        // The whole pane still puts the field away: the
+                        // page's view, cut round only to the eye, would take
+                        // a click in its corners.
+                        .contentShape(Rectangle())
                         .ignoresSafeArea(.all, edges: fitted ? [] : .all)
                         .onTapGesture { browser.dismiss() }
                         .transition(.opacity)
