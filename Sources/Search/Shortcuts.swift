@@ -191,6 +191,18 @@ struct Command: Identifiable {
         case app = "Search", file = "File", edit = "Edit", view = "View", tabs = "Tabs", spaces = "Spaces", profiles = "Profiles", bookmarks = "Bookmarks", history = "History"
     }
 
+    /// Settings › Shortcuts' search: by name, by key as the menus write it
+    /// ("tab" and "⌘T" both find New Tab), or by the menu it sits in, so
+    /// "bookmark" finds Add This Page too (#2134).
+    func found(by hunt: String, key: KeyCombo?) -> Bool {
+        let words = hunt.trimmingCharacters(in: .whitespaces)
+        guard !words.isEmpty else { return true }
+        let display = key?.display ?? ""
+        return title.localizedCaseInsensitiveContains(words)
+            || section.rawValue.localizedCaseInsensitiveContains(words)
+            || display.localizedCaseInsensitiveContains(words.replacingOccurrences(of: " ", with: ""))
+    }
+
     let id: String
     let title: String
     let section: Section

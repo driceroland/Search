@@ -461,6 +461,7 @@ enum Browsers {
         if let front, front.privateWindow, let regular = lastRegular(profile: front.profileID) { return regular }
         if let open = all.last(where: { $0.isOpen && $0.regularWindow }) { return open }
         let kept = all.first { $0.shut && $0.regularWindow } ?? primary ?? SceneSlot.shared.browser
+        if kept.shut, kept.prefs.startsFresh { kept.startFreshAgain() }
         show(kept)
         return kept
     }

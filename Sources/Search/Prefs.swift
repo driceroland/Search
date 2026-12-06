@@ -730,6 +730,12 @@ final class Preferences: ObservableObject {
     @Published var dimsSleepingTabs: Bool {
         didSet { store.set(dimsSleepingTabs, forKey: "tabs.sleep.dim") }
     }
+    /// Pins not opened since launch look asleep too, as they did before
+    /// 1.0.25, so the column shows which pins hold a page (#2140). Off
+    /// unless chosen.
+    @Published var dimsWaitingPins: Bool {
+        didSet { store.set(dimsWaitingPins, forKey: "tabs.sleep.dimWaitingPins") }
+    }
     /// Back, forward and reload, each hidden on its own, for whoever uses
     /// the keys: the tabs get the room (idea 815). Shown unless hidden.
     @Published var hidesBack: Bool { didSet { store.set(hidesBack, forKey: "helm.back.hidden") } }
@@ -2033,6 +2039,7 @@ final class Preferences: ObservableObject {
             .mapValues { Set($0) }.filter { !$0.value.isEmpty } ?? [:]
         sleepsTabs = store.object(forKey: "tabs.sleep") as? Bool ?? true
         dimsSleepingTabs = store.bool(forKey: "tabs.sleep.dim")
+        dimsWaitingPins = store.bool(forKey: "tabs.sleep.dimWaitingPins")
         sleepsSelfSaving = store.bool(forKey: "tabs.sleep.selfSaving")
         hidesBack = store.bool(forKey: "helm.back.hidden")
         hidesForward = store.bool(forKey: "helm.forward.hidden")

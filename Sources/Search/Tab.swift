@@ -1206,7 +1206,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// square too) until first opened; a pin put down with ⌘W, put to sleep
     /// by hand, or let go in another space or with every window closed still
     /// looks it.
-    var looksAsleep: Bool { asleep && !(pin != nil && restored) }
+    /// Settings › Tabs › Dim pins not opened since launch, off unless
+    /// chosen, has those look it too (#2140).
+    var looksAsleep: Bool { Tab.looksAsleep(asleep: asleep, pinned: pin != nil, restored: restored, dimsWaitingPins: Shared.prefs.dimsWaitingPins) }
+
+    nonisolated static func looksAsleep(asleep: Bool, pinned: Bool, restored: Bool, dimsWaitingPins: Bool) -> Bool {
+        asleep && (dimsWaitingPins || !(pinned && restored))
+    }
 
     /// For a tab put to sleep for not being looked at: the page's own history
     /// — the back list, the page, where it was scrolled to — handed to the

@@ -55,4 +55,23 @@ final class PinLooksAwakeTests: XCTestCase {
         XCTAssertTrue(tab.asleep)
         XCTAssertTrue(tab.looksAsleep)
     }
+
+    /// Settings › Tabs › Dim pins not opened since launch (#2140), off
+    /// unless chosen: then a pin waiting since launch looks asleep again.
+    func testDimWaitingPinsSwitch() {
+        XCTAssertFalse(Tab.looksAsleep(asleep: true, pinned: true, restored: true, dimsWaitingPins: false))
+        XCTAssertTrue(Tab.looksAsleep(asleep: true, pinned: true, restored: true, dimsWaitingPins: true))
+        XCTAssertFalse(Tab.looksAsleep(asleep: false, pinned: true, restored: false, dimsWaitingPins: true), "an open pin stays awake")
+        XCTAssertTrue(Tab.looksAsleep(asleep: true, pinned: false, restored: true, dimsWaitingPins: false))
+    }
+
+    func testDimWaitingPinsIsOffByDefault() {
+        let prefs = Shared.prefs
+        let before = prefs.dimsWaitingPins
+        defer { prefs.dimsWaitingPins = before }
+        prefs.dimsWaitingPins = true
+        XCTAssertTrue(restored(pinned: true).looksAsleep)
+        prefs.dimsWaitingPins = false
+        XCTAssertFalse(restored(pinned: true).looksAsleep)
+    }
 }
