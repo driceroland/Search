@@ -293,7 +293,13 @@ final class SidebarPressTests: XCTestCase {
                 try await send(.leftMouseDragged, at: last, in: window)
             }
             try await Task.sleep(for: .milliseconds(100))
-            XCTAssertNotEqual(browser.tabs.map(\.id), before, "\(kind): moved while the button is still down")
+            // A pin moves under the hand; a row shows its place by a ghost
+            // and moves the tabs once, when it is let go (#2153).
+            if kind == "pin" {
+                XCTAssertNotEqual(browser.tabs.map(\.id), before, "\(kind): moved while the button is still down")
+            } else {
+                XCTAssertEqual(browser.tabs.map(\.id), before, "\(kind): the tabs wait for the release, a ghost shows the place")
+            }
             // Held still a little, then let go (not long: a window off the
             // screen gets no real button, and a pin's tooltip ends the drag).
             try await Task.sleep(for: .milliseconds(150))
