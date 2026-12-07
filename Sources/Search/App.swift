@@ -547,7 +547,7 @@ struct SearchApp: App {
                 Divider()
                 Button("Clear Browsing Data…") { browser.clearBrowsingData() }
                     .shortcut("history.clearData")
-                Button("Clear History") { browser.clearHistory() }
+                Button("Clear History…") { browser.clearBrowsingData() }
                     .shortcut("history.clear")
             }
             // Search › About Search, our own window with a What's New button

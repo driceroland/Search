@@ -2258,6 +2258,15 @@ final class Browser: NSObject, ObservableObject {
     /// the mode back to its list (see show), so the mode is set after it is
     /// out, not before (#749).
     func clearBrowsingData() {
+        // Open the clearing controls in the same browser that hosts History for a private window or site pop-up (see show(_:)).
+        if privateWindow {
+            Browsers.regularWindow(profile: profileID, foreground: true).clearBrowsingData()
+            return
+        }
+        if websitePopup {
+            tabDestination.clearBrowsingData()
+            return
+        }
         recalling = true
         recallMode = .clearing
     }
@@ -2310,13 +2319,15 @@ final class Browser: NSObject, ObservableObject {
         announce("Cache cleared")
     }
 
-    /// `space`: nil for everywhere you have been, as the History menu and
-    /// Settings clear it; a space for the history it keeps alone, as Safari
-    /// clears one profile's, chosen in History's Clear… (see historyScopes).
-    /// `span`: how far back to clear (the last hour, today, today and
-    /// yesterday, or all history — #1835).
-    func clearHistory(in space: UUID? = nil, span: History.Span = .all, now: Date = Date(), calendar: Calendar = .current) {
-        let cutoff = span.cutoff(now: now, calendar: calendar)
+    /// `space`: nil for everywhere you have been, or a space for the
+    /// history it keeps alone, chosen in History's Clear… (see historyScopes).
+    /// `span`: how far back to clear (#1835), with a start date for Custom….
+    func clearHistory(in space: UUID? = nil, span: History.Span = .all, since custom: Date? = nil,
+                      now: Date = Date(), calendar: Calendar = .current) {
+        let cutoff = span.cutoff(now: now, calendar: calendar, custom: custom)
+        if span == .custom {
+            guard let cutoff, cutoff <= now else { return }
+        }
         let all = Spaces.read(profile: profileID).map(\.id)
         let forgotten: [UUID]
         if let space {
@@ -2353,7 +2364,10 @@ final class Browser: NSObject, ObservableObject {
         case .lastHour: announce("Cleared the last hour")
         case .today: announce("Cleared today's history")
         case .todayAndYesterday: announce("Cleared today and yesterday")
-        case .all: announce("History cleared")
+        case .lastDay: announce("Cleared the last 24 hours")
+        case .lastWeek: announce("Cleared the last 7 days")
+        case .lastMonth: announce("Cleared the last 30 days")
+        case .all, .custom: announce("History cleared")
         }
     }
 
