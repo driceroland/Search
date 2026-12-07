@@ -258,6 +258,8 @@ final class CloseTabsBelowTests: XCTestCase {
         Store.settings.set(was, forKey: key)
         withBrowser(count: 4) { browser, tabs in
             browser.select(tabs[1])
+            browser.extendTabSelection(to: tabs[2], modifiers: .command)
+            XCTAssertEqual(browser.selectedTabIDs, Set([tabs[1].id, tabs[2].id]))
             browser.clearTabs()
             XCTAssertEqual(browser.tabs.count, 1)
             XCTAssertTrue(browser.tabs[0].isBlank, "off: one click clears the tab on screen too")
@@ -288,6 +290,44 @@ final class CloseTabsBelowTests: XCTestCase {
             XCTAssertEqual(browser.tabs.count, 1)
             XCTAssertTrue(browser.tabs[0].isBlank, "Second Clear closes the remaining active tab into a blank tab")
             XCTAssertFalse(browser.tabs.contains { $0.id == active.id })
+        }
+    }
+
+    func testClearKeepsCommandPickedTabsOnFirstClickAndClearsThemOnSecond() {
+        withBrowser(count: 5) { browser, tabs in
+            browser.prefs.clearKeepsFront = true
+            browser.select(tabs[1])
+            browser.extendTabSelection(to: tabs[3], modifiers: .command)
+            browser.extendTabSelection(to: tabs[4], modifiers: .command)
+            let kept = [tabs[1].id, tabs[3].id, tabs[4].id]
+            XCTAssertEqual(browser.selectedTabIDs, Set(kept))
+
+            browser.clearTabs()
+            XCTAssertEqual(browser.tabs.map(\.id), kept)
+            XCTAssertEqual(browser.activeID, tabs[1].id)
+            XCTAssertEqual(browser.selectedTabIDs, Set(kept))
+            XCTAssertEqual(browser.reopenTitle, "Reopen 2 Cleared Tabs")
+
+            browser.clearTabs()
+            XCTAssertEqual(browser.tabs.count, 1)
+            XCTAssertTrue(browser.tabs[0].isBlank)
+            XCTAssertEqual(browser.reopenTitle, "Reopen 3 Cleared Tabs")
+        }
+    }
+
+    func testClearKeepsShiftPickedRangeBesideTheActiveSplit() {
+        withBrowser(count: 5) { browser, tabs in
+            browser.prefs.splitView = true
+            browser.prefs.clearKeepsFront = true
+            browser.pair(tabs[1], with: tabs[2], onLeft: true)
+            browser.select(tabs[2])
+            browser.extendTabSelection(to: tabs[3], modifiers: .shift)
+            XCTAssertEqual(browser.selectedTabIDs, Set([tabs[2].id, tabs[3].id]))
+
+            browser.clearTabs()
+            XCTAssertEqual(browser.tabs.map(\.id), [tabs[1].id, tabs[2].id, tabs[3].id])
+            XCTAssertEqual(browser.visibleTabIDs, Set([tabs[1].id, tabs[2].id]))
+            XCTAssertEqual(browser.reopenTitle, "Reopen 2 Cleared Tabs")
         }
     }
 
