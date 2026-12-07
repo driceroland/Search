@@ -586,8 +586,6 @@ final class SpaceSwipe {
         if event.phase == .began || wheeled, let over = Browsers.browser(for: window(of: event)) {
             browser = over
         }
-        if event.phase == .began || event.phase == .ended || event.momentumPhase == .began {
-        }
         guard let browser, browser.showsSpaces, !browser.folded || browser.peeking else { return false }
         // With every space side by side the column is under the panels: a
         // stroke there scrolls them, and brings no space (SpacesSpread).
