@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Coding agents: "Always allow" is now offered for OpenCode's signed Developer ID CLI (`opencode`, Anomaly Innovations, Inc.), alongside Claude Code. `swift test --filter AgentTrustTests` ([#1993](https://github.com/driceroland/Search/issues/1993)) Thanks [@aaravmaloo](https://github.com/aaravmaloo) ([#2011](https://github.com/driceroland/Search/pull/2011))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
