@@ -68,31 +68,40 @@ private struct SpaceRow: View {
     }
 
     /// Carried up or down the list; the rows it passes make room as it comes.
+    /// Two columns of three dots, as a grip handle: SF Symbols has no 2×3.
     private var handle: some View {
-        Image(systemName: "line.3.horizontal")
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(Palette.muted)
-            .frame(width: 24, height: 24)
-            .contentShape(Rectangle())
-            .help("Drag to reorder")
-            .accessibilityLabel("Reorder \(space.name)")
-            .onDrag {
-                dragging = space.id
-                return NSItemProvider(object: space.id.uuidString as NSString)
-            } preview: {
-                HStack(spacing: 8) {
-                    Image(systemName: space.symbol)
-                        .foregroundStyle(space.tint ?? Palette.muted)
-                    Text(space.name)
+        HStack(spacing: 3) {
+            ForEach(0..<2, id: \.self) { _ in
+                VStack(spacing: 2.5) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        Circle()
+                            .fill(Palette.muted)
+                            .frame(width: 2.5, height: 2.5)
+                    }
                 }
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Palette.ink)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Palette.ground, in: Capsule())
-                .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
-                .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
             }
+        }
+        .frame(width: 24, height: 24)
+        .contentShape(Rectangle())
+        .help("Drag to reorder")
+        .accessibilityLabel("Reorder \(space.name)")
+        .onDrag {
+            dragging = space.id
+            return NSItemProvider(object: space.id.uuidString as NSString)
+        } preview: {
+            HStack(spacing: 8) {
+                Image(systemName: space.symbol)
+                    .foregroundStyle(space.tint ?? Palette.muted)
+                Text(space.name)
+            }
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(Palette.ink)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Palette.ground, in: Capsule())
+            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+            .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+        }
     }
 }
 
