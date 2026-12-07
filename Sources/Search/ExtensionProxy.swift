@@ -90,10 +90,14 @@ struct ExtensionProxyRules: @unchecked Sendable {
             func server(_ key: String) -> ProxyRoute? {
                 guard let entry = rules[key] as? [String: Any], let host = entry["host"] as? String, !host.isEmpty else { return nil }
                 let scheme = (entry["scheme"] as? String ?? "http").lowercased()
-                let port = (entry["port"] as? NSNumber)?.intValue
+                // A port outside 1–65535 is refused, never clamped to
+                // another one; a host is a name or an address, nothing else.
+                let given = entry["port"].map { ($0 as? NSNumber)?.intValue ?? -1 }
+                if let given, !(1...65535).contains(given) { return nil }
+                guard host.utf8.count <= 255, !host.contains(where: { $0.isWhitespace || $0 == "/" || $0 == "@" }) else { return nil }
                 switch scheme {
-                case "http": return .http(host, UInt16(clamping: port ?? 80))
-                case "socks5": return .socks5(host, UInt16(clamping: port ?? 1080))
+                case "http": return .http(host, UInt16(given ?? 80))
+                case "socks5": return .socks5(host, UInt16(given ?? 1080))
                 default: return nil
                 }
             }
@@ -101,6 +105,11 @@ struct ExtensionProxyRules: @unchecked Sendable {
             let single = server("singleProxy"), http = server("proxyForHttp"), https = server("proxyForHttps"), fallback = server("fallbackProxy")
             if named.isEmpty || [single, http, https, fallback].allSatisfy({ $0 == nil }) {
                 throw Refused(why: "Search can use an HTTP or SOCKS5 proxy, and none was given.")
+            }
+            // Any one named that can't be followed is refused too, rather
+            // than its connections quietly taking another way out.
+            if let bad = named.first(where: { server($0) == nil }) {
+                throw Refused(why: "Search can't use the proxy given for \(bad): an HTTP or SOCKS5 server with a port from 1 to 65535.")
             }
             let bypass = (rules["bypassList"] as? [Any] ?? []).compactMap { $0 as? String }
             return ExtensionProxyRules(kind: .fixed(single: single, http: http, https: https, fallback: fallback, bypass: bypass))

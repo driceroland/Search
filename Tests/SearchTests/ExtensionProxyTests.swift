@@ -32,6 +32,15 @@ final class ExtensionProxyTests: XCTestCase {
         XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": ["singleProxy": ["scheme": "quic", "host": "q"]]]))
         XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [:]]))
         XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "nonsense"]))
+        // A port out of range is refused, never clamped to another.
+        for port in [0, -1, 70000] {
+            XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": port]]]), "\(port)")
+        }
+        XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": "80"]]]))
+        XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": ["singleProxy": ["host": "a b@c/d", "port": 80]]]))
+        // One usable and one not: refused, not half followed.
+        XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [
+            "proxyForHttp": ["host": "h.example", "port": 3128], "proxyForHttps": ["scheme": "https", "host": "s.example", "port": 443]]]))
     }
 
     func testFixedServersWithBypassList() async throws {
