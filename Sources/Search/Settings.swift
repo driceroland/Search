@@ -985,6 +985,7 @@ struct SettingsPanel: View {
         case "window.menuBarOver": Switch(on: $prefs.menuBarOverPage)
         case "window.squareFolded": Switch(on: $prefs.squareFolded)
         case "address.shown": Switch(on: $prefs.addressLine)
+        case "address.floatingOnCommand": Switch(on: $prefs.floatingAddressOnCommand)
         case "fold.loadingLine": Switch(on: $prefs.showsLoadingLine)
         case "scrollbars.fade": Switch(on: $prefs.scrollbarsFade)
         case "address.width": Segmented(options: AddressWidth.allCases.map { ($0, $0.title) }, selection: $prefs.addressWidth)

@@ -10189,13 +10189,11 @@ final class Browser: NSObject, ObservableObject {
         return !prefs.iconColumn
     }
 
-    /// ⌘L. The current address comes up selected, so typing over it replaces it
-    /// and Escape puts it back. With the address bar on screen, in that bar,
-    /// as a click there does: a blank tab's own field in the middle, or one
-    /// raised over the page, took the keys while the bar sat there unused
-    /// (idea 1435). ⌘T's field stays where it is.
-    func edit() {
-        inlineEdit = addressLineInSight
+    /// ⌘L selects the current address. With the bar on screen it gets
+    /// the keys unless the floating field was chosen in Settings (#2200).
+    /// A click in the bar edits there, including when it is over the page.
+    func edit(inAddressLine: Bool = false) {
+        inlineEdit = inAddressLine || (addressLineInSight && !prefs.floatingAddressOnCommand)
         // Again while it is up over the page: put away, as Escape would.
         if editing, !summoning, !launching, active?.isBlank == false {
             putAway()
