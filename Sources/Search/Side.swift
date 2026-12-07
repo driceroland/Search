@@ -555,9 +555,13 @@ struct SideBar: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // On glass the window's ground shows through (Glass.swift).
                 if browser.columnGlass {
-                    GlassGround(prefs: prefs, look: browser.wash, frosted: true)
-                } else if overHome {
-                    Palette.ground.opacity(HomeBackground.chromeTint)
+                    GlassGround(prefs: prefs, look: browser.wash, frosted: true, mix: browser.washMix)
+                } else if browser.homeCanShow && !browser.folded {
+                    HomeBlend(mix: browser.washMix, atRest: overHome) {
+                        if browser.columnGround { onFrame ? Palette.frame : Palette.ground }
+                    } home: {
+                        Palette.ground.opacity(HomeBackground.chromeTint)
+                    }
                 } else if browser.columnGround {
                     onFrame ? Palette.frame : Palette.ground
                 }
@@ -565,7 +569,7 @@ struct SideBar: View {
                 // The space's colour, if it has one: over the ground, so the
                 // column stays opaque and folded out over the page it brings
                 // the same wash along. On glass the glass wears it.
-                if browser.columnGround && !overHome { SpaceWash(look: browser.wash) }
+                if browser.columnGround { SpaceWash(look: browser.folded ? browser.wash : browser.chromeWash, mix: browser.washMix) }
                 if prefs.splitView {
                     SplitDropZone(browser: browser, tab: nil, kind: .strip)
                 }
@@ -759,6 +763,22 @@ struct SideBar: View {
                     .modifier(SwipeShift(offset: offset, by: CGFloat(browser.mapSlot(index, from: at)) * width,
                                          across: true, park: width))
                     .accessibilityHidden(true)
+            }
+            // Past the first space or the last, with profiles in one window:
+            // the other profile's space, where its rows will come from
+            // (PeekBeyond). Not while the card for a new space is up.
+            if !browser.makingSpace {
+                ForEach([-1, 1], id: \.self) { step in
+                    if let page = browser.beyondPage(step) {
+                        let slot = step < 0 ? -1 - at : browser.spaces.count - at
+                        preview(page.row, space: page.space.id, pill: before, marks: Profiles.bookmarks(page.profile))
+                            .padding(.horizontal, 10)
+                            .frame(width: width, alignment: .topLeading)
+                            .environment(\.inSpaceMap, true)
+                            .modifier(SwipeShift(offset: offset, by: CGFloat(slot) * width, across: true, park: width))
+                            .accessibilityHidden(true)
+                    }
+                }
             }
         }
     }
@@ -999,7 +1019,11 @@ struct SideBar: View {
     /// Another space's rows, drawn with the same pieces as this one's so the
     /// two read as one column while they pass — and nothing to press until
     /// it is the one on screen.
-    private func preview(_ row: Parked, space: UUID, pill: Namespace.ID, scrolled at: CGFloat? = nil, held: SwipeHeld? = nil) -> some View {
+    private func preview(_ row: Parked, space: UUID, pill: Namespace.ID, scrolled at: CGFloat? = nil, held: SwipeHeld? = nil,
+                         marks: Bookmarks? = nil) -> some View {
+        // Another profile's space has its profile's bookmarks (PeekBeyond).
+        let marks = marks ?? browser.bookmarks
+        let showsMarks = prefs.sideBookmarks && !marks.isEmpty
         let pins = squares(row)
         let listed = prefs.showsPinRows ? row.tabs.filter { $0.pin != nil && $0.listed } : []
         // In their folders, as on screen, with Folders in pinned rows on.
@@ -1031,7 +1055,7 @@ struct SideBar: View {
                 SpaceHeading(space: named, size: prefs.sideTitle)
             }
             if showsMarks {
-                SideBookmarks(browser: browser, prefs: prefs, bookmarks: browser.bookmarks, compact: icons, names: titled, room: width - 20,
+                SideBookmarks(browser: browser, prefs: prefs, bookmarks: marks, compact: icons, names: titled, room: width - 20,
                               lined: !keeps || !pinLines.isEmpty || !groups.isEmpty)
                     .allowsHitTesting(false)
             }

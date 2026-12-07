@@ -673,17 +673,24 @@ struct ContentView: View {
             if fullscreenTab != nil {
                 Color.black
             } else if browser.glassy {
-                GlassGround(prefs: browser.prefs, look: browser.wash)
-            } else if browser.homeBehindChrome {
-                HomeBackground(theme: browser.prefs.homeTheme, tuning: browser.prefs.homeTuning,
-                               image: browser.prefs.homeThemeImage)
+                GlassGround(prefs: browser.prefs, look: browser.wash, mix: browser.washMix)
+            } else if browser.homeCanShow {
+                // Going between a space on its blank tab and one that isn't,
+                // the one ground giving way to the other with the rows.
+                HomeBlend(mix: browser.washMix, atRest: browser.homeBehindChrome) {
+                    cards ? Palette.frame : Palette.ground
+                } home: {
+                    HomeBackground(theme: browser.prefs.homeTheme, tuning: browser.prefs.homeTuning,
+                                   image: browser.prefs.homeThemeImage)
+                }
             } else {
                 cards ? Palette.frame : Palette.ground
             }
             // As cards, the column, the bookmarks bar and the gaps around the
             // page share that ground, so the space's colour washes all of it
             // alike. Edge to edge the column and the strip bring their own.
-            if cards && !browser.glassy && !browser.homeBehindChrome { SpaceWash(look: browser.wash) }
+            // None over the Home background (chromeWash).
+            if cards && !browser.glassy { SpaceWash(look: browser.chromeWash, mix: browser.washMix) }
 
             // One stage, always. It starts beside the column and under the
             // strip, not behind them — a page sliding beneath floating chrome

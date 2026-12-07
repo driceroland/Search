@@ -116,6 +116,9 @@ def main():
         t.ok("every profile's spaces, under each profile's name",
              menu[:4] == [("Personal", "", True), ("Personal", "1", False), ("Raycast", "", True), ("Raycast", "2", False)], menu[:6])
         t.ok("⌃ keys count through them all", s["every"] == ["Personal", "Raycast"], s["every"])
+        b = s["beyond"]
+        t.ok("past Personal's last space a swipe draws Raycast's, from its file (no window yet)",
+             b.get("1", {}).get("space") == "Raycast" and b["1"]["live"] is False and "-1" not in b, b)
 
         print("— a space of another profile")
         open_tab(f"{SITE}/set?v=personal")
@@ -157,8 +160,39 @@ def main():
         print("— swipes")
         c({"do": "ui", "folded": False})
         time.sleep(0.3)
+        print("— the colour, as the fingers go")
+        space("colour", window=2, colour=1)  # Raycast's space: Blue
+        space("colour", window=1, colour=2)  # Personal's: Green
+        time.sleep(0.3)
+        t.ok("at rest, nothing mixed", space("list", window=1)["mix"] == "", space("list", window=1)["mix"])
+        # Short of a page whether the tabs are in the column or across the
+        # top, where a page is the bar's 52 points.
+        space("hold", window=1, dx=-20)
+        time.sleep(0.2)
+        m = space("list", window=1)["mix"]
+        t.ok("part of the way, Green toward Raycast's Blue, by as far as the rows went",
+             m and m["from"] == "Green" and m["toward"] == "Blue" and 0 < m["amount"] < 1, m)
+        space("hold", window=1, dx=-10)
+        time.sleep(0.2)
+        m2 = space("list", window=1)["mix"]
+        t.ok("further on, more of the Blue", m2 and m and m2["toward"] == "Blue" and m2["amount"] > m["amount"], (m, m2))
+        space("hold", window=1, dx=-40)  # far enough to go, in the column or the bar
+        space("release", window=1)
+        time.sleep(1.2)
+        rs = space("list", window=2)
+        t.ok("let go: Raycast's window wears its Blue, nothing left mixed",
+             rs["wash"] == "Blue" and rs["mix"] == "", (rs["wash"], rs["mix"]))
+        space("swipe", window=2, dx=120)
+        time.sleep(1.2)
+        b = space("list", window=1)["beyond"]
+        t.ok("Raycast's rows drawn past Personal's last space, from its window", b.get("1", {}).get("live") is True
+             and any("echo?rc1" in u for u in b["1"]["tabs"]), b)
         space("swipe", window=1, dx=-120)
         time.sleep(1.2)
+        rs = space("list", window=2)
+        t.ok("Raycast's rows came in standing where they were drawn", abs(rs["swipeAt"]) < 0.01, rs["swipeAt"])
+        t.ok("and Personal's are drawn past Raycast's first", rs["beyond"].get("-1", {}).get("space") == "Personal"
+             and any("keep-personal" in u for u in rs["beyond"]["-1"]["tabs"]), rs["beyond"])
         ws = windows()
         t.ok("past Personal's last space: Raycast's window", by_profile(ws, "Raycast")["front"] and not by_profile(ws, "Raycast")["tucked"]
              and by_profile(ws, "Personal")["tucked"], [(w["profile"], w["tucked"]) for w in ws])

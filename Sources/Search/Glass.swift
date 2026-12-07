@@ -101,6 +101,8 @@ struct GlassGround: View {
     let look: SpaceLook?
     /// The Mac's frosted blur whatever the style (see Browser.columnGlass).
     var frosted = false
+    /// The window's, for the colour to go with a swipe (WashMix.swift).
+    var mix: WashMix? = nil
     @Environment(\.washStrength) private var strength
     @Environment(\.washRoom) private var room
     @Environment(\.colorScheme) private var scheme
@@ -117,7 +119,14 @@ struct GlassGround: View {
             // The blur is always whole; Transparency takes the colour off it,
             // down to the glass alone.
             material
-            tint.opacity((1 - prefs.glassClear) * Self.mostTint)
+            Group {
+                if let mix {
+                    WashCrossfade(mix: mix, look: look) { tint($0).opacity($1) }
+                } else {
+                    tint(look)
+                }
+            }
+            .opacity((1 - prefs.glassClear) * Self.mostTint)
             if prefs.glassGrain > 0 {
                 Image(nsImage: Grain.tile)
                     .resizable(resizingMode: .tile)
@@ -142,7 +151,7 @@ struct GlassGround: View {
     /// of it lies on the glass.
     /// Toned as the wash tones it (Subtle, Rich, Vivid or Bold), so a space keeps
     /// the hue it has without glass.
-    @ViewBuilder private var tint: some View {
+    @ViewBuilder private func tint(_ look: SpaceLook?) -> some View {
         let dark = scheme == .dark
         switch look {
         case .colour(let colour)? where Spaces.wash(colour, dark: dark) != nil:

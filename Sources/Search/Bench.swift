@@ -2438,10 +2438,32 @@ final class Bench {
             var samples: [[Double]] = []
             let began = CACurrentMediaTime()
             let total = ms / 1000 + Double(glide) * every + 2
+            // The look a window's wash draws most of: its colour's number,
+            // 0 for none, 99 for a gradient.
+            let drawn = { (b: Browser) -> Double in
+                let look = b.washMix.now.map { $0.amount >= 0.5 ? $0.toward : $0.from } ?? b.chromeWash
+                switch look {
+                case .colour(let n)?: return Double(n)
+                case .gradient?: return 99
+                case nil: return 0
+                }
+            }
+            // How much of the Home background lies behind a window's chrome.
+            let home = { (b: Browser) -> Double in b.washMix.now?.homeShare ?? (b.homeBehindChrome ? 1 : 0) }
             let sampler = Timer(timeInterval: 1.0 / 120, repeats: true) { _ in
                 MainActor.assumeIsolated {
+                    // Then the colour drawn: the space the wash is of, and
+                    // while a swipe mixes two (WashMix) the space each look
+                    // is first worn by and how far from the one to the other
+                    // (-1 for no mix).
+                    let worn = { (look: SpaceLook?) -> Double in Double(browser.spaces.firstIndex { $0.look == look } ?? -1) }
+                    let mix = browser.washMix.now
                     samples.append([CACurrentMediaTime() - began, Double(browser.spaceSwipe),
-                                    Double(index(browser.spaceID)), Double(index(browser.spaceComing))])
+                                    Double(index(browser.spaceID)), Double(index(browser.spaceComing)),
+                                    Double(index(browser.washSpace.id)), mix.map { worn($0.from) } ?? -1,
+                                    mix.map { worn($0.toward) } ?? -1, mix.map { Double($0.amount) } ?? -1,
+                                    drawn(browser), Browsers.front === browser ? 1 : 0, Browsers.front.map(drawn) ?? -1,
+                                    home(browser), Browsers.front.map(home) ?? -1])
                 }
             }
             RunLoop.main.add(sampler, forMode: .common)
@@ -2458,6 +2480,22 @@ final class Bench {
                 DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000 + every * Double(n + 1)) {
                     let k = pow(0.9, Double(n + 1))
                     send(0, n == 0 ? 1 : (n == glide - 1 ? 3 : 2), dx / Double(steps) * k, dy / Double(steps) * k)
+                }
+            }
+            // A second stroke, "then" points along, begun "thenAfter"
+            // seconds after the first let go: the hand going on before the
+            // rows it sent have arrived.
+            if let then = request["then"] as? Double {
+                let after = ms / 1000 + (request["thenAfter"] as? Double ?? 0.05)
+                DispatchQueue.main.asyncAfter(deadline: .now() + after) {
+                    send(128, 0, 0)
+                    send(1, 0, 0)
+                }
+                for n in 1...10 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + after + Double(n) / 60) {
+                        send(2, 0, then / 10)
+                        if n == 10 { send(4, 0, 0) }
+                    }
                 }
             }
             if let swipeAfter {
@@ -6766,6 +6804,33 @@ final class Bench {
                 "home": browser.homeSpaceID.uuidString,
                 "spaces": browser.spaces.map { ["name": $0.name, "id": $0.id.uuidString, "downloads": $0.downloads ?? "", "shared": $0.sharesSignIns == true, "own": Spaces.ownsStore($0.id)] },
                 "parked": browser.parked.map { [$0.key.uuidString: $0.value.tabs.count] },
+                // Another profile's space past either end, as a swipe draws
+                // it (PeekBeyond), read again now as a stroke would.
+                "beyond": { () -> [String: Any] in
+                    browser.lookBeyond()
+                    var out: [String: Any] = [:]
+                    for step in [-1, 1] {
+                        guard let page = browser.beyondPage(step) else { continue }
+                        out[String(step)] = ["space": page.space.name, "live": page.live,
+                                             "tabs": page.row.tabs.map { $0.address?.absoluteString ?? "" }]
+                    }
+                    return out
+                }(),
+                "swipeAt": Double(browser.spaceSwipe),
+                // The colour between two spaces as the rows go (WashMix):
+                // each look by name ("None", a colour, or "Gradient"), and
+                // how far from the one to the other.
+                "mix": { () -> Any in
+                    guard let now = browser.washMix.now else { return "" }
+                    func name(_ look: SpaceLook?) -> String {
+                        switch look {
+                        case .colour(let colour)?: return Spaces.colourNames.indices.contains(colour) ? Spaces.colourNames[colour] : "\(colour)"
+                        case .gradient?: return "Gradient"
+                        case nil: return "None"
+                        }
+                    }
+                    return ["from": name(now.from), "toward": name(now.toward), "amount": Double(now.amount)] as [String: Any]
+                }(),
                 "tabs": browser.tabs.count,
                 "making": browser.makingSpace,
                 // The colour the chrome is washed with, by name; "" for none.

@@ -3497,6 +3497,9 @@ final class Browser: NSObject, ObservableObject {
     var rowKeys: [Tab.ID: Int] = [:]
     var lastRowKey = 0
     var parked: [UUID: Parked] = [:]
+    /// With profiles in one window, the other profiles' spaces past this
+    /// window's first (-1) and last (1), as a swipe draws them (PeekBeyond).
+    var beyond: [Int: BeyondPage] = [:]
     /// The last row to own this profile's shared pages, across a visit to
     /// a space with separate sign-ins.
     var sharedPinOwner: UUID?
@@ -3508,6 +3511,8 @@ final class Browser: NSObject, ObservableObject {
     /// bar with it. Which way it goes, which decides whether a neighbour's
     /// rows are drawn, is kept apart too (SwipeSide).
     let spaceSwipeOffset = SwipeOffset()
+    /// The space's colour between two spaces as the rows go (WashMix.swift).
+    let washMix = WashMix()
     let swipeSide = SwipeSide()
     /// How far a stroke toward the card for a new space has gone (CardRing).
     let cardPull = CardPull()
@@ -3541,6 +3546,8 @@ final class Browser: NSObject, ObservableObject {
             spaceSwipeOffset.value = newValue
             let side = newValue > 0 ? 1 : newValue < 0 ? -1 : 0
             if side != swipeSide.value { swipeSide.value = side }
+            // The colour goes with the rows (WashMix.swift).
+            mixWash(newValue)
         }
     }
     @Published var makingSpace = false
