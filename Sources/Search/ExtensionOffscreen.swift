@@ -150,6 +150,39 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
 
     private let reasons: Set<String>
 
+    // While the document is open, its extension's worker is kept from going
+    // idle (#2169). WebKit unloads an idle worker after about 30 seconds and
+    // starts the next one in the process of a page the extension already
+    // has, and this page keeps that process alive. Each start there left the
+    // last one's document and global scope behind: Tampermonkey's process
+    // grew about 5 MB a restart, to 2.9 GB in 3.5 hours (WebKit bug 334662).
+    // Giving the document a process of its own doesn't help: WebKit still
+    // starts the next worker beside it. So the document asks the worker
+    // Search's own question (`__searchPing`, which only the worker answers
+    // and the extension's listeners never see) every 20 seconds, as
+    // Chrome keeps a worker up while events reach it. Nothing is restarted,
+    // nothing piles up. Extensions without an offscreen document keep
+    // WebKit's idle unload.
+    private var awake: Task<Void, Never>?
+    nonisolated static let awakeEvery: Duration = .seconds(20)
+    private static let ping = """
+        const runtime = globalThis.chrome && chrome.runtime;
+        if (!runtime) return false;
+        await Object.getPrototypeOf(runtime).sendMessage.call(runtime, { __searchPing: true });
+        return true;
+        """
+
+    private func keepWorkerAwake() {
+        awake?.cancel()
+        awake = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: Self.awakeEvery) } catch { return }
+                guard let self, !self.closed else { return }
+                self.web.callAsyncJavaScript(Self.ping, in: nil, in: .page) { _ in }
+            }
+        }
+    }
+
     private init(context: WKWebExtensionContext, url: URL, reasons: Set<String>, configuration: WKWebViewConfiguration) {
         extensionContext = context
         extensionID = context.uniqueIdentifier
@@ -186,6 +219,8 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     private func close(error: Error) {
         guard !closed else { return }
         closed = true
+        awake?.cancel()
+        awake = nil
         if Self.documents[extensionID] === self { Self.documents[extensionID] = nil }
         extensionContext.didCloseTab(self, windowIsClosing: false)
         web.navigationDelegate = nil
@@ -216,6 +251,7 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
                 }
                 self.tabID = id
                 self.ready = true
+                self.keepWorkerAwake()
                 self.finish(.success(()))
             case .failure(let error): self.close(error: error)
             }
