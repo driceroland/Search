@@ -6539,7 +6539,7 @@ enum ExtensionShims {
             guard !family.isEmpty, allowed(id, context: context).contains(family) else {
                 throw Unsupported(what: "The extension never asked for \u{201C}\(family)\u{201D}")
             }
-            return setting(api, first as? [String: Any] ?? [:], extension: id, owner: owner)
+            return try setting(api, first as? [String: Any] ?? [:], extension: id, owner: owner)
         }
 
         // What leaves this app is answered here, not in the injected script:
@@ -7566,14 +7566,18 @@ enum ExtensionShims {
     /// chrome.privacy and chrome.proxy: what each extension set, kept across
     /// launches as Chrome keeps it. Search acts on one of them — an
     /// extension turning the browser's own offer to save passwords off,
-    /// which is how every password manager asks Chrome to step aside.
-    private static func setting(_ api: String, _ details: [String: Any], extension id: String, owner: Extensions) -> Any? {
+    /// which is how every password manager asks Chrome to step aside. The
+    /// proxy is checked when set (ExtensionProxy.swift) but not followed yet.
+    private static func setting(_ api: String, _ details: [String: Any], extension id: String, owner: Extensions) throws -> Any? {
         let parts = api.split(separator: ":", maxSplits: 1).map(String.init)
         guard parts.count == 2 else { return nil }
         let name = parts[1]
         var mine = Extensions.settings(for: id)
         switch parts[0] {
         case "setting.set":
+            // A proxy Search can't follow is refused now, as Chrome refuses
+            // a malformed one, rather than taken and never used.
+            if name == "proxy.settings" { _ = try ExtensionProxyRules.read(details["value"]) }
             mine[name] = details["value"]
         case "setting.clear":
             mine[name] = nil
