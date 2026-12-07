@@ -1151,16 +1151,19 @@ struct BookmarkOutline: View {
             // Leaving a field keeps what it holds; leaving both closes the
             // row. Return goes on to the address, then closes; Escape is
             // Cancel.
-            .onChange(of: editing, initial: true) { _, now in
+            .onChange(of: editing, initial: true) { was, now in
                 if now {
                     startTitle = node.title
                     startURL = node.url
                     name = node.title
                     address = node.url ?? ""
                     DispatchQueue.main.async { field = .name }
-                } else {
+                } else if was {
                     // Closed some other way, another row's Edit say: what
-                    // was typed is still kept.
+                    // was typed is still kept. Only a row that was open:
+                    // the first call, as a row shows, has nothing typed,
+                    // and keeping its empty name emptied every bookmark
+                    // the list showed (#2175).
                     keepName()
                     keepAddress()
                     field = nil

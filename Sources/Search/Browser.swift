@@ -5322,6 +5322,15 @@ final class Browser: NSObject, ObservableObject {
         rememberSession()
     }
 
+    /// Add Page to Split View's key, when given one (#2182): on a split
+    /// with room, a page more; on a page alone, or tabs picked, a split as
+    /// ⌥⌘N starts one. A full split, or a split of the picked tabs' own,
+    /// is left as it is: never taken apart.
+    func addPaneKey() {
+        if pickedSplit == nil, activeSplit != nil { return addPaneToSplit() }
+        startSplit()
+    }
+
     /// Whether Add Page to Split View has somewhere to add one.
     var canAddPane: Bool {
         guard let pair = activeSplit, let shown = active else { return false }
@@ -10502,8 +10511,20 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
                 PrivacySignal.apply(to: preferences, shy: shy)
                 HTTPSFirst.apply(to: preferences, for: url)
             }
-            decisionHandler(policy, preferences)
+            decisionHandler(Browser.staying(policy), preferences)
         }
+    }
+
+    /// WebKit's allow, kept in Search (#2159): a plain `.allow` lets WebKit
+    /// hand a page whose site has an app of its own — a web app added to the
+    /// Dock from Safari — to that app, without asking, even on a redirect.
+    /// A page the window let load stays in it, as in Safari, Chrome and Arc;
+    /// a link from another app still goes wherever macOS sends it. WebKit's
+    /// _WKNavigationActionPolicyAllowWithoutTryingAppLink, the one after
+    /// `.download`; any other answer is passed on as it was.
+    nonisolated static func staying(_ policy: WKNavigationActionPolicy) -> WKNavigationActionPolicy {
+        guard policy == .allow else { return policy }
+        return WKNavigationActionPolicy(rawValue: WKNavigationActionPolicy.download.rawValue + 1) ?? policy
     }
 
     /// Links the window has no business showing — mail, calls, an app's own
