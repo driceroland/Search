@@ -1154,9 +1154,10 @@ final class ICloudSync: ObservableObject {
         // list, the one both sides have read. Not ours: a space only this
         // Mac has isn't in iCloud yet, and taken as agreed, another Mac's
         // list written before it got there deleted it here. With no list in
-        // iCloud yet, ours: it is the first to go up.
-        ledger.spacesAgreed = (ledger.values["spaces"].flatMap { ICloudMerge.decode([Space].self, $0) }
-            ?? local.spaces()).map(\.id)
+        // iCloud yet, none: nothing has been agreed, and another Mac joining
+        // at the same time, its list up first, would delete ours. Once ours
+        // is saved, that list is agreed (`saved`).
+        ledger.spacesAgreed = (ledger.values["spaces"].flatMap { ICloudMerge.decode([Space].self, $0) } ?? []).map(\.id)
         ledger.folders = true
         problem = nil
         synced()

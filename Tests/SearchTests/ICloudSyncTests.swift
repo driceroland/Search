@@ -654,6 +654,7 @@ final class ICloudSyncTests: XCTestCase {
         let play = Space(id: UUID(), name: "Play", colour: 2)
         mac.spaceList = [Space.first(), work, play]
         let sync = await joined(mac, engine)
+        sync.saved("spaces", fields: nil) // our list is in iCloud: agreed
         sync.arrived("spaces", data: json([work]), at: Date(timeIntervalSinceNow: 5), fields: nil)
         XCTAssertTrue(mac.removedSpaces)
         XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, work.id], "Play goes, the first space stays")
@@ -837,6 +838,7 @@ final class ICloudSyncTests: XCTestCase {
         let study = Space(id: UUID(), name: "Study", colour: 3)
         mac.spaceList = [Space.first(), work, play, study]
         let sync = await joined(mac, engine)
+        sync.saved("spaces", fields: nil) // our list is in iCloud: agreed
         engine.saved = []
         mac.adopted = []
         let later = Date(timeIntervalSinceNow: 60)
@@ -919,6 +921,7 @@ final class ICloudSyncTests: XCTestCase {
         let work = Space(id: UUID(), name: "Work", colour: 1), play = Space(id: UUID(), name: "Play", colour: 2)
         mac.spaceList = [Space.first(), work, play]
         let sync = await joined(mac, engine)
+        sync.saved("spaces", fields: nil) // our list is in iCloud: agreed
         engine.saved = []
         sync.arrived("spaces", data: json([Space.first(), work].map(ICloudMerge.forCloud)),
                      at: Date(timeIntervalSinceNow: 60), fields: nil)
@@ -1032,6 +1035,19 @@ final class ICloudSyncTests: XCTestCase {
         sync.arrived("spaces", data: json([Space.first(), a].map(ICloudMerge.forCloud)),
                      at: Date(timeIntervalSinceNow: 60), fields: nil)
         XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, a.id])
+    }
+
+    /// Joining an iCloud with no list yet: nothing is agreed. Another Mac
+    /// joining at the same time, its list up first, keeps this Mac's own
+    /// space: taken as agreed, that list without it deleted it here.
+    func testJoiningAnEmptyICloudAgreesOnNothing() async {
+        let mac = FakeMac(), engine = FakeEngine()
+        let mine = Space(id: UUID(), name: "Mine", colour: 2), theirs = Space(id: UUID(), name: "Theirs", colour: 3)
+        mac.spaceList = [Space.first(), mine]
+        let sync = await joined(mac, engine)
+        sync.arrived("spaces", data: json([Space.first(), theirs].map(ICloudMerge.forCloud)),
+                     at: Date(timeIntervalSinceNow: 60), fields: nil)
+        XCTAssertEqual(Set(mac.spaceList.map(\.id)), [Space.firstID, mine.id, theirs.id])
     }
 
     func testMergingSpacesAgainstWhatWasAgreed() {
