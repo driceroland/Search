@@ -400,7 +400,7 @@ struct Command: Identifiable {
         },
         Command("history.archive", "Archived Tabs…", .history, nil) { $0.archiving = true },
         Command("history.clearData", "Clear Browsing Data…", .history, KeyCombo("delete", shift: true)) { $0.clearBrowsingData() },
-        Command("history.clear", "Clear History", .history, nil) { $0.clearHistory() },
+        Command("history.clear", "Clear History…", .history, nil) { $0.clearBrowsingData() },
     ] + (1...9).map { number in
         Command("spaces.\(number)", "Space \(number)", .spaces,
                 KeyCombo(String(number), command: false, control: true)) { browser in
