@@ -3701,6 +3701,10 @@ final class Browser: NSObject, ObservableObject {
         usesFiles = regularWindow && (record == nil || !Browsers.all.contains { $0.profileID == profile && $0.usesFiles && !$0.isPopup })
         if first {
             Spaces.seedHistories()
+            // Bookmark names lost in 1.0.25 and 1.0.26, given back once
+            // from the history (#2175). Not in a test world: the unit
+            // tests drive it themselves.
+            if !Store.testing { BookmarkNameRepair.atLaunch(profiles: Profiles.shared.list.map(\.id)) }
             Shield.shared.enabled = prefs.shielded
             Shield.shared.compile()
             CaptivePortal.shared.setEnabled(prefs.detectsCaptivePortals)

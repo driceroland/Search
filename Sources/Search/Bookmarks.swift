@@ -748,6 +748,31 @@ final class Bookmarks {
         }
     }
 
+    /// Names given back to bookmarks that have none (BookmarkNameRepair,
+    /// #2175), in one save. Only a bookmark that is still unnamed as this
+    /// runs takes one: never a folder, never one named meanwhile.
+    @discardableResult
+    func refill(_ names: [Bookmark.ID: String]) -> Int {
+        var count = 0
+        func walk(_ nodes: inout [Bookmark]) {
+            for i in nodes.indices {
+                if nodes[i].unnamed, let name = names[nodes[i].id] {
+                    nodes[i].title = name
+                    count += 1
+                }
+                guard var kids = nodes[i].children else { continue }
+                walk(&kids)
+                nodes[i].children = kids
+            }
+        }
+        var nodes = roots
+        walk(&nodes)
+        guard count > 0 else { return 0 }
+        roots = nodes
+        save()
+        return count
+    }
+
     private func load() {
         guard let data = try? Data(contentsOf: file) else { return }
         guard let list = try? JSONDecoder().decode([Bookmark].self, from: data) else {

@@ -437,6 +437,18 @@ final class History: ObservableObject {
         if loading != nil { duringLoad.append(run) } else { run(self) }
     }
 
+    /// `run` once the file is read (BookmarkNameRepair).
+    func whenRead(_ run: @escaping (History) -> Void) { whenLoaded(run) }
+
+    /// The last title a page was seen with, if it ever had one, and when it
+    /// was last seen: matched as the history matches pages (`identity`).
+    func lastTitle(for url: URL) -> (title: String, at: Date)? {
+        guard let kept = History.kept(url) else { return nil }
+        guard let visit = visits[History.identity(for: kept)] else { return nil }
+        let title = visit.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty ? nil : (title, visit.last)
+    }
+
     /// Every visit `other` keeps, taken in as an import takes them, once
     /// both are read (see Spaces.seedHistories).
     func takeAll(from other: History) {
