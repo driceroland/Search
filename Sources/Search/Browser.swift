@@ -437,14 +437,23 @@ final class Browser: NSObject, ObservableObject {
     /// while it is (see Fold.swift). Written down with the window, so it is
     /// still folded at the next launch (idea 738).
     @Published var folded = false {
-        didSet { if folded != oldValue, !isPopup { Browsers.saveSoon() } }
+        didSet {
+            if !folded { floatingSidebarHeld = false }
+            if folded != oldValue, !isPopup { Browsers.saveSoon() }
+        }
     }
     @Published var peeking = false {
         // Going back in, the column still lies over the page while it
         // slides, and the page under it hears nothing until it has gone
         // (see covers).
-        didSet { if oldValue, !peeking { columnGoneAt = ProcessInfo.processInfo.systemUptime + Motion.columnAway } }
+        didSet {
+            guard !peeking else { return }
+            floatingSidebarHeld = false
+            if oldValue { columnGoneAt = ProcessInfo.processInfo.systemUptime + Motion.columnAway }
+        }
     }
+    /// A keyboard reveal stays out when the pointer leaves the column.
+    var floatingSidebarHeld = false
     /// When the folded column last put back in is off the page: the end of
     /// its slide, on the system's uptime clock.
     var columnGoneAt: TimeInterval = 0

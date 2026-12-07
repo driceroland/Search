@@ -266,6 +266,7 @@ struct Command: Identifiable {
 
         Command("view.sidebar", "Show Tabs in Sidebar", .view, KeyCombo("s", shift: true)) { $0.toggleSidebar() },
         Command("view.fold", "Hide Sidebar or Tab Bar", .view, KeyCombo("s")) { $0.toggleFold() },
+        Command(Command.floatingSidebar, "Toggle Floating Sidebar", .view, nil) { $0.toggleFloatingSidebar() },
         // Every tab group of the space at once, as Arc's folders (⌥⌘[ and ⌥⌘],
         // beside ⌘[ and ⌘], which go back and forward).
         Command("view.foldGroups", "Fold All Groups", .view, KeyCombo("[", option: true)) { $0.foldAllGroups(true) },
@@ -770,6 +771,7 @@ extension Command {
     /// The recent-tabs switcher's id (⌃Tab unless changed).
     static let recentTabs = "tabs.recent"
     static let downloadsPanel = "history.toggleDownloadsPanel"
+    static let floatingSidebar = "view.floatingSidebar"
 
     /// Split View's commands: with it off, not listed, and their keys go on
     /// to the page.

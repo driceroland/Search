@@ -2280,6 +2280,7 @@ struct ContentView: View {
                 browser.picked = nil
                 return true
             }
+            if browser.dismissFloatingSidebar() { return true }
             // Something typed into a new tab: Escape clears it first, the
             // tab staying where it is, as in Arc and Safari; the next Escape
             // finds the tab unused and takes it away (below). Before, a typed
@@ -2423,6 +2424,7 @@ struct ContentView: View {
                 if Command.archive.contains(command.id), browser.prefs.tabLife == .never { return false }
                 if Command.capture.contains(command.id), !browser.prefs.capturesPages { return false }
                 if Command.styles.contains(command.id), !browser.prefs.sitesStyles { return false }
+                if command.id == Command.floatingSidebar, !browser.canToggleFloatingSidebar { return false }
                 // An arrow the text system uses moves the caret, whichever
                 // command wears it — Back on ⌘←, or anything else on ⌘↑ or
                 // ⌥→. Handed straight to the focused editor or page here so
@@ -2437,7 +2439,7 @@ struct ContentView: View {
                     }
                     return false
                 }
-                if command.id == Command.downloadsPanel, event.isARepeat { return true }
+                if event.isARepeat, command.id == Command.downloadsPanel || command.id == Command.floatingSidebar { return true }
                 command.run(browser)
                 return true
             }
