@@ -45,12 +45,44 @@ struct ShortcutsPage: View {
             : "The ninth is the last. With spaces on, they can switch spaces instead"
     }
 
+    func singleKeys(matching query: String) -> [ModernKeys.Binding] {
+        guard prefs.singleKeyNavigation else { return [] }
+        let available = ModernKeys.availableKeys(in: browser)
+        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ModernKeys.bindings.filter { binding in
+            guard binding.keys.contains(where: { available.contains($0.lowercased()) }) else { return false }
+            return words.isEmpty || binding.title.localizedCaseInsensitiveContains(words)
+                || binding.keys.contains { $0.localizedCaseInsensitiveContains(words) }
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Hunt(text: $hunt, prompt: "Search commands or keys", focus: $hunting)
+            let singleKeys = singleKeys(matching: hunt)
+            if !singleKeys.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Caption("Added single-key shortcuts")
+                    let tabKey = store.key(for: "file.newTab")?.display ?? "None"
+                    let windowKey = store.key(for: "file.newWindow")?.display ?? "None"
+                    Text("Press Space or / to search in a new tab. New Tab (\(tabKey)) and New Window (\(windowKey)) are menu shortcuts.")
+                        .font(.callout)
+                        .foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Card {
+                        ForEach(Array(singleKeys.enumerated()), id: \.element.keys) { index, binding in
+                            if index > 0 { Rule() }
+                            Line(binding.title) {
+                                FixedKey(text: binding.keys.joined(separator: " or "))
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+            }
             let found = Command.all.filter(shown)
             let numbers = numbersShown
-            if found.isEmpty, !numbers { Nothing("No command called that, or on that key") }
+            if found.isEmpty, !numbers, singleKeys.isEmpty { Nothing("No command called that, or on that key") }
             ForEach(Command.Section.allCases, id: \.self) { section in
                 let commands = found.filter { $0.section == section }
                 let numbered = section == .tabs && numbers
@@ -74,6 +106,7 @@ struct ShortcutsPage: View {
                             if !commands.isEmpty { Rule() }
                             Line("Tab 1 to 9", numbersNote) {
                                 FixedKey(text: KeyCombo.tabNumbers)
+                                    .help("Set in Settings › Spaces & Pins")
                             }
                         }
                     }
@@ -139,7 +172,6 @@ private struct FixedKey: View {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .strokeBorder(Palette.hairline, lineWidth: 1)
             )
-            .help("Set in Settings › Spaces & Pins")
     }
 }
 
