@@ -2058,6 +2058,55 @@ final class Bench {
                     "drawnP50": ((sorted[sorted.count / 2] - model[model.count / 2] - laid[laid.count / 2]) * 10).rounded() / 10,
                     "rows": Bench.bodies["row", default: 0] - before])
 
+        case "movetime":
+            // A tab moved among the loose rows, over and over, the way a
+            // carried row reorders as it passes another: what one move costs
+            // the main thread, and how many rows are built for it. Test runs
+            // only.
+            guard Store.testing else { answer(["error": "movetime is for test runs"]); return }
+            guard let window = browser.window, browser.tabs.count > 4 else {
+                answer(["error": "movetime needs a window and tabs"]); return
+            }
+            let loose = browser.tabs.filter { $0.pin == nil }
+            guard loose.count > 2 else { answer(["error": "movetime needs loose tabs"]); return }
+            let tab = loose[1]
+            // "via": "pin" moves it through the pins' own call (Browser.move),
+            // "place": no model move at all, only the layout, "dirty": the
+            // window told and nothing moved at all. "moves" sets how many,
+            // "reduceMotion" whether the springs run.
+            let via = request["via"] as? String
+            let count = min(4000, request["moves"] as? Int ?? 20)
+            if request.keys.contains("reduceMotion") { Motion.testReduceMotion = request["reduceMotion"] as? Bool }
+            let before = Bench.bodies["row", default: 0]
+            var times: [Double] = []
+            var models: [Double] = []
+            for step in 0..<count {
+                let to = step % 2 == 0 ? loose.count - 1 : 0
+                let start = CFAbsoluteTimeGetCurrent()
+                if via != "place" {
+                    if via == "dirty" {
+                        browser.objectWillChange.send()
+                    } else if via == "pin" {
+                        browser.move(tab, to: step % 2 == 0 ? browser.tabs.count - 1 : 0)
+                    } else {
+                        browser.moveDisplayedTab(tab, to: to + browser.pinnedCount)
+                    }
+                }
+                let modelled = CFAbsoluteTimeGetCurrent()
+                window.contentView?.layoutSubtreeIfNeeded()
+                window.displayIfNeeded()
+                models.append((modelled - start) * 1000)
+                times.append((CFAbsoluteTimeGetCurrent() - start) * 1000)
+            }
+            let sorted = times.sorted()
+            let model = models.sorted()
+            answer(["moves": times.count, "p50": (sorted[sorted.count / 2] * 10).rounded() / 10,
+                    "max": (sorted.last! * 10).rounded() / 10,
+                    "total": (times.reduce(0, +) * 10).rounded() / 10,
+                    "modelP50": (model[model.count / 2] * 10).rounded() / 10,
+                    "layoutP50": ((sorted[sorted.count / 2] - model[model.count / 2]) * 10).rounded() / 10,
+                    "rows": Bench.bodies["row", default: 0] - before])
+
         case "bodies":
             // How many times each counted body was drawn (Bench.count) since
             // the last ask, and cleared. Test runs only.
