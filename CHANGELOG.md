@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Several coding agents can use Search at once, two Claude Code sessions each running `search-mcp` for one: each is asked in turn with its own question (one question up at a time, the next once it is answered), works only in its own tabs and never sees or touches another's, even with "Let it see my open tabs", and has its own card or pill with a Stop for it alone, and its own five minutes before it is let go when idle. File › Stop Agent (⌃⌥⌘.) stops every one, "Stop All Agents" when there are several. The question has Don't Allow All beside Don't Allow: Don't Allow refuses that agent alone and the next one waiting is asked; Don't Allow All refuses every one waiting too, and holds back every new connection for a few seconds, as Stop does. Before, a second agent was turned away while one was connected, and Don't Allow held back every new connection. `python3 Tests/agent_control.py`, `swift test --filter 'AgentCardTests|AgentControlTests'` Thanks [@devxoul](https://github.com/devxoul) ([#2146](https://github.com/driceroland/Search/pull/2146))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
