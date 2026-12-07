@@ -140,8 +140,8 @@ struct ICloudLedger: Codable, Equatable {
     /// agreed on (taken from it, or saved in it): the base a conflict over
     /// the list is merged against, so a space added on one Mac isn't taken
     /// away by another Mac's list written before it saw it. Optional, so a
-    /// ledger without it still reads; without it nothing is deleted by a
-    /// conflict's merge.
+    /// ledger without it still reads; without it there is no merge, and
+    /// the latest list wins as before.
     var spacesAgreed: [UUID]?
 
     var deviceKey: String { "device." + device }
@@ -1297,11 +1297,16 @@ final class ICloudSync: ObservableObject {
     /// says it all, for the usual rules (latest wins, an empty list or one
     /// several short refused) to take it.
     private func mergeSpaces(_ canonical: Data, at stamp: Date, oursWins: Bool) -> Bool {
-        guard let theirs = ICloudMerge.decode([Space].self, canonical), !theirs.isEmpty else { return false }
+        // No agreed list yet (a ledger from before it, until the first list
+        // is saved or taken): no merge, as before. Without a base a space
+        // only one side has can't be told added from deleted, and keeping
+        // it brought a space deleted on another Mac back, there too.
+        guard let agreed = ledger.spacesAgreed,
+              let theirs = ICloudMerge.decode([Space].self, canonical), !theirs.isEmpty else { return false }
         let before = local.spaces()
         let ours = before.map(ICloudMerge.forCloud)
         let (winner, loser) = oursWins ? (ours, theirs) : (theirs, ours)
-        let merged = ICloudMerge.merge(spaces: winner, loser, agreed: ledger.spacesAgreed.map(Set.init))
+        let merged = ICloudMerge.merge(spaces: winner, loser, agreed: Set(agreed))
         guard Set(merged.map(\.id)) != Set(winner.map(\.id)),
               !ICloudMerge.dropsSeveral(theirs: merged, before: before) else { return false }
         let list = ICloudMerge.adopt(spaces: merged, local: before, home: local.home())
@@ -1467,6 +1472,9 @@ final class ICloudSync: ObservableObject {
         guard let data = ledger.values[key] else { return nil }
         return (data, ledger.at[key] ?? Date(), ledger.fields[key])
     }
+
+    /// A ledger from before the agreed spaces list was kept: for tests.
+    func forgetAgreedSpaces() { ledger.spacesAgreed = nil }
 
     /// Saved in iCloud: the server's fields for next time.
     func saved(_ key: String, fields: Data?) {

@@ -927,6 +927,22 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertEqual(engine.saved, [])
     }
 
+    /// A ledger from before the agreed list (the first deletion after the
+    /// update): no merge, so a space deleted on another Mac still goes here,
+    /// rather than coming back and being sent back up.
+    func testWithNothingAgreedYetADeletionElsewhereStillGoes() async {
+        let mac = FakeMac(), engine = FakeEngine()
+        let work = Space(id: UUID(), name: "Work", colour: 1), play = Space(id: UUID(), name: "Play", colour: 2)
+        mac.spaceList = [Space.first(), work, play]
+        let sync = await joined(mac, engine)
+        sync.forgetAgreedSpaces()
+        engine.saved = []
+        sync.arrived("spaces", data: json([Space.first(), work].map(ICloudMerge.forCloud)),
+                     at: Date(timeIntervalSinceNow: 60), fields: nil)
+        XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, work.id])
+        XCTAssertEqual(engine.saved, [])
+    }
+
     func testMergingSpacesAgainstWhatWasAgreed() {
         let a = Space(id: UUID(), name: "A", colour: 0), b = Space(id: UUID(), name: "B", colour: 0)
         let c = Space(id: UUID(), name: "C", colour: 0), d = Space(id: UUID(), name: "D", colour: 0)
