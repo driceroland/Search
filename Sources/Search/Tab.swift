@@ -2410,9 +2410,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     /// A page moved to another space must use that space's cookies. WebKit
     /// binds the store when the view is made, so keep its restorable state
-    /// and build the view again with the destination's store.
-    func rehome(in space: UUID) {
-        guard !shy, !bench, store !== Spaces.store(for: space) else { return }
+    /// and build the view again with the destination's store. `includingBench`:
+    /// a page a test or agent opened follows too, for a space's sign-ins
+    /// changing; every other move leaves it where it is.
+    func rehome(in space: UUID, includingBench: Bool = false) {
+        guard !shy, includingBench || !bench, store !== Spaces.store(for: space) else { return }
         // Pictures of the page under the sign-ins it leaves, and a word that
         // its page is in another window (Twins.takeLivePage): neither is so
         // here, whether it had a view or was asleep.
