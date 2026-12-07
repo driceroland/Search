@@ -3017,13 +3017,50 @@ enum ExtensionShims {
         // reaches it — every check came back empty, and the extension was
         // restarted over and over.
         checkWorker = page && !background ? check : () => {};
+        // The check above brings a lost worker back, but the message that
+        // found it gone has already been answered with nothing: a popup
+        // that asks its worker for its state as it opens took that for a
+        // dead extension and said so (Proton Pass: "Your browser is having
+        // difficulties activating"). So an empty answer to one of the
+        // extension's own pages is checked there and then. A worker that
+        // answers the ping heard the message and chose to say nothing, and
+        // nothing is what the page gets, as before. One that doesn't never
+        // heard it: it is woken, or the extension taken up afresh, and the
+        // message sent once more to the worker that now runs. All the
+        // messages that found it gone wait on the same recovery.
+        let recovering = null;
+        const recover = () => {
+          if (recovering) return recovering;
+          const ping = Object.getPrototypeOf(runtime).sendMessage;
+          const ask = () => Promise.race([ping.call(runtime, { __searchPing: true }), new Promise((r) => setTimeout(() => r("late"), 4000))]).catch(() => undefined);
+          const pause = (ms) => new Promise((w) => setTimeout(w, ms));
+          const answers = (r) => { if (r === "pong") heard = Math.max(heard, Date.now()); return r === "pong"; };
+          // A revive reloads the worker from scratch: give it up to ten
+          // seconds to answer before the page is told there's nobody there.
+          const back = (left) => left <= 0 ? Promise.resolve(false)
+            : pause(500).then(ask).then((r) => answers(r) || back(left - 1));
+          recovering = ask().then((r) => answers(r) ? "alive"
+            : native("background.wake", []).catch(() => {}).then(ask).then((r) => answers(r) ? "back"
+              : native("background.revive", []).catch(() => {}).then(() => back(20)).then((ok) => ok ? "back" : "gone")))
+            .finally(() => { recovering = null; });
+          return recovering;
+        };
+        const answered = (args, first) => !(page && !background && hasWorker) ? first
+          : first.then((r) => r !== undefined ? r : recover().then((state) => {
+            if (__SEARCH_VERBOSE__ && state !== "alive") native("debug.error", ["empty reply, worker " + state + " from " + location.pathname]).catch(() => {});
+            return state === "back" ? send(...args).then((again) => { if (again !== undefined) heard = Date.now(); return again; }) : undefined;
+          }));
         put(runtime, "sendMessage", (...args) => {
           const callback = typeof args[args.length - 1] === "function" ? args.pop() : null;
           // Never heard back by the one that sends it, so said for it.
           if (!inContent) tell(typeof args[0] === "string" && args.length > 1 && typeof args[1] !== "function" ? args[1] : args[0], "passes");
           checkWorker();
-          const original = send(...args).then((r) => { if (r !== undefined) heard = Date.now(); return r; });
-          const relayed = typeof args[0] !== "string" && !(args[0] && Object.keys(args[0]).some((k) => k.startsWith("__search"))) ? relay(args[0]) : null;
+          const own = !(args[0] && typeof args[0] === "object" && Object.keys(args[0]).some((k) => k.startsWith("__search")));
+          const first = send(...args).then((r) => { if (r !== undefined) heard = Date.now(); return r; });
+          // Only a message for this extension's own worker: another
+          // extension's silence says nothing about this one's.
+          const original = own && (typeof args[0] !== "string" || args[0] === runtime.id) ? answered(args, first) : first;
+          const relayed = typeof args[0] !== "string" && own ? relay(args[0]) : null;
           return replied(firstReply(original, relayed), callback, "The message port closed before a response was received.");
         });
       }
