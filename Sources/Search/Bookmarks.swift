@@ -1682,7 +1682,7 @@ struct BookmarksPanel: View {
                     .onSubmit(openFirst)
 
                 if bookmarks.isEmpty {
-                    Card { Nothing("Nothing kept yet.") }
+                    Card { Nothing("Nothing kept yet. Add this page with ⇧⌘B, or bring yours in below.") }
                 } else if !query.isEmpty {
                     found
                 } else {
