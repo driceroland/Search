@@ -1341,6 +1341,22 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if Store.testing { Tab.live.add(self) }
     }
 
+    /// A tab only drawn, never loaded: another profile's, read from its
+    /// files for a swipe to show (PeekBeyond). It doesn't open or wake that
+    /// profile's store, with its cookies, for a picture: it has an empty
+    /// one of no profile's, so that even a load by mistake would carry
+    /// nothing of either profile.
+    init(drawing: Void) {
+        shy = false
+        bench = false
+        store = Tab.drawingStore
+        if Store.testing { Tab.live.add(self) }
+    }
+
+    /// The store of every tab only drawn (init(drawing:)): kept in memory
+    /// alone, and shared by them all.
+    static let drawingStore = WKWebsiteDataStore.nonPersistent()
+
     /// Every tab still in memory, on a test run, for the bench's `alive`
     /// (Tests/memory_close.py): a tab closed and still counted here is
     /// held by something, and so may be its page.

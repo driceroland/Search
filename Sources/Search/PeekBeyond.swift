@@ -83,7 +83,7 @@ extension Browser {
             let home = URL(string: def.home)
             let url = prefs.pinsGoHome ? home : entry.flatMap { URL(string: $0.url) } ?? home
             guard let url else { continue }
-            let tab = Tab(space: space)
+            let tab = Tab(drawing: ())
             tab.restore(url: url, title: entry?.title ?? def.title, name: def.name)
             tab.pinID = def.id
             tab.everywhere = sharedIDs.contains(def.id)
@@ -99,7 +99,7 @@ extension Browser {
         var loose: [Tab] = []
         for (at, entry) in saved.tabs.enumerated() where entry.pin == nil {
             guard let url = URL(string: entry.url), entry.url != "about:blank" else { continue }
-            let tab = Tab(space: space)
+            let tab = Tab(drawing: ())
             tab.restore(url: url, title: entry.title, name: entry.name)
             tab.groupID = groups.contains { $0.id == entry.groupID } ? entry.groupID : nil
             bySaved[at] = tab
