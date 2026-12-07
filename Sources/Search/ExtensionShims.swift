@@ -4233,6 +4233,8 @@ enum ExtensionShims {
           const all = [];
           const first = opened;
           let chose = false;
+          // Groups added in here, for a choice around them (below).
+          const addedFirst = added.length;
           while (i < source.length) {
             const c = source[i];
             if (c === "\\") {
@@ -4264,6 +4266,9 @@ enum ExtensionShims {
             if (c === "(") {
               i++;
               const captures = !source.startsWith("?:", i);
+              // The count before this group's own: a group added for it
+              // comes before any group inside it.
+              const before = opened;
               if (!captures) i += 2;
               else if (source[i] === "?") return null;
               else opened++;
@@ -4276,7 +4281,7 @@ enum ExtensionShims {
                 // kept, and a substitution's \1–\9 from there on are moved
                 // past it (numbered below). Clickbait Remover 2.0 writes its
                 // covers' optional part so, in each of its redirect rules.
-                if (!captures) added.push(opened + 1);
+                if (!captures) added.push(before + 1);
                 options = options.map((o) => o + "(" + inner[0] + ")");
                 continue;
               }
@@ -4290,7 +4295,9 @@ enum ExtensionShims {
             options = options.map((o) => o + piece);
           }
           all.push(...options);
-          if (chose && opened > first) groupsInChoices = true;
+          // A group, or a group added, in one of the choices: the pieces
+          // don't all count the same, so a redirect that counts isn't split.
+          if (chose && (opened > first || added.length > addedFirst)) groupsInChoices = true;
           return all.length > limit ? null : all;
         };
         const out = alternatives();
@@ -4308,7 +4315,9 @@ enum ExtensionShims {
         const substitution = redirect && redirect.regexSubstitution, extra = patterns.added || [];
         if (!extra.length || typeof substitution !== "string") return rule;
         let past = false;
-        const shifted = substitution.replace(/\\([1-9])/g, (whole, digit) => {
+        // A doubled backslash is one written out: a digit after it is text.
+        const shifted = substitution.replace(/\\(\\|[1-9])/g, (whole, digit) => {
+          if (digit === "\\") return whole;
           const at = Number(digit) + extra.filter((group) => group <= Number(digit)).length;
           if (at > 9) past = true;
           return "\\" + at;
