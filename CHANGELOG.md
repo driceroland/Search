@@ -36,6 +36,7 @@ in [ROADMAP.md](ROADMAP.md).
 - A page loading in a tab stays in Search: a redirect, or a link followed in the page, to a site with a web app added to the Dock from Safari opened that app, without asking. Links from other apps still go where macOS sends them. `swift test --filter StayInSearchTests` (idea 1862). Reported by [@Guigouvuo](https://github.com/Guigouvuo) ([#2159](https://github.com/driceroland/Search/issues/2159))
 
 - File › Export as PDF… on a PDF open in a tab, a bill or a statement, saves the PDF itself with every page: it gave one page, the part of the viewer that was on screen. `swift test --filter PDFExportTests` (idea 1865, reported by email)
+- An extension's redirect rule whose pattern has an optional `(?:…)?` as well as a choice now redirects: the split gives the optional part brackets, which is one group more, so a `\1`–`\9` after it named another part of the address and the rule was left whole, for WebKit to refuse. Clickbait Remover for YouTube 2.0 writes all three of its redirect rules this way, so none was kept and its thumbnails changed only when its setting was. The numbers after the added group are moved past it now; a rule where that would pass `\9` is left as it was. `python3 Tests/dnr_redirect_optional.py` `swift test --filter RedirectGroupsTests` Reported by [@rad182](https://github.com/rad182) ([#1776](https://github.com/driceroland/Search/issues/1776)). Thanks [@rad182](https://github.com/rad182) ([#2174](https://github.com/driceroland/Search/pull/2174))
 
 ### Held back
 
