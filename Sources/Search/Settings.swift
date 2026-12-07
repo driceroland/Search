@@ -1074,6 +1074,7 @@ struct SettingsPanel: View {
         case "tabs.privateWindow": Switch(on: $prefs.privateTabsInSeparateWindow)
         case "tabs.newPrivate": Switch(on: $prefs.newTabsArePrivate)
         case "tabs.newEveryTime": Switch(on: $prefs.newTabEveryTime)
+        case "tabs.newAfterCurrent": Switch(on: $prefs.newTabAfterCurrent)
         case "tabs.keepWindow": Switch(on: $prefs.keepWindowAfterLast)
         case "tabs.closeWindowWithPage": Switch(on: $prefs.closesWindowWithLastPage)
         case "tabs.closeUnderField": Switch(on: $prefs.closeUnderField)

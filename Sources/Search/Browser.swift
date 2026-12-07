@@ -6047,7 +6047,7 @@ final class Browser: NSObject, ObservableObject {
         keepDraft()
         let tab = Tab(configuration: Web.configuration(space: spaceID))
         prepare(tab)
-        tabs.insert(tab, at: placeForFront())
+        tabs.insert(tab, at: placeForNewTab())
         leaving()
         activeID = tab.id
         summoning = false
@@ -8338,7 +8338,7 @@ final class Browser: NSObject, ObservableObject {
         }
         let apart = loose && prefs.usesTabGroups && source.map { group(of: $0) != nil } == true
         tabs.insert(tab, at: into.map { endOfGroup(tabGroups[$0].id, in: tabs) }
-                    ?? (atEnd ? tabs.count : link ? placeForLink(from: source) : apart ? placeForFront() : placeForNew()))
+                    ?? (atEnd ? tabs.count : link ? placeForLink(from: source) : apart ? placeForNewTab() : placeForNew()))
         if link, !atEnd, !foreground || frontLinksBeside { noteLink(tab, from: source) }
         if !foreground { openedBehindLast = tab.id }
         if let keepingHistory, page == nil, let source, source.address == url,
@@ -8679,7 +8679,7 @@ final class Browser: NSObject, ObservableObject {
         keepDraft()
         let tab = Tab(shy: true)
         prepare(tab)
-        tabs.insert(tab, at: placeForFront())
+        tabs.insert(tab, at: placeForNewTab())
         leaving()
         activeID = tab.id
         summoning = false
@@ -9019,6 +9019,17 @@ final class Browser: NSObject, ObservableObject {
         prefs.newTabPlace == .top ? pinnedCount : tabs.count
     }
 
+    /// Where ⌘T's tab goes, a private one and the empty one it goes back
+    /// to. With Settings › Tabs › ⌘T opens after current too, where a link
+    /// opened behind goes: right after the tab you're on — after its split,
+    /// after the pins from a pin. ⌘T's tab is in no group, so from a grouped
+    /// tab it goes where it always did. Off unless asked for: the end.
+    func placeForNewTab() -> Int {
+        guard prefs.newTabAfterCurrent, prefs.newTabPlace == .next,
+              !(prefs.usesTabGroups && active.flatMap(group(of:)) != nil) else { return placeForFront() }
+        return placeForNew()
+    }
+
     /// Where a link opened behind its page goes — ⌘-click, the middle button,
     /// Open Link in New Tab — with After current: right after that page, and
     /// after the links it already opened, so a row of them reads in the order
@@ -9067,7 +9078,7 @@ final class Browser: NSObject, ObservableObject {
 
     private func placeBlank(_ tab: Tab) {
         guard let from = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
-        let to = placeForFront()
+        let to = placeForNewTab()
         // Moving an existing tab removes its old slot before inserting it.
         move(tab, to: from < to ? to - 1 : to)
     }

@@ -868,6 +868,12 @@ final class Preferences: ObservableObject {
     @Published var newTabEveryTime: Bool {
         didSet { store.set(newTabEveryTime, forKey: "tabs.newEveryTime") }
     }
+    /// With After current, ⌘T's new tab goes right after the tab you're
+    /// on too, as a ⌘-clicked link does (see Browser.placeForNewTab). Off
+    /// unless asked for: ⌘T's tab goes at the end.
+    @Published var newTabAfterCurrent: Bool {
+        didSet { store.set(newTabAfterCurrent, forKey: "tabs.newAfterCurrent") }
+    }
     /// Where a new tab goes in the row. Next unless asked for.
     @Published var newTabPlace: NewTabPlace {
         didSet { store.set(newTabPlace.rawValue, forKey: "tabs.newPlace") }
@@ -2099,6 +2105,7 @@ final class Preferences: ObservableObject {
         privateTabsInSeparateWindow = store.bool(forKey: "tabs.privateWindow")
         newTabsArePrivate = store.bool(forKey: "tabs.newPrivate")
         newTabEveryTime = store.bool(forKey: "tabs.newEveryTime")
+        newTabAfterCurrent = store.bool(forKey: "tabs.newAfterCurrent")
         newTabPlace = store.string(forKey: "tabs.newPlace").flatMap(NewTabPlace.init(rawValue:)) ?? .next
         startsFresh = store.bool(forKey: Preferences.freshKey)
         confirmsQuit = store.bool(forKey: Preferences.confirmQuitKey)
