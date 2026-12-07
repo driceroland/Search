@@ -541,11 +541,11 @@ final class ShortcutTests: XCTestCase {
         }
         browser.prefs.peekClick = .optionShift
         let ordinary = await policy([])
-        XCTAssertEqual(ordinary, .allow)
+        XCTAssertEqual(ordinary, Browser.staying(.allow))
         let old = await policy(.shift)
-        XCTAssertEqual(old, .allow)
+        XCTAssertEqual(old, Browser.staying(.allow))
         let script = await policy([.option, .shift], type: .other)
-        XCTAssertEqual(script, .allow)
+        XCTAssertEqual(script, Browser.staying(.allow))
         let download = await policy([.option, .shift], download: true)
         XCTAssertEqual(download, .download)
         XCTAssertNil(browser.peekTab)
@@ -556,7 +556,7 @@ final class ShortcutTests: XCTestCase {
         XCTAssertNil(browser.peekTab)
         browser.prefs.peeksLinks = false
         let disabled = await policy([.option, .shift])
-        XCTAssertEqual(disabled, .allow)
+        XCTAssertEqual(disabled, Browser.staying(.allow))
         XCTAssertNil(browser.peekTab)
     }
 }
