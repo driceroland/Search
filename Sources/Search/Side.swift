@@ -29,7 +29,7 @@ struct SideBar: View {
     /// column, whose edge to pull stands just past it.
     var corner: CGFloat = 0
     /// The greys for that ground, handed down to every row, pin and door.
-    private var greys: Greys { onFrame ? .frame : .white }
+    private var greys: Greys { browser.boldGround ? .bold : onFrame ? .frame : .white }
 
     /// Whether the column draws its hairline down its inner edge: off the
     /// frame, where the page meets it edge to edge, or with Home behind the
@@ -3036,7 +3036,8 @@ private struct SideRow: View, Equatable {
         if live {
             ZStack(alignment: .leading) {
                 // Under a pane of Liquid Glass, the glass is its ground.
-                Rectangle().fill(liquid ? Color.clear : greys.wash)
+                // On Bold, the tab in front a card of the page's ground, as Arc's.
+                Rectangle().fill(liquid ? Color.clear : greys.bold ? Palette.ground : greys.wash)
                 if prefs.showsReading {
                     GeometryReader { geo in
                         ReadingFill(meter: tab.meter, width: geo.size.width)
@@ -3053,6 +3054,7 @@ private struct SideRow: View, Equatable {
                 if !liquid { LiveContrastEdge(radius: 9) }
             }
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .shadow(color: .black.opacity(greys.bold && !liquid ? 0.12 : 0), radius: 2, y: 1)
             .modifier(LiveMatch(id: LivePill.id(browser), in: pill, tab: tab.id))
         } else if selected {
             RoundedRectangle(cornerRadius: 9, style: .continuous)

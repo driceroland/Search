@@ -468,6 +468,10 @@ extension Browser {
         showsSpaces && !makingSpace ? washSpace.look : nil
     }
 
+    /// A space painted Bold: the column, the tab bar and the bookmarks bar
+    /// on its colour take Greys.bold, not just the column's own greys.
+    var boldGround: Bool { wash != nil && washStrength == .bold && !glassy }
+
     /// How strongly the wash is drawn: the space on screen's strength.
     var washStrength: SpaceStrength { wash == nil ? .subtle : washSpace.washStrength }
 
@@ -1121,7 +1125,7 @@ extension Browser {
 struct SpaceWash: View {
     let look: SpaceLook?
     @Environment(\.colorScheme) private var scheme
-    /// Subtle, Rich or Vivid: set for the whole window (see washStrength).
+    /// Subtle, Rich, Vivid or Bold: set for the whole window (see washStrength).
     @Environment(\.washStrength) private var strength
 
     var body: some View {
@@ -1455,7 +1459,8 @@ private struct SpaceButton: View {
                 // button didn't read as the one you're in.
                 // Hovered and at rest as the doors beside it are (Door, idea 1034).
                 // A dot pointed at or in hand shows its icon in its colour.
-                .foregroundStyle(current || (dotted && (hovering || carried)) ? (space.tint ?? Palette.ink)
+                // On Bold the ground is the space's own colour: its icon in it vanished.
+                .foregroundStyle(current || (dotted && (hovering || carried)) ? (greys.bold && current ? Palette.ink : space.tint ?? Palette.ink)
                                  : hovering ? Palette.ink.opacity(0.7) : greys.muted)
                 .opacity(dot ? 0 : current || hovering ? 1 : 0.75)
                 .scaleEffect(dot ? 0.3 : 1)
@@ -1477,7 +1482,7 @@ private struct SpaceButton: View {
                 // With dots, the icon among them says which it is: no wash.
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(current
-                          ? (dots ? .clear : space.tint.map { $0.opacity(0.18) } ?? greys.wash)
+                          ? (dots ? .clear : greys.bold ? greys.wash : space.tint.map { $0.opacity(0.18) } ?? greys.wash)
                           : (carried ? greys.wash : hovering && !dots ? greys.hover : .clear))
             )
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
