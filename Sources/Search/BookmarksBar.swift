@@ -6,8 +6,10 @@ extension Browser {
         guard prefs.bookmarksBar else { return false }
         // Folded away, the bar goes with the tabs, except on a new tab when
         // it is asked for on new tabs only: there it is the way to the
-        // bookmarks with the column out of sight (#1625).
-        if folded {
+        // bookmarks with the column out of sight (#1625). With the address in
+        // its row above the page, that row stays when the column folds, and
+        // the bar stays under it, as in other browsers (reported by email).
+        if folded, !prefs.toolbar {
             return prefs.sidebar && prefs.bookmarksNewTabOnly && active?.isBlank == true
         }
         return !prefs.bookmarksNewTabOnly || (active?.isBlank ?? true)
@@ -23,7 +25,7 @@ extension Browser {
 // Off unless asked for — Settings › Tabs, or Bookmarks › Show Bookmarks Bar
 // — since the page gives up a strip of its height to it. It goes with the
 // tabs when they fold away (⌘S), except on a new tab with Show the
-// bookmarks bar only on new tabs. A video filling the screen takes the bar away.
+// bookmarks bar only on new tabs, or under the address's row above the page. A video filling the screen takes the bar away.
 //
 // Icons only (idea 980), also off unless asked for: every bookmark as its
 // icon alone, its name on hover, as Edge's "Show icons only" and Vivaldi's
