@@ -153,6 +153,8 @@ struct BookmarksBar: View {
         .overlay(alignment: .bottom) {
             if ground == .own { Rectangle().fill(Palette.hairline).frame(height: 1) }
         }
+        // On a Bold space, its greys, unless the bar has a ground of its own.
+        .transformEnvironment(\.greys) { if browser.boldGround && ground != .own { $0 = .bold } }
     }
 
     /// The » at the bar's end, when some don't fit: a menu of those.
@@ -476,7 +478,7 @@ struct SideBookmarks: View {
                             // in a Finder list.
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 8, weight: .semibold))
-                                .foregroundStyle(Palette.muted)
+                                .foregroundStyle(greys.bold ? greys.muted : Palette.muted)
                                 .rotationEffect(.degrees(isOpen ? 90 : 0))
                                 .opacity(node.isFolder ? 1 : 0)
                                 .frame(width: 8)
@@ -494,7 +496,7 @@ struct SideBookmarks: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .foregroundStyle(prefs.highContrastText || hovering ? Palette.ink : Palette.ink.opacity(0.75))
+            .foregroundStyle(greys.bold ? (hovering ? Palette.ink : greys.muted) : prefs.highContrastText || hovering ? Palette.ink : Palette.ink.opacity(0.75))
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(hovering ? greys.hover : .clear))
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .onTapGesture {

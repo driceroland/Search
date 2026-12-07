@@ -29,7 +29,7 @@ struct SideBar: View {
     /// column, whose edge to pull stands just past it.
     var corner: CGFloat = 0
     /// The greys for that ground, handed down to every row, pin and door.
-    private var greys: Greys { onFrame ? .frame : .white }
+    private var greys: Greys { browser.boldGround ? .bold : onFrame ? .frame : .white }
 
     /// Whether the column draws its hairline down its inner edge: off the
     /// frame, where the page meets it edge to edge, or with Home behind the
@@ -814,6 +814,11 @@ struct SideBar: View {
                             // over them, not under.
                             .zIndex(carriedPin ? 1 : 0)
                     }
+                    // The space's name over its rows, fixed like the pins
+                    // while they scroll. Not in the column of icons.
+                    if prefs.showsSpaceHeading, !icons {
+                        SpaceHeading(space: browser.spaces[index], size: prefs.sideTitle)
+                    }
                     // The bookmarks bar, with it in the column: the same in
                     // every space, so it stays put while the rows under it
                     // scroll, and while a swipe brings another space in.
@@ -1024,6 +1029,9 @@ struct SideBar: View {
                     }
                 }
                 .padding(.bottom, 10)
+            }
+            if prefs.showsSpaceHeading, !icons, let named = browser.spaces.first(where: { $0.id == space }) {
+                SpaceHeading(space: named, size: prefs.sideTitle)
             }
             if showsMarks {
                 SideBookmarks(browser: browser, prefs: prefs, bookmarks: marks, compact: icons, room: width - 20,
@@ -1685,17 +1693,22 @@ struct SideBar: View {
         // Above the loose tabs, where a new one goes with New tab position
         // on Top (Browser.placeForNew): under the groups and the line.
         if newTabOnTop { add("new-tab", .newTab, rowHeight) }
-        let ghost: Int? = if case .loose(let at)? = crossing?.target { at } else { nil }
+        let ghost = ghostPlace
         plan.steps = steps(loose)
         plan.looseTop = plan.units.isEmpty ? 0 : y + SideBar.gap
         for (index, tab) in loose.enumerated() {
-            if ghost == index, let carried = crossingTab { add("ghost", .ghost(carried), rowHeight) }
+            if ghost == index, let carried = crossingTab { add("ghost", .ghost(carried), ghostHeight(carried)) }
             // Under each tab's row key, not its id: another space's tabs
             // come into these same rows (see Browser.rowKey).
             let key = browser.rowKey(tab)
-            add(key, .row(LooseRow(id: key, index: index, tab: tab)), plan.steps[index] - SideBar.gap)
+            // A row carried among these rows gives its own place up to the
+            // one it opened: drawn at the hand, it takes no room where it
+            // was, and no tab has to move for it until it is let go.
+            let carrying = ghost != nil && crossing?.tab == tab.id
+            add(key, .row(LooseRow(id: key, index: index, tab: tab)),
+                carrying ? 0 : plan.steps[index] - SideBar.gap)
         }
-        if let ghost, ghost >= loose.count, let carried = crossingTab { add("ghost", .ghost(carried), rowHeight) }
+        if let ghost, ghost >= loose.count, let carried = crossingTab { add("ghost", .ghost(carried), ghostHeight(carried)) }
         plan.total = y
         return plan
     }
@@ -1906,6 +1919,9 @@ struct SideBar: View {
 
     private func looseRow(_ row: LooseRow, steps looseSteps: [CGFloat], place: CGFloat) -> some View {
         let index = row.index, tab = row.tab
+        // Over its own rows, this row's place is shown by a ghost (see
+        // columnPlan): it is not faded as a tab crossing the pins is.
+        let ghosted = ghostPlace != nil && crossing?.tab == tab.id
         return rowItem(tab, tabs: browser.tabs, splits: browser.splits,
                        activeID: browser.activeID, interactive: true, pill: pill,
                        close: { browser.close(tab) })
@@ -1916,13 +1932,23 @@ struct SideBar: View {
                               groupDestination: { source, point in destination(source, at: point) },
                               outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) }, browser: browser, tab: tab,
                               cross: { cross(tab, $0, from: .rows) },
-                              land: { land(tab, $0) }, faded: crossing?.tab == tab.id, place: place) {
+                              land: { land(tab, $0) }, faded: !ghosted && crossing?.tab == tab.id,
+                              showPlace: { showPlace(tab, $0, among: index) }, place: place) {
                 if prefs.usesTabGroups {
                     browser.move(tab, within: nil, to: $0)
                 } else {
                     browser.moveDisplayedTab(tab, to: $0 + browser.pinnedCount)
                 }
             })
+    }
+
+    /// The place a carried row would take among the rows, shown by a ghost
+    /// where it would land (columnPlan): the tabs themselves are not moved
+    /// until the hand lets go, so a drag costs the window nothing a step.
+    private func showPlace(_ tab: Tab, _ at: Int, among index: Int) {
+        let now: PinDrop.Crossing? = at == index ? nil : PinDrop.Crossing(tab: tab.id, target: .loose(at))
+        guard now != crossing else { return }
+        withAnimation(Motion.settle) { crossing = now }
     }
 
     private func destination(_ tab: Tab, at point: CGPoint) -> GroupDropTarget? {
@@ -2015,6 +2041,19 @@ struct SideBar: View {
         return nil
     }
 
+    /// The place opened in the loose rows, while one of them is carried over
+    /// them: where that row would land, its place taken by a ghost.
+    private var ghostPlace: Int? {
+        if case .loose(let at)? = crossing?.target { return at }
+        return nil
+    }
+
+    /// How tall a ghost stands: a pair is two lines, or one with its pages
+    /// side by side (Preferences.splitsInOneLine; see SplitTabItem).
+    private func ghostHeight(_ tab: Tab) -> CGFloat {
+        !prefs.splitsInOneLine && browser.split(for: tab) != nil ? rowHeight * 2 : rowHeight
+    }
+
     /// The tab being carried across, while it is.
     private var crossingTab: Tab? {
         crossing.flatMap { crossing in browser.tabs.first { $0.id == crossing.tab } }
@@ -2104,6 +2143,10 @@ struct SideBar: View {
                 showFolderDrop(nil)
             }
         }
+        // Over its own rows a row shows the place it would take by a ghost
+        // of its own (showPlace): not a crossing into another block, and
+        // not one to clear here.
+        if now == nil, crossing?.tab == tab.id, case .loose? = crossing?.target { return false }
         if now != crossing {
             if crossing == nil, now != nil {
                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
@@ -2130,7 +2173,14 @@ struct SideBar: View {
                 if browser.pinDropped(tab, listed: true, at: at), browser.showsPinFolderRows {
                     if let place = folderDrop { browser.movePin(tab, to: place) } else { browser.arrangePinFolders() }
                 }
-            case .loose(let at): browser.unpinDropped(tab, at: at)
+            case .loose(let at):
+                if tab.pin != nil {
+                    browser.unpinDropped(tab, at: at)
+                } else if prefs.usesTabGroups {
+                    browser.move(tab, within: nil, to: at)
+                } else {
+                    browser.moveDisplayedTab(tab, to: at + browser.pinnedCount)
+                }
             case .group(let id): browser.unpinDropped(tab, at: 0, group: id)
             }
         }
@@ -3060,7 +3110,8 @@ private struct SideRow: View, Equatable {
         if live {
             ZStack(alignment: .leading) {
                 // Under a pane of Liquid Glass, the glass is its ground.
-                Rectangle().fill(liquid ? Color.clear : greys.wash)
+                // On Bold, the tab in front a card of the page's ground, as Arc's.
+                Rectangle().fill(liquid ? Color.clear : greys.bold ? Palette.ground : greys.wash)
                 if prefs.showsReading {
                     GeometryReader { geo in
                         ReadingFill(meter: tab.meter, width: geo.size.width)
@@ -3077,6 +3128,7 @@ private struct SideRow: View, Equatable {
                 if !liquid { LiveContrastEdge(radius: 9) }
             }
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .shadow(color: .black.opacity(greys.bold && !liquid ? 0.12 : 0), radius: 2, y: 1)
             .modifier(LiveMatch(id: LivePill.id(browser), in: pill, tab: tab.id))
         } else if selected {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -3183,6 +3235,35 @@ struct KeepLine: View {
         .onAppear { if Store.testing, !inMap { KeepLine.drawn += 1 } }
         .onDisappear { if Store.testing, !inMap { KeepLine.drawn -= 1 } }
         .animation(Motion.quick, value: hovering)
+    }
+}
+
+/// The space's icon and name above the column's rows, as Arc heads its
+/// pinned tabs with the space's name (Settings › Spaces & Pins › Advanced ›
+/// Space name above the tabs). One quiet line: the icon in the space's
+/// colour, the name in the muted ink, and nothing to press.
+struct SpaceHeading: View {
+    static let height: CGFloat = 28
+    let space: Space
+    let size: CGFloat
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: space.symbol)
+                .font(.system(size: size - 1, weight: .medium))
+                .foregroundStyle(space.tint ?? Palette.muted)
+                .frame(width: 16)
+            Text(space.name)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: SpaceHeading.height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(space.name)
     }
 }
 

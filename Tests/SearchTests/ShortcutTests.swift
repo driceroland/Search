@@ -91,6 +91,164 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(browser.active?.isBlank, true)
     }
 
+    func testSingleKeyNavigationIsOptionalAndPersists() {
+        let id = "keys.singleNavigation"
+        let saved = Store.settings.object(forKey: id)
+        defer { Store.settings.set(saved, forKey: id) }
+        Store.settings.removeObject(forKey: id)
+        let prefs = Preferences()
+        XCTAssertFalse(prefs.singleKeyNavigation)
+        XCTAssertTrue(SettingsIndex.find("single key").contains { $0.id == id && $0.page == .keyboard })
+        XCTAssertTrue(SettingsIndex.apply(id, true, to: prefs))
+        XCTAssertTrue(Preferences().singleKeyNavigation)
+        XCTAssertTrue(SettingsIndex.apply(id, false, to: prefs))
+        XCTAssertFalse(Preferences().singleKeyNavigation)
+    }
+
+    func testSingleKeySettingsListFollowsTheSwitchAndMatchesActionsAndAliases() {
+        let browser = Browser(record: WindowRecord())
+        let prefs = browser.prefs
+        let before = (prefs.singleKeyNavigation, prefs.splitView)
+        defer {
+            (prefs.singleKeyNavigation, prefs.splitView) = before
+            browser.closeAll()
+        }
+        let page = ShortcutsPage(browser: browser, store: .shared, prefs: prefs)
+        prefs.splitView = true
+        prefs.singleKeyNavigation = false
+        XCTAssertTrue(page.singleKeys(matching: "").isEmpty)
+
+        prefs.singleKeyNavigation = true
+        XCTAssertEqual(page.singleKeys(matching: "").map(\.keys), [["J"], ["K"], ["D"], ["V"], ["/", "Space"]])
+        XCTAssertEqual(page.singleKeys(matching: " split ").map(\.keys), [["V"]])
+        XCTAssertEqual(page.singleKeys(matching: "new tab").map(\.keys), [["/", "Space"]])
+        XCTAssertTrue(page.singleKeys(matching: "unassigned command").isEmpty)
+
+        prefs.splitView = false
+        XCTAssertEqual(page.singleKeys(matching: "").map(\.keys), [["J"], ["K"], ["D"], ["/", "Space"]])
+        prefs.singleKeyNavigation = false
+        XCTAssertTrue(page.singleKeys(matching: "split").isEmpty)
+    }
+
+    func testSplitViewSingleKeyRequiresPlainV() throws {
+        let browser = Browser(record: WindowRecord())
+        let before = browser.prefs.splitView
+        defer {
+            browser.prefs.splitView = before
+            browser.closeAll()
+        }
+        func event(_ flags: NSEvent.ModifierFlags) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                timestamp: 0, windowNumber: 0, context: nil, characters: "v",
+                charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9))
+        }
+        browser.prefs.splitView = true
+        XCTAssertEqual(ModernKeys.binding(for: try event([]), in: browser)?.keys, ["V"])
+        for flags: NSEvent.ModifierFlags in [.command, .option, .control, .shift, .capsLock] {
+            XCTAssertNil(ModernKeys.binding(for: try event(flags), in: browser), "modifier flags: \(flags.rawValue)")
+        }
+        browser.prefs.splitView = false
+        XCTAssertNil(ModernKeys.binding(for: try event([]), in: browser))
+    }
+
+    func testSingleKeyNavigationYieldsToPageHandlersAndFocusedControls() async throws {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        Browsers.register(browser)
+        browser.welcoming = false
+        browser.newsShowing = false
+        let fixture = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".html")
+        try """
+            <title>Key test</title><select id="box"><option>Friday</option></select>
+            """.write(to: fixture, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: fixture) }
+        let tab = browser.open(fixture, foreground: true)
+        let web = tab.web
+        let before = browser.prefs.singleKeyNavigation
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let root = try XCTUnwrap(window.contentView)
+        let hosting = NSHostingView(rootView: ContentView(browser: browser))
+        hosting.frame = root.bounds
+        root.addSubview(hosting)
+        window.orderBack(nil)
+        defer {
+            browser.prefs.singleKeyNavigation = before
+            ContentView.forget(browser)
+            window.contentView = nil
+            window.close()
+            browser.closeAll()
+        }
+        for _ in 0..<100 where ContentView.keyHooks[ObjectIdentifier(browser)] == nil || web.title != "Key test" || web.isLoading {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let take = try XCTUnwrap(ContentView.keyHooks[ObjectIdentifier(browser)])
+        func closeKey(_ flags: NSEvent.ModifierFlags = [], repeat held: Bool = false) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                            context: nil, characters: "d", charactersIgnoringModifiers: "d", isARepeat: held, keyCode: 2))
+        }
+        XCTAssertTrue(window.makeFirstResponder(web))
+        browser.prefs.singleKeyNavigation = false
+        XCTAssertNotNil(take(try closeKey()))
+        browser.prefs.singleKeyNavigation = true
+        XCTAssertNotNil(take(try closeKey(.shift)))
+        XCTAssertNotNil(take(try closeKey(.option)))
+        browser.snapping = true
+        XCTAssertNil(ModernKeys.browser(for: web))
+        browser.snapping = false
+
+        let text = NSTextView()
+        window.contentView?.addSubview(text)
+        XCTAssertTrue(window.makeFirstResponder(text))
+        XCTAssertNil(ModernKeys.browser(for: web))
+        XCTAssertTrue(window.makeFirstResponder(web))
+
+        // A page's own key handler (even added dynamically on window in bubble phase)
+        // runs first and keeps the key when it calls preventDefault().
+        _ = try await web.evaluateJavaScript("""
+            window.seen = [];
+            window.claim = true;
+            window.addEventListener('keydown', e => {
+              window.seen.push(e.key);
+              if (window.claim && e.key === 'd') e.preventDefault();
+              if (e.key === 'g') document.getElementById('box').focus();
+            }, false); true
+            """)
+        web.keyDown(with: try closeKey())
+        for _ in 0..<100 {
+            if try await web.evaluateJavaScript("window.seen.includes('d')") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(browser.active === tab, "page preventDefault() must keep the tab open")
+
+        // The preceding key moves focus into a form control inside WebKit.
+        _ = try await web.evaluateJavaScript("window.seen = []; window.claim = false; true")
+        let focus = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            characters: "g", charactersIgnoringModifiers: "g", isARepeat: false, keyCode: 5))
+        web.keyDown(with: focus)
+        web.keyDown(with: try closeKey())
+        for _ in 0..<100 {
+            if try await web.evaluateJavaScript("window.seen.includes('d')") as? Bool == true { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let fieldKeys = try await web.evaluateJavaScript("window.seen") as? [String]
+        XCTAssertEqual(fieldKeys, ["g", "d"])
+        XCTAssertTrue(browser.active === tab)
+
+        // Blurring the control lets an unhandled fresh D close the tab, while repeat does not.
+        _ = try await web.evaluateJavaScript("document.getElementById('box').blur(); true")
+        web.keyDown(with: try closeKey(repeat: true))
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(browser.active === tab)
+        web.keyDown(with: try closeKey())
+        for _ in 0..<100 where browser.active === tab { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(browser.tabs.contains { $0 === tab })
+    }
+
     /// A button's tooltip says its command's key as it stands (shortcutHelp):
     /// the default, then the one you gave it, then none once it's cleared.
     func testTooltipsFollowTheKeys() {
@@ -541,11 +699,11 @@ final class ShortcutTests: XCTestCase {
         }
         browser.prefs.peekClick = .optionShift
         let ordinary = await policy([])
-        XCTAssertEqual(ordinary, .allow)
+        XCTAssertEqual(ordinary, Browser.staying(.allow))
         let old = await policy(.shift)
-        XCTAssertEqual(old, .allow)
+        XCTAssertEqual(old, Browser.staying(.allow))
         let script = await policy([.option, .shift], type: .other)
-        XCTAssertEqual(script, .allow)
+        XCTAssertEqual(script, Browser.staying(.allow))
         let download = await policy([.option, .shift], download: true)
         XCTAssertEqual(download, .download)
         XCTAssertNil(browser.peekTab)
@@ -556,7 +714,7 @@ final class ShortcutTests: XCTestCase {
         XCTAssertNil(browser.peekTab)
         browser.prefs.peeksLinks = false
         let disabled = await policy([.option, .shift])
-        XCTAssertEqual(disabled, .allow)
+        XCTAssertEqual(disabled, Browser.staying(.allow))
         XCTAssertNil(browser.peekTab)
     }
 }

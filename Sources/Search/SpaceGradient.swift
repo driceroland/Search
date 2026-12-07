@@ -149,13 +149,14 @@ struct SpaceGradient: Codable, Equatable, Hashable {
 /// keeping their step from whatever ground they land on. Checked against
 /// the worst colours in SpaceGradientTests.
 enum SpaceStrength: String, CaseIterable, Codable, Hashable {
-    case subtle, rich, vivid
+    case subtle, rich, vivid, bold
 
     var name: String {
         switch self {
         case .subtle: return "Subtle"
         case .rich: return "Rich"
         case .vivid: return "Vivid"
+        case .bold: return "Bold"
         }
     }
 
@@ -173,6 +174,8 @@ enum SpaceStrength: String, CaseIterable, Codable, Hashable {
         case .subtle: return dark ? Spaces.washDark : Spaces.washLight
         case .rich: return dark ? 0.22 : 0.18
         case .vivid: return dark ? 0.40 : 0.30
+        // As Arc paints a space: the colour itself, not a tint of it.
+        case .bold: return dark ? 0.72 : 0.86
         }
     }
 
@@ -186,6 +189,8 @@ enum SpaceStrength: String, CaseIterable, Codable, Hashable {
             case .subtle: return (1, 0...1)
             case .rich: return (1.15, dark ? 0...0.72 : 0...1)
             case .vivid: return (1.3, dark ? 0.48...0.58 : 0.62...1)
+            // Light enough for black ink in a light window, deep enough for white in a dark one.
+            case .bold: return (1.6, dark ? 0.40...0.52 : 0.66...0.82)
             }
         }()
         // No more chroma than the band allows a colour, however strong: a
@@ -202,6 +207,7 @@ enum SpaceStrength: String, CaseIterable, Codable, Hashable {
         case .subtle: return base
         case .rich: return base * 1.25
         case .vivid: return base * 1.5
+        case .bold: return base * 1.75
         }
     }
 }
@@ -680,7 +686,7 @@ struct SpaceLookPicker: View {
         .accessibilityLabel("\(space.name): \(space.lookName)")
     }
 
-    /// Subtle, Rich or Vivid, for the colour and the gradient alike, in
+    /// Subtle, Rich, Vivid or Bold, for the colour and the gradient alike, in
     /// the same small segmented row as the gradient's directions. With no
     /// colour there is nothing to strengthen: shown, but not to be had.
     private var strengthControl: some View {

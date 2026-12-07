@@ -370,6 +370,7 @@ struct SearchApp: App {
                     // the one with the keys (up to four).
                     if browser.activeSplit != nil {
                         Button("Add Page to Split View") { browser.addPaneToSplit() }
+                            .shortcut("tabs.addPane")
                             .disabled(!browser.canAddPane)
                     }
                     Button("Focus Left Page") { browser.focusPane(onLeft: true) }
@@ -1255,6 +1256,7 @@ struct ContentView: View {
             switcher: browser.tabSwitcher,
             tab: { [browser] id in browser.tabs.first { $0.id == id } ?? LittleWindow.holding(id)?.tab },
             current: browser.activeID,
+            glassy: browser.glassy,
             pick: { [browser] id in browser.commitTabSwitch(picking: id) }
         )
     }
@@ -1350,7 +1352,7 @@ struct ContentView: View {
             .environment(\.tabShortcutNumbers, browser.tabShortcutNumbers)
             // One gradient across the column, the bars and the ground alike.
             .environment(\.washRoom, CGSize(width: across, height: tall))
-            // And as strongly, Subtle, Rich or Vivid, as the space on screen asks.
+            // And as strongly, Subtle, Rich, Vivid or Bold, as the space on screen asks.
             .environment(\.washStrength, browser.washStrength)
             // The live tab as a pane of Liquid Glass, where the Mac has it.
             .environment(\.liquidTabs, browser.prefs.liquidTabs && LiquidTab.available)
@@ -2125,11 +2127,7 @@ struct ContentView: View {
         guard let window, event.window === window else { return false }
         // Settings, History and the rest are tabs, and ⌃Tab goes to and
         // from them like any other.
-        return !browser.welcoming &&
-            !browser.reviewing && browser.styling == nil && !browser.bookmarksOpen &&
-            !browser.veiling && !browser.summoning && !browser.makingSpace &&
-            !browser.peekInFront && browser.editingTab == nil &&
-            browser.asking == nil && browser.offering == nil && browser.cardOffering == nil && browser.suggesting == nil
+        return browser.allowsTabSwitcher
     }
 
     /// The keys of the top row, by where they sit rather than what they type.
@@ -2439,6 +2437,7 @@ struct ContentView: View {
                     }
                     return false
                 }
+                if command.id == Command.downloadsPanel, event.isARepeat { return true }
                 command.run(browser)
                 return true
             }

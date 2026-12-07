@@ -1344,6 +1344,9 @@ final class Preferences: ObservableObject {
     @Published var splitControls: Bool {
         didSet { store.set(splitControls, forKey: "split.controls") }
     }
+    @Published var singleKeyNavigation: Bool {
+        didSet { store.set(singleKeyNavigation, forKey: "keys.singleNavigation") }
+    }
     /// ⌫ goes back a page and ⇧⌫ forward, as Safari once had it: only when
     /// no field or editable text has the keys and nothing else is held,
     /// which WebKit decides (see Web.backspace). Off unless asked for, as
@@ -1460,6 +1463,14 @@ final class Preferences: ObservableObject {
         didSet { store.set(spaceDots, forKey: Preferences.spaceDotsKey) }
     }
     nonisolated static let spaceDotsKey = "spaces.dots"
+    /// The space's icon and name above the column's rows, as Arc heads its
+    /// pinned tabs with the space's name. Off unless asked for, and only with
+    /// spaces on.
+    @Published var spaceHeading: Bool {
+        didSet { store.set(spaceHeading, forKey: Preferences.spaceHeadingKey) }
+    }
+    nonisolated static let spaceHeadingKey = "spaces.heading"
+    var showsSpaceHeading: Bool { spaceHeading && usesSpaces }
     /// Whether the space buttons stand in for the dot: asked for, with spaces on.
     var showsSpaceButtons: Bool { spaceButtons && usesSpaces }
     /// A button at the column's foot that lays every space's column out
@@ -1593,6 +1604,13 @@ final class Preferences: ObservableObject {
         didSet { store.set(waitsForPlay, forKey: Preferences.waitsKey) }
     }
     nonisolated static let waitsKey = "media.click"
+    /// Every site plays its videos with sound, as Safari's Allow All
+    /// Auto-Play has it; waitsForPlay wins. Off unless asked for. The two
+    /// are Settings › Auto-play (see Preferences.autoplay).
+    @Published var playsSound: Bool {
+        didSet { store.set(playsSound, forKey: Preferences.soundKey) }
+    }
+    nonisolated static let soundKey = "media.sound"
     /// Empty follows the Mac's preferred language.
     @Published var translateTarget: String {
         didSet { store.set(translateTarget, forKey: "translate.target") }
@@ -2223,6 +2241,7 @@ final class Preferences: ObservableObject {
         escapeTwice = store.bool(forKey: "fullscreen.escapeTwice")
         keepsWindow = store.bool(forKey: "fullscreen.keepsWindow")
         waitsForPlay = store.bool(forKey: Preferences.waitsKey)
+        playsSound = store.bool(forKey: Preferences.soundKey)
         translateTarget = store.string(forKey: "translate.target") ?? ""
         translateAlways = Set(store.stringArray(forKey: PageTranslator.alwaysKey) ?? [])
         installsUpdates = store.object(forKey: Updater.installKey) as? Bool ?? true
@@ -2235,6 +2254,7 @@ final class Preferences: ObservableObject {
         splitsOnDrop = store.bool(forKey: "tabs.dropOnto")
         splitsSideBySide = store.bool(forKey: "tabs.splitRow")
         splitControls = store.bool(forKey: "split.controls")
+        singleKeyNavigation = store.bool(forKey: "keys.singleNavigation")
         backspaceGoesBack = store.bool(forKey: Preferences.backspaceKey)
         tabHighlightsLinks = store.bool(forKey: Preferences.tabLinksKey)
         escapeStopsLoading = store.bool(forKey: "keys.escapeStops")
@@ -2252,6 +2272,7 @@ final class Preferences: ObservableObject {
         sendsLinksToSpaces = store.bool(forKey: SpaceRoutes.key)
         spaceButtons = store.bool(forKey: Preferences.spaceButtonsKey)
         spaceDots = store.bool(forKey: Preferences.spaceDotsKey)
+        spaceHeading = store.bool(forKey: Preferences.spaceHeadingKey)
         spreadDoor = store.bool(forKey: Preferences.spreadDoorKey)
         spreadPages = store.bool(forKey: Preferences.spreadPagesKey)
         spaceRoutes = (store.array(forKey: SpaceRoutes.rulesKey) ?? []).compactMap(SpaceRoute.init(plist:))

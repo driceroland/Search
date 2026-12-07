@@ -202,6 +202,12 @@ final class Browser: NSObject, ObservableObject {
     }
 
     let tabSwitcher = TabSwitcher()
+
+    var allowsTabSwitcher: Bool {
+        !welcoming && !reviewing && styling == nil && !bookmarksOpen && !veiling && !summoning &&
+        !makingSpace && !peekInFront && editingTab == nil && asking == nil && offering == nil &&
+        cardOffering == nil && suggesting == nil
+    }
     private(set) var tabJumps = TabJumps()
 
     /// The tab whose page is currently out in the little window. Nothing
@@ -3404,8 +3410,11 @@ final class Browser: NSObject, ObservableObject {
         /// it back with Back, Forward and where it was scrolled to, as Safari
         /// and Chrome do. Held only here, gone with the ghost.
         var keepsake: Keepsake? = nil
+        /// The name you gave the tab: ⇧⌘T brings it back named, and the
+        /// closed list calls it what its tab did.
+        var name: String? = nil
 
-        var label: String { title.isEmpty ? Address.pretty(url) : title }
+        var label: String { name ?? (title.isEmpty ? Address.pretty(url) : title) }
     }
 
     /// WebKit's interactionState is opaque; boxed so a Ghost still compares.
@@ -4310,9 +4319,9 @@ final class Browser: NSObject, ObservableObject {
             .sink { [weak self] in self?.objectWillChange.send() }
             .store(in: &bag)
 
-        // Videos waiting for a click: every tab's next page view follows.
-        prefs.$waitsForPlay
-            .dropFirst()
+        // Settings › Auto-play: every tab's next page view follows.
+        prefs.$waitsForPlay.dropFirst().map { _ in () }
+            .merge(with: prefs.$playsSound.dropFirst().map { _ in () })
             .sink { [weak self] _ in
                 guard let self else { return }
                 DispatchQueue.main.async { for tab in self.tabs + self.parkedTabs { tab.playbackChanged() } }
@@ -5327,6 +5336,15 @@ final class Browser: NSObject, ObservableObject {
         typed = ""
         focusRequest += 1
         rememberSession()
+    }
+
+    /// Add Page to Split View's key, when given one (#2182): on a split
+    /// with room, a page more; on a page alone, or tabs picked, a split as
+    /// ⌥⌘N starts one. A full split, or a split of the picked tabs' own,
+    /// is left as it is: never taken apart.
+    func addPaneKey() {
+        if pickedSplit == nil, activeSplit != nil { return addPaneToSplit() }
+        startSplit()
     }
 
     /// Whether Add Page to Split View has somewhere to add one.
@@ -6744,7 +6762,7 @@ final class Browser: NSObject, ObservableObject {
             tab.groupID = group.id
             regrouped = regrouped || group.back
             tab.muted = ghost.muted
-            tab.restore(url: ghost.url, title: ghost.title, state: ghost.keepsake?.state)
+            tab.restore(url: ghost.url, title: ghost.title, name: ghost.name, state: ghost.keepsake?.state)
             tabs.insert(tab, at: safeInsertionIndex(ghost.index))
             if let was = ghost.was { back[was] = tab }
             if ghost.front { front = tab }
@@ -6794,6 +6812,8 @@ final class Browser: NSObject, ObservableObject {
         let group = regroup(ghost)
         tab.groupID = group.id
         tab.muted = ghost.muted
+        // Named, with or without its history (restore names it as well).
+        tab.name = ghost.name
         leaving()
         tabs.insert(tab, at: safeInsertionIndex(ghost.index))
         if group.back { arrangeGroupedTabs() }
@@ -6804,7 +6824,7 @@ final class Browser: NSObject, ObservableObject {
         // was on, Back and Forward, its place on the page. Without (a page
         // still arriving when it closed), from its address.
         if let keepsake = ghost.keepsake {
-            tab.restore(url: ghost.url, title: ghost.title, state: keepsake.state)
+            tab.restore(url: ghost.url, title: ghost.title, name: ghost.name, state: keepsake.state)
         } else {
             tab.go(to: ghost.url)
         }
@@ -6844,7 +6864,7 @@ final class Browser: NSObject, ObservableObject {
         ghosts.append(Ghost(url: url, title: tab.title, index: index, groupID: tab.groupID,
                             partner: partner, onLeft: onLeft, was: tab.id, batch: batching?.id,
                             kind: batching?.kind ?? .clear, muted: tab.muted,
-                            keepsake: tab.keepsake.map(Keepsake.init)))
+                            keepsake: tab.keepsake.map(Keepsake.init), name: tab.name))
         // ⌘Z's to undo, while it stays the last thing done. The row is read
         // once the close is through: a tab in front still to be chosen, a
         // bulk close's other tabs still to go.
@@ -8604,6 +8624,24 @@ final class Browser: NSObject, ObservableObject {
             finished?(false)
             return
         }
+        // A PDF open in the tab is saved as itself, every page of it: drawn
+        // again, WebKit's viewer gave only the part on screen.
+        if tab.showsPDF {
+            Browser.displayedPDF(in: tab) { [weak self] data in
+                guard let self else { finished?(false); return }
+                if let data {
+                    keep(.success(data), at: file, failed: "Couldn't export page", finished: finished)
+                } else {
+                    drawPDF(tab, to: file, finished: finished)
+                }
+            }
+            return
+        }
+        drawPDF(tab, to: file, finished: finished)
+    }
+
+    /// The page as WebKit draws it, for Export as PDF….
+    private func drawPDF(_ tab: Tab, to file: URL, finished: ((Bool) -> Void)?) {
         // A page that scrolls inside a box gives the whole box, not what
         // was on screen of it (PDFUnclip, idea 1762).
         let web = tab.web
@@ -8615,6 +8653,23 @@ final class Browser: NSObject, ObservableObject {
                 }
                 if unclipped { PDFUnclip.restore(web, then: done) } else { done() }
             }
+        }
+    }
+
+    /// The bytes of the PDF a tab shows in WebKit's own viewer, as they
+    /// came. WebKit hands them over outside its public framework, so it is
+    /// asked first; nil for a web page or a WebKit without it.
+    static func displayedPDF(in tab: Tab, then give: @escaping (Data?) -> Void) {
+        let web = tab.web
+        let ask = NSSelectorFromString("_getMainResourceDataWithCompletionHandler:")
+        guard tab.showsPDF, web.responds(to: ask) else { return give(nil) }
+        typealias Ask = @convention(c) (AnyObject, Selector, @escaping @convention(block) (NSData?, NSError?) -> Void) -> Void
+        let call = unsafeBitCast(web.method(for: ask), to: Ask.self)
+        call(web, ask) { data, _ in
+            let bytes = data.map { $0 as Data }
+            // Only what really is a PDF: its first bytes say so.
+            let pdf = bytes.flatMap { $0.prefix(1024).range(of: Data("%PDF".utf8)) != nil ? $0 : nil }
+            DispatchQueue.main.async { give(pdf) }
         }
     }
 
@@ -10509,8 +10564,20 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
                 PrivacySignal.apply(to: preferences, shy: shy)
                 HTTPSFirst.apply(to: preferences, for: url)
             }
-            decisionHandler(policy, preferences)
+            decisionHandler(Browser.staying(policy), preferences)
         }
+    }
+
+    /// WebKit's allow, kept in Search (#2159): a plain `.allow` lets WebKit
+    /// hand a page whose site has an app of its own — a web app added to the
+    /// Dock from Safari — to that app, without asking, even on a redirect.
+    /// A page the window let load stays in it, as in Safari, Chrome and Arc;
+    /// a link from another app still goes wherever macOS sends it. WebKit's
+    /// _WKNavigationActionPolicyAllowWithoutTryingAppLink, the one after
+    /// `.download`; any other answer is passed on as it was.
+    nonisolated static func staying(_ policy: WKNavigationActionPolicy) -> WKNavigationActionPolicy {
+        guard policy == .allow else { return policy }
+        return WKNavigationActionPolicy(rawValue: WKNavigationActionPolicy.download.rawValue + 1) ?? policy
     }
 
     /// Links the window has no business showing — mail, calls, an app's own

@@ -186,8 +186,7 @@ struct Omnibox: View {
                     // picture as a white or dark smudge (idea 952).
                     UnlessThemed(over: over) { Breath() }
 
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Palette.ground)
+                    PanelGround(glassy: browser.glassy, style: browser.prefs.glassStyle, cornerRadius: 14)
                 }
             }
             .overlay(
@@ -243,7 +242,7 @@ struct Omnibox: View {
             }
         }
         .padding(6)
-        .background(Palette.ground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background { PanelGround(glassy: browser.glassy, style: browser.prefs.glassStyle, cornerRadius: 14) }
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Palette.hairline, lineWidth: 1)
@@ -600,9 +599,19 @@ struct AddressField: NSViewRepresentable {
     /// back, and left the window with them: nothing had them.
     private static let shown = NSMapTable<Browser, Field>.weakToWeakObjects()
 
+    /// Whether a field for `tab` is the one on show now, made last: not if it
+    /// stands on a page no longer in front while the field on show still
+    /// wants the keys. With The field in the middle of the window on, ⌘T from
+    /// a page makes the window's field, then the field of the page just left,
+    /// in the moment before its pane goes (#2150, #2149). That one was put on
+    /// show, the window's was refused the keys, and nothing had them.
+    @MainActor static func putsOnShow(_ tab: Tab.ID?, for browser: Browser) -> Bool {
+        tab == nil || tab == browser.activeID || shown.object(forKey: browser)?.wanted?() != true
+    }
+
     func makeNSView(context: Context) -> Field {
         let field = Field()
-        if takesKeys { Self.shown.setObject(field, forKey: browser) }
+        if takesKeys, Self.putsOnShow(tab, for: browser) { Self.shown.setObject(field, forKey: browser) }
         field.delegate = context.coordinator
         field.wanted = { [weak coordinator = context.coordinator, weak field] in
             guard let coordinator, let field else { return false }

@@ -102,6 +102,7 @@ enum SettingsIndex {
         .init(id: "permissions", page: .privacy, title: "Site permissions", icon: "checkmark.shield"),
         .init(id: "clear", page: .privacy, title: "Clear", icon: "trash"),
 
+        .init(id: "shortcuts", page: .keyboard, title: "Shortcuts", icon: "command"),
         .init(id: "mouse", page: .keyboard, title: "Mouse and trackpad", icon: "computermouse"),
         .init(id: "anywhere", page: .keyboard, title: "From any app", icon: "macwindow.on.rectangle"),
 
@@ -620,8 +621,10 @@ enum SettingsIndex {
               more: "As in Chrome: the call's tiles and Meet's own mute, camera and leave, in a corner over every app. It closes when you go back to the call, or with Meet's own back-to-tab button. Meet is told Search is Chrome, which it asks for.",
               keys: ["meet.pip"], words: ["google meet", "meet", "picture in picture", "pip", "mini window", "call", "video call", "document picture-in-picture"], kind: .note, findOnly: true),
         .init(id: "media.click", group: "video", icon: "play.slash",
-              title: "Videos wait for a click", detail: "Videos don't start by themselves, even without sound",
-              keys: [Preferences.waitsKey], words: ["autoplay", "auto-play"]),
+              title: "Auto-play", detail: "Whether videos start by themselves, and with their sound",
+              more: "As in Safari. Stop Media with Sound lets a muted video start and keeps sound waiting for a click; a site's card can let it play sound. Allow All lets every site play with sound, Never lets none start until clicked.",
+              keys: [Preferences.waitsKey, Preferences.soundKey],
+              words: ["autoplay", "auto-play", "videos wait for a click", "sound", "allow all", "never auto-play", "stop media with sound"]),
         .init(id: "video.keys", group: "video", icon: "space",
               title: "Space and arrow keys control videos", detail: "Space plays or pauses a clicked video, and ← → skip five seconds, as in Chrome",
               more: "For videos with the browser's own controls. Players a site draws itself, as on YouTube, keep their own keys.",
@@ -698,6 +701,11 @@ enum SettingsIndex {
               more: "The others are small dots in their colour (grey for a space without one), in the same order. Point at one for its name; a click goes to that space.",
               keys: [Preferences.spaceDotsKey],
               words: ["zen", "dots", "spaces", "buttons", "small", "compact", "footer"], parent: "spaces.buttons", advanced: true, within: "spaces.extras"),
+        .init(id: "spaces.heading", group: "spaces", icon: "text.alignleft",
+              title: "Space name above the tabs", detail: "The space's icon and name, as Arc shows it",
+              more: "A quiet line under the pinned squares, in the space's colour for its icon, so you see which space you are in without looking at the foot of the column. Not shown in the column of icons.",
+              keys: [Preferences.spaceHeadingKey],
+              words: ["arc", "spaces", "name", "title", "heading", "header", "label"], advanced: true, within: "spaces.extras"),
         .init(id: "spaces.spread", group: "spaces", icon: "rectangle.split.3x1",
               title: "Every space side by side", detail: "A button at the foot that lays every space's tabs out at once",
               more: "Click it again, or a tab in any space, to put them away. A click on a space's name goes to that space.",
@@ -897,6 +905,11 @@ enum SettingsIndex {
               title: "Cache", detail: "Only the saved copies of pages' pictures and files", words: ["clear cache", "empty caches", "cache storage"]),
 
         // Keyboard & Mouse
+        // Drawn with the shortcut list; also reachable from Find a setting.
+        .init(id: "keys.singleNavigation", group: "shortcuts", icon: "keyboard",
+              title: "Single-key navigation", detail: "Use J, K, D, V, Space, or / when a page doesn't use the key",
+              more: "Text fields, forms, and a page's own shortcuts keep their keys.",
+              keys: ["keys.singleNavigation"], words: ["single key", "keyboard shortcuts"], findOnly: true),
         .init(id: "links.peek", group: "mouse", icon: "eye",
               title: "Peek at a link", detail: "Its page opens in a panel over the one you're reading",
               more: "Escape puts it away; the other button keeps it as a tab.",
@@ -1308,6 +1321,19 @@ enum FloatOwn: String, CaseIterable, Identifiable {
     }
 }
 
+/// Auto-play, as Safari's three. `media.sound` and `media.click`.
+enum AutoplayChoice: String, CaseIterable, Identifiable {
+    case all, muted, never
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: return "Allow All Auto-Play"
+        case .muted: return "Stop Media with Sound"
+        case .never: return "Never Auto-Play"
+        }
+    }
+}
+
 /// Peek at a link: Off, or the click that does it. `links.peek` and
 /// `links.peekClick`.
 enum PeekChoice: String, CaseIterable, Identifiable {
@@ -1355,6 +1381,15 @@ extension Preferences {
     var pinsKeepSite: Bool {
         get { pinsGoHome || pinsPeek }
         set { pinsGoHome = newValue; pinsPeek = newValue }
+    }
+
+    /// Both on (never from Settings, but possible) reads as Never.
+    var autoplay: AutoplayChoice {
+        get { waitsForPlay ? .never : (playsSound ? .all : .muted) }
+        set {
+            waitsForPlay = newValue == .never
+            playsSound = newValue == .all
+        }
     }
 
     var peekChoice: PeekChoice {
@@ -1481,6 +1516,7 @@ extension SettingsIndex {
             "pins.home": prefs.pinsGoHome,
             "pins.peek": prefs.pinsPeek,
             "pins.linksNewTab": prefs.pinLinksOpenTabs,
+            "keys.singleNavigation": prefs.singleKeyNavigation,
             "keys.backspaceBack": prefs.backspaceGoesBack,
             "keys.tabLinks": prefs.tabHighlightsLinks,
             "keys.escapeStops": prefs.escapeStopsLoading,
@@ -1489,6 +1525,7 @@ extension SettingsIndex {
             "sites.scripts": prefs.userScripts,
             "tabs.newEveryTime": prefs.newTabEveryTime,
             "links.peek": prefs.peekChoice.rawValue,
+            "media.click": prefs.autoplay.rawValue,
             "pages.120": prefs.fastPages.rawValue,
             "swipe.history": prefs.holdsHistory,
             "tabs.address": prefs.showsAddress,
@@ -1544,6 +1581,9 @@ extension SettingsIndex {
         case "pins.linksNewTab":
             guard let on = value as? Bool else { return false }
             prefs.pinLinksOpenTabs = on
+        case "keys.singleNavigation":
+            guard let on = value as? Bool else { return false }
+            prefs.singleKeyNavigation = on
         case "keys.backspaceBack":
             guard let on = value as? Bool else { return false }
             prefs.backspaceGoesBack = on
@@ -1586,6 +1626,9 @@ extension SettingsIndex {
         case "links.peek":
             guard let choice = (value as? String).flatMap(PeekChoice.init) else { return false }
             prefs.peekChoice = choice
+        case "media.click":
+            guard let choice = (value as? String).flatMap(AutoplayChoice.init) else { return false }
+            prefs.autoplay = choice
         case "arc.setup":
             LikeArc.shared.setUp(prefs)
         case "arc.undo":

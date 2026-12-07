@@ -11,7 +11,8 @@ release's Search.app) for the cases a relaunch can show.
 The page holds a muted <video autoplay>, an unmuted one, and two that the
 page's own script starts with play(), no click: one muted, one not. With
 the switch off, a muted video may start by itself and one with sound waits
-(Safari's default); with it on, none may start. A hidden page can hold a
+(Safari's Stop Media with Sound); with it on, none may start. Settings ›
+Auto-play's Allow All (media.sound) lets every one start, sound and all. A hidden page can hold a
 video back for not being seen, so what counts is WebKit's answer, not the
 clock: play()'s promise rejected with NotAllowedError, or an autoplay
 video never sent "play", is the policy; one that sent "play" was let start.
@@ -41,6 +42,7 @@ sv.use("autoplay-tests")
 if "--app" in sys.argv:
     sv.APP = str(Path(sys.argv[sys.argv.index("--app") + 1]).resolve())
 WAITS = "media.click"
+SOUND = "media.sound"
 VIDEO = b""
 
 PAGE = """<!doctype html><meta charset=utf-8><title>autoplay</title>
@@ -114,16 +116,19 @@ def state(tab, settle=3.0):
 
 
 def verdict(s):
-    """'waits' when no video started without a click, 'follows Safari' when
-    muted ones may and sound waits, else what was seen."""
+    """'waits' when no video started without a click, 'plays' when every
+    one did, sound and all, else what was seen."""
     if not s or "promise" not in s:
         return f"no page: {s}"
     ev, p = s["ev"], s["promise"]
     muted_ok = p.get("sm") == "ok" and "play" in ev.get("m", [])
+    sound_ok = p.get("s") == "ok" and "play" in ev.get("u", [])
     muted_refused = p.get("sm") == "NotAllowedError" and "play" not in ev.get("m", [])
     sound_refused = p.get("s") == "NotAllowedError" and "play" not in ev.get("u", [])
     if muted_refused and sound_refused:
         return "waits"
+    if muted_ok and sound_ok:
+        return "plays"
     if muted_ok and sound_refused:
         return "muted plays"
     return f"mixed: {json.dumps(s)}"
@@ -212,6 +217,48 @@ def relaunch(t):
         sv.quit()
 
 
+def behind(t):
+    """A link opened behind with ⌘-click, its tab never chosen: out of the
+    window, its page plays nothing, even with Allow All letting every
+    video play; chosen, it does."""
+    sv.setup(**{WAITS: False, SOUND: True}); sv.launch()
+    front = open_page("front")
+    sv.cmd({"do": "select", "id": front})
+    time.sleep(0.5)
+    before = {x["id"] for x in tabs()}
+    sv.cmd({"do": "tap", "id": front, "selector": "#go", "mods": ["cmd"]})
+    time.sleep(2.5)
+    new = [x["id"] for x in tabs() if x["id"] not in before]
+    t.ok("[behind] ⌘-click opened one tab", len(new) == 1, new)
+    if len(new) == 1:
+        back = new[0]
+        s = state(back)
+        # WebKit may let play() fire "play" and leave its promise pending
+        # while it holds the page unseen: what counts is that no video's
+        # time moves and no play() was let through.
+        started = [k for k, (_, at) in s.get("t", {}).items() if at > 0]
+        started += [k for k, p in s.get("promise", {}).items() if p == "ok"]
+        t.ok("[behind] unseen, it plays nothing", bool(s) and s.get("vis") == "hidden" and not started, s)
+        sv.cmd({"do": "select", "id": back})
+        t.ok("[behind] chosen, it plays", verdict(state(back)) == "plays", state(back, 0))
+    sv.quit()
+
+
+def allow_all(t):
+    """Allow All: every video plays, sound and all; back to Stop Media with
+    Sound, the old tab's next page holds sound again, and Allow All again
+    lets it play."""
+    sv.setup(**{WAITS: False, SOUND: True}); sv.launch()
+    tab = open_page("all")
+    t.ok("[all] a tab: plays", verdict(state(tab)) == "plays", state(tab, 0))
+    for on, want in ((False, "muted plays"), (True, "plays")):
+        sv.cmd({"do": "ui", "playsound": on})
+        time.sleep(0.5)
+        reload(tab)
+        t.ok(f"[all {on}] its next page: {want}", verdict(state(tab)) == want, state(tab, 0))
+    sv.quit()
+
+
 def main():
     global VIDEO
     ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
@@ -228,6 +275,8 @@ def main():
         relaunch(t)
         if "--relaunch-only" not in sys.argv:
             runtime(t)
+            allow_all(t)
+            behind(t)
     finally:
         t.done(); sv.finish()
     return 1 if t.failed else 0

@@ -81,6 +81,47 @@ final class DownloadsOpeningTests: XCTestCase {
         XCTAssertFalse(browser.hoarding)
     }
 
+    func testTheDownloadsPanelShortcutCanBeAssignedAndToggled() throws {
+        let saved = Store.settings.object(forKey: "shortcuts")
+        Store.settings.removeObject(forKey: "shortcuts")
+        defer { Store.settings.set(saved, forKey: "shortcuts") }
+
+        let id = "history.toggleDownloadsPanel"
+        let store = ShortcutStore()
+        XCTAssertNil(store.key(for: id))
+        let show = try XCTUnwrap(Command.named("history.downloads"))
+        XCTAssertEqual(store.key(for: show.id), KeyCombo("j", shift: true))
+
+        let key = KeyCombo("j")
+        store.assign(key, to: id)
+        let toggle = try XCTUnwrap(ShortcutStore().customCommand(on: key))
+        XCTAssertEqual(toggle.id, id)
+
+        let browser = Browser(record: WindowRecord())
+        let opening = browser.prefs.downloadsOpening
+        defer { browser.prefs.downloadsOpening = opening }
+        browser.prefs.downloadsOpening = .tab
+        XCTAssertFalse(AddressCommand.menu(id).available(in: browser))
+        toggle.run(browser)
+        XCTAssertEqual(browser.sidePanel, .downloads)
+        XCTAssertTrue(browser.sidePanelShown)
+        XCTAssertFalse(browser.hoarding)
+        toggle.run(browser)
+        XCTAssertNil(browser.sidePanel)
+        XCTAssertFalse(browser.sidePanelShown)
+
+        browser.prefs.downloadsOpening = .panel
+        show.run(browser)
+        show.run(browser)
+        XCTAssertEqual(browser.sidePanel, .downloads)
+        XCTAssertTrue(browser.sidePanelShown)
+
+        let popup = Browser(record: WindowRecord(), websitePopup: true)
+        toggle.run(popup)
+        XCTAssertNil(popup.sidePanel)
+        XCTAssertFalse(popup.hoarding)
+    }
+
     /// The floating card, and its window with its margin, never lie over the
     /// downloads button: tabs across the top, the column on either side,
     /// with names or icons only, in a roomy window and a squeezed one.

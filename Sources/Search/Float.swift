@@ -93,6 +93,32 @@ final class Float {
         NSPoint(x: right ? area.maxX - sliver : area.minX - frame.width + sliver, y: frame.minY)
     }
 
+    /// Where a dragged window lands: wherever the pointer takes it, but held
+    /// inside `area`, so pulled at a side it stops flush against it instead
+    /// of slipping off the screen. Too big to fit, its top left stays in view.
+    nonisolated static func kept(_ frame: NSRect, in area: NSRect) -> NSPoint {
+        NSPoint(
+            x: max(area.minX, min(frame.minX, area.maxX - frame.width)),
+            y: min(area.maxY - frame.height, max(frame.minY, area.minY))
+        )
+    }
+
+    /// Where on a screen a dragged window may go: all of it but the menu
+    /// bar, `margin` in from the edges. The Dock is no wall: the window can
+    /// go behind it, as other windows do.
+    nonisolated static func room(frame: NSRect, visible: NSRect, margin: CGFloat = 6) -> NSRect {
+        NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: visible.maxY - frame.minY)
+            .insetBy(dx: margin, dy: margin)
+    }
+
+    /// How far past where it is kept a window pulled `over` that far goes:
+    /// at once a little, then less and less, never past `reach`, the way a
+    /// scroll view gives at its end. Let go, it springs back.
+    nonisolated static func stretch(_ over: CGFloat, reach: CGFloat = 28) -> CGFloat {
+        guard over != 0 else { return 0 }
+        return copysign(reach * (1 - exp(-0.55 * abs(over) / reach)), over)
+    }
+
     /// Whether the window can go into that side of `area`, one of `screens`:
     /// not where another screen carries on, where it would only slide onto
     /// that one instead.
@@ -659,7 +685,19 @@ final class Float {
             grab = NSEvent.mouseLocation
             origin = window.frame
             resizing = Float.resizeHandle(at: convert(event.locationInWindow, from: nil), in: bounds)
+            keptAt = nil
+            if resizing == nil {
+                // Read once a drag, not on every step of it.
+                rooms = (Float.benchScreens.map { $0.map { ($0, $0) } }
+                    ?? NSScreen.screens.map { ($0.frame, $0.visibleFrame) })
+                    .map { (screen: $0.0, area: Float.room(frame: $0.0, visible: $0.1)) }
+            }
         }
+
+        /// The screens a drag can take the window to, read as it starts.
+        private var rooms: [(screen: NSRect, area: NSRect)] = []
+        /// Where the drag keeps the window, short of how far it is stretched.
+        private var keptAt: NSPoint?
 
         override func mouseDragged(with event: NSEvent) {
             guard let window, !ignoringDrag else { return }
@@ -668,7 +706,21 @@ final class Float {
             let dy = now.y - grab.y
 
             guard let handle = resizing else {
-                window.setFrameOrigin(NSPoint(x: origin.minX + dx, y: origin.minY + dy))
+                let moved = origin.offsetBy(dx: dx, dy: dy)
+                // The screen the pointer is on holds it, so it follows the
+                // pointer from one display to the next.
+                let middle = NSPoint(x: window.frame.midX, y: window.frame.midY)
+                guard let room = rooms.first(where: { NSMouseInRect(now, $0.screen, false) })
+                        ?? rooms.first(where: { $0.screen.contains(middle) }) else {
+                    window.setFrameOrigin(moved.origin)
+                    return
+                }
+                let spot = Float.kept(moved, in: room.area)
+                keptAt = spot
+                window.setFrameOrigin(NSPoint(
+                    x: spot.x + Float.stretch(moved.minX - spot.x),
+                    y: spot.y + Float.stretch(moved.minY - spot.y)
+                ))
                 return
             }
             let maxWidth = (area?.width ?? NSScreen.main?.visibleFrame.width ?? 1600) * 0.85
@@ -685,7 +737,15 @@ final class Float {
         }
 
         override func mouseUp(with event: NSEvent) {
-            guard resizing != nil else { return }
+            guard resizing != nil else {
+                // Let go stretched past an edge: it springs back in, a
+                // little past where it stays, and settles.
+                if let spot = keptAt, let window, window.frame.origin != spot {
+                    glide(to: spot, bouncing: true)
+                }
+                keptAt = nil
+                return
+            }
             resizing = nil
             if let window, tuckedFrom == nil, docked == nil {
                 Float.remembered = window.frame
