@@ -395,7 +395,7 @@ struct ProfileList: View {
     }
 }
 
-private struct OrderButtons: View {
+struct OrderButtons: View {
     let name: String
     let index: Int
     let count: Int

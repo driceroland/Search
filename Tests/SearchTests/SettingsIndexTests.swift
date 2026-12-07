@@ -547,4 +547,12 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertEqual(SettingsIndex.values(prefs)["swipe.taps"] as? Bool, false)
         XCTAssertFalse(Preferences().swipeTaps, "kept across launches")
     }
+
+    /// The order of spaces is changed from the Spaces row's list: the row
+    /// is found by reorder or arrange, and the list is under it.
+    func testSpacesAreFoundByReorderOrArrange() {
+        for words in ["reorder", "order", "arrange"] {
+            XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == "spaces" }, words)
+        }
+    }
 }
