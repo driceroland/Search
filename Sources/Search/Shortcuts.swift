@@ -578,8 +578,14 @@ final class ShortcutStore: ObservableObject {
         return nil
     }
 
-    /// `combo` for `id`, taken from whichever command had it.
+    /// `combo` for `id`, taken from whichever command had it. An
+    /// extension's command doesn't take a key WebKit refuses (see
+    /// KeyCombo.suitsExtensions).
     func assign(_ combo: KeyCombo, to id: String) {
+        if id.hasPrefix("ext:") && !combo.suitsExtensions {
+            NSSound.beep()
+            return
+        }
         if let other = owner(of: combo, except: id) { set(nil, for: other.id) }
         set(combo, for: id)
     }
@@ -615,9 +621,11 @@ final class ShortcutStore: ObservableObject {
     private func applied(_ id: String) {
         guard id.hasPrefix("ext:"), #available(macOS 15.4, *),
               let command = extensionCommands().first(where: { $0.id == id })?.command else { return }
-        let combo = key(for: id)
-        command.activationKey = combo?.key
-        command.modifierFlags = combo?.flags ?? []
+        // A key WebKit refuses it throws on, and with the key kept Search
+        // quit at every launch: such a key is never handed to it.
+        let combo = key(for: id), given = combo?.webKitKey
+        command.activationKey = given
+        command.modifierFlags = given == nil ? [] : combo?.flags ?? []
     }
 
     private func save() {
@@ -670,6 +678,31 @@ extension ShortcutStore {
 }
 
 extension KeyCombo {
+    /// Whether WebKit takes it as an extension command's key (webKitKey).
+    var suitsExtensions: Bool { webKitKey != nil }
+
+    /// The key as WebKit's WKWebExtension.Command takes it, or nil for one
+    /// it refuses: WebKit asserts on anything but one letter or digit, a
+    /// comma, a full stop, a space, or the function-key characters of the
+    /// arrows, F1–F12, Insert, Delete (forward), Home, End, Page Up and Page
+    /// Down. Handed anything else, ";" or a key's name ("left") alike, it
+    /// throws, and with the key saved Search quit at every launch. Named
+    /// keys are written as WebKit's characters; Return, Tab, Escape and
+    /// Backspace ("delete" here) it has none for.
+    var webKitKey: String? {
+        let named: [String: Unicode.Scalar] = ["up": "\u{F700}", "down": "\u{F701}", "left": "\u{F702}", "right": "\u{F703}", "space": " "]
+        if let scalar = named[key] { return String(Character(scalar)) }
+        if key.count > 1, key.hasPrefix("f"), let n = Int(key.dropFirst()), (1...12).contains(n),
+           let scalar = Unicode.Scalar(0xF704 + n - 1) {
+            return String(Character(scalar))
+        }
+        guard key.unicodeScalars.count == 1, let c = key.unicodeScalars.first else { return nil }
+        if ("a"..."z").contains(c) || ("0"..."9").contains(c) || c == "," || c == "." || c == " " { return key }
+        // A key WebKit itself read from a manifest comes back as its character.
+        let functionKeys: [ClosedRange<UInt32>] = [0xF700...0xF703, 0xF704...0xF70F, 0xF727...0xF729, 0xF72B...0xF72D]
+        return functionKeys.contains { $0.contains(c.value) } ? key : nil
+    }
+
     /// An extension command's key, as WebKit holds it.
     init?(activation key: String?, flags: NSEvent.ModifierFlags) {
         guard let key, !key.isEmpty else { return nil }
