@@ -10511,8 +10511,20 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
                 PrivacySignal.apply(to: preferences, shy: shy)
                 HTTPSFirst.apply(to: preferences, for: url)
             }
-            decisionHandler(policy, preferences)
+            decisionHandler(Browser.staying(policy), preferences)
         }
+    }
+
+    /// WebKit's allow, kept in Search (#2159): a plain `.allow` lets WebKit
+    /// hand a page whose site has an app of its own — a web app added to the
+    /// Dock from Safari — to that app, without asking, even on a redirect.
+    /// A page the window let load stays in it, as in Safari, Chrome and Arc;
+    /// a link from another app still goes wherever macOS sends it. WebKit's
+    /// _WKNavigationActionPolicyAllowWithoutTryingAppLink, the one after
+    /// `.download`; any other answer is passed on as it was.
+    nonisolated static func staying(_ policy: WKNavigationActionPolicy) -> WKNavigationActionPolicy {
+        guard policy == .allow else { return policy }
+        return WKNavigationActionPolicy(rawValue: WKNavigationActionPolicy.download.rawValue + 1) ?? policy
     }
 
     /// Links the window has no business showing — mail, calls, an app's own
