@@ -121,4 +121,69 @@ final class AccountListKeysTests: XCTestCase {
         XCTAssertEqual(browser.suggesting?.lit, 2)
         XCTAssertEqual(browser.suggesting?.choices[2], .login(Kept(host: "example.com", user: "bob")))
     }
+
+    // What is typed in the name box narrows the rows, Search's own accounts
+    // and Apple Passwords' alike: it used to be ignored, so every account
+    // stayed under the box however much was typed.
+
+    func testTypingNarrowsTheRows() {
+        var list = list(on: UUID(), offer: true)
+        list.apple = [AppleLogin(user: "Cat@example.com", sites: ["mail.example.com"]),
+                      AppleLogin(user: "dan", sites: ["example.com"])]
+        list.appleHost = "mail.example.com"
+        XCTAssertEqual(list.choices.count, 5, "nothing typed: every account")
+        list.typed = "b"
+        XCTAssertEqual(list.choices, [.login(Kept(host: "example.com", user: "bob")), .offer])
+        list.typed = "cat@"
+        XCTAssertEqual(list.choices, [.apple(AppleLogin(user: "Cat@example.com", sites: ["mail.example.com"])), .offer],
+                       "whatever the case")
+        list.typed = "at"
+        XCTAssertEqual(list.choices, [.offer], "the start of the name, not anywhere in it")
+        list.typed = "  "
+        XCTAssertEqual(list.choices.count, 5, "spaces alone narrow nothing")
+    }
+
+    func testAccentsAndCaseAreIgnored() {
+        typealias S = Browser.Suggesting
+        XCTAssertTrue(S.narrows("Émile", to: "em"))
+        XCTAssertTrue(S.narrows("emile", to: "ÉM"))
+        XCTAssertFalse(S.narrows("bob", to: "bobby"))
+        XCTAssertTrue(S.narrows("", to: ""))
+        XCTAssertFalse(S.narrows("", to: "a"), "a row without a name goes once something is typed")
+    }
+
+    func testNoRowLeftHidesTheListUntilALetterGoes() {
+        let browser = browser()
+        defer { browser.closeAll() }
+        let tab = UUID()
+        browser.activeID = tab
+        var up = list(on: tab)
+        up.typed = "zed"
+        browser.testSuggest(up)
+        XCTAssertNotNil(browser.suggesting, "kept, so a letter taken away brings it back")
+        XCTAssertNil(browser.suggestionShown, "but not drawn")
+        XCTAssertFalse(browser.moveChoice(by: 1), "↓ is the page's with nothing drawn")
+        up.typed = ""
+        browser.testSuggest(up)
+        XCTAssertNotNil(browser.suggestionShown)
+    }
+
+    func testTheLightStaysOnItsRowAsTheListNarrows() {
+        let browser = browser()
+        defer { browser.closeAll() }
+        let tab = UUID()
+        browser.activeID = tab
+        browser.testSuggest(list(on: tab))
+        _ = browser.moveChoice(by: 1)
+        _ = browser.moveChoice(by: 1)
+        XCTAssertEqual(browser.suggesting?.lit, 1, "bob")
+        var narrowed = try! XCTUnwrap(browser.suggesting)
+        narrowed.typed = "bo"
+        browser.testSuggest(narrowed)
+        XCTAssertEqual(browser.suggesting?.lit, 0, "still bob, now the first row")
+        var gone = try! XCTUnwrap(browser.suggesting)
+        gone.typed = "a"
+        browser.testSuggest(gone)
+        XCTAssertNil(browser.suggesting?.lit, "the lit row narrowed away: nothing lit, Return is the page's")
+    }
 }

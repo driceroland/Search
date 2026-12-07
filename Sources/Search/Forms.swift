@@ -99,6 +99,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                     tab?.fieldFocused(CGRect(x: x, y: y, width: w, height: h), passwords: body["passwords"] as? Bool ?? true,
                                       name: body["name"] as? Bool ?? false, wide: body["wide"] as? Bool ?? true,
                                       code: body["code"] as? Bool ?? false,
+                                      typed: body["typed"] as? String ?? "",
                                       fill: card.map { .card($0, box: body["box"] as? Int ?? 0) }
                                         ?? (body["contact"] as? String).map { .contact($0, box: body["box"] as? Int ?? 0) })
                 } else {
@@ -1366,7 +1367,15 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       }
       // What the box the caret is in was judged to be: judged again when the
       // caret moves, not on every frame of a scroll, which only moves it.
-      var judged = { el: null, verdict: null, code: false, sure: false, contact: null, card: null };
+      var judged = { el: null, verdict: null, named: false, code: false, sure: false, contact: null, card: null };
+      // The name box of a sign-in, not its password box: what is typed in
+      // it narrows the accounts under it, as in Safari. A password box's
+      // text is never said, even one showing its password in clear.
+      function nameOf(el, verdict) {
+        if (!verdict || passwordBox(el) || maskedBox(el)) return false;
+        var both = pair(el);
+        return !(both && both.pass === el);
+      }
       // Where a frame's boxes are on the page: its frames' places added up.
       function offset() {
         var x = 0, y = 0;
@@ -1394,7 +1403,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           var coded = !seen && codeBox(el);
           var c = !seen && !coded ? cardsOn() : null;
           var card = c ? c.verdict(el) : null;
-          judged = { el: el, verdict: seen, code: coded, sure: coded && sureCode(el), card: card,
+          judged = { el: el, verdict: seen, named: nameOf(el, seen), code: coded, sure: coded && sureCode(el), card: card,
                      contact: !seen && !coded && !card && window.__officeContacts === true ? contactBox(el) : null };
           if (coded) codeAt = el;
         }
@@ -1416,10 +1425,13 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           if (at && r.width > 0 && r.height > 0) rect = { x: r.left + at.x, y: r.top + at.y, w: r.width, h: r.height };
         }
         var typing = editable(el);
+        // What is in the name box so far: the list keeps only the accounts
+        // whose name starts with it. Capped, as no account's name is longer.
+        var typed = rect && judged.named ? String(el.value || '').slice(0, 256) : '';
         // A frame the caret has left says nothing: where it went speaks,
         // and would be talked over.
         if (framed && !rect && !document.hasFocus()) return;
-        var now = typing + (rect ? ' ' + passwords + ' ' + name + ' ' + wide + ' ' + code + ' ' + contact + ' ' + card + ' ' + rect.x + ' ' + rect.y + ' ' + rect.w + ' ' + rect.h : '');
+        var now = typing + (rect ? ' ' + passwords + ' ' + name + ' ' + wide + ' ' + code + ' ' + contact + ' ' + card + ' ' + rect.x + ' ' + rect.y + ' ' + rect.w + ' ' + rect.h + ' ' + typed : '');
         if (scrolled === true && now === said) return;
         said = now;
         if (rect && hungFrom && hungFrom !== el && contactScope(hungFrom) !== contactScope(el)) {
@@ -1436,7 +1448,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           code: code,
           contact: contact,
           card: card,
-          box: card ? cards.idOf(el) : contact ? boxId(el) : null
+          box: card ? cards.idOf(el) : contact ? boxId(el) : null,
+          typed: typed
         });
       }
 
@@ -1472,6 +1485,13 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       }
 
       document.addEventListener('focusin', caret, true);
+      // Each keystroke in a sign-in's name box: the list under it narrows.
+      // The box isn't judged again (it hasn't moved), and a keystroke
+      // anywhere else costs nothing.
+      document.addEventListener('input', function (e) {
+        var target = e.composedPath ? e.composedPath()[0] : e.target;
+        if (judged.named && target === judged.el) caret(true);
+      }, true);
       document.addEventListener('focusout', function () { setTimeout(caret, 0); }, true);
       document.addEventListener('mouseup', function () { setTimeout(caret, 0); }, true);
       caret();

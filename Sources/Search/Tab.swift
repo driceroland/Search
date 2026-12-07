@@ -979,6 +979,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Last, what else the box takes that Search can fill (Fill), if not a
     /// sign-in.
     var onField: ((Tab, CGRect?, Bool, Bool, Bool, Bool, Fill?) -> Void)?
+    /// What is typed in the sign-in name box the caret is in, as the page
+    /// last said: the list under it keeps the accounts whose name starts
+    /// with it. Empty in any other box. In memory only.
+    private(set) var fieldTyped = ""
     /// A box that takes something other than a sign-in.
     enum Fill: Equatable {
         /// A detail on your own card in Contacts (MeCard): its kind, as
@@ -2209,7 +2213,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// host's own.
     /// `code`: a box for a verification code, which takes nothing of a
     /// sign-in's.
-    func fieldFocused(_ rect: CGRect?, passwords: Bool = true, name: Bool = false, wide: Bool = true, code: Bool = false, fill: Fill? = nil) {
+    /// `typed`: what is in a sign-in's name box so far (never a password
+    /// box's), which narrows the accounts under it (`fieldTyped`).
+    func fieldFocused(_ rect: CGRect?, passwords: Bool = true, name: Bool = false, wide: Bool = true, code: Bool = false,
+                      typed: String = "", fill: Fill? = nil) {
+        fieldTyped = rect == nil ? "" : String(typed.prefix(256))
         guard let rect else {
             onField?(self, nil, false, false, false, false, nil)
             return
