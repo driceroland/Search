@@ -136,6 +136,13 @@ struct ICloudLedger: Codable, Equatable {
     /// hardware UUID itself, and never sent anywhere. Optional, so a ledger
     /// from before it still reads.
     var mac: String?
+    /// The spaces, by id, in the last `spaces` list this Mac and iCloud
+    /// agreed on (taken from it, or saved in it): the base a conflict over
+    /// the list is merged against, so a space added on one Mac isn't taken
+    /// away by another Mac's list written before it saw it. Optional, so a
+    /// ledger without it still reads; without it nothing is deleted by a
+    /// conflict's merge.
+    var spacesAgreed: [UUID]?
 
     var deviceKey: String { "device." + device }
 
@@ -508,6 +515,23 @@ enum ICloudMerge {
 
     static func union(spaces theirs: [Space], _ ours: [Space]) -> [Space] {
         theirs + ours.filter { mine in !theirs.contains { $0.id == mine.id } }
+    }
+
+    /// Two `spaces` lists written from the same agreed list (`agreed`, by
+    /// id), each without the other's changes: the record is one list, so
+    /// the newer would otherwise drop a space the older added (a space made
+    /// on one Mac, deleted days later by another Mac renaming or adding one
+    /// before it had fetched). A space both have stays, as the winner has
+    /// it; one only one side has stays if it was added there (not agreed),
+    /// and goes if it was agreed (deleted on the other side). In the
+    /// winner's order, the other side's additions after. No `agreed`: none
+    /// goes.
+    static func merge(spaces winner: [Space], _ loser: [Space], agreed: Set<UUID>?) -> [Space] {
+        let w = Set(winner.map(\.id)), l = Set(loser.map(\.id))
+        func keeps(_ id: UUID) -> Bool {
+            (w.contains(id) && l.contains(id)) || !(agreed?.contains(id) ?? false)
+        }
+        return winner.filter { keeps($0.id) } + loser.filter { !w.contains($0.id) && keeps($0.id) }
     }
 
     // MARK: pin folders
@@ -1126,6 +1150,8 @@ final class ICloudSync: ObservableObject {
         let keys = ledger.values.keys.sorted { order($0) < order($1) }
         for key in keys { apply(key, joining: true) }
         ledger.joined = true
+        // What goes up now: the base a later conflict over spaces merges against.
+        ledger.spacesAgreed = local.spaces().map(\.id)
         ledger.folders = true
         problem = nil
         synced()
@@ -1246,14 +1272,46 @@ final class ICloudSync: ObservableObject {
             save()
             return
         }
+        if key == "spaces", mergeSpaces(canonical, at: stamp, oursWins: ledger.oursWins(key, serverAt: stamp)) {
+            save()
+            return
+        }
         switch ledger.arrive(key, canonical: canonical, at: stamp) {
         case .stale:
             engine?.save([key])
         case .taken:
             raw[key] = data
             apply(key, joining: false)
+            // Taken, not refused (an empty list, one several short): agreed.
+            if key == "spaces", ledger.values[key] == canonical {
+                ledger.spacesAgreed = ICloudMerge.decode([Space].self, canonical)?.map(\.id)
+            }
         }
         save()
+    }
+
+    /// Another `spaces` list over the one here, each without the other's
+    /// changes (ICloudMerge.merge(spaces:)): when the newer alone would
+    /// take away a space the other added, the two are merged here and the
+    /// merge goes up, stamped after both. False when the newer one already
+    /// says it all, for the usual rules (latest wins, an empty list or one
+    /// several short refused) to take it.
+    private func mergeSpaces(_ canonical: Data, at stamp: Date, oursWins: Bool) -> Bool {
+        guard let theirs = ICloudMerge.decode([Space].self, canonical), !theirs.isEmpty else { return false }
+        let before = local.spaces()
+        let ours = before.map(ICloudMerge.forCloud)
+        let (winner, loser) = oursWins ? (ours, theirs) : (theirs, ours)
+        let merged = ICloudMerge.merge(spaces: winner, loser, agreed: ledger.spacesAgreed.map(Set.init))
+        guard Set(merged.map(\.id)) != Set(winner.map(\.id)),
+              !ICloudMerge.dropsSeveral(theirs: merged, before: before) else { return false }
+        let list = ICloudMerge.adopt(spaces: merged, local: before, home: local.home())
+        if list != before { local.adopt(spaces: list, removing: true) }
+        let mine = ledger.values["spaces"]
+        let after = max(ledger.at["spaces"] ?? .distantPast, stamp)
+        ledger.at["spaces"] = after
+        let out = ICloudMerge.outgoing(list.map(ICloudMerge.forCloud), over: oursWins ? mine : canonical, shape: .spaces)
+        refuseEmpty(["spaces": out])
+        return true
     }
 
     /// What came, as it came, until it is applied: the pins' rows are read
@@ -1413,6 +1471,9 @@ final class ICloudSync: ObservableObject {
     /// Saved in iCloud: the server's fields for next time.
     func saved(_ key: String, fields: Data?) {
         ledger.fields[key] = fields
+        if key == "spaces", let data = ledger.values[key] {
+            ledger.spacesAgreed = ICloudMerge.decode([Space].self, data)?.map(\.id)
+        }
         save()
     }
 
@@ -1420,6 +1481,11 @@ final class ICloudSync: ObservableObject {
     func conflict(_ key: String, serverData: Data?, serverAt: Date, fields: Data?) {
         ledger.fields[key] = fields
         if ledger.oursWins(key, serverAt: serverAt) {
+            if key == "spaces", let serverData, let theirs = canonical(key, serverData),
+               mergeSpaces(theirs, at: serverAt, oursWins: true) {
+                save()
+                return
+            }
             engine?.save([key])
             save()
         } else if let serverData {

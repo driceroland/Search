@@ -156,6 +156,13 @@ additively:
   after each deletion, so deleting several, one after another, still
   carries; only a list that drops several at once (a Mac that was away
   while two were deleted) doesn't.
+- **Two Macs' spaces lists are merged, not one dropped (Mac only).** A
+  `spaces` list written by a Mac that hadn't fetched the other's latest
+  (a conflict, or a newer list over one this Mac changed since) is merged
+  against the last list this Mac and iCloud agreed on: a space only one
+  side has stays if it was added there, and goes if it was agreed (deleted
+  on the other side). The merge goes up stamped after both. Records and
+  the iPhone are unchanged.
 - **Pin folders, the same way (Mac only, idea 1608).** A Mac doesn't take a
   `pinfolders.<space>` list that is empty, or lacks two or more of the
   folders it has there: it keeps its own and writes them again, as for
