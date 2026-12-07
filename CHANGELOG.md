@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Tabs › Add Page to Split View can have a key of its own in Settings › Keyboard & Mouse › Shortcuts (none until you give one): on a split it adds an empty page beside the one with the keys, up to four, and never takes the split apart; on a page alone it starts a split as ⌥⌘N does. Given ⌥⌘N, a split grows to four pages where it used to come apart. `swift test --filter SplitManyTests` (idea 1861). Reported by [@amrikcooper](https://github.com/amrikcooper) ([#2182](https://github.com/driceroland/Search/issues/2182))
+
 ### Fixed
 
 - Opening the list under the bookmark button, or the Bookmarks page, no longer empties every bookmark's name, leaving the bar with icons alone (1.0.26): the in-place Edit kept each row's name field as the row first showed, before anything was typed in it. Only a row closed after being opened keeps what it holds now. Bookmarks that already lost their name need it typed again. `swift test --filter BookmarkOutlineNamesTests` ([#2175](https://github.com/driceroland/Search/issues/2175)) Thanks [@kalki-kgp](https://github.com/kalki-kgp) ([#2181](https://github.com/driceroland/Search/pull/2181))

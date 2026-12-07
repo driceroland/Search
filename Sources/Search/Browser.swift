@@ -5322,6 +5322,15 @@ final class Browser: NSObject, ObservableObject {
         rememberSession()
     }
 
+    /// Add Page to Split View's key, when given one (#2182): on a split
+    /// with room, a page more; on a page alone, or tabs picked, a split as
+    /// ⌥⌘N starts one. A full split, or a split of the picked tabs' own,
+    /// is left as it is: never taken apart.
+    func addPaneKey() {
+        if pickedSplit == nil, activeSplit != nil { return addPaneToSplit() }
+        startSplit()
+    }
+
     /// Whether Add Page to Split View has somewhere to add one.
     var canAddPane: Bool {
         guard let pair = activeSplit, let shown = active else { return false }

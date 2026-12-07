@@ -191,6 +191,28 @@ final class SplitManyTests: XCTestCase {
         }
     }
 
+    // #2182: Add Page to Split View's own key grows a split to four and
+    // never takes it apart, where ⌥⌘N on a split separates it.
+    func testAddPageKeyGrowsASplitAndNeverSeparatesIt() throws {
+        try withBrowser { browser, t in
+            browser.focusPane(t[1])
+            XCTAssertNil(browser.activeSplit)
+            browser.addPaneKey()
+            XCTAssertEqual(browser.split(for: t[1])?.tabs.count, 2, "on a page alone, a split as ⌥⌘N makes")
+            browser.addPaneKey()
+            XCTAssertEqual(browser.split(for: t[1])?.tabs.count, 3, "one more, where ⌥⌘N would separate")
+            browser.addPaneKey()
+            XCTAssertEqual(browser.split(for: t[1])?.tabs.count, 4)
+            browser.addPaneKey()
+            XCTAssertEqual(browser.split(for: t[1])?.tabs.count, 4, "four at most, and still together")
+            XCTAssertEqual(browser.splits.count, 1)
+            XCTAssertNotNil(Command.named("tabs.addPane"))
+            XCTAssertNil(ShortcutStore.shared.key(for: "tabs.addPane"), "no key until you give one")
+            browser.splitKey()
+            XCTAssertTrue(browser.splits.isEmpty, "⌥⌘N still takes a split apart")
+        }
+    }
+
     func testFocusMovesOnePageAtATime() throws {
         try withBrowser { browser, t in
             browser.pair(t[2], with: t[1], onLeft: false)
