@@ -306,6 +306,24 @@ final class Browser: NSObject, ObservableObject {
         active.map(bookmark)
     }
 
+    var canBookmarkAllTabs: Bool {
+        tabs.contains { $0.isWeb && !$0.shy && !$0.bench }
+    }
+
+    /// Take the window's row and profile before asking, so the folder
+    /// holds the same pages even if a tab changes while the sheet is open.
+    func bookmarkAllTabs(asking: @MainActor (Int, [Bookmark], @escaping (String, Bookmark.ID?) -> Void) -> Void) {
+        let pages = tabs.compactMap { tab -> Bookmark? in
+            guard !tab.shy, !tab.bench, let url = tab.address else { return nil }
+            return .site(tab.title, url)
+        }
+        guard !pages.isEmpty else { return }
+        let bookmarks = bookmarks
+        asking(pages.count, bookmarks.roots) { name, folder in
+            bookmarks.insert(.folder(name, pages), into: folder)
+        }
+    }
+
     /// One tab's page, as ⇧⌘B does for the tab in front: from the tab's
     /// right-click menu and the page's, with Settings › Bookmarks from the
     /// right-click menu on. The card names it and files it whichever tab it is.
