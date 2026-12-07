@@ -27,6 +27,10 @@ import WebKit
 final class Bench {
     /// The bookmark button's list held off screen for `dropdown popover`.
     static var dropdownHeld: NSViewController?
+    /// The icons opened over the page held open while the pointer is
+    /// elsewhere, for `icons` with "opened": a probe has no pointer on the
+    /// column, and the fold would take the titles back in a moment.
+    static var iconsHeld = false
     static var dropdownMade: (ms: Double, rows: Int) = (0, 0)
 
     static let shared = Bench()
@@ -4229,17 +4233,33 @@ final class Bench {
             // its tooltip — and the pairs among them. Test runs only.
             guard Store.testing else { answer(["error": "icons only works on a --test run"]); return }
             if let on = request["on"] as? Bool { browser.prefs.tabsLayout = on ? .icons : .left }
-            DispatchQueue.main.asyncAfter(deadline: .now() + (request["on"] == nil ? 0 : 0.6)) {
+            // "opened": the titles over the page, as the pointer on the icons
+            // opens them (Fold.followIcons), held there for the look.
+            if let opened = request["opened"] as? Bool {
+                Bench.iconsHeld = opened
+                browser.prefs.iconsOpened = opened
+                if !opened { IconTitles.clear() }
+            }
+            let waits = request["on"] != nil || request["opened"] != nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + (waits ? 0.6 : 0)) {
                 let named = Dictionary(uniqueKeysWithValues: browser.tabs.map { ($0.id, Bench.short($0)) })
                 let tiles = IconTiles.frames.compactMap { id, frame -> [String: Any]? in
                     guard let short = named[id] else { return nil }
                     return ["id": short, "frame": [frame.minX, frame.minY, frame.width, frame.height].map(Double.init),
                             "tip": IconTiles.tips[id] ?? "", "pair": IconTiles.pairs[id].flatMap { named[$0] } ?? ""]
                 }.sorted { (($0["frame"] as? [Double])?[1] ?? 0) < (($1["frame"] as? [Double])?[1] ?? 0) }
+                func titled(_ frames: [Tab.ID: CGRect]) -> [[String: Any]] {
+                    frames.compactMap { id, frame in
+                        guard let short = named[id] else { return nil }
+                        return ["id": short, "frame": [frame.minX, frame.minY, frame.width, frame.height].map(Double.init)]
+                    }.sorted { (($0["frame"] as? [Double])?[1] ?? 0) < (($1["frame"] as? [Double])?[1] ?? 0) }
+                }
                 answer([
                     "on": browser.prefs.iconColumn, "layout": browser.prefs.tabsLayout.rawValue,
+                    "opened": browser.prefs.iconsOpened,
                     "columnWidth": Double(browser.prefs.columnWidth), "sideWidth": Double(browser.prefs.sideWidth),
                     "tiles": tiles,
+                    "titles": titled(IconTitles.frames), "pinTitles": titled(IconTitles.pins),
                     "lights": (browser.window ?? Links.window).map(Bench.lights(of:)) ?? [],
                 ])
             }

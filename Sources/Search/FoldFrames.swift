@@ -190,47 +190,61 @@ enum FoldFrames {
         let observers = [wake, sleep].compactMap { $0 }
         for observer in observers { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
         let link = (NSScreen.main ?? NSScreen.screens[0]).displayLink(target: ticker, selector: #selector(Ticker.tick(_:)))
+        // Asked for the full pace, as the app asks for its own animations: a
+        // 60 Hz Air gives 60, a ProMotion 120 where it can, an external
+        // monitor what it runs at. What it gives is then the pace to keep.
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
-        let before = browser.folded
-        let started = CACurrentMediaTime()
-        ticker.started = started
-        if track { ticker.track = { geometry(browser, window) } }
-        let cpu0 = cpu()
-        browser.toggleFold()
         var middle: [String: Any] = [:]
-        later(0.1) { middle = census(window) }
-        later(span) {
-            link.invalidate()
-            let cpu1 = cpu()
-            for observer in observers { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
-            let ticks = ticker.ticks.filter { $0.at >= started - 0.001 }
-            // The frames the column moved on, and the time between them.
-            // Not its last point: kept to whole pixels (PixelOffset), the
-            // spring's tail moves a half point every few frames, which is
-            // the column at rest, not a stall.
-            var moves: [CFTimeInterval] = []
-            let rest = ticks.last?.column ?? .nan
-            for (a, b) in zip(ticks, ticks.dropFirst()) where !a.column.isNaN && !b.column.isNaN && abs(b.column - a.column) > 0.01
-                && !(abs(a.column - rest) <= 1) {
-                moves.append(b.at)
+        // A quarter of a second at rest first: the frame the display keeps
+        // when nothing of the app moves. On a ProMotion at 120 it is 8.3 ms;
+        // in low power, or on an Air, 16.7 — whatever it gives is the pace
+        // the turn has to keep.
+        later(0.25) {
+            let restTicks = ticker.ticks
+            let before = browser.folded
+            let started = CACurrentMediaTime()
+            ticker.started = started
+            if track { ticker.track = { geometry(browser, window) } }
+            let cpu0 = cpu()
+            browser.toggleFold()
+            later(0.1) { middle = census(window) }
+            later(span) {
+                link.invalidate()
+                let cpu1 = cpu()
+                for observer in observers { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
+                let ticks = ticker.ticks.filter { $0.at >= started - 0.001 }
+                // The frames the column moved on, and the time between them.
+                // Not its last point: kept to whole pixels (PixelOffset), the
+                // spring's tail moves a half point every few frames, which is
+                // the column at rest, not a stall.
+                var moves: [CFTimeInterval] = []
+                let rest = ticks.last?.column ?? .nan
+                for (a, b) in zip(ticks, ticks.dropFirst()) where !a.column.isNaN && !b.column.isNaN && abs(b.column - a.column) > 0.01
+                    && !(abs(a.column - rest) <= 1) {
+                    moves.append(b.at)
+                }
+                let gaps = zip(moves, moves.dropFirst()).map { ($1 - $0) * 1000 }.sorted()
+                let tickGaps = zip(ticks, ticks.dropFirst()).map { ($1.at - $0.at) * 1000 }.sorted()
+                let restGaps = zip(restTicks, restTicks.dropFirst()).map { ($1.at - $0.at) * 1000 }.sorted()
+                func pct(_ xs: [Double], _ p: Double) -> Double {
+                    xs.isEmpty ? 0 : (xs[min(xs.count - 1, Int(Double(xs.count - 1) * p + 0.5))] * 10).rounded() / 10
+                }
+                let frameMs = pct(restGaps, 0.5)
+                let first = moves.first.map { (($0 - started) * 1000).rounded() } ?? -1
+                let last = moves.last.map { (($0 - started) * 1000).rounded() } ?? -1
+                done(["folded": browser.folded, "was": before,
+                      "frameMs": frameMs,
+                      "ticks": ticks.count, "tickWorst": pct(tickGaps, 1), "tickP95": pct(tickGaps, 0.95),
+                      "moved": moves.count, "firstMs": first, "lastMs": last,
+                      "worst": pct(gaps, 1), "p95": pct(gaps, 0.95), "median": pct(gaps, 0.5),
+                      "passes": passes.count, "busyMs": (passes.reduce(0, +) * 10).rounded() / 10,
+                      "longestPass": ((passes.max() ?? 0) * 10).rounded() / 10,
+                      "cpuMs": ((cpu1 - cpu0) * 10000).rounded() / 10,
+                      "layersMoved": layers.moved, "layersMovedMax": layers.maxMoved, "redrawn": layers.redrawn, "addedLayers": layers.added,
+                      "redrawers": layers.redrawers, "pageWidths": pageWidths,
+                      "middle": middle, "track": ticker.tracked])
             }
-            let gaps = zip(moves, moves.dropFirst()).map { ($1 - $0) * 1000 }.sorted()
-            let tickGaps = zip(ticks, ticks.dropFirst()).map { ($1.at - $0.at) * 1000 }.sorted()
-            func pct(_ xs: [Double], _ p: Double) -> Double {
-                xs.isEmpty ? 0 : (xs[min(xs.count - 1, Int(Double(xs.count - 1) * p + 0.5))] * 10).rounded() / 10
-            }
-            let first = moves.first.map { (($0 - started) * 1000).rounded() } ?? -1
-            let last = moves.last.map { (($0 - started) * 1000).rounded() } ?? -1
-            done(["folded": browser.folded, "was": before,
-                  "ticks": ticks.count, "tickWorst": pct(tickGaps, 1), "tickP95": pct(tickGaps, 0.95),
-                  "moved": moves.count, "firstMs": first, "lastMs": last,
-                  "worst": pct(gaps, 1), "p95": pct(gaps, 0.95), "median": pct(gaps, 0.5),
-                  "passes": passes.count, "busyMs": (passes.reduce(0, +) * 10).rounded() / 10,
-                  "longestPass": ((passes.max() ?? 0) * 10).rounded() / 10,
-                  "cpuMs": ((cpu1 - cpu0) * 10000).rounded() / 10,
-                  "layersMoved": layers.moved, "layersMovedMax": layers.maxMoved, "redrawn": layers.redrawn, "addedLayers": layers.added,
-                  "redrawers": layers.redrawers, "pageWidths": pageWidths,
-                  "middle": middle, "track": ticker.tracked])
         }
     }
 

@@ -633,6 +633,16 @@ enum Motion {
         reduced ? nil : .easeOut(duration: 0.14)
     }
 
+    /// The column's turn between titles and icons only (⌘S). Glide's spring
+    /// took half a second, sixty frames of the window laid out again on the
+    /// main thread: three spaces of 25 tabs missed every other frame at
+    /// 120 Hz, and a press cost 570 ms of it. 0.14 s turns in 345 ms and
+    /// stalls for half as long, in the time Arc slides its sidebar 90% of
+    /// the way.
+    static var turn: Animation? {
+        reduced ? nil : .easeOut(duration: 0.14)
+    }
+
     /// How far a tab gives while it is pressed (see Give): enough to feel
     /// under the pointer, about 3 points on a pill and 7 on a column row.
     static let give: CGFloat = 0.97

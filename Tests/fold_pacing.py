@@ -18,7 +18,9 @@ background there. Measured against 1.0.15 the same way:
 
 - the column moves on every frame of its slide: no gap between two of its
   frames longer than three display frames (one press in ten may have one,
-  as 1.0.15's did, never past 50 ms), the 95th percentile one frame;
+  as 1.0.15's did, never past 50 ms), the 95th percentile one frame. A
+  display frame is the one the display keeps at rest (frameMs): 8.3 ms
+  on a ProMotion at 120, 16.7 on an Air or in low power;
 - the page is never drawn clear while the column moves;
 - folding the column away paints the page no more often than bringing it
   back does (1.0.15: the same; 1.0.16: twice as often);
@@ -61,14 +63,14 @@ try:
         name = "slide" if slides else "spring"
         a = sv.cmd({"do": "foldframes", "times": 10, "slides": slides})
         presses = a["presses"]
-        frame = 1000 / (a["hz"] or 60)
+        frame = statistics.median(p["frameMs"] for p in presses) or 1000 / (a["hz"] or 60)
         t.ok(f"{name}: staged off every screen", a["frame"][0] <= -10000, a["frame"])
         t.ok(f"{name}: every press moved the column", all(p["moved"] >= 8 for p in presses), [p["moved"] for p in presses])
         worst = sorted(p["worst"] for p in presses)
         t.ok(f"{name}: no gap past three frames, but in one press of ten", worst[-2] <= 3 * frame + 1, (worst, frame))
         t.ok(f"{name}: and none past 1.0.15's worst, 50 ms", worst[-1] <= 50, worst)
         p95 = statistics.median(p["p95"] for p in presses)
-        t.ok(f"{name}: one frame between the column's frames", p95 <= frame + 1, (p95, frame))
+        t.ok(f"{name}: one display frame between the column's frames", p95 <= frame + 1, (p95, frame))
         clear = [p["middle"].get("clearPages", 0) for p in presses]
         t.ok(f"{name}: the page is never drawn clear mid-slide", not any(clear), clear)
         away = statistics.median(painted(p) for p in presses if not p["was"])

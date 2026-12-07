@@ -87,6 +87,105 @@ enum IconTiles {
     }
 }
 
+/// Where the titles sit while the icons are opened over the page, for the
+/// bench (`icons` with "opened"): each tab's title, beside its tile. Test
+/// runs only.
+@MainActor
+enum IconTitles {
+    static var frames: [Tab.ID: CGRect] = [:]
+    /// A pinned square's name, beside its square.
+    static var pins: [Tab.ID: CGRect] = [:]
+
+    static func clear() {
+        frames.removeAll()
+        pins.removeAll()
+    }
+}
+
+/// One tab of the column of icons and, while the icons are opened over the
+/// page (Preferences.iconsOpened), its title in the room beside the tile.
+/// The tile is the same view either way and keeps its place down the column:
+/// only the title comes and goes, so opening the titles moves nothing (idea
+/// 1604).
+struct IconTileRow<Content: View>: View {
+    let browser: Browser
+    @ObservedObject var prefs: Preferences
+    @ObservedObject var tab: Tab
+    /// With the titles shown, the pointer's row dims and lights its name.
+    var titled = false
+    var interactive = true
+    var close: () -> Void = {}
+    @ViewBuilder var content: Content
+
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            content
+            if titled {
+                Text(tab.label.isEmpty ? "New Tab" : tab.label)
+                    .font(.system(size: prefs.sideTitle))
+                    .foregroundStyle(prefs.highContrastText || hovering ? Palette.ink : Palette.ink.opacity(0.8))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    // Where it is drawn, for the bench (`icons` with
+                    // "opened"). Test runs only.
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
+                        if Store.testing { IconTitles.frames[tab.id] = $0 }
+                    }
+                    .onDisappear { if Store.testing { IconTitles.frames[tab.id] = nil } }
+                    .padding(.trailing, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onHover { hovering = $0 }
+                    .onTapGesture {
+                        guard interactive else { return }
+                        browser.clearTabSelection()
+                        browser.select(tab)
+                    }
+                    .contextMenu { if interactive { TabMenu(browser: browser, tab: tab, close: close) } }
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A pinned square's name, drawn in the room beside it while the icons are
+/// opened over the page (Preferences.iconsOpened). The square keeps its cell,
+/// so every row under the pins stays where it was; the name is pressed, or
+/// right-clicked, as the square is.
+struct PinSquareTitle: View {
+    let browser: Browser
+    @ObservedObject var prefs: Preferences
+    @ObservedObject var tab: Tab
+    var close: () -> Void = {}
+
+    @State private var hovering = false
+
+    var body: some View {
+        Text(tab.label.isEmpty ? "New Tab" : tab.label)
+            .font(.system(size: prefs.sideTitle))
+            .foregroundStyle(prefs.highContrastText || hovering ? Palette.ink : Palette.ink.opacity(0.8))
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
+                if Store.testing { IconTitles.pins[tab.id] = $0 }
+            }
+            .onDisappear { if Store.testing { IconTitles.pins[tab.id] = nil } }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: Metrics.iconTile)
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .onTapGesture {
+                browser.clearTabSelection()
+                browser.select(tab)
+            }
+            .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
+            .transition(.opacity)
+    }
+}
+
 /// One tab as a tile of the column of icons.
 struct IconTile: View {
     @Environment(\.greys) private var greys

@@ -72,7 +72,9 @@ extension Browser {
     /// window and store, and a click goes there. Empty with the switch off,
     /// with the tabs across the top, or with the sidebar as icons only.
     var players: [Tab] {
-        guard prefs.showsPlayer, prefs.sidebar, !prefs.iconColumn else { return [] }
+        // Not with the icons opened over the page either: their column has
+        // no room for a row, and the rows keep the places it leaves them.
+        guard prefs.showsPlayer, prefs.sidebar, !prefs.iconColumn, !prefs.iconsOpened else { return [] }
         let mine = playing(shown: visibleTabIDs)
         guard merges else { return mine }
         // A tucked window has nothing on screen: its tab in front plays out
