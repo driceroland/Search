@@ -295,6 +295,14 @@ final class Bookmarks {
         return made
     }
 
+    /// The address given in the manager can be kept before visiting its
+    /// page. If it was kept already, the manager goes to that bookmark.
+    func add(address: String, title: String) -> Bookmark? {
+        guard let url = Address.url(from: address) else { return nil }
+        if ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host()?.isEmpty != false { return nil }
+        return bookmark(for: url) ?? add(url, title: title.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     func contains(_ url: URL) -> Bool {
         kept.contains(url.absoluteString)
     }
@@ -671,6 +679,18 @@ final class Bookmarks {
     func askNewFolder(in parent: Bookmark.ID?, made: @escaping (Bookmark.ID) -> Void = { _ in }) {
         Ask.name("New Folder", placeholder: "Folder name", confirm: "Make") { name in
             made(self.insert(.folder(name, []), into: parent).id)
+        }
+    }
+
+    func askNewBookmark(title: String = "", address: String = "", invalid: Bool = false, made: @escaping (Bookmark) -> Void) {
+        Ask.newBookmark(title: title, address: address, invalid: invalid) { title, address in
+            guard let node = self.add(address: address, title: title) else {
+                DispatchQueue.main.async {
+                    self.askNewBookmark(title: title, address: address, invalid: true, made: made)
+                }
+                return
+            }
+            made(node)
         }
     }
 
@@ -1662,7 +1682,7 @@ struct BookmarksPanel: View {
                     .onSubmit(openFirst)
 
                 if bookmarks.isEmpty {
-                    Card { Nothing("Nothing kept yet. Add this page with ⇧⌘B, or bring yours in below.") }
+                    Card { Nothing("Nothing kept yet.") }
                 } else if !query.isEmpty {
                     found
                 } else {
@@ -1701,6 +1721,7 @@ struct BookmarksPanel: View {
                 Pill("Bring in…") { browser.lead(to: InternalPage(.importing)) }
                 Pill("File…") { browser.importFile() }
                 Spacer()
+                Pill("New Bookmark…") { bookmarks.askNewBookmark { show($0) } }
                 Pill("New Folder…") { bookmarks.askNewFolder(in: nil) }
                 Text(bookmarks.count == 1 ? "1 bookmark" : "\(bookmarks.count) bookmarks")
                     .font(.system(size: 12))

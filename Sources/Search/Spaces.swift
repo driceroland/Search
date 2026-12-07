@@ -2079,6 +2079,33 @@ enum Ask {
         }
     }
 
+    static func newBookmark(title: String, address: String, invalid: Bool, then: @escaping (String, String) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = "New Bookmark"
+        if invalid { alert.informativeText = "Enter an address Search can open, such as https://example.com." }
+
+        let nameField = NSTextField(frame: NSRect(x: 0, y: 32, width: 260, height: 24))
+        nameField.placeholderString = "Name (optional)"
+        nameField.stringValue = title
+        nameField.setAccessibilityLabel("Name")
+
+        let addressField = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        addressField.placeholderString = "Address"
+        addressField.stringValue = address
+        addressField.setAccessibilityLabel("Address")
+
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 56))
+        box.addSubview(nameField)
+        box.addSubview(addressField)
+        alert.accessoryView = box
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = invalid ? addressField : nameField
+        show(alert) { ok in
+            if ok { then(nameField.stringValue, addressField.stringValue) }
+        }
+    }
+
     /// Something to say, with nothing to answer but OK.
     static func tell(_ title: String, detail: String) {
         let alert = NSAlert()
