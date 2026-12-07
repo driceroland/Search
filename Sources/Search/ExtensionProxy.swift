@@ -116,9 +116,21 @@ struct ExtensionProxyRules: @unchecked Sendable {
         case "pac_script":
             // Not followed yet: refused, so the extension knows to set
             // fixed_servers instead of believing it is in control.
-            throw Refused(why: "Search doesn't run PAC scripts yet; an extension can set fixed_servers instead.")
+            throw Refused(why: "Search doesn't run PAC scripts yet.")
         default:
             throw Refused(why: "Unknown proxy mode.")
+        }
+    }
+
+    /// Checks a value chrome.proxy.settings.set is given, before it is
+    /// kept. Until Search routes an extension's proxy, fixed_servers is
+    /// refused too, even a well-formed one: kept, the extension would believe
+    /// its pages go through its proxy while they go straight out. "system",
+    /// "auto_detect" and "direct" are accepted as before (what Search does
+    /// anyway); anything else refused by read(_:) stays refused.
+    static func checkWhenSet(_ value: Any?) throws {
+        if case .fixed? = try read(value)?.kind {
+            throw Refused(why: "Search doesn't route an extension's proxy yet.")
         }
     }
 

@@ -7609,8 +7609,9 @@ enum ExtensionShims {
         switch parts[0] {
         case "setting.set":
             // A proxy Search can't follow is refused now, as Chrome refuses
-            // a malformed one, rather than taken and never used.
-            if name == "proxy.settings" { _ = try ExtensionProxyRules.read(details["value"]) }
+            // a malformed one, rather than taken and never used; until the
+            // routing lands that includes fixed_servers.
+            if name == "proxy.settings" { try ExtensionProxyRules.checkWhenSet(details["value"]) }
             mine[name] = details["value"]
         case "setting.clear":
             mine[name] = nil

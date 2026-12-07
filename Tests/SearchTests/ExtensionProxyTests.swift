@@ -27,7 +27,7 @@ final class ExtensionProxyTests: XCTestCase {
         XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": ["url": "https://example.com/proxy.pac"]]))
         XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": ["data": "function FindProxyForURL() { return \"DIRECT\"; }"]]),
                              "no PAC script is run yet") { error in
-            XCTAssertTrue(error.localizedDescription.contains("fixed_servers"))
+            XCTAssertTrue(error.localizedDescription.contains("PAC"))
         }
         XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": ["singleProxy": ["scheme": "quic", "host": "q"]]]))
         XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [:]]))
@@ -41,6 +41,23 @@ final class ExtensionProxyTests: XCTestCase {
         // One usable and one not: refused, not half followed.
         XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [
             "proxyForHttp": ["host": "h.example", "port": 3128], "proxyForHttps": ["scheme": "https", "host": "s.example", "port": 443]]]))
+    }
+
+    /// What chrome.proxy.settings.set keeps: until Search routes an
+    /// extension's proxy, even a well-formed fixed_servers is refused, so
+    /// the extension never believes its pages go through it.
+    func testFixedServersIsRefusedWhenSetUntilSearchRoutesIt() {
+        let fixed: [String: Any] = ["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": 8080]]]
+        XCTAssertNoThrow(try ExtensionProxyRules.read(fixed), "well-formed")
+        XCTAssertThrowsError(try ExtensionProxyRules.checkWhenSet(fixed)) { error in
+            XCTAssertEqual(error.localizedDescription, "Search doesn't route an extension's proxy yet.")
+        }
+        for mode in ["system", "auto_detect", "direct"] {
+            XCTAssertNoThrow(try ExtensionProxyRules.checkWhenSet(["mode": mode]), mode)
+        }
+        XCTAssertNoThrow(try ExtensionProxyRules.checkWhenSet(nil))
+        XCTAssertThrowsError(try ExtensionProxyRules.checkWhenSet(["mode": "pac_script", "pacScript": ["data": "x"]]))
+        XCTAssertThrowsError(try ExtensionProxyRules.checkWhenSet(["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": 0]]]))
     }
 
     func testFixedServersWithBypassList() async throws {
