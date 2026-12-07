@@ -34,8 +34,7 @@ final class AddressLineLaunchTests: XCTestCase {
 
     /// The line's field, as a click on it raises it (AddressLine).
     private func clickLine(_ browser: Browser) {
-        browser.edit()
-        browser.inlineEdit = true
+        browser.edit(inAddressLine: true)
         XCTAssertTrue(browser.editingInline)
     }
 

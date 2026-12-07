@@ -599,6 +599,10 @@ final class Preferences: ObservableObject {
     @Published var addressLine: Bool {
         didSet { store.set(addressLine, forKey: "address.shown") }
     }
+    /// Where Open Address brings up its field while the bar is on screen.
+    @Published var floatingAddressOnCommand: Bool {
+        didSet { store.set(floatingAddressOnCommand, forKey: "address.floatingOnCommand") }
+    }
     /// Scroll bars fade away when nothing is scrolling, whatever the Mac is
     /// set to (see Scrollbars.swift). Off unless asked for.
     @Published var scrollbarsFade: Bool {
@@ -2029,6 +2033,7 @@ final class Preferences: ObservableObject {
         menuBarOverPage = store.bool(forKey: "window.menuBarOver")
         squareFolded = store.bool(forKey: "window.squareFolded")
         addressLine = store.bool(forKey: "address.shown")
+        floatingAddressOnCommand = store.bool(forKey: "address.floatingOnCommand")
         let fades = store.bool(forKey: "scrollbars.fade")
         scrollbarsFade = fades
         Scrollbars.fade = fades
@@ -2440,6 +2445,7 @@ final class Preferences: ObservableObject {
         take(\.menuBarOverPage, store.bool(forKey: "window.menuBarOver"))
         take(\.squareFolded, store.bool(forKey: "window.squareFolded"))
         take(\.addressLine, store.bool(forKey: "address.shown"))
+        take(\.floatingAddressOnCommand, store.bool(forKey: "address.floatingOnCommand"))
         take(\.scrollbarsFade, store.bool(forKey: "scrollbars.fade"))
         take(\.addressWidth, "address.width", store.string(forKey: "address.width").flatMap(AddressWidth.init), or: .small)
         take(\.addressPlace, "address.place", store.string(forKey: "address.place").flatMap(AddressPlace.init), or: .side)

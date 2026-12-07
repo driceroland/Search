@@ -7033,7 +7033,7 @@ final class Bench {
             if request["opentab"] as? Bool == true, let tab = browser.active { browser.beginTabEdit(tab) }
             // The address kept in sight clicked: its field, in place, as
             // AddressLine's own click opens it.
-            if request["inline"] as? Bool == true, !browser.editing { browser.edit(); browser.inlineEdit = true }
+            if request["inline"] as? Bool == true, !browser.editing { browser.edit(inAddressLine: true) }
             // The tab's menu › Site Information… on the tab on screen.
             // `siteinfoid`: on that tab (a pin, say), as its own menu does.
             if request["siteinfo"] as? Bool == true,

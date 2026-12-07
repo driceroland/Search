@@ -12,9 +12,9 @@ import SwiftUI
 //
 // A click there is ⌘L's editing, in place: the same field, the address in
 // it to type over, and the same suggestions hanging under the line rather
-// than in the middle of the page (Browser.inlineEdit). ⌘L types here too
-// while the line is on screen (idea 1435). A click anywhere else puts it away, as
-// Escape does. Search's own pages show their own address, and a tab with
+// than in the middle of the page (Browser.inlineEdit). ⌘L can use this line
+// or the floating field (#2200). A click anywhere else puts editing away,
+// as Escape does. Search's own pages show their own address, and a tab with
 // nothing in it what to type.
 
 enum AddressWidth: String, CaseIterable, Identifiable {
@@ -114,7 +114,7 @@ struct AddressLine: View {
             .background(greys.hover, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .background(ViewAnchor(box: line))
             .contentShape(Rectangle())
-            .onTapGesture { if !browser.editing { browser.edit(); browser.inlineEdit = true } }
+            .onTapGesture { if !browser.editing { browser.edit(inAddressLine: true) } }
             .shortcutHelp("Type an address or a search", "file.openAddress")
             // ⌘L's suggestions, hanging under the line at its width.
             .overlay(alignment: .topLeading) {
