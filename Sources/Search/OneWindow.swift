@@ -252,6 +252,12 @@ extension Browsers {
             return current
         }
         let next = sibling(of: current, in: profile, at: id)
+        // Back: wearing its own space's colour again, not the one it last
+        // went to (Browser.switchSpace).
+        if next.spaceHeading != nil {
+            next.spaceHeading = nil
+            next.mixWash(next.spaceSwipe)
+        }
         if next.prefs.usesSpaces {
             next.quietArrival = (id, Date())
             next.enter(id)

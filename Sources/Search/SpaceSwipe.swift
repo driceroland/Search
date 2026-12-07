@@ -239,29 +239,44 @@ final class SpaceSwipe {
         browser.spaceStep = step
         resting = Date().addingTimeInterval(SpaceSwipe.rest)
         lastStep = step
-        let arrived = {
-            SpaceSwipe.switchProfile(browser, to: space, arriving: step)
+        let arrived = { (inPlace: Bool) in
+            SpaceSwipe.switchProfile(browser, to: space, arriving: step, inPlace: inPlace)
             guard let next = Browsers.front, next !== browser, next.spaceID == space else { return }
             self.browser = next
+            // Drawn ready for the next stroke on from there.
+            DispatchQueue.main.async { [weak next] in next?.lookBeyond() }
         }
         // In full screen the column slides out on Core Animation, through
         // the switch's long turn; the switch a turn later, once it is on screen.
         if ColumnCarry.start(browser, step: step, speed: letGoSpeed) {
-            ColumnCarry.afterTurn(browser, arrived)
+            ColumnCarry.afterTurn(browser) { arrived(false) }
             return
         }
-        carry(browser, to: CGFloat(-step) * width, then: arrived)
+        // Its rows drawn beside these (PeekBeyond): carried into place here,
+        // as another space's of this profile are, and its window then comes
+        // in with its rows just there, with nothing left to glide. Its
+        // colour comes with them, as a space's does (glide).
+        let drawn = browser.prefs.sidebar && browser.beyondPage(step)?.space.id == space
+        if drawn, !Motion.reduced { withAnimation(Motion.quick) { browser.spaceHeading = space } }
+        carry(browser, to: CGFloat(-step) * width) { arrived(drawn) }
     }
 
     /// `browser` gone to another profile's space `space`, its rows `step`'s
     /// way, with no animation: the rows leaving back in place, unless they
     /// stay out (rowsStayOut).
-    static func switchProfile(_ browser: Browser, to space: UUID, arriving step: Int) {
+    /// `inPlace`: its rows were drawn beside these and carried where its
+    /// own will be (PeekBeyond), so they come in standing there.
+    static func switchProfile(_ browser: Browser, to space: UUID, arriving step: Int, inPlace: Bool = false) {
         var still = Transaction()
         still.disablesAnimations = true
         withTransaction(still) {
             let window = browser.window
-            browser.switchSpace(to: space, arriving: step)
+            browser.switchSpace(to: space, arriving: inPlace ? nil : step)
+            if inPlace, let next = Browsers.front, next !== browser, next.spaceID == space {
+                // The icon at the foot turns over the way the rows went.
+                next.spaceStep = step
+                next.spaceSwipe = 0
+            }
             let revealing = window.flatMap(Browsers.slot(of:))?.revealing == true
             if !rowsStayOut(tucked: browser.tucked, revealing: revealing) { browser.spaceSwipe = 0 }
         }
@@ -571,6 +586,8 @@ final class SpaceSwipe {
         if event.phase == .began || wheeled, let over = Browsers.browser(for: window(of: event)) {
             browser = over
         }
+        if event.phase == .began || event.phase == .ended || event.momentumPhase == .began {
+        }
         guard let browser, browser.showsSpaces, !browser.folded || browser.peeking else { return false }
         // With every space side by side the column is under the panels: a
         // stroke there scrolls them, and brings no space (SpacesSpread).
@@ -669,6 +686,10 @@ final class SpaceSwipe {
         ignoring = false
         tracking = true
         dropRing()
+        // Another profile's space past either end, drawn for the fingers to
+        // bring in (PeekBeyond): read now, while the stroke is still
+        // deciding which way it goes.
+        browser?.lookBeyond()
     }
 
     /// The ring gone, and the stroke's count of it started again.
@@ -778,7 +799,7 @@ final class SpaceSwipe {
             // tell which way the fingers go.
             base = browser.spaceSwipe == 0 ? 0 : browser.spaceSwipe - resisted(gathered.width, in: browser)
         }
-        browser.spaceSwipe = base + resisted(gathered.width, in: browser)
+        browser.spaceSwipe = oneAtATime(base + resisted(gathered.width, in: browser), in: browser)
         arm(browser)
         let now = CACurrentMediaTime()
         trail.append((now, browser.spaceSwipe))
@@ -842,6 +863,30 @@ final class SpaceSwipe {
         slide(browser, to: target, from: here)
         letGoSpeed = nil
     }
+
+    /// Whether fingers have `browser`'s rows now (WashMix).
+    func fingersHold(_ browser: Browser) -> Bool { tracking && holding && self.browser === browser }
+
+    /// One space a stroke, as letting go brings (ended): the rows go as far
+    /// as the space beside the one shown and, past it, give only a little
+    /// more, as at either end. Pulled on, they brought the space after into
+    /// sight, a third of it and more, and letting go took the one between.
+    private func oneAtATime(_ offset: CGFloat, in browser: Browser) -> CGFloat {
+        guard !browser.makingSpace else { return offset }
+        let page = SpaceSwipe.page(browser)
+        // Where the space shown lies: its own place, or the one on its way in.
+        let rest = browser.spaceComing == nil ? 0 : -CGFloat(browser.comingSlot) * page
+        let along = offset - rest
+        let over = abs(along) - page
+        guard over > 0 else { return offset }
+        let give = SpaceSwipe.oneStepGive(page)
+        return rest + (along < 0 ? -1 : 1) * (page + give * over / (over + give))
+    }
+
+    /// How much further than the next space the rows can be pulled: a
+    /// little, so that they give rather than stop dead, and never so far
+    /// that the space after shows past the page's own margin.
+    static func oneStepGive(_ page: CGFloat) -> CGFloat { min(12, page * 0.1) }
 
     /// Nothing that way: the rows give a little, and come back. Toward the
     /// card for a new space they go heavily, for it not to come by chance.
@@ -1479,3 +1524,4 @@ private final class NextFrame: NSObject {
         run?()
     }
 }
+
