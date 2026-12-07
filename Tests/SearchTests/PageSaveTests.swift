@@ -7,6 +7,9 @@ import XCTest
 /// opens again.
 @MainActor
 final class PageSaveTests: XCTestCase {
+    private var browsers: [Browser] = []
+    private var pages: [URL] = []
+
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
@@ -18,12 +21,18 @@ final class PageSaveTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        // Closed, or their pages are in the session the next window opens with.
+        browsers.forEach { $0.closeAll() }
+        browsers.removeAll()
+        pages.forEach { try? FileManager.default.removeItem(at: $0) }
+        pages.removeAll()
         XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible }, "a window was shown")
         XCTAssertFalse(NSApp.isActive)
     }
 
     func testSaveKeepsRequestedTabAfterActiveTabChanges() async throws {
         let browser = Browser(record: WindowRecord())
+        browsers.append(browser)
         let requested = try await page("Requested page", in: browser)
         let other = try await page("Different active page", in: browser)
         browser.activeID = requested.id
@@ -41,6 +50,7 @@ final class PageSaveTests: XCTestCase {
 
     func testSavedArchiveOpensAgain() async throws {
         let browser = Browser(record: WindowRecord())
+        browsers.append(browser)
         let tab = try await page("Kept for later", in: browser)
         let file = try await save(tab, in: browser)
         defer { try? FileManager.default.removeItem(at: file) }
@@ -61,9 +71,15 @@ final class PageSaveTests: XCTestCase {
     }
 
     private func page(_ text: String, in browser: Browser) async throws -> Search.Tab {
-        let tab = browser.open(try XCTUnwrap(URL(string: "about:blank")), foreground: true)
+        // A page of its own, opened as any address is: a tab off every
+        // window holds its first load back for up to a second (see
+        // Tab.continueLoadAndVerify), so HTML put into its web view
+        // meanwhile was replaced by that load, on a slow first window.
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Search-Page-\(UUID().uuidString).html")
+        try "<html><body><h1>\(text)</h1></body></html>".write(to: file, atomically: true, encoding: .utf8)
+        pages.append(file)
+        let tab = browser.open(file, foreground: true)
         tab.web.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
-        tab.web.loadHTMLString("<html><body><h1>\(text)</h1></body></html>", baseURL: URL(string: "https://example.invalid/"))
         try await waitFor(text, in: tab.web)
         XCTAssertFalse(tab.isBlank)
         return tab
