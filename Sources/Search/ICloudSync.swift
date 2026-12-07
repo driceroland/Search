@@ -1150,8 +1150,13 @@ final class ICloudSync: ObservableObject {
         let keys = ledger.values.keys.sorted { order($0) < order($1) }
         for key in keys { apply(key, joining: true) }
         ledger.joined = true
-        // What goes up now: the base a later conflict over spaces merges against.
-        ledger.spacesAgreed = local.spaces().map(\.id)
+        // The base a later conflict over spaces merges against: iCloud's
+        // list, the one both sides have read. Not ours: a space only this
+        // Mac has isn't in iCloud yet, and taken as agreed, another Mac's
+        // list written before it got there deleted it here. With no list in
+        // iCloud yet, ours: it is the first to go up.
+        ledger.spacesAgreed = (ledger.values["spaces"].flatMap { ICloudMerge.decode([Space].self, $0) }
+            ?? local.spaces()).map(\.id)
         ledger.folders = true
         problem = nil
         synced()
@@ -1476,10 +1481,14 @@ final class ICloudSync: ObservableObject {
     /// A ledger from before the agreed spaces list was kept: for tests.
     func forgetAgreedSpaces() { ledger.spacesAgreed = nil }
 
-    /// Saved in iCloud: the server's fields for next time.
-    func saved(_ key: String, fields: Data?) {
+    /// Saved in iCloud: the server's fields for next time. `data`: what
+    /// the saved record held. The agreed spaces are those, not the list
+    /// here now: a newer one offered while that save was on its way isn't
+    /// in iCloud yet, and its new space taken as agreed was deleted here by
+    /// another Mac's list written before it got there.
+    func saved(_ key: String, fields: Data?, data: Data? = nil) {
         ledger.fields[key] = fields
-        if key == "spaces", let data = ledger.values[key] {
+        if key == "spaces", let data = data ?? ledger.values[key] {
             ledger.spacesAgreed = ICloudMerge.decode([Space].self, data)?.map(\.id)
         }
         save()
@@ -1928,7 +1937,9 @@ final class CloudKitEngine: ICloudEngine, CKSyncEngineDelegate, @unchecked Senda
                 owner.synced()
             }
         case .sentRecordZoneChanges(let changes):
-            let saved = changes.savedRecords.map { ($0.recordID.recordName, CloudKitEngine.fields(of: $0)) }
+            let saved = changes.savedRecords.map {
+                ($0.recordID.recordName, CloudKitEngine.fields(of: $0), $0.encryptedValues["data"] as? Data)
+            }
             var problems: [String] = []
             var actions: [@MainActor () -> Void] = []
             for failure in changes.failedRecordSaves {
@@ -1956,7 +1967,7 @@ final class CloudKitEngine: ICloudEngine, CKSyncEngineDelegate, @unchecked Senda
                 if let line = ICloudSync.upload(id.recordName, failed: error) { problems.append(line) }
             }
             await MainActor.run {
-                for (key, fields) in saved { owner.saved(key, fields: fields) }
+                for (key, fields, data) in saved { owner.saved(key, fields: fields, data: data) }
                 for action in actions { action() }
                 if let problem = problems.first { owner.failed(problem) } else if !saved.isEmpty { owner.sent() }
             }

@@ -943,6 +943,97 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertEqual(engine.saved, [])
     }
 
+    /// One Mac, no other device (a report from 1.0.26): its own older
+    /// list, written while its clock ran ahead, comes back from a fetch
+    /// after a space was made and before the new list is saved. Stamped
+    /// later, it won, and the new space went. Merged against the list
+    /// agreed, the new space stays.
+    func testOneMacsOwnListStampedAheadKeepsANewSpace() async {
+        let mac = FakeMac(), engine = FakeEngine()
+        let work = Space(id: UUID(), name: "Work", colour: 1)
+        mac.spaceList = [Space.first(), work]
+        let sync = await joined(mac, engine)
+        let ahead = Date(timeIntervalSinceNow: 3600)
+        let old = json([Space.first(), work].map(ICloudMerge.forCloud))
+        sync.arrived("spaces", data: old, at: ahead, fields: nil)
+        let fresh = Space(id: UUID(), name: "New", colour: 4)
+        mac.spaceList.append(fresh)
+        sync.publish()
+        sync.arrived("spaces", data: old, at: ahead, fields: nil)
+        XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, work.id, fresh.id])
+    }
+
+    /// One Mac: its own lists echoed back, as a fetch or a conflict hands
+    /// them, never take a space made since away.
+    func testOneMacsOwnEchoesKeepANewSpace() async throws {
+        let mac = FakeMac(), engine = FakeEngine()
+        let work = Space(id: UUID(), name: "Work", colour: 1)
+        mac.spaceList = [Space.first(), work]
+        let sync = await joined(mac, engine)
+        let before = try XCTUnwrap(sync.outgoing("spaces"))
+        sync.saved("spaces", fields: nil, data: before.data)
+        let fresh = Space(id: UUID(), name: "New", colour: 4)
+        mac.spaceList.append(fresh)
+        sync.publish()
+        sync.arrived("spaces", data: before.data, at: before.at, fields: nil)
+        sync.conflict("spaces", serverData: before.data, serverAt: before.at, fields: nil)
+        sync.forgetAgreedSpaces()
+        sync.arrived("spaces", data: before.data, at: before.at, fields: nil)
+        XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, work.id, fresh.id])
+    }
+
+    /// A save confirmed while a newer list waits to go up: what is agreed
+    /// is what that save held, not the newer list. Taken from the list here,
+    /// the space only the newer one has counted as agreed, and another
+    /// Mac's list without it deleted it.
+    func testASaveConfirmedWhileANewerListWaitsAgreesOnWhatWasSaved() async throws {
+        let mac = FakeMac(), engine = FakeEngine()
+        let a = Space(id: UUID(), name: "A", colour: 1)
+        mac.spaceList = [Space.first(), a]
+        let sync = await joined(mac, engine)
+        let sent = try XCTUnwrap(sync.outgoing("spaces")).data
+        let b = Space(id: UUID(), name: "B", colour: 2)
+        mac.spaceList.append(b)
+        sync.publish()
+        sync.saved("spaces", fields: nil, data: sent)
+        var renamed = a
+        renamed.name = "A2"
+        sync.arrived("spaces", data: json([Space.first(), renamed].map(ICloudMerge.forCloud)),
+                     at: Date(timeIntervalSinceNow: 60), fields: nil)
+        XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, a.id, b.id])
+        XCTAssertEqual(mac.spaceList[1].name, "A2")
+    }
+
+    /// Joining: what is agreed is iCloud's list. A space only this Mac had
+    /// isn't in iCloud yet; taken as agreed, another Mac's list written
+    /// before it got there deleted it.
+    func testJoiningAgreesOnICloudsListNotOnSpacesOnlyHere() async {
+        let mac = FakeMac(), engine = FakeEngine()
+        let a = Space(id: UUID(), name: "A", colour: 1), mine = Space(id: UUID(), name: "Mine", colour: 2)
+        mac.spaceList = [Space.first(), a, mine]
+        engine.cloud = [("spaces", json([Space.first(), a].map(ICloudMerge.forCloud)), Date(timeIntervalSinceNow: -60))]
+        let sync = await joined(mac, engine)
+        var renamed = a
+        renamed.name = "A2"
+        sync.arrived("spaces", data: json([Space.first(), renamed].map(ICloudMerge.forCloud)),
+                     at: Date(timeIntervalSinceNow: 60), fields: nil)
+        XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, a.id, mine.id])
+        XCTAssertEqual(mac.spaceList[1].name, "A2")
+    }
+
+    /// And a space deleted on another Mac after joining, one iCloud had,
+    /// still goes.
+    func testJoiningStillTakesADeletionOfASpaceICloudHad() async {
+        let mac = FakeMac(), engine = FakeEngine()
+        let a = Space(id: UUID(), name: "A", colour: 1), b = Space(id: UUID(), name: "B", colour: 2)
+        mac.spaceList = [Space.first(), a, b]
+        engine.cloud = [("spaces", json([Space.first(), a, b].map(ICloudMerge.forCloud)), Date(timeIntervalSinceNow: -60))]
+        let sync = await joined(mac, engine)
+        sync.arrived("spaces", data: json([Space.first(), a].map(ICloudMerge.forCloud)),
+                     at: Date(timeIntervalSinceNow: 60), fields: nil)
+        XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, a.id])
+    }
+
     func testMergingSpacesAgainstWhatWasAgreed() {
         let a = Space(id: UUID(), name: "A", colour: 0), b = Space(id: UUID(), name: "B", colour: 0)
         let c = Space(id: UUID(), name: "C", colour: 0), d = Space(id: UUID(), name: "D", colour: 0)
