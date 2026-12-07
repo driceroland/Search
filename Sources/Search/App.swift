@@ -2433,6 +2433,7 @@ struct ContentView: View {
                     }
                     return false
                 }
+                if command.id == Command.downloadsPanel, event.isARepeat { return true }
                 command.run(browser)
                 return true
             }

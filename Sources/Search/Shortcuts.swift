@@ -394,6 +394,10 @@ struct Command: Identifiable {
 
         Command("history.show", "Show History…", .history, KeyCombo("y")) { $0.recalling = true },
         Command("history.downloads", "Downloads…", .history, KeyCombo("j", shift: true)) { $0.showDownloads() },
+        Command(Command.downloadsPanel, "Toggle Downloads Side Panel", .history, nil) { browser in
+            guard !browser.isPopup else { return }
+            browser.toggleDownloadsPanel()
+        },
         Command("history.archive", "Archived Tabs…", .history, nil) { $0.archiving = true },
         Command("history.clearData", "Clear Browsing Data…", .history, KeyCombo("delete", shift: true)) { $0.clearBrowsingData() },
         Command("history.clear", "Clear History", .history, nil) { $0.clearHistory() },
@@ -732,6 +736,7 @@ extension ShortcutStore {
 extension Command {
     /// The recent-tabs switcher's id (⌃Tab unless changed).
     static let recentTabs = "tabs.recent"
+    static let downloadsPanel = "history.toggleDownloadsPanel"
 
     /// Split View's commands: with it off, not listed, and their keys go on
     /// to the page.
