@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+
+- An extension's redirect rule whose pattern has an optional `(?:…)?` as well as a choice now redirects: the split gives the optional part brackets, which is one group more, so a `\1`–`\9` after it named another part of the address and the rule was left whole, for WebKit to refuse. Clickbait Remover for YouTube 2.0 writes all three of its redirect rules this way, so none was kept and its thumbnails changed only when its setting was. The numbers after the added group are moved past it now; a rule where that would pass `\9` is left as it was. `python3 Tests/dnr_redirect_optional.py` Reported by [@rad182](https://github.com/rad182) ([#1776](https://github.com/driceroland/Search/issues/1776)).
+
 ### Held back
 
 Not in this version, kept on main for a later one:
