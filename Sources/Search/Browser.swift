@@ -8611,6 +8611,24 @@ final class Browser: NSObject, ObservableObject {
             finished?(false)
             return
         }
+        // A PDF open in the tab is saved as itself, every page of it: drawn
+        // again, WebKit's viewer gave only the part on screen.
+        if tab.showsPDF {
+            Browser.displayedPDF(in: tab) { [weak self] data in
+                guard let self else { finished?(false); return }
+                if let data {
+                    keep(.success(data), at: file, failed: "Couldn't export page", finished: finished)
+                } else {
+                    drawPDF(tab, to: file, finished: finished)
+                }
+            }
+            return
+        }
+        drawPDF(tab, to: file, finished: finished)
+    }
+
+    /// The page as WebKit draws it, for Export as PDF….
+    private func drawPDF(_ tab: Tab, to file: URL, finished: ((Bool) -> Void)?) {
         // A page that scrolls inside a box gives the whole box, not what
         // was on screen of it (PDFUnclip, idea 1762).
         let web = tab.web
@@ -8622,6 +8640,23 @@ final class Browser: NSObject, ObservableObject {
                 }
                 if unclipped { PDFUnclip.restore(web, then: done) } else { done() }
             }
+        }
+    }
+
+    /// The bytes of the PDF a tab shows in WebKit's own viewer, as they
+    /// came. WebKit hands them over outside its public framework, so it is
+    /// asked first; nil for a web page or a WebKit without it.
+    static func displayedPDF(in tab: Tab, then give: @escaping (Data?) -> Void) {
+        let web = tab.web
+        let ask = NSSelectorFromString("_getMainResourceDataWithCompletionHandler:")
+        guard tab.showsPDF, web.responds(to: ask) else { return give(nil) }
+        typealias Ask = @convention(c) (AnyObject, Selector, @escaping @convention(block) (NSData?, NSError?) -> Void) -> Void
+        let call = unsafeBitCast(web.method(for: ask), to: Ask.self)
+        call(web, ask) { data, _ in
+            let bytes = data.map { $0 as Data }
+            // Only what really is a PDF: its first bytes say so.
+            let pdf = bytes.flatMap { $0.prefix(1024).range(of: Data("%PDF".utf8)) != nil ? $0 : nil }
+            DispatchQueue.main.async { give(pdf) }
         }
     }
 
