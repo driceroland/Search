@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+
+- A tab you renamed comes back from ⇧⌘T with its name, alone or with the tabs closed beside it, and Recently Closed lists it by that name: the closed tab kept its address, title and history, but not the name. `swift test --filter NamedTabReopenTests`
+
 ### Held back
 
 Not in this version, kept on main for a later one:
