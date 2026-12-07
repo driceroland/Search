@@ -2055,6 +2055,41 @@ enum Ask {
         }
     }
 
+    static func bookmarkTabs(_ count: Int, _ roots: [Bookmark], _ then: @escaping (String, Bookmark.ID?) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = "Bookmark All Tabs"
+        alert.informativeText = count == 1 ? "Save 1 tab in a new folder." : "Save \(count) tabs in a new folder."
+
+        let field = NSTextField(frame: NSRect(x: 0, y: 34, width: 260, height: 24))
+        field.placeholderString = "Folder name"
+        field.stringValue = "Open Tabs"
+        field.setAccessibilityLabel("Folder name")
+
+        let destination = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 26), pullsDown: false)
+        destination.setAccessibilityLabel("Save in")
+        destination.addItem(withTitle: "Top Level")
+        for (node, depth) in Bookmarks.folders(roots) {
+            let item = NSMenuItem(title: node.title, action: nil, keyEquivalent: "")
+            item.indentationLevel = min(depth + 1, 15)
+            item.representedObject = node.id
+            destination.menu?.addItem(item)
+        }
+        destination.selectItem(at: 0)
+
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 58))
+        box.addSubview(field)
+        box.addSubview(destination)
+        alert.accessoryView = box
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        show(alert) { ok in
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard ok, !name.isEmpty else { return }
+            then(name, destination.selectedItem?.representedObject as? Bookmark.ID)
+        }
+    }
+
     /// A new space's name, and whether it keeps the sign-ins the others
     /// have — for when the column isn't there to hold the card.
     static func newSpace(then: @escaping (String, Bool) -> Void, cancelled: @escaping () -> Void) {
