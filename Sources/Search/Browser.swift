@@ -3404,8 +3404,11 @@ final class Browser: NSObject, ObservableObject {
         /// it back with Back, Forward and where it was scrolled to, as Safari
         /// and Chrome do. Held only here, gone with the ghost.
         var keepsake: Keepsake? = nil
+        /// The name you gave the tab: ⇧⌘T brings it back named, and the
+        /// closed list calls it what its tab did.
+        var name: String? = nil
 
-        var label: String { title.isEmpty ? Address.pretty(url) : title }
+        var label: String { name ?? (title.isEmpty ? Address.pretty(url) : title) }
     }
 
     /// WebKit's interactionState is opaque; boxed so a Ghost still compares.
@@ -6746,7 +6749,7 @@ final class Browser: NSObject, ObservableObject {
             tab.groupID = group.id
             regrouped = regrouped || group.back
             tab.muted = ghost.muted
-            tab.restore(url: ghost.url, title: ghost.title, state: ghost.keepsake?.state)
+            tab.restore(url: ghost.url, title: ghost.title, name: ghost.name, state: ghost.keepsake?.state)
             tabs.insert(tab, at: safeInsertionIndex(ghost.index))
             if let was = ghost.was { back[was] = tab }
             if ghost.front { front = tab }
@@ -6796,6 +6799,8 @@ final class Browser: NSObject, ObservableObject {
         let group = regroup(ghost)
         tab.groupID = group.id
         tab.muted = ghost.muted
+        // Named, with or without its history (restore names it as well).
+        tab.name = ghost.name
         leaving()
         tabs.insert(tab, at: safeInsertionIndex(ghost.index))
         if group.back { arrangeGroupedTabs() }
@@ -6806,7 +6811,7 @@ final class Browser: NSObject, ObservableObject {
         // was on, Back and Forward, its place on the page. Without (a page
         // still arriving when it closed), from its address.
         if let keepsake = ghost.keepsake {
-            tab.restore(url: ghost.url, title: ghost.title, state: keepsake.state)
+            tab.restore(url: ghost.url, title: ghost.title, name: ghost.name, state: keepsake.state)
         } else {
             tab.go(to: ghost.url)
         }
@@ -6846,7 +6851,7 @@ final class Browser: NSObject, ObservableObject {
         ghosts.append(Ghost(url: url, title: tab.title, index: index, groupID: tab.groupID,
                             partner: partner, onLeft: onLeft, was: tab.id, batch: batching?.id,
                             kind: batching?.kind ?? .clear, muted: tab.muted,
-                            keepsake: tab.keepsake.map(Keepsake.init)))
+                            keepsake: tab.keepsake.map(Keepsake.init), name: tab.name))
         // ⌘Z's to undo, while it stays the last thing done. The row is read
         // once the close is through: a tab in front still to be chosen, a
         // bulk close's other tabs still to go.
