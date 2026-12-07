@@ -395,7 +395,7 @@ struct ProfileList: View {
     }
 }
 
-private struct OrderButtons: View {
+struct OrderButtons: View {
     let name: String
     let index: Int
     let count: Int
@@ -403,23 +403,49 @@ private struct OrderButtons: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            button("chevron.up", label: "Move \(name) up", enabled: index > 0, step: -1)
-            button("chevron.down", label: "Move \(name) down", enabled: index + 1 < count, step: 1)
+            OrderButton(symbol: "chevron.up", label: "Move \(name) up", enabled: index > 0, step: -1, move: move)
+            OrderButton(symbol: "chevron.down", label: "Move \(name) down", enabled: index + 1 < count, step: 1, move: move)
         }
     }
+}
 
-    private func button(_ symbol: String, label: String, enabled: Bool, step: Int) -> some View {
+/// One arrow: a wash under the pointer and a small press, ruined by neither
+/// when it is the one that can't be used.
+private struct OrderButton: View {
+    let symbol: String
+    let label: String
+    let enabled: Bool
+    let step: Int
+    let move: (Int) -> Void
+    @State private var hovering = false
+
+    var body: some View {
         Button { move(step) } label: {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(enabled && hovering ? Palette.ink : Palette.muted)
                 .frame(width: 24, height: 24)
                 .contentShape(Rectangle())
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(enabled && hovering ? Palette.hover : .clear)
+                )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(OrderPress())
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.3)
+        .onHover { hovering = $0 }
+        .animation(Motion.quick, value: hovering)
         .help(label)
         .accessibilityLabel(label)
+    }
+}
+
+private struct OrderPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .animation(Motion.quick, value: configuration.isPressed)
     }
 }
 
