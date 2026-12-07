@@ -63,9 +63,9 @@ final class SplitZonesTests: XCTestCase {
         try await update(t[2], at: 0.33, in: window, browser: browser)
         XCTAssertEqual(TabDrag.shared.preview?.side, .left, "the left half split, shown")
         let finished = TabDrag.shared.finish(browser: browser, tab: t[2])
-        guard case .stage(let page, let onLeft) = finished.drop else { return XCTFail("splits where shown: \(finished.drop)") }
+        guard case .stage(let page, let edge) = finished.drop else { return XCTFail("splits where shown: \(finished.drop)") }
         XCTAssertEqual(page.id, t[0].id)
-        XCTAssertTrue(onLeft)
+        XCTAssertEqual(edge, .left)
     }
 
     /// The zones themselves, as drawn and as read (idea 1392): two fifths of

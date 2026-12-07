@@ -38,6 +38,19 @@ struct PinDef: Codable, Equatable {
     /// was until idea 937. Nil for a pin written before, whose title is
     /// taken once more from its pinned page, then kept.
     var titled: Bool? = nil
+    /// The pinned Split View's layout, its pages stacked as well as side by
+    /// side (TabSplit.lanes), on its first pin only and only for those: a
+    /// row of pages is drawn from the pins alone, as it always was.
+    var shape: PairShape? = nil
+}
+
+/// A pinned split's layout (see TabSplit): the way its lanes go, how many
+/// pages each holds, and their shares.
+struct PairShape: Codable, Equatable {
+    var axis: TabSplit.Axis
+    var lanes: [Int]
+    var sizes: [Double]
+    var across: [Double]
 }
 
 @MainActor

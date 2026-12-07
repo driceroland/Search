@@ -80,7 +80,9 @@ final class TabMerge: ObservableObject {
 final class TabDrag: ObservableObject {
     static let shared = TabDrag()
 
-    enum Side: Equatable { case left, right }
+    /// The side of a page a carried tab goes to: left or right of it, side
+    /// by side, or above or below it, stacked (TabSplit.Edge).
+    typealias Side = TabSplit.Edge
 
     struct Preview: Equatable {
         let browserID: ObjectIdentifier
@@ -91,7 +93,7 @@ final class TabDrag: ObservableObject {
     }
 
     enum Drop {
-        case stage(Tab, onLeft: Bool)
+        case stage(Tab, edge: TabSplit.Edge)
         case strip(Tab?)
         /// Onto another tab in the column: the two side by side.
         case onto(Tab, onLeft: Bool)
@@ -110,6 +112,9 @@ final class TabDrag: ObservableObject {
     struct Over: Equatable {
         let browserID: ObjectIdentifier
         let targetID: Tab.ID
+        /// Over a split the carried tab isn't in: the sides of the whole
+        /// split it could go on, which are marked around all its pages.
+        var whole: Set<Side>? = nil
     }
 
     private final class WeakMarker {
@@ -153,6 +158,7 @@ final class TabDrag: ObservableObject {
     /// The side of a page from `minX` to `maxX` that a hand at `x` would
     /// split, nil over the middle. The side already shown keeps `slack`
     /// more before it lets go.
+    /// Left or right only, along a line from `minX` to `maxX`.
     nonisolated static func side(at x: CGFloat, from minX: CGFloat, to maxX: CGFloat, shown: Side? = nil) -> Side? {
         guard x >= minX, x <= maxX else { return nil }
         let band = band(for: maxX - minX)
@@ -162,6 +168,47 @@ final class TabDrag: ObservableObject {
     }
     /// How far out of the band the pointer goes before a shown split lets go.
     nonisolated static let slack: CGFloat = 20
+
+    /// The band along a page's top or bottom that stacks a page there, as
+    /// Arc's do: under a fifth of its height, no less than `downBand`, never
+    /// more than half. Much narrower than the sides', which split it side
+    /// by side, the way most pages are split: a tab carried in from the
+    /// column at a row's height, or to the middle for a window of its own,
+    /// passes over the top of the page and shouldn't stack it there.
+    nonisolated static let downBand: CGFloat = 64
+    nonisolated static let downShare: CGFloat = 0.18
+
+    nonisolated static func downBand(for height: CGFloat) -> CGFloat {
+        min(height / 2, max(downBand, height * downShare))
+    }
+
+    /// Whether a page `height` tall has room for two, one above the other.
+    nonisolated static func stacks(height: CGFloat) -> Bool {
+        height >= 2 * 160 + 7
+    }
+
+    /// The side of a page `frame` (in screen points, its top the maximum y)
+    /// that a hand at `point` would put a page on, nil over the middle: the
+    /// band it is deepest... least deep into, of the sides' bands it is in.
+    /// The side already shown keeps `slack` more before it lets go.
+    /// `stacks`: the top and bottom count too.
+    nonisolated static func edge(at point: CGPoint, in frame: CGRect, shown: Side? = nil, stacks: Bool = true,
+                                 allowed: Set<Side>? = nil) -> Side? {
+        guard point.x >= frame.minX, point.x <= frame.maxX, point.y >= frame.minY, point.y <= frame.maxY else { return nil }
+        let across = band(for: frame.width)
+        let down = downBand(for: frame.height)
+        var sides: [(Side, CGFloat, CGFloat)] = [
+            (.left, point.x - frame.minX, across), (.right, frame.maxX - point.x, across),
+        ]
+        if stacks { sides += [(.top, frame.maxY - point.y, down), (.bottom, point.y - frame.minY, down)] }
+        if let allowed { sides = sides.filter { allowed.contains($0.0) } }
+        let inside = sides.compactMap { side, depth, band -> (Side, CGFloat)? in
+            let reach = band + (shown == side ? slack : 0)
+            return depth <= reach ? (side, depth / max(1, band)) : nil
+        }
+        // The side shown wins a tie, so the hand on a corner doesn't flicker.
+        return inside.min { a, b in a.1 == b.1 ? a.0 == shown : a.1 < b.1 }?.0
+    }
     /// The pointer at rest in a band — moved less than this in `still` — is
     /// what shows the split. No fixed wait, and no flicker from a tab
     /// carried straight across.
@@ -252,7 +299,10 @@ final class TabDrag: ObservableObject {
         }
         if TabMerge.shared.shown != nil { TabMerge.shared.shown = nil }
         let page = splittablePage(browser: browser, source: sourceTab, at: point)
-        let now = page.map { Over(browserID: ObjectIdentifier(browser), targetID: $0.id) }
+        let now = page.map { page in
+            Over(browserID: ObjectIdentifier(browser), targetID: page.id,
+                 whole: sides(browser: browser, source: sourceTab, page: page))
+        }
         if over != now { over = now }
         let matched = match(browser: browser, source: sourceTab, at: point)
         target = matched
@@ -262,12 +312,12 @@ final class TabDrag: ObservableObject {
             return false
         }
         if separation != nil { showSeparation(nil) }
-        guard case .stage(let page, let onLeft) = matched else {
+        guard case .stage(let page, let edge) = matched else {
             recheck?.cancel()
             if preview != nil { preview = nil }
             return false
         }
-        let wanted = Preview(browserID: ObjectIdentifier(browser), targetID: page.id, side: onLeft ? .left : .right, sourceID: sourceTab.id)
+        let wanted = Preview(browserID: ObjectIdentifier(browser), targetID: page.id, side: edge, sourceID: sourceTab.id)
         if preview == wanted { return true }
         guard settled(at: point) else {
             // Look again once it may have stopped: a hand at rest sends
@@ -342,8 +392,8 @@ final class TabDrag: ObservableObject {
             result = match(browser: browser, source: source, at: point)
             if case .onto = result { result = .outside }
             // A split only where one was shown.
-            if case .stage(let page, let onLeft) = result,
-               preview != Preview(browserID: ObjectIdentifier(browser), targetID: page.id, side: onLeft ? .left : .right, sourceID: sourceTab?.id) {
+            if case .stage(let page, let edge) = result,
+               preview != Preview(browserID: ObjectIdentifier(browser), targetID: page.id, side: edge, sourceID: sourceTab?.id) {
                 result = .outside
             }
             // A pair apart only where that was shown.
@@ -478,7 +528,7 @@ final class TabDrag: ObservableObject {
         return markers.values.compactMap(\.view).first { view in
             view.kind == .stage && view.browser === browser && view.window === window
                 && !view.isHiddenOrHasHiddenAncestor
-                && view.tab.map { browser.canJoin(source, beside: $0) } == true
+                && view.tab.map { takes(browser: browser, source: source, page: $0) } == true
                 && window.convertToScreen(view.convert(view.bounds, to: nil)).contains(point)
         }?.tab
     }
@@ -504,13 +554,31 @@ final class TabDrag: ObservableObject {
         // (idea 1025). Its strip's marker says the hand is on the column.
         let overTabs = candidates.contains { $0.kind == .strip }
         if !overTabs, let stage = candidates.first(where: { view in
-            view.kind == .stage && view.tab.map { browser.canJoin(source, beside: $0) } == true
+            view.kind == .stage && view.tab.map { takes(browser: browser, source: source, page: $0) } == true
         }), let page = stage.tab {
-            let frame = window.convertToScreen(stage.convert(stage.bounds, to: nil))
+            var frame = window.convertToScreen(stage.convert(stage.bounds, to: nil))
+            var allowed: Set<Side>? = nil
+            // A page of a split the carried tab isn't in: the split is one
+            // place, and its outer edges are where the tab goes. A tab of a
+            // split carries its whole split with it.
+            if let sides = sides(browser: browser, source: source, page: page) {
+                if let pair = browser.split(for: page) {
+                    frame = wholeFrame(of: pair, browser: browser, window: window) ?? frame
+                }
+                allowed = sides
+            }
             // The side shown keeps a little more room before it lets go.
-            let shown = preview?.targetID == page.id ? preview?.side : nil
-            if let side = TabDrag.side(at: point.x, from: frame.minX, to: frame.maxX, shown: shown) {
-                return .stage(page, onLeft: side == .left)
+            let shown = preview.flatMap { pair(of: $0.targetID, browser: browser) == pair(of: page.id, browser: browser) ? $0.side : nil }
+            if let edge = TabDrag.edge(at: point, in: frame, shown: shown,
+                                       stacks: TabDrag.stacks(height: frame.height), allowed: allowed) {
+                // Over the same split, the page named is the one shown, so
+                // moving between its pages doesn't show it again.
+                if let shown = preview, shown.side == edge, allowed != nil,
+                   pair(of: shown.targetID, browser: browser) == pair(of: page.id, browser: browser),
+                   let same = browser.tabs.first(where: { $0.id == shown.targetID }) {
+                    return .stage(same, edge: edge)
+                }
+                return .stage(page, edge: edge)
             }
         }
         guard browser.split(for: source) != nil else { return .outside }
@@ -525,6 +593,42 @@ final class TabDrag: ObservableObject {
         }) { return .outside }
         if candidates.contains(where: { $0.kind == .strip && $0.tab == nil }) { return .strip(nil) }
         return .outside
+    }
+
+    /// Whether the carried tab, or the split it is in, can go beside `page`.
+    private func takes(browser: Browser, source: Tab, page: Tab) -> Bool {
+        if let carried = browser.split(for: source), !carried.contains(page.id) {
+            return !browser.groupDropSides(source, onto: page).isEmpty
+        }
+        return browser.canJoin(source, beside: page)
+    }
+
+    /// The sides of the whole split (or page) the carried tab or split can
+    /// go on; nil for a page alone, or of the carried tab's own split,
+    /// whose every side is the page's own.
+    private func sides(browser: Browser, source: Tab, page: Tab) -> Set<Side>? {
+        if let carried = browser.split(for: source), !carried.contains(page.id) {
+            return browser.groupDropSides(source, onto: page)
+        }
+        if browser.dropsOnWholeSplit(source, onto: page), let pair = browser.split(for: page) {
+            return Set(Side.allCases.filter(pair.takesWhole))
+        }
+        return nil
+    }
+
+    /// The split a page is in, or the page alone.
+    private func pair(of id: Tab.ID, browser: Browser) -> [Tab.ID] {
+        browser.tabs.first { $0.id == id }.flatMap { browser.split(for: $0)?.tabs } ?? [id]
+    }
+
+    /// The whole split's frame on screen: all its pages' together.
+    private func wholeFrame(of pair: TabSplit, browser: Browser, window: NSWindow) -> CGRect? {
+        let frames = markers.values.compactMap(\.view).filter { view in
+            view.kind == .stage && view.browser === browser && view.window === window
+                && !view.isHiddenOrHasHiddenAncestor && view.tab.map { pair.contains($0.id) } == true
+        }.map { window.convertToScreen($0.convert($0.bounds, to: nil)) }
+        guard let first = frames.first else { return nil }
+        return frames.dropFirst().reduce(first) { $0.union($1) }
     }
 
     /// The tab in the column whose middle the hand is over, that the carried

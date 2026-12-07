@@ -77,14 +77,14 @@ try:
     homes = [x["home"].rsplit("/", 1)[-1] for x in next(iter(kept.values()))]
     t.ok("pins.json: the pins in their new order", homes == ["d", "b"], homes)
 
-    # A pair let go on the pinned rows is pinned whole, as rows, and stays a
-    # pair; never into the squares. Carried out, it comes out whole.
+    # A pair let go on the squares is pinned whole, one square showing both
+    # pages' icons, and stays a pair. Carried out, it comes out whole.
     sv.sp("enabled", on=True)
     sv.sp("pair", id=c, **{"with": a}, side="right")
     r = pin(c, at=0); st = state()
-    t.ok("pair: not into the squares", r.get("taken") is False and "a" not in pins(st) and len(st["splits"]) == 1, (r, pins(st), st["splits"]))
-    r = pin(c, at=0, listed=True); st = state()
-    t.ok("pair: onto the rows, whole, in its order", r.get("taken") is True and rows(st)[:2] == ["a", "c"] and len(st["splits"]) == 1, (r, rows(st), st["splits"]))
+    t.ok("pair: onto the squares, whole, in its order",
+         r.get("taken") is True and "a" in pins(st) and "c" in pins(st) and "c" not in rows(st) and len(st["splits"]) == 1,
+         (r, pins(st), rows(st), st["splits"]))
     pin(a, off=True, at=0); st = state()
     t.ok("pair: carried out whole, both unpinned, still a split", "a" not in pins(st) and "c" not in pins(st) and len(st["splits"]) == 1, (pins(st), st["splits"]))
     sv.sp("detach", id=c)
