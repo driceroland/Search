@@ -233,8 +233,11 @@ def behind(t):
     if len(new) == 1:
         back = new[0]
         s = state(back)
-        started = [k for k, e in s.get("ev", {}).items() if "play" in e]
-        started += [k for k, p in s.get("promise", {}).items() if p != "pending"]
+        # WebKit may let play() fire "play" and leave its promise pending
+        # while it holds the page unseen: what counts is that no video's
+        # time moves and no play() was let through.
+        started = [k for k, (_, at) in s.get("t", {}).items() if at > 0]
+        started += [k for k, p in s.get("promise", {}).items() if p == "ok"]
         t.ok("[behind] unseen, it plays nothing", bool(s) and s.get("vis") == "hidden" and not started, s)
         sv.cmd({"do": "select", "id": back})
         t.ok("[behind] chosen, it plays", verdict(state(back)) == "plays", state(back, 0))
