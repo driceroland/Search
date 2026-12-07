@@ -1657,9 +1657,17 @@ final class Preferences: ObservableObject {
     @Published var keepsWindow: Bool {
         didSet { store.set(keepsWindow, forKey: "fullscreen.keepsWindow") }
     }
+    /// Search looks for newer builds at launch and every hour. Off, updates
+    /// are checked only when Check now is pressed.
+    @Published var checksUpdates: Bool {
+        didSet {
+            store.set(checksUpdates, forKey: Updater.checksKey)
+            Updater.shared.setAutomaticChecks(checksUpdates)
+        }
+    }
     /// A newer build is fetched, checked and put in place on its own, as it
-    /// always was. Off, Search still looks every hour and says so, and waits
-    /// for Install in Settings (see Updater.installsOnItsOwn).
+    /// always was. Off, Search waits for Install in Settings
+    /// (see Updater.installsOnItsOwn).
     @Published var installsUpdates: Bool {
         didSet {
             store.set(installsUpdates, forKey: Updater.installKey)
@@ -2244,6 +2252,7 @@ final class Preferences: ObservableObject {
         playsSound = store.bool(forKey: Preferences.soundKey)
         translateTarget = store.string(forKey: "translate.target") ?? ""
         translateAlways = Set(store.stringArray(forKey: PageTranslator.alwaysKey) ?? [])
+        checksUpdates = store.object(forKey: Updater.checksKey) as? Bool ?? true
         installsUpdates = store.object(forKey: Updater.installKey) as? Bool ?? true
         showsUpdateReady = Retired.on(UpdateNotice.key, store)
         updateHiddenBuild = store.integer(forKey: UpdateNotice.hiddenKey)

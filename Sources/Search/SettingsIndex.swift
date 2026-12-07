@@ -998,6 +998,9 @@ enum SettingsIndex {
         // About
         .init(id: "updates.version", group: "updates", icon: "arrow.down.app",
               title: "Updates", detail: "Checked every hour on its own", words: ["version", "update"]),
+        .init(id: "updates.check", group: "updates", icon: "clock.arrow.circlepath",
+              title: "Check for updates automatically", detail: "Off, use Check now in About",
+              keys: [Updater.checksKey], words: ["automatic update checks", "check automatically", "updates"]),
         .init(id: "updates.auto", group: "updates", icon: "arrow.triangle.2.circlepath",
               title: "Install updates on its own", detail: "Off, Search tells you and waits for Install",
               keys: [Updater.installKey], words: ["automatic updates"]),

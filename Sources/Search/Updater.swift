@@ -115,7 +115,10 @@ final class Updater: ObservableObject {
     }
 
     private var lastKey: String { "update.checked" }
+    nonisolated static let checksKey = "update.checks"
     nonisolated static let installKey = "update.install"
+    /// Settings › About › Check for updates automatically. On unless switched off.
+    private var checksOnItsOwn: Bool { Store.settings.object(forKey: Updater.checksKey) as? Bool ?? true }
     /// Settings › About › Install updates on its own. On unless switched off.
     private var installsOnItsOwn: Bool { Store.settings.object(forKey: Updater.installKey) as? Bool ?? true }
     /// Where a line goes when there is one to say, handed over at launch.
@@ -134,6 +137,26 @@ final class Updater: ObservableObject {
     func checkIfDue(then say: @escaping (String) -> Void) {
         self.say = say
         Swap.sweep()
+        guard checksOnItsOwn else {
+            stopClock()
+            return
+        }
+        startClock()
+        // At every launch, whenever the last look was.
+        check { _ in }
+    }
+
+    /// Turn automatic checks on or off while the app stays open.
+    func setAutomaticChecks(_ enabled: Bool) {
+        if enabled {
+            startClock()
+            checkIfDue()
+        } else {
+            stopClock()
+        }
+    }
+
+    private func startClock() {
         // And again every hour for as long as the app is up — a browser that
         // is left open for a week would otherwise never look.
         if clock == nil {
@@ -142,14 +165,18 @@ final class Updater: ObservableObject {
             }
             clock?.tolerance = 60 * 5
         }
-        // At every launch, whenever the last look was.
-        check { _ in }
+    }
+
+    private func stopClock() {
+        clock?.invalidate()
+        clock = nil
     }
 
     private var clock: Timer?
 
     /// Every hour, give or take the clock's tolerance: one small signed file.
     private func checkIfDue() {
+        guard checksOnItsOwn else { stopClock(); return }
         let last = Store.settings.object(forKey: lastKey) as? Date ?? .distantPast
         guard Updater.overridden || Date().timeIntervalSince(last) > 60 * 50 else { return }
         check { _ in }

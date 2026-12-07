@@ -795,6 +795,7 @@ struct SettingsPanel: View {
                 : item.detail
         case "shield": return shield.trouble ?? item.detail
         case "updates.version": return versionDetail
+        case "updates.check": return prefs.checksUpdates ? item.detail : "Off, use Check now only"
         case "arc.import": return arcHere ? item.detail : "Arc isn't on this Mac. Bring Things Over can read an export"
         default: return item.detail
         }
@@ -1341,6 +1342,7 @@ struct SettingsPanel: View {
         case "launcher.inSearch": Switch(on: $prefs.launcherInSearch)
         case "note.switcher": Always()
         case "updates.version": versionControl
+        case "updates.check": Switch(on: $prefs.checksUpdates)
         case "updates.auto": Switch(on: $prefs.installsUpdates)
         case "about.feedback": Pill("Send Feedback") { Links.writeFeedback() }
         case "about.notes": Pill("What's New…") { browser.lead(to: InternalPage(.notes)) }
@@ -1666,6 +1668,9 @@ struct SettingsPanel: View {
     private var versionDetail: String {
         switch updater.stage {
         case .none:
+            if !prefs.checksUpdates {
+                return "Automatic checks are off"
+            }
             return updater.lastChecked.map { "Checked \($0.formatted(.relative(presentation: .named))), every hour on its own" }
                 ?? "Checked every hour on its own"
         case .fetching(let next):
