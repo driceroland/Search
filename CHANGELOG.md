@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+
+- Opening the list under the bookmark button, or the Bookmarks page, no longer empties every bookmark's name, leaving the bar with icons alone (1.0.26): the in-place Edit kept each row's name field as the row first showed, before anything was typed in it. Only a row closed after being opened keeps what it holds now. `swift test --filter BookmarkOutlineNamesTests`. Reported by [@ryadhiprasetya](https://github.com/ryadhiprasetya) ([#2175](https://github.com/driceroland/Search/issues/2175))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
