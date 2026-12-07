@@ -39,6 +39,7 @@ private struct SpaceRow: View {
     let count: Int
     @Binding var dragging: UUID?
     let move: (Int) -> Void
+    @State private var hovering = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -75,14 +76,20 @@ private struct SpaceRow: View {
                 VStack(spacing: 2.5) {
                     ForEach(0..<3, id: \.self) { _ in
                         Circle()
-                            .fill(Palette.muted)
+                            .fill(hovering ? Palette.ink.opacity(0.75) : Palette.muted)
                             .frame(width: 2.5, height: 2.5)
                     }
                 }
             }
         }
         .frame(width: 24, height: 24)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(hovering ? Palette.hover : .clear)
+        )
         .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .animation(Motion.quick, value: hovering)
         .help("Drag to reorder")
         .accessibilityLabel("Reorder \(space.name)")
         .onDrag {
