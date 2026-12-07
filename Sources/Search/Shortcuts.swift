@@ -574,8 +574,14 @@ final class ShortcutStore: ObservableObject {
         return nil
     }
 
-    /// `combo` for `id`, taken from whichever command had it.
+    /// `combo` for `id`, taken from whichever command had it. An
+    /// extension's command doesn't take a key WebKit refuses (see
+    /// KeyCombo.suitsExtensions).
     func assign(_ combo: KeyCombo, to id: String) {
+        if id.hasPrefix("ext:") && !combo.suitsExtensions {
+            NSSound.beep()
+            return
+        }
         if let other = owner(of: combo, except: id) { set(nil, for: other.id) }
         set(combo, for: id)
     }
@@ -611,7 +617,9 @@ final class ShortcutStore: ObservableObject {
     private func applied(_ id: String) {
         guard id.hasPrefix("ext:"), #available(macOS 15.4, *),
               let command = extensionCommands().first(where: { $0.id == id })?.command else { return }
-        let combo = key(for: id)
+        // A key WebKit refuses it throws on, and with the key kept Search
+        // quit at every launch: such a key is never handed to it.
+        let combo = key(for: id).flatMap { $0.suitsExtensions ? $0 : nil }
         command.activationKey = combo?.key
         command.modifierFlags = combo?.flags ?? []
     }
@@ -666,6 +674,15 @@ extension ShortcutStore {
 }
 
 extension KeyCombo {
+    /// Whether WebKit takes it as an extension command's key: a letter, a
+    /// digit, a comma or a full stop, or a named key (arrows, Space, F1…).
+    /// Another character, ";" say, makes WebKit throw as the key is handed
+    /// to it, and saved for a command, Search quit at every launch.
+    var suitsExtensions: Bool {
+        guard key.count == 1, let c = key.unicodeScalars.first else { return true }
+        return ("a"..."z").contains(c) || ("0"..."9").contains(c) || c == "," || c == "."
+    }
+
     /// An extension command's key, as WebKit holds it.
     init?(activation key: String?, flags: NSEvent.ModifierFlags) {
         guard let key, !key.isEmpty else { return nil }
