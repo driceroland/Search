@@ -279,6 +279,21 @@ final class Browser: NSObject, ObservableObject {
         active.map(bookmark)
     }
 
+    func bookmarkAllTabs(named name: String, in parent: Bookmark.ID?) {
+        let sites = tabs.compactMap { tab in
+            tab.address.map { Bookmark.site(tab.title, $0) }
+        }
+        guard !sites.isEmpty, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        bookmarks.insert(.folder(name.trimmingCharacters(in: .whitespacesAndNewlines), sites), into: parent)
+    }
+
+    func bookmarkAllTabs() {
+        guard tabs.contains(where: { $0.address != nil }) else { return }
+        Dialogs.bookmarkAllTabs(in: bookmarks) { [weak self] name, parent in
+            self?.bookmarkAllTabs(named: name, in: parent)
+        }
+    }
+
     /// One tab's page, as ⇧⌘B does for the tab in front: from the tab's
     /// right-click menu and the page's, with Settings › Bookmarks from the
     /// right-click menu on. The card names it and files it whichever tab it is.

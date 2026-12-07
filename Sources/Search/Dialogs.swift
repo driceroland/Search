@@ -515,6 +515,46 @@ enum Dialogs {
     /// A test run's questions, in the order they would have been shown.
     static var askedInTest: [String] = []
 
+    static var bookmarkAllTabsChoice: (name: String, parent: Bookmark.ID?)?
+
+    @MainActor static func bookmarkAllTabs(in bookmarks: Bookmarks, then: @escaping (String, Bookmark.ID?) -> Void) {
+        if let choice = bookmarkAllTabsChoice {
+            then(choice.name, choice.parent)
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Bookmark All Tabs"
+        alert.informativeText = "Save this window’s tabs together in a folder."
+
+        let name = NSTextField(frame: NSRect(x: 0, y: 38, width: 280, height: 24))
+        name.stringValue = "Saved Tabs"
+        let destination = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 280, height: 26), pullsDown: false)
+        destination.addItem(withTitle: "Bookmarks")
+        let folders = Bookmarks.folders(bookmarks.roots)
+        for folder in folders {
+            destination.addItem(withTitle: String(repeating: "　", count: folder.depth + 1) + folder.node.title)
+        }
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 68))
+        box.addSubview(name)
+        box.addSubview(destination)
+        alert.accessoryView = box
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = name
+        let finish: (NSApplication.ModalResponse) -> Void = { response in
+            let folderName = name.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard response == .alertFirstButtonReturn, !folderName.isEmpty else { return }
+            let selected = destination.indexOfSelectedItem
+            let parent = selected > 0 ? folders[selected - 1].node.id : nil
+            then(folderName, parent)
+        }
+        if let window = Links.window {
+            alert.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            finish(alert.runModal())
+        }
+    }
+
     static func show(
         _ alert: NSAlert,
         over webView: WKWebView,
