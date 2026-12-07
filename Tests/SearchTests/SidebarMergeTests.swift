@@ -91,8 +91,9 @@ final class SidebarMergeTests: XCTestCase {
         let (browser, t, window) = try await setUp()
         try await carry(from: 104, to: 44, x: 0.75, in: window)
         try await rest()
-        XCTAssertEqual(browser.tabs.map(\.id), [t[0], t[1], t[3], t[2]].map(\.id),
-                       "past three, but not yet past two: its middle is where it would split")
+        // The tabs move once, when it is let go (#2153): the middle holds
+        // until then, and nothing has moved under the hand.
+        XCTAssertEqual(browser.tabs.map(\.id), t.map(\.id), "nothing moved while carried")
         // Back out of the middle and on up through it: now it passes.
         for y in stride(from: CGFloat(42), through: 32, by: -2) {
             try await send(.leftMouseDragged, at: y, x: 0.75, in: window)

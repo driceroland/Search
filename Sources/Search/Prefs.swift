@@ -1849,9 +1849,10 @@ final class Preferences: ObservableObject {
     /// code that asks and the tests that turn it off; never written.
     @Published var splitView = true
     /// A tab carried down the column and held over the middle of another
-    /// tab pairs the two in Split View when let go (see TabMerge). It changes
-    /// how a carried tab passes the others (Carried.slot(pointer:)), so off
-    /// unless asked for (PR 1497 review, Drice).
+    /// tab pairs the two in Split View when let go (see TabMerge), as Arc's
+    /// do. It changes how a carried tab passes the others
+    /// (Carried.slot(pointer:)); on unless turned off (it was off unless
+    /// asked for, PR 1497 review, and a tab dropped on a tab did nothing).
     @Published var splitsOnDrop: Bool {
         didSet { store.set(splitsOnDrop, forKey: "tabs.dropOnto") }
     }
@@ -2256,7 +2257,9 @@ final class Preferences: ObservableObject {
         peekClick = store.string(forKey: "links.peekClick").flatMap(PeekClick.init(rawValue:)) ?? .shift
         peekStays = store.bool(forKey: "links.peek.stays")
         optionClickSplits = store.bool(forKey: "links.optionSplit")
-        splitsOnDrop = store.bool(forKey: "tabs.dropOnto")
+        // On unless turned off: a tab let go on another makes a split, as
+        // in Arc.
+        splitsOnDrop = store.object(forKey: "tabs.dropOnto") as? Bool ?? true
         splitsSideBySide = store.bool(forKey: "tabs.splitRow")
         splitControls = store.bool(forKey: "split.controls")
         singleKeyNavigation = store.bool(forKey: "keys.singleNavigation")

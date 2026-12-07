@@ -114,12 +114,11 @@ final class PinDragTests: XCTestCase {
         browser.prefs.splitView = true
         browser.pair(t[2], with: t[1], onLeft: false)
         XCTAssertTrue(browser.pinsByDrag(t[2]))
-        XCTAssertFalse(browser.pinDropped(t[2], listed: false, at: 0), "never into the squares")
-        XCTAssertNil(t[2].pin)
-        XCTAssertTrue(browser.pinDropped(t[2], listed: true, at: 0))
+        XCTAssertTrue(browser.pinDropped(t[2], listed: false, at: 0))
         XCTAssertNotNil(t[1].pin)
         XCTAssertNotNil(t[2].pin)
-        XCTAssertTrue(t[1].listed && t[2].listed, "rows, both")
+        XCTAssertFalse(t[1].listed || t[2].listed, "one square, both")
+        XCTAssertEqual(browser.squarePins.map(\.id), [t[1].id], "drawn as one square")
         XCTAssertEqual(browser.tabs.prefix(2).map(\.id), [t[1].id, t[2].id], "the split lands whole, in its order")
         XCTAssertEqual(browser.pinnedPair(of: t[1])?.tabs, [t[1].id, t[2].id], "the pair stays a pair")
     }
@@ -295,7 +294,9 @@ final class PinDragTests: XCTestCase {
         XCTAssertEqual(browser.squarePins.map(\.id), [t[3], t[0]].map(\.id))
     }
 
-    func testAPairRowGetsNoPlaceInTheGrid() async throws {
+    /// A split carried onto the squares is pinned whole, as Arc's pinned
+    /// splits are: one square showing each page's icon, still a split.
+    func testAPairCarriedOntoTheGridIsPinnedWholeAsOneSquare() async throws {
         let browser = makeBrowser(count: 4)
         let t = browser.tabs
         browser.prefs.splitView = true
@@ -308,10 +309,42 @@ final class PinDragTests: XCTestCase {
             point(x: 70, y: Metrics.strip + 30, in: window),
             point(x: 70, y: Metrics.strip + 17, in: window),
         ], in: window)
-        XCTAssertNil(t[1].pin)
-        XCTAssertNil(t[2].pin)
-        XCTAssertNotNil(browser.split(for: t[1]))
-        XCTAssertEqual(browser.pinnedCount, 1)
+        XCTAssertFalse(browser.prefs.showsPinRows, "with the rows off, as they are unless turned on")
+        XCTAssertNotNil(t[1].pin, "pinned")
+        XCTAssertNotNil(t[2].pin, "the whole split")
+        XCTAssertNotNil(browser.split(for: t[1]), "still a split")
+        XCTAssertEqual(browser.split(for: t[1])?.tabs, [t[1], t[2]].map(\.id))
+        XCTAssertEqual(Set(browser.squarePins.map(\.id)), Set([t[0].id, t[1].id]), "one square for the split")
+        XCTAssertEqual(browser.listedPins.map(\.id), [], "no row")
+        XCTAssertEqual(browser.pinnedCount, 3)
+    }
+
+    /// As in the recording: Settings, YouTube and Google in one split,
+    /// a line of it carried up onto the squares — pinned whole, never a
+    /// page pulled out of it.
+    func testASplitWithSettingsCarriedOntoTheGridIsPinnedWhole() async throws {
+        let browser = makeBrowser(count: 4)
+        let t = browser.tabs
+        browser.prefs.splitView = true
+        browser.pin(t[0])
+        let settings = browser.show(InternalPage(.settings))
+        browser.pair(t[2], with: t[1], onLeft: false)
+        browser.pair(settings, with: t[1], onLeft: true)
+        browser.select(t[3])
+        let window = makeWindow(browser)
+        try await settle()
+        try await drag(from: point(x: 70, y: Metrics.strip + 44 + 14, in: window), through: [
+            point(x: 70, y: Metrics.strip + 30, in: window),
+            point(x: 70, y: Metrics.strip + 17, in: window),
+        ], in: window)
+        XCTAssertNotNil(settings.pin, "Settings pinned with it")
+        XCTAssertNotNil(t[1].pin)
+        XCTAssertNotNil(t[2].pin)
+        XCTAssertEqual(browser.split(for: t[1])?.tabs, [settings, t[1], t[2]].map(\.id), "still one split, none pulled out")
+        XCTAssertEqual(browser.squarePins.count, 2, "one square for the split")
+        browser.unpin(t[1])
+        browser.detachSplit(settings)
+        browser.close(settings)
     }
 
     // MARK: - helpers

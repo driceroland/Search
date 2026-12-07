@@ -66,6 +66,26 @@ final class SidebarSplitDragTests: XCTestCase {
         XCTAssertEqual(browser.activeID, t[2].id, "the carried tab has the keys, as with any drop onto a page")
     }
 
+    /// As in the recording: a line of a split carried onto the page brings
+    /// the whole split, beside the page there; no page of it is left behind,
+    /// and none on screen is put away.
+    func testASplitCarriedOntoThePageComesWhole() async throws {
+        let (browser, t, window) = try await setUp()
+        browser.pair(t[3], with: t[2], on: .right)
+        browser.select(t[0])
+        try await settle()
+        try await carry(row: 2, toPage: 0.95, in: window)
+        XCTAssertEqual(browser.activeID, t[0].id, "the page from before the press is back under the hand")
+        try await rest()
+        XCTAssertEqual(TabDrag.shared.preview?.targetID, t[0].id, "shown with that page")
+        XCTAssertEqual(TabDrag.shared.preview?.side, .right)
+        try await send(.leftMouseUp, at: pagePoint(0.95, in: window), in: window)
+        try await settle()
+        let split = try XCTUnwrap(browser.split(for: t[0]), "one split")
+        XCTAssertEqual(split.tabs, [t[0], t[2], t[3]].map(\.id), "the page, then the whole carried split on its right")
+        XCTAssertEqual(browser.splits.count, 1)
+    }
+
     func testCarriedOntoTheMiddleGetsAWindow() async throws {
         let (browser, t, window) = try await setUp()
         try await carry(row: 2, toPage: 0.5, in: window)

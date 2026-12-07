@@ -1025,7 +1025,9 @@ struct SideBar: View {
         let marks = marks ?? browser.bookmarks
         let showsMarks = prefs.sideBookmarks && !marks.isEmpty
         let pins = squares(row)
-        let listed = prefs.showsPinRows ? row.tabs.filter { $0.pin != nil && $0.listed } : []
+        let listed = row.tabs.filter { tab in
+            Browser.pinnedAsRow(tab, rows: prefs.showsPinRows, sidebar: prefs.sidebar, splits: row.splits, in: row.tabs)
+        }
         // In their folders, as on screen, with Folders in pinned rows on.
         let folders = prefs.showsPinFolders ? PinFolders.folders(space) : []
         let pinLines = folders.isEmpty ? listed.map { PinRowLine.pin($0, depth: 0) }
@@ -1039,8 +1041,11 @@ struct SideBar: View {
                 VStack(spacing: 0) {
                     PinGrid(cells: cells) {
                         ForEach(Array(pins.enumerated()), id: \.element.id) { index, tab in
-                            let square = PinSquare(browser: browser, prefs: prefs, tab: tab, live: tab.id == row.active,
-                                                   pill: pill, width: cells[index].width, height: cells[index].height)
+                            let pair = prefs.splitView ? row.splits.first { $0.contains(tab.id) } : nil
+                            let square = PinSquare(browser: browser, prefs: prefs, tab: tab,
+                                                   live: tab.id == row.active || pair?.contains(row.active ?? UUID()) == true,
+                                                   pill: pill, width: cells[index].width, height: cells[index].height,
+                                                   pair: pair.map { pair in (pair, pair.tabs.compactMap { id in row.tabs.first { $0.id == id } }) })
                             if let held, index < max(held.before, held.after) {
                                 square.modifier(SwipeHold(offset: browser.spaceSwipeOffset, held: held, index: index, page: width))
                             } else {
@@ -1385,7 +1390,10 @@ struct SideBar: View {
     /// cell allows, never taller than the classic square: past that a cell
     /// turns into a wide, short button rather than a bigger icon.
     private func squares(_ row: Parked) -> [Tab] {
-        row.tabs.filter { $0.pin != nil && !($0.listed && prefs.showsPinRows) }
+        row.tabs.filter { tab in
+            tab.pin != nil && !Browser.pinnedAsRow(tab, rows: prefs.showsPinRows, sidebar: prefs.sidebar, splits: row.splits, in: row.tabs)
+                && (!prefs.splitView || row.splits.first { $0.contains(tab.id) }.map { $0.left == tab.id } ?? true)
+        }
     }
 
     /// The rows of squares at the top made only of pins kept in every space.
@@ -1452,7 +1460,7 @@ struct SideBar: View {
                     browser: browser,
                     prefs: prefs,
                     tab: tab,
-                    live: tab.id == browser.activeID,
+                    live: tab.id == browser.activeID || browser.split(for: tab)?.contains(browser.activeID ?? UUID()) == true,
                     pill: pill,
                     width: cells[index].width,
                     height: cells[index].height
@@ -1462,7 +1470,12 @@ struct SideBar: View {
                 // not the column (idea 31).
                 .modifier(PinCarried(index: index, cells: cells,
                                      cross: { cross(tab, $0, from: .pins) },
-                                     land: { land(tab, $0) }) { browser.move(tab, to: $0) })
+                                     land: { land(tab, $0) }) { slot in
+                    // The grid's places are the squares', and a split pinned
+                    // whole is one of them.
+                    guard tabs.indices.contains(slot), let index = browser.tabs.firstIndex(where: { $0.id == tabs[slot].id }) else { return }
+                    browser.move(tab, to: index)
+                })
             }
             if let ghost, let tab = crossingTab {
                 PinGhost(tab: tab, width: all[ghost].width, height: all[ghost].height)
@@ -2120,7 +2133,7 @@ struct SideBar: View {
     /// A square being carried out over the rows.
     private var carriedPin: Bool {
         guard let crossing, ghostSquare == nil else { return false }
-        return browser.tabs.first { $0.id == crossing.tab }.map { $0.pin != nil && !($0.listed && prefs.showsPinRows) } ?? false
+        return browser.tabs.first { $0.id == crossing.tab }.map { $0.pin != nil && !browser.pinnedAsRow($0) } ?? false
     }
 
     private func columnPoint(_ point: CGPoint, from: From) -> CGPoint {
@@ -2148,8 +2161,9 @@ struct SideBar: View {
         case .none:
             return nil
         case .squares:
-            // A split, pinned or not, goes among the rows only.
-            let takes = (tab.pin == nil ? browser.pinsByDrag(tab) : (rowsOn && tab.listed)) && browser.split(for: tab) == nil
+            // A split carried over the squares is pinned whole, one square
+            // showing each of its pages' icons (PinSquare).
+            let takes = tab.pin == nil ? browser.pinsByDrag(tab) : (rowsOn && tab.listed)
             guard takes else { return nil }
             let origin = gridShown ? frames.grid?.origin ?? .zero : .zero
             let slot = PinDrop.gridSlot(CGPoint(x: point.x - origin.x, y: point.y - origin.y),
@@ -2657,9 +2671,12 @@ private struct PinSquare: View, Equatable {
     private let pickedAmongOthers: Bool
     /// The peek opened from it, while it is up.
     private let peek: Tab?
+    /// A split pinned whole: its layout and its pages, each page's icon
+    /// drawn where the page stands in it.
+    private let pair: (split: TabSplit, tabs: [Tab])?
 
     init(browser: Browser, prefs: Preferences, tab: Tab, live: Bool, pill: Namespace.ID,
-         width: CGFloat = 34, height: CGFloat = 34) {
+         width: CGFloat = 34, height: CGFloat = 34, pair: (TabSplit, [Tab])? = nil) {
         self.browser = browser
         self.prefs = prefs
         self.tab = tab
@@ -2672,6 +2689,10 @@ private struct PinSquare: View, Equatable {
         selected = browser.selectedTabIDs.contains(tab.id)
         pickedAmongOthers = browser.isPickedAmongOthers(tab)
         peek = browser.peekFrom == tab.id ? browser.peekTab : nil
+        let found = pair ?? browser.split(for: tab).map { split in
+            (split, split.tabs.compactMap { id in browser.tabs.first { $0.id == id } })
+        }
+        self.pair = found.flatMap { $0.1.count >= 2 && $0.1.count == $0.0.tabs.count ? (split: $0.0, tabs: $0.1) : nil }
     }
 
     static func == (a: PinSquare, b: PinSquare) -> Bool {
@@ -2679,6 +2700,7 @@ private struct PinSquare: View, Equatable {
             && a.pill == b.pill && a.width == b.width && a.height == b.height
             && a.lettering == b.lettering && a.selected == b.selected
             && a.pickedAmongOthers == b.pickedAmongOthers && a.peek === b.peek
+            && a.pair?.split == b.pair?.split && a.pair?.tabs.map(ObjectIdentifier.init) == b.pair?.tabs.map(ObjectIdentifier.init)
     }
 
     @State private var hovering = false
@@ -2724,6 +2746,10 @@ private struct PinSquare: View, Equatable {
                 PinField(browser: browser, tab: tab)
             } else if let number = shortcutNumbers[tab.id] {
                 TabShortcutNumber(number: number)
+            } else if let pair {
+                // A split pinned whole: each page's icon, where it stands.
+                PairSquareIcons(split: pair.split, tabs: pair.tabs, scale: scale, dim: dimmed,
+                                contrast: prefs.highContrastText)
             } else if nav.loading {
                 // Its page on the way, as a row's ring says.
                 Ring(size: scale * 11 / 34)
@@ -2736,7 +2762,8 @@ private struct PinSquare: View, Equatable {
                     .foregroundStyle(pinLetter.opacity(dimmed ? 0.45 : 1))
             }
         }
-        .frame(width: scale * 16 / 34, height: scale * 16 / 34)
+        .frame(width: pair == nil ? scale * 16 / 34 : min(width - 6, scale * 30 / 34),
+               height: pair == nil ? scale * 16 / 34 : scale * 24 / 34)
         .modifier(SleepMoon(visible: tab.showsSleepMoon && !inMap && !lettering && shortcutNumbers[tab.id] == nil,
                             size: scale * 11 / 34))
         // What its page counts as waiting, as a row's title would have said
@@ -2827,6 +2854,52 @@ private struct PinSquare: View, Equatable {
         .help(prefs.pinPreviews ? "" : tab.label)
         .animation(nil, value: hovering)
         .transition(.scale(scale: 0.8).combined(with: .opacity))
+    }
+}
+
+/// The icons of a split pinned whole, in one square: each page's where the
+/// page stands in the split, side by side or stacked, as the split is laid.
+private struct PairSquareIcons: View {
+    let split: TabSplit
+    let tabs: [Tab]
+    let scale: CGFloat
+    let dim: Bool
+    let contrast: Bool
+
+    /// Laid evenly: a square is too small for the shares to mean much.
+    private var even: TabSplit {
+        var even = split
+        even.makeEven()
+        return even
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let laid = even.geometry(in: geo.size, gutter: scale * 2 / 34)
+            let side = min(scale * (tabs.count > 2 ? 11 : 14) / 34,
+                           laid.pages.map { min($0.width, $0.height) }.min() ?? 0)
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
+                    if index < laid.pages.count {
+                        PairSquareIcon(tab: tab, size: side, dim: dim, contrast: contrast)
+                            .frame(width: side, height: side)
+                            .position(x: laid.pages[index].midX, y: laid.pages[index].midY)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct PairSquareIcon: View {
+    @ObservedObject var tab: Tab
+    let size: CGFloat
+    let dim: Bool
+    let contrast: Bool
+
+    var body: some View {
+        Mark(icon: tab.icon, letter: tab.pin ?? tab.monogram, size: size, dim: dim || tab.looksAsleep,
+             contrast: contrast, backdrop: true)
     }
 }
 

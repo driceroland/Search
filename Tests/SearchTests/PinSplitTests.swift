@@ -69,7 +69,8 @@ final class PinSplitTests: XCTestCase {
         browser.pin(tabs[0])
         XCTAssertNotNil(tabs[0].pin)
         XCTAssertNotNil(tabs[1].pin)
-        XCTAssertTrue(tabs[0].listed && tabs[1].listed, "pinned as rows, whatever was asked")
+        XCTAssertFalse(tabs[0].listed || tabs[1].listed, "one square, as asked")
+        XCTAssertEqual(browser.squarePins.map(\.id), [tabs[0].id], "drawn as one square, at its first page")
         let pair = browser.pinnedPair(of: tabs[0])
         XCTAssertEqual(pair?.tabs, [tabs[0].id, tabs[1].id])
         XCTAssertEqual(browser.pinnedPair(of: tabs[1])?.id, pair?.id)
@@ -114,7 +115,7 @@ final class PinSplitTests: XCTestCase {
         let pair = browser.pinnedPair(of: tabs[0])
         XCTAssertNotNil(pair)
         XCTAssertEqual(pair?.tabs.count, 2, "no copy tab beside the pins")
-        XCTAssertTrue(tabs[0].listed && tabs[1].listed, "always rows")
+        XCTAssertEqual(tabs[0].listed, tabs[1].listed, "one kind, both")
         XCTAssertEqual(browser.tabs.count, before, "no tab added or lost")
     }
 
@@ -134,16 +135,23 @@ final class PinSplitTests: XCTestCase {
         XCTAssertNotNil(browser.pinnedPair(of: tabs[0]))
     }
 
-    func testAPinnedPairStaysRowsMovesWholeAndComesOutWhole() {
+    func testAPinnedPairStaysOneSquareMovesWholeAndComesOutWhole() {
         let browser = makeBrowser()
         let tabs = made
         browser.pair(tabs[1], with: tabs[0], onLeft: false)
         browser.pin(tabs[0])
-        browser.pin(tabs[2], listed: true)
+        browser.pin(tabs[2])
         XCTAssertEqual(browser.tabs.prefix(3).map(\.title), ["one", "two", "three"])
+        XCTAssertEqual(browser.squarePins.map(\.title), ["one", "three"], "the split is one square")
 
-        browser.setListed(tabs[0], false)
-        XCTAssertTrue(tabs[0].listed, "no Show as Square for a pinned split")
+        browser.setListed(tabs[0], true)
+        XCTAssertTrue(tabs[0].listed && tabs[1].listed, "made rows whole")
+        XCTAssertEqual(browser.tabs.prefix(3).map(\.title), ["three", "one", "two"], "after the squares, in its order")
+        browser.setListed(tabs[1], false)
+        XCTAssertFalse(tabs[0].listed || tabs[1].listed, "and one square again, whole")
+        XCTAssertEqual(browser.tabs.prefix(3).map(\.title), ["three", "one", "two"], "after the other square")
+        browser.moveDisplayedTab(tabs[0], to: 0)
+        XCTAssertEqual(browser.tabs.prefix(3).map(\.title), ["one", "two", "three"])
         XCTAssertFalse(browser.takesFolder(tabs[0]), "nor a folder")
 
         // Carried by one page, the pair goes as one, below the other pin.

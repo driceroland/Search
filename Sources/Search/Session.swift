@@ -67,6 +67,12 @@ enum Session {
         var sizes: [Double]
         /// The page last focused, by its place in `tabs`.
         var focused: Int?
+        /// Pages stacked as well as side by side (TabSplit.lanes): how many
+        /// each lane holds, and each page's share of its lane. Written only
+        /// for those, so a row of pages is written as it always was, and a
+        /// version that doesn't know them reads one as pages side by side.
+        var lanes: [Int]? = nil
+        var across: [Double]? = nil
     }
 
     /// The first space's is the session there always was; each other space
@@ -190,7 +196,7 @@ extension Session.Shape {
 }
 
 extension Session.Split {
-    private enum Keys: String, CodingKey { case tabs, axis, sizes, focused, left, right, fraction }
+    private enum Keys: String, CodingKey { case tabs, axis, sizes, focused, left, right, fraction, lanes, across }
 
     /// Leniently: an axis this version doesn't know is drawn side by side,
     /// and the first shape Split View was written in on main — a left, a
@@ -209,6 +215,8 @@ extension Session.Split {
         }
         axis = (try? c.decodeIfPresent(TabSplit.Axis.self, forKey: .axis)) ?? .horizontal
         focused = try? c.decodeIfPresent(Int.self, forKey: .focused)
+        lanes = try? c.decodeIfPresent([Int].self, forKey: .lanes)
+        across = try? c.decodeIfPresent([Double].self, forKey: .across)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -217,5 +225,7 @@ extension Session.Split {
         try c.encode(axis, forKey: .axis)
         try c.encode(sizes, forKey: .sizes)
         try c.encodeIfPresent(focused, forKey: .focused)
+        try c.encodeIfPresent(lanes, forKey: .lanes)
+        try c.encodeIfPresent(across, forKey: .across)
     }
 }

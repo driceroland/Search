@@ -45,7 +45,7 @@ struct SplitStage: View {
         // left and the pages past the right edge, for good.
         PaneStageView(
             tabs: shown, split: split, focused: ahead?.id ?? browser.activeID,
-            commit: { id, sizes in browser.setSplitSizes(id, sizes) },
+            commit: { id, sizes, across in browser.setSplitSizes(id, sizes, across: across) },
             focus: { tab in browser.focusPane(tab) },
             frames: { frames = $0 },
             action: { action in
@@ -103,8 +103,9 @@ struct SplitStage: View {
                 // or has stopped: where letting go would split it. Gone once
                 // the split itself is shown.
                 if drag.preview == nil, let over = drag.over, over.browserID == ObjectIdentifier(browser),
-                   let frame = frames[over.targetID] {
-                    SplitDropHint(width: frame.width)
+                   let frame = over.whole == nil ? frames[over.targetID]
+                    : shown.compactMap({ frames[$0.id] }).reduce(nil, { ($0 ?? $1).union($1) }) {
+                    SplitDropHint(width: frame.width, height: frame.height, sides: over.whole)
                         .frame(width: frame.width, height: frame.height)
                         .offset(x: frame.minX, y: frame.minY)
                         .transition(.opacity)
@@ -113,7 +114,8 @@ struct SplitStage: View {
                 }
                 if let preview = drag.preview, preview.browserID == ObjectIdentifier(browser) {
                     SplitDropPreview(preview: preview, tabs: browser.tabs,
-                                     split: browser.tabs.first { $0.id == preview.targetID }.flatMap(browser.split(for:)))
+                                     split: browser.tabs.first { $0.id == preview.targetID }.flatMap(browser.split(for:)),
+                                     carried: browser.tabs.first { $0.id == preview.sourceID }.flatMap(browser.split(for:)))
                         .transition(.opacity)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
@@ -133,12 +135,28 @@ struct SplitStage: View {
 /// it happens. They were white at a third, which a white page swallowed.
 struct SplitDropHint: View {
     let width: CGFloat
+    /// The page's height: tall enough for two, its top and bottom stack a
+    /// page there, as Arc's do, and are marked between the sides.
+    var height: CGFloat = 0
+    /// The sides marked: every one, or those a whole split takes.
+    var sides: Set<TabDrag.Side>? = nil
+
+    private func has(_ side: TabDrag.Side) -> Bool { sides?.contains(side) ?? true }
 
     var body: some View {
         HStack(spacing: 0) {
-            edge
-            Spacer(minLength: 0)
-            edge
+            if has(.left) { edge } else { Color.clear.frame(width: TabDrag.band(for: width)) }
+            if TabDrag.stacks(height: height), has(.top) || has(.bottom) {
+                VStack(spacing: 0) {
+                    if has(.top) { stack }
+                    Spacer(minLength: 0)
+                    if has(.bottom) { stack }
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                Spacer(minLength: 0)
+            }
+            if has(.right) { edge } else { Color.clear.frame(width: TabDrag.band(for: width)) }
         }
     }
 
@@ -149,6 +167,15 @@ struct SplitDropHint: View {
         }
         .padding(6)
         .frame(width: TabDrag.band(for: width))
+    }
+
+    private var stack: some View {
+        SplitDropMark(emphasis: false) {
+            Image(systemName: "rectangle.split.1x2")
+                .font(.system(size: 15, weight: .medium))
+        }
+        .padding(6)
+        .frame(height: TabDrag.downBand(for: height))
     }
 }
 
@@ -285,27 +312,60 @@ struct SplitDropPreview: View {
     /// The split the page under the hand is in, which the carried tab
     /// joins: its pages are shown with the carried one among them.
     var split: TabSplit? = nil
+    /// The split the carried tab is in, which comes with it whole.
+    var carried: TabSplit? = nil
 
-    private var carried: String {
+    private var carriedTitle: String {
         let label = tabs.first { $0.id == preview.sourceID }?.label ?? ""
         return label.isEmpty ? "New Tab" : label
     }
 
-    /// Each page as it would stand, the carried one marked: of a page
-    /// alone, the two halves there always were.
-    private var places: [(id: String, title: String, proposed: Bool)] {
-        let label: (Tab.ID) -> String = { id in tabs.first { $0.id == id }?.label ?? "Page" }
-        var row = (split?.tabs ?? [preview.targetID]).filter { $0 != preview.sourceID }
-            .map { (id: $0.uuidString, title: label($0), proposed: false) }
-        let at = row.firstIndex { $0.id == preview.targetID.uuidString }.map { preview.side == .left ? $0 : $0 + 1 } ?? row.count
-        row.insert((id: "carried", title: carried, proposed: true), at: min(at, row.count))
-        return row
+    /// Where the carried tab stands in for itself.
+    private static let carriedID = UUID()
+
+    /// The split as letting go would make it, as Browser.pair makes it: the
+    /// carried page out of where it was, then on the side shown of the page
+    /// under the hand. Of a page alone, two halves, or two one above the
+    /// other.
+    private var made: TabSplit {
+        let target = preview.targetID
+        if let carried, !carried.contains(target),
+           let both = TabSplit.combine(split ?? TabSplit(tabs: [target]), carried, on: preview.side) {
+            return both
+        }
+        var pair = split ?? TabSplit(tabs: [target])
+        if let source = preview.sourceID, source != target, pair.contains(source), pair.tabs.count > 2 {
+            pair.remove(source)
+        } else if let source = preview.sourceID, source != target, pair.contains(source) {
+            pair = TabSplit(tabs: [target])
+        }
+        if pair.tabs.count < 2 {
+            let alone = [target]
+            let both = preview.side.before ? [Self.carriedID] + alone : alone + [Self.carriedID]
+            return TabSplit(tabs: both, axis: preview.side.across ? .horizontal : .vertical)
+        }
+        // Onto a split it isn't in: on the edge of the whole split.
+        if let split, let source = preview.sourceID, !split.contains(source) {
+            pair.insert(Self.carriedID, onWhole: preview.side)
+            return pair
+        }
+        pair.insert(Self.carriedID, beside: target, on: preview.side)
+        return pair
     }
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(places, id: \.id) { place in
-                half(title: place.title, proposed: place.proposed)
+        let made = self.made
+        let label: (Tab.ID) -> String = { id in tabs.first { $0.id == id }?.label ?? "Page" }
+        GeometryReader { geo in
+            let laid = made.geometry(in: geo.size, gutter: 2)
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(made.tabs.enumerated()), id: \.element) { index, id in
+                    let frame = index < laid.pages.count ? laid.pages[index] : .zero
+                    let proposed = id == Self.carriedID || (carried.map { $0.contains(id) && !$0.contains(preview.targetID) } ?? false)
+                    half(title: id == Self.carriedID ? carriedTitle : label(id), proposed: proposed)
+                        .frame(width: frame.width, height: frame.height)
+                        .offset(x: frame.minX, y: frame.minY)
+                }
             }
         }
         .padding(10)

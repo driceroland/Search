@@ -46,7 +46,7 @@ try:
     if y is not None:
         menu(60, y, pick="Pin Split View"); time.sleep(0.8)
     st = state()
-    t.ok("both pages pinned, in their order, as rows", pins(st) == ["a", "b"] and rows(st) == ["a", "b"], (pins(st), rows(st)))
+    t.ok("both pages pinned, in their order, as one square", pins(st) == ["a", "b"] and rows(st) == [], (pins(st), rows(st)))
     pinned = row_offering("Unpin")
     items = menu(60, pinned)["items"] if pinned is not None else []
     t.ok("the pinned split offers no Show as Square", pinned is not None and "Show as Square" not in items, items)
@@ -81,8 +81,8 @@ try:
     sv.sp("pairPicked")
     time.sleep(0.5)
     st = state()
-    t.ok("merged into a pinned pair, in their order, as rows",
-         pins(st) == ["a", "b"] and rows(st) == ["a", "b"] and pairs(st) == [["a", "b"]],
+    t.ok("merged into a pinned pair, in their order, one square",
+         pins(st) == ["a", "b"] and rows(st) == [] and pairs(st) == [["a", "b"]],
          (pins(st), rows(st), pairs(st)))
 finally:
     t.done()
