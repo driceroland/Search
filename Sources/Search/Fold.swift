@@ -116,6 +116,8 @@ extension Browser {
         // Only if it was out: set at all, every row of the column is built
         // again, 30 of them with 30 tabs, before the slide starts.
         if peeking { peeking = false }
+        // A reveal from the keyboard may still be waiting for its first frame.
+        floatingSidebarHeld = false
         foldTicket += 1
         // Going away, however the column or the strip moves, what a page
         // grows into is in its own colour until WebKit has drawn it there
@@ -320,10 +322,33 @@ extension Browser {
         }
     }
 
+    var canToggleFloatingSidebar: Bool {
+        prefs.sidebar && folded && !frontFillsHere && !isPopup
+    }
+
+    func toggleFloatingSidebar() {
+        guard canToggleFloatingSidebar else { return }
+        if dismissFloatingSidebar() { return }
+        floatingSidebarHeld = true
+        if !peeking { peek(true, fromShortcut: true) }
+    }
+
+    func dismissFloatingSidebar() -> Bool {
+        guard floatingSidebarHeld else { return false }
+        floatingSidebarHeld = false
+        if peeking { peek(false) }
+        return true
+    }
+
     /// The folded column out over the page, or back in.
-    func peek(_ out: Bool) {
+    func peek(_ out: Bool, fromShortcut: Bool = false) {
         if out, leavingOnGlass { leaveOnGlass(false) }
-        moveColumn(out: out) { self.peeking = out }
+        moveColumn(out: out) {
+            // In fade mode the reveal starts a turn later. It may have
+            // been dismissed or docked while waiting for that frame.
+            guard !fromShortcut || (self.floatingSidebarHeld && self.canToggleFloatingSidebar) else { return }
+            self.peeking = out
+        }
     }
 
     /// A page filling the screen in front of this window. With
@@ -1155,6 +1180,7 @@ struct Fold: View {
     /// Out at once; in only once the pointer has stayed away for the grace,
     /// counted from when it left rather than from its latest move.
     private func peek(_ out: Bool) {
+        guard !browser.floatingSidebarHeld else { return }
         if out {
             if let leaving {
                 leaving.cancel()
@@ -1166,7 +1192,7 @@ struct Fold: View {
             guard leaving == nil else { return }
             let going = DispatchWorkItem {
                 leaving = nil
-                guard browser.editingTab == nil, !holding else { return }
+                guard !browser.floatingSidebarHeld, browser.editingTab == nil, !holding else { return }
                 browser.peek(false)
             }
             leaving = going
