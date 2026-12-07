@@ -6,7 +6,9 @@ import XCTest
 /// Showing the bookmarks leaves their names alone (#2175): a row's in-place
 /// edit kept its name field as the row first showed, before anything was
 /// typed, so opening the list under the bookmark button, or the Bookmarks
-/// page, emptied the name of every bookmark it showed.
+/// page, emptied the name of every bookmark it showed. The same pass refused
+/// each row's empty address with a beep, one for every row scrolled or opened
+/// into sight (#2184): the names kept here mean that pass no longer runs.
 @MainActor
 final class BookmarkOutlineNamesTests: XCTestCase {
     private func site(_ title: String) -> Bookmark { .site(title, URL(string: "https://\(title.lowercased()).example/")!) }
