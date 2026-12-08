@@ -24,10 +24,11 @@ import WebKit
 //     links), and only then moved into place in one rename, so a failure
 //     leaves nothing half-installed;
 //   - before every load: the executable's SHA-256 is the feed's, the bundle's
-//     signature holds up, all of it, for Office Commun's Developer ID team
-//     and the package's own identifier, and it was built for this Search's
-//     API version. Search never asks for disable-library-validation: the
-//     system refuses a library another team signed anyway.
+//     signature holds up, all of it, for the Developer ID team that signed
+//     this Search (`team`: Office Commun's for a release) and the package's
+//     own identifier, and it was built for this Search's API version.
+//     Search never asks for disable-library-validation: the system refuses
+//     a library another team signed anyway.
 // A debug build's tests can stand in a local feed and an ad-hoc signed
 // package (`testing`); a release build never can.
 
@@ -245,6 +246,23 @@ final class DevToolsPackages: ObservableObject {
         }
     }
 
+    /// The team a package must be signed by: the one that signed this Search,
+    /// as the system loads no library another team signed into it (library
+    /// validation), so a build signed with another Developer ID can load the
+    /// packages that ID signs. Office Commun's when this copy has no team (an
+    /// ad-hoc build).
+    nonisolated static let team: String = {
+        var me: SecCode?
+        var file: SecStaticCode?
+        var signing: CFDictionary?
+        guard SecCodeCopySelf([], &me) == errSecSuccess, let me,
+              SecCodeCopyStaticCode(me, [], &file) == errSecSuccess, let file,
+              SecCodeCopySigningInformation(file, SecCSFlags(rawValue: kSecCSSigningInformation), &signing) == errSecSuccess,
+              let own = (signing as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
+        else { return Updater.team }
+        return own
+    }()
+
     /// The bundle checked as it is on disk now (see the top of the file).
     nonisolated static func verify(_ bundle: URL, offer: DevToolsOffer, release: Bool) throws {
         let files = FileManager.default
@@ -259,7 +277,7 @@ final class DevToolsPackages: ObservableObject {
         guard SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code else { throw Refused.signature }
         let requirement: SecRequirement?
         if release {
-            requirement = Updater.developerID(team: Updater.team, identifier: offer.identifier)
+            requirement = Updater.developerID(team: team, identifier: offer.identifier)
         } else {
             var made: SecRequirement?
             SecRequirementCreateWithString("identifier \"\(offer.identifier)\"" as CFString, [], &made)

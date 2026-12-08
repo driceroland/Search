@@ -134,7 +134,9 @@ final class DevToolsTests: XCTestCase {
         }
 
         // Release checks: an ad-hoc signature isn't Office Commun's
-        // Developer ID, for any team.
+        // Developer ID, for any team. The test run is ad-hoc itself, with no
+        // team of its own, so a package is asked for Office Commun's.
+        XCTAssertEqual(DevToolsPackages.team, Updater.team)
         let unpacked = scratch.appendingPathComponent("unpacked")
         try DevToolsPackages.unzip(zip, into: unpacked)
         let bundle = unpacked.appendingPathComponent("DevToolsLite.bundle")
