@@ -51,9 +51,11 @@ def held(n):
     return sv.cmd({"do": "eval", "id": pid(n), "js": "window.held || null", "window": n}).get("value")
 
 
-def loaded(n):
-    """Its page done loading, so a value given to it now stays."""
-    return sv.cmd({"do": "eval", "id": pid(n), "js": "document.readyState", "window": n}).get("value") == "complete"
+def loaded(n, path):
+    """Its page on `path` and done loading, so a value given to it now
+    stays (a page just woken is on about:blank for a moment)."""
+    js = "location.pathname + ' ' + document.readyState"
+    return sv.cmd({"do": "eval", "id": pid(n), "js": js, "window": n}).get("value") == f"{path} complete"
 
 
 def settled(cond, within=6):
@@ -78,7 +80,7 @@ def main():
         t.ok("window 2 has the pin", settled(lambda: pin(2) is not None), state(2)["tabs"])
 
         sv.sp("select", id=pid(1))
-        t.ok("the pin awake in 1", settled(lambda: (pin(1) or {}).get("built")), pin(1))
+        t.ok("the pin awake in 1", settled(lambda: (pin(1) or {}).get("built") and loaded(1, "/a")), pin(1))
         sv.cmd({"do": "eval", "id": pid(1), "js": "window.held = 'kept'"})
         view = pin(1)["web"]
 
@@ -94,7 +96,7 @@ def main():
 
         # Elsewhere on its site in 2, then picked in 1: there, on that page.
         sv.cmd({"do": "eval", "id": pid(2), "js": f"location.href = '{sv.BASE}/c'", "window": 2})
-        t.ok("in 2, on to /c", settled(lambda: (pin(2) or {}).get("url") == f"{sv.BASE}/c" and loaded(2)), pin(2))
+        t.ok("in 2, on to /c", settled(lambda: loaded(2, "/c")), pin(2))
         sv.cmd({"do": "eval", "id": pid(2), "js": "window.held = 'on c'", "window": 2})
         sv.sp("select", id=pid(1))
         t.ok("picked back in 1: the same view", settled(lambda: (pin(1) or {}).get("web") == view), pin(1))
@@ -114,7 +116,7 @@ def main():
 
         # The window holding the page closed: it goes on in window 1.
         live = pin(2)["web"]
-        t.ok("…its page loaded", settled(lambda: loaded(2)), pin(2))
+        t.ok("…its page loaded", settled(lambda: loaded(2, "/c")), pin(2))
         sv.cmd({"do": "eval", "id": pid(2), "js": "window.held = 'kept'", "window": 2})
         sv.cmd({"do": "windows", "action": "close", "n": 2}); time.sleep(2)
         t.ok("window 2 closed", len(sv.cmd({"do": "windows"})["windows"]) == 1, sv.cmd({"do": "windows"}))
