@@ -41,6 +41,12 @@ final class FullScreenTransition: NSObject, NSWindowDelegate {
         return super.forwardingTarget(for: selector)
     }
 
+    func windowShouldClose(_ window: NSWindow) -> Bool {
+        guard inner?.windowShouldClose?(window) ?? true else { return false }
+        guard let browser = Browsers.browser(for: window) else { return true }
+        return ([browser] + OneWindow.siblings(of: browser)).allSatisfy { $0.reviewMarkdownChanges() }
+    }
+
     func customWindowsToEnterFullScreen(for window: NSWindow) -> [NSWindow]? {
         restoreFrame = window.frame
         return [window]

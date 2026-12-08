@@ -74,6 +74,9 @@ final class Links: NSObject, NSApplicationDelegate {
     /// Quitting closes every window on the way out; that isn't a window
     /// closed for good, whose tabs would go (see Browsers.closing).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard MainActor.assumeIsolated({ Browsers.all.allSatisfy { $0.reviewMarkdownChanges() } }) else {
+            return .terminateCancel
+        }
         let waiting = MainActor.assumeIsolated { Browser.cancelAllFileImports() }
         guard waiting else {
             terminationPending = false
@@ -560,6 +563,7 @@ final class Links: NSObject, NSApplicationDelegate {
     @MainActor
     private static func little(_ url: URL, sender: String?, pid: pid_t?) -> Bool {
         let prefs = Shared.prefs
+        if LocalMarkdown.accepts(url, enabled: prefs.localMarkdown) { return false }
         // A site sent to a space opens there, with that space's sign-ins.
         if SpaceRoutes.space(for: url) != nil { return false }
         if prefs.linksFindTabs, goToOpen(url, includingSmallWindows: prefs.littleLinks) { return true }

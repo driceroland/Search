@@ -62,6 +62,11 @@ struct Page: View {
             if let page = tab.page, let browser {
                 InternalPageView(browser: browser, tab: tab, page: page, corner: corner, squareTop: squareTop)
             }
+            if let document = tab.markdown {
+                LocalMarkdownView(tab: tab, document: document)
+                    .id(ObjectIdentifier(document))
+                    .clipShape(Metrics.cardOutline(corner, squareTop: squareTop))
+            }
 
             // In a stack of its own, so that going to another tab takes the
             // picture off at once: the stage is one Page from tab to tab

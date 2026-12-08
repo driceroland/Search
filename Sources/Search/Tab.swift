@@ -1274,7 +1274,72 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var isBlank: Bool { address == nil && page == nil }
     /// A tab with a web page — loaded, on its way or asleep — as opposed to
     /// an empty one or one of Search's own pages.
-    var isWeb: Bool { address != nil }
+    var isWeb: Bool { address != nil && !showsMarkdown }
+
+    @Published private(set) var markdown: MarkdownDocument?
+    private(set) var showsMarkdown = false
+    // Retain native selection and undo when SwiftUI takes the editor off stage.
+    var markdownEditor: MarkdownEditor?
+
+    func canOpenMarkdown(_ url: URL) -> Bool {
+        guard url.isFileURL, !agent, let browser = delegate as? Browser,
+              LocalMarkdown.accepts(url, enabled: browser.prefs.localMarkdown) else { return false }
+        return browser.tabs.contains(where: { $0 === self })
+    }
+
+    /// A document owns its surface, never the web view configured for sites.
+    private func openMarkdown(_ url: URL) -> Bool {
+        guard canOpenMarkdown(url) else { return false }
+        discard()
+        committed = nil
+        showsMarkdown = true
+        loading = true
+        title = url.lastPathComponent
+        steps()
+        let token = loadGeneration
+        let read = Task.detached(priority: .userInitiated) { Result { try MarkdownDocument.preload(url: url) } }
+        Task { [weak self] in
+            let result = await read.value
+            guard let self, loadGeneration == token, showsMarkdown else { return }
+            loading = false
+            switch result {
+            case .success(let loaded):
+                markdown = MarkdownDocument(loaded: loaded)
+            case .failure(let error):
+                failure = error.localizedDescription
+            }
+            (delegate as? Browser)?.objectWillChange.send()
+        }
+        return true
+    }
+
+    func saveMarkdownCopy(_ document: MarkdownDocument, to destination: URL) throws {
+        try document.saveAs(to: destination)
+        // The panel belongs to the document that opened it.
+        if markdown === document {
+            address = document.url
+            title = document.url.lastPathComponent
+        }
+    }
+
+    func takeMarkdown(_ document: MarkdownDocument, editor: MarkdownEditor?) {
+        showsMarkdown = true
+        markdown = document
+        markdownEditor = editor
+        address = document.url
+        title = document.url.lastPathComponent
+    }
+
+    func leaveMarkdown() -> Bool {
+        guard showsMarkdown else { return true }
+        guard reviewMarkdownChanges() else { return false }
+        markdownEditor = nil
+        markdown = nil
+        showsMarkdown = false
+        loading = false
+        (delegate as? Browser)?.objectWillChange.send()
+        return true
+    }
 
     // MARK: - Search's own pages (see InternalPages.swift)
 
@@ -1295,6 +1360,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// leaves is one Back comes back to — not for another section of the
     /// same page, which only moves the address.
     func show(_ next: InternalPage, stepping: Bool = true) {
+        guard leaveMarkdown() else { return }
         if let page, page != next, stepping, page.kind != next.kind {
             trail.append(page)
             ahead = []
@@ -2215,6 +2281,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
 
     func go(to url: URL) {
+        guard leaveMarkdown() else { return }
         // You going somewhere: a certificate cancelled on the page before
         // may be asked for again (ClientCertificates.swift). Not the page
         // going somewhere by itself, which could ask on and on.
@@ -2264,6 +2331,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         cover = nil
         adoptIcon()
         loadGeneration &+= 1
+        if openMarkdown(url) { return }
         // Not before Shield's list is ready, at launch (see Shield.whenReady).
         let token = loadGeneration
         whenExternalReady(for: url, token: token) { tab in
@@ -2314,6 +2382,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Given `state`, a closed tab's keepsake, the view built to wake it
     /// opens with that history, as a tab that slept does.
     func restore(url: URL, title: String, name: String? = nil, state: Any? = nil) {
+        // Mirroring another window can restore a tab whose WebKit view is
+        // nil. A native draft is still a live document.
+        guard markdown?.isDirty != true else { return }
+        if showsMarkdown {
+            _ = leaveMarkdown()
+            loadGeneration &+= 1
+        }
         if let own = InternalPage(url: url) {
             self.name = name
             show(own)
@@ -2359,6 +2434,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// `home` is a website (see there).
     func rest(at home: URL? = nil, websiteConfiguration: WKWebViewConfiguration? = nil) {
         guard let url = home ?? address else { return }
+        guard leaveMarkdown() else { return }
         // The title was the page it is leaving; the host stands in until the
         // pinned page is woken and names itself.
         if let home, address != home {
@@ -2389,6 +2465,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Back still going back. What was typed and not sent is the one thing
     /// that can't come back, which is why the browser asks `unsaved` first.
     func sleep(picture: Data?, showingConfirmation: Bool = false) {
+        guard markdown == nil else { return }
         guard let url = address, let built else { return }
         memory = built.interactionState
         // A private tab's stays in memory: nothing of one is written down.
@@ -2437,7 +2514,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
 
     /// A document without hand-edited fields (including a PDF or image) has nothing to ask.
-    func unsaved(_ done: @escaping (Bool) -> Void) { PageDrafts.unsaved(in: built, done) }
+    func unsaved(_ done: @escaping (Bool) -> Void) {
+        if let markdown { done(markdown.isDirty) } else { PageDrafts.unsaved(in: built, done) }
+    }
 
     /// The page as it looks right now, compressed. Drawn by the page's own
     /// process, so a view that is off screen — every tab but the one you are
@@ -2677,6 +2756,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Asked anything at all, the page answers with one particular error, and
     /// the answer to that is to load it again.
     func revive() {
+        guard !showsMarkdown else { return }
         guard waitingForExternal != loadGeneration else { return }
         if stale {
             stale = false
@@ -2741,6 +2821,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     @discardableResult
     func wake() -> Bool {
         guard let url = pending else { return false }
+        if markdown != nil {
+            pending = nil
+            return true
+        }
         useExtensionConfiguration(for: url)
         pending = nil
         away = false
@@ -2757,6 +2841,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             uncover(after: 4)
         }
         picture = nil
+        if openMarkdown(url) { return true }
         loadAndVerify(url, state: state, waking: true)
         return true
     }
@@ -2788,6 +2873,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// True when the web view holds nothing — never loaded, or emptied —
     /// while the tab still names a page. The white page, in other words.
     var hollow: Bool {
+        if showsMarkdown { return false }
         guard let built else { return address != nil }
         guard let there = built.url else { return address != nil }
         return there.absoluteString == "about:blank" && pending == nil && address != nil
@@ -2796,6 +2882,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// A view that has lost its document is given the address back instead:
     /// there is nothing else for it to reload.
     func reload(fromOrigin: Bool = false) {
+        if let address, showsMarkdown || canOpenMarkdown(address) {
+            go(to: address)
+            return
+        }
         // Developer Mode's cache turned off for the site (DevMode.swift).
         let fromOrigin = fromOrigin || DevMode.shared.skipsCache(pageAddress)
         (delegate as? Browser)?.certificateDeclined.remove(id)
@@ -2837,6 +2927,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
     func stop() {
         loadGeneration &+= 1
+        if showsMarkdown {
+            if loading { loading = false; failure = "Opening the document was cancelled." }
+            return
+        }
         web.stopLoading()
     }
     /// Straight through, every time. A page that has to be fetched again is
@@ -2863,10 +2957,12 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             show(behind, stepping: false)
             return
         }
+        guard !showsMarkdown else { return }
         loadGeneration &+= 1
         web.goBack()
     }
     func forward() {
+        guard !showsMarkdown else { return }
         if let page {
             guard let next = ahead.popLast() else { return }
             trail.append(page)
@@ -2904,6 +3000,17 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Called when the tab is thrown away. Without it the view keeps running
     /// whatever the page left behind — timers, video, sockets.
     func close() {
+        // Background operations (removing a space, retiring a window) can
+        // reach teardown without going through Close Tab or windowShouldClose.
+        // Move the actual draft, even if its file no longer exists.
+        if let markdown, markdown.isDirty, let owner = delegate as? Browser {
+            let editor = markdownEditor, wasPrivate = shy
+            DispatchQueue.main.async {
+                let browser = owner.retired ? Browsers.regularWindow(profile: owner.profileID, foreground: true) : owner
+                browser.keepMarkdown(markdown, editor: editor, shy: wasPrivate)
+            }
+        }
+        if showsMarkdown { showsMarkdown = false; markdown = nil; markdownEditor = nil }
         TidyTitles.closed(self)
         onZoom = nil
         onLink = nil

@@ -6928,6 +6928,11 @@ final class Bench {
         case "split":
             splitCommand(request, browser: browser, answer)
 
+        #if DEBUG
+        case "local-markdown":
+            MarkdownProbe.run(request, in: browser, answer)
+        #endif
+
         case "ui":
             // Open or close the app's own panels, to reproduce what a person
             // did without a person.
