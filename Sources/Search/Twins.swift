@@ -479,6 +479,8 @@ extension Browser {
     func takeLivePage(for tab: Tab) -> Tab? {
         guard let found = livePage(of: tab) else { return nil }
         let live = found.tab
+        // A peek over it there comes with it: it is the same tab here.
+        let peek = found.browser.peekFrom == live.id ? found.browser.handOverPeek() : nil
         // On screen there, that window goes on showing the page as it was,
         // under a word saying where it went (Stage.swift).
         if found.browser.visibleTabIDs.contains(live.id) {
@@ -497,6 +499,7 @@ extension Browser {
         if activeID == tab.id { activeID = nil }
         swap(tab, for: live)
         takeQuestions(held, for: live.id)
+        if let peek { takePeek(peek.page, held: peek.held, over: live) }
         return live
     }
 

@@ -584,7 +584,7 @@ enum SettingsIndex {
               keys: ["tabs.mirror"], words: ["mirror", "arc", "sync tabs", "shared tabs", "every window", "all windows", "same tabs", "windows"], advanced: true),
         .init(id: "tabs.livePages", group: "tabwindows", icon: "macwindow.and.cursorarrow",
               title: "Move the page to the window you're using", detail: "One live page for each tab, as in Arc, not one in each window",
-              more: "Pick a tab in another window and its page comes over as it was, without loading again: what you typed, where you'd scrolled, a video or a call. The window it left shows Showing in another window, with Bring here. Closing the window that has the page leaves it in another window on the same space. Pins too, between windows on the same space; a private pin stays in its window.",
+              more: "Pick a tab in another window and its page comes over as it was, without loading again: what you typed, where you'd scrolled, a video, a call or a peek over it. The window it left shows Showing in another window, with Bring here. Closing the window that has the page leaves it in another window on the same space. Pins too, between windows on the same space; a private pin stays in its window.",
               keys: ["tabs.livePages"], words: ["arc", "live", "move page", "reload", "load again", "same page", "one page", "every window", "windows", "bring here", "call", "pin", "pinned"],
               parent: "tabs.mirror", advanced: true, within: "tabs.mirror"),
 
