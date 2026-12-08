@@ -510,8 +510,9 @@ extension Browser {
         guard mirrors, prefs.movesLivePages, twinsJoined, tab.asleep,
               tabs.contains(where: { $0.id == tab.id })
         else { return nil }
+        // Only a page of the same sign-ins: a view carries its store.
         return peers(of: tab).first { pair in
-            pair.tab.built != nil && pair.browser.tabs.contains { $0.id == pair.tab.id }
+            pair.tab.built != nil && pair.tab.store === tab.store && pair.browser.tabs.contains { $0.id == pair.tab.id }
         }
     }
 
@@ -534,7 +535,7 @@ extension Browser {
         guard mirrors, prefs.movesLivePages, twinsJoined else { return }
         for live in tabs where live.built != nil {
             guard let found = peers(of: live).first(where: { pair in
-                      pair.tab.built == nil && pair.browser.tabs.contains { $0.id == pair.tab.id }
+                      pair.tab.built == nil && pair.tab.store === live.store && pair.browser.tabs.contains { $0.id == pair.tab.id }
                   })
             else { continue }
             // What it was waiting to ask goes too, not answered no as this
