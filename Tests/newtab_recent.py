@@ -6,6 +6,7 @@ Build first (`./build.sh` or `./build.sh debug`), then
 `python3 Tests/newtab_recent.py`. It uses the split suite's harness: started
 hidden in a world of its own, keys pressed through the app's own event queue.
 """
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -43,16 +44,31 @@ def main():
     t = sv.T()
     try:
         sv.setup(**{"newtab.floating": True, "newtab.recent": False})
+        subprocess.run(["defaults", "write", sv.SUITE, "search.engine", "custom"], check=True)
+        subprocess.run(["defaults", "write", sv.SUITE, "search.custom", f"{sv.BASE}/search?q=%s"], check=True)
         sv.launch()
         b = world()
         cmd_t()
         s = sv.cmd({"do": "suggest"})
         t.ok("recent places off: only Open Blank Tab, selected with the field empty",
              [o[0] for o in s["offers"]] == ["Open Blank Tab"] and s["picked"] == 0 and not s["completed"], s)
-        bare(7, "x")
+        for code, ch in zip((4, 31, 17, 14, 37), "hotel"):
+            sv.cmd({"do": "press", "code": code, "chars": ch})
         s = sv.cmd({"do": "suggest"})
-        t.ok("typing replaces the blank-tab option with suggestions for the text",
-             s["typed"] == "x" and all(o[0] != "Open Blank Tab" for o in s["offers"]), s)
+        t.ok("typing replaces the blank-tab option with a selected history result",
+             s["picked"] == 0 and s["offers"][0][2] == f"{sv.BASE}/hotel"
+             and all(o[0] != "Open Blank Tab" for o in s["offers"]), s)
+        bare(36, "\r")
+        t.ok("Return opens that first result without an arrow press",
+             sv.cmd({"do": "suggest"})["address"] == f"{sv.BASE}/hotel")
+        cmd_t()
+        sv.cmd({"do": "field", "text": "lunar sketches"})
+        s = sv.cmd({"do": "suggest"})
+        t.ok("a fresh query selects the search row", s["picked"] == 0 and s["offers"][0][1] == "search", s)
+        bare(36, "\r")
+        t.ok("Return submits the selected search", sv.cmd({"do": "suggest"})["address"] == s["offers"][0][2])
+        cmd_t()
+        bare(7, "x")
         bare(51, "\x7f")
         bare(36, "\r")
         st = sv.sp("state")

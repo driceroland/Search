@@ -9971,6 +9971,19 @@ final class Browser: NSObject, ObservableObject {
             return
         }
 
+        // In the floating menu, Return takes the first visible result after
+        // ranking. Keep the query in the field, and don't complete it toward
+        // a lower row when Return would open a different place.
+        defer {
+            if launching, picked == nil, let first = offers.first {
+                if let ending, History.finishedPlace(typed + ending, among: [first]) == nil {
+                    self.ending = nil
+                }
+                picked = 0
+                typing.pickedByTyping = true
+            }
+        }
+
         // A site in the field: its search for what is typed after it, what
         // you searched it for before, and your engine's suggestions when the
         // site is your engine (see engineQuestion).
@@ -9989,8 +10002,7 @@ final class Browser: NSObject, ObservableObject {
             offers = launching ? [.command(.openBlankTab)] : []
             if launching, prefs.recentInNewTab { offers += recentPlaces() }
             ending = nil
-            picked = launching ? 0 : nil
-            typing.pickedByTyping = launching
+            picked = nil
             siteOffer = nil
             return
         }

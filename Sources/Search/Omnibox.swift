@@ -290,6 +290,8 @@ struct Omnibox: View {
                         } else {
                             symbol("magnifyingglass")
                         }
+                    case .command(.openBlankTab):
+                        symbol("return")
                     case .command:
                         symbol("command")
                     case .searched:

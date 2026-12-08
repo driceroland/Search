@@ -2292,8 +2292,9 @@ struct ContentView: View {
                 browser.closeFind()
                 return true
             }
-            // One step at a time: the list first, then the field.
-            if browser.picked != nil {
+            // Escape clears a deliberate pick first. The floating menu's
+            // default highlight shouldn't cost an extra Escape to dismiss.
+            if browser.picked != nil, !(browser.launching && browser.typing.pickedByTyping) {
                 browser.picked = nil
                 return true
             }
