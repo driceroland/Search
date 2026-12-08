@@ -17,7 +17,11 @@ import Foundation
 // file larger than any real sidebar isn't read at all.
 
 struct ArcSidebar: Equatable {
-    struct Item: Equatable { var title: String; var url: URL }
+    struct Item: Equatable {
+        var title: String
+        var url: URL
+        var name: String? = nil
+    }
     struct Folder: Equatable { var title: String; var items: [Node] }
     indirect enum Node: Equatable { case item(Item), folder(Folder) }
     struct Space: Equatable {
@@ -133,8 +137,12 @@ enum Arc {
                 if let tab = data["tab"] as? [String: Any] {
                     guard let url = page(tab["savedURL"] as? String) else { return nil }
                     total += 1
-                    let title = named(item["title"] as? String) ?? named(tab["savedTitle"] as? String) ?? url.host() ?? url.absoluteString
-                    return .item(.init(title: title, url: url))
+                    // Arc keeps a name typed for the tab on the item,
+                    // beside the page's own savedTitle inside the tab.
+                    let label = named(item["title"] as? String)
+                    let savedTitle = named(tab["savedTitle"] as? String)
+                    let title = savedTitle ?? label ?? url.host() ?? url.absoluteString
+                    return .item(.init(title: title, url: url, name: label == savedTitle ? nil : label))
                 }
                 if data["list"] != nil {
                     let inside = nodes(under: childID, depth: depth + 1)
