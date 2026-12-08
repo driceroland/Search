@@ -310,6 +310,9 @@ final class KeeperLink: AppleLink {
     /// Sent with hello, fresh each time, and what the keeper proved over it.
     private let nonce = Data(SymmetricKey(size: .bits256).withUnsafeBytes { Array($0) })
     private var proof: Data?
+    /// The keeper closed the connection (it turned this Search away, or
+    /// ended): nothing more will be said on it.
+    private var closed = false
 
     /// `launch`: how to start a keeper when none answers, saying whether it
     /// still runs; nil to only find one already running.
@@ -369,7 +372,7 @@ final class KeeperLink: AppleLink {
         // known by its proof instead (proves): the program it runs may be
         // one an update has since deleted.
         guard launch == nil || admits(fd) else {
-            close(fd)
+            Darwin.close(fd)
             throw ApplePasswordsError.notTheHelper
         }
         let channel = KeeperChannel(fd: fd)
@@ -385,6 +388,7 @@ final class KeeperLink: AppleLink {
             self.onMessage?(message)
         }
         channel.onEnd = { [weak self] in
+            self?.closed = true
             MainActor.assumeIsolated { self?.said() }
             self?.onEnd?()
         }
@@ -398,7 +402,10 @@ final class KeeperLink: AppleLink {
     @MainActor
     func identified(within seconds: TimeInterval = 3) async -> String? {
         if !helperID.isEmpty { return helperID }
-        guard channel != nil else { return nil }
+        // Closed before this was asked: no answer is coming, so none is
+        // waited for (a keeper turning a Search away cost the pick-up its
+        // whole wait).
+        guard channel != nil, !closed else { return nil }
         return await withCheckedContinuation { continuation in
             waiting.append(continuation)
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
@@ -449,6 +456,14 @@ final class KeeperLink: AppleLink {
         channel = nil
     }
 
+    /// This connection closed, nothing said: the keeper goes on, free for
+    /// the next Search's connection.
+    func close() {
+        channel?.onEnd = nil
+        channel?.close()
+        channel = nil
+    }
+
     /// The keeper ends, and the helper with it.
     func stop() {
         channel?.onEnd = nil
@@ -474,6 +489,8 @@ protocol KeptLink: AppleLink {
     func release()
     /// Search quitting: the keeper and its helper go on without it.
     func detach()
+    /// This connection closed, nothing said: the keeper goes on.
+    func close()
 }
 
 @available(macOS 15.4, *)

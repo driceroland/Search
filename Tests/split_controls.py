@@ -36,7 +36,7 @@ def under(st, tab, button, hover=True):
     return sv.cmd({"do": "hit", "x": x, "y": y})["view"]
 
 
-def capsule(view): return view.startswith("AppKitWindowHostingView")
+def capsule(view): return view.startswith("BrowserView")
 
 
 def split_of(st, tab): return next((s for s in st["splits"] if tab in s["tabs"]), None)

@@ -185,6 +185,15 @@ final class ApplePasswords: ObservableObject {
     /// Whether a pairing outlives Search (Settings › Passwords › Stay
     /// connected after Search quits); while it doesn't, no keeper is started.
     private let keeps: () -> Bool
+    /// How long a keeper that turns the pick-up away without saying which
+    /// helper it holds is asked again: it takes one Search at a time, and
+    /// the last one may still be letting go as it quits.
+    private let pickUpRetryFor: TimeInterval
+    /// How long the keeper has to say which helper it holds (tests shorten it).
+    private let identifyWithin: TimeInterval
+    /// Counts disconnects asked for while a pick-up runs: a Connect waiting
+    /// on that pick-up is called off by one.
+    private var cancelledWhilePickingUp = 0
     /// This pairing is kept for the next Search: it stays with the keeper
     /// when Search quits.
     @Published private(set) var kept = false
@@ -233,7 +242,7 @@ final class ApplePasswords: ObservableObject {
 
     init(makeLink: (() throws -> AppleLink)? = nil, prefs: Preferences? = nil,
          pairings: PairingStore? = nil, findKept: (() async -> KeptLink?)? = nil,
-         keeps: (() -> Bool)? = nil,
+         keeps: (() -> Bool)? = nil, pickUpRetryFor: TimeInterval = 5, identifyWithin: TimeInterval = 10,
          keepAliveEvery: TimeInterval = ApplePasswords.keepAliveEvery,
          connectingAfter: TimeInterval = 0.4, goneAtOnce: TimeInterval = 1,
          entitled: Bool = ApplePasswords.holdsBrowserEntitlement) {
@@ -243,6 +252,8 @@ final class ApplePasswords: ObservableObject {
         self.entitled = entitled
         self.pairings = pairings
         self.findKept = findKept
+        self.pickUpRetryFor = pickUpRetryFor
+        self.identifyWithin = identifyWithin
         // Only with Apple Passwords itself on: a keeper found with it off
         // is let go at the next launch (pickUp).
         let keeps = keeps ?? { prefs.map { $0.applePasswords && $0.appleStaysConnected } ?? false }
@@ -285,7 +296,12 @@ final class ApplePasswords: ObservableObject {
     /// screen. Only ever from a click of yours.
     func connect() async {
         // A kept pairing still being picked up wins: no second keeper, no code.
+        // Cancelled while it waited (the card's Cancel, Apple Passwords
+        // turned off): no helper is started, and no code shown with no card
+        // to type it into.
+        let asked = cancelledWhilePickingUp
         if let resuming { await resuming.value }
+        guard cancelledWhilePickingUp == asked else { return }
         guard state == .idle, !refused else { return }
         heard = false
         let began = Date()
@@ -381,6 +397,15 @@ final class ApplePasswords: ObservableObject {
     /// Back to nothing: the helper told goodbye and stopped, every secret
     /// dropped. Also when the switch goes off and when Search quits.
     func disconnect(because why: String = "asked in Search") {
+        // Nothing held yet while the last Search's pairing is being picked
+        // up: a pairing card cancelled meanwhile (it waits on the pick-up)
+        // has nothing to let go, and the pick-up decides about the kept
+        // pairing. Going on would forget it and end its keeper under it.
+        if link == nil, state == .idle, resuming != nil {
+            cancelledWhilePickingUp += 1
+            Self.log.notice("Disconnect while the kept pairing is being picked up: left to the pick-up (\(why, privacy: .public))")
+            return
+        }
         if link != nil || state != .idle {
             Self.log.notice("Disconnecting: \(why, privacy: .public), \(self.context, privacy: .public)")
         }
@@ -422,7 +447,13 @@ final class ApplePasswords: ObservableObject {
     /// again, the pairing is kept again. A pairing made with the switch off
     /// has no keeper: turned on then, it counts from the next Connect.
     func keepChanged() {
-        guard state == .paired, let link = link as? KeptLink else { return }
+        guard state == .paired else { return }
+        guard let link = link as? KeptLink else {
+            if keeps() {
+                Self.log.notice("Stay connected turned on while paired through Search's own helper: this pairing ends with Search, the next Connect is kept")
+            }
+            return
+        }
         if keeps() {
             if !kept { keepForNextLaunch() }
         } else if kept {
@@ -431,6 +462,26 @@ final class ApplePasswords: ObservableObject {
             kept = false
         }
     }
+
+    /// Paired through Search's own helper with Stay connected on: the
+    /// pairing was made before the switch was, and a helper Search runs
+    /// itself can't be handed to a keeper, so this pairing still ends with
+    /// Search. Settings says so and offers to connect again (reconnect),
+    /// which pairs through a keeper, kept from then on.
+    var keptFromNextConnect: Bool {
+        state == .paired && !kept && keeps() && link != nil && !(link is KeptLink)
+    }
+
+    /// Connect again, through a keeper, once Stay connected is on: one more
+    /// code now, rather than an unexpected one at the next launch.
+    func reconnect() async {
+        guard keptFromNextConnect else { return }
+        disconnect(because: "connecting again to stay connected after Search quits")
+        await connect()
+    }
+
+    /// Whether the last Search's pairing is still being picked up (tests).
+    var pickingUp: Bool { resuming != nil }
 
     /// Search starting: a pairing whose helper the keeper still holds is
     /// picked up where the last Search left it, with no code. One whose
@@ -445,7 +496,7 @@ final class ApplePasswords: ObservableObject {
 
     private func pickUp() async {
         guard state == .idle, link == nil, let pairings else { return }
-        let found = await findKept?()
+        var found = await findKept?()
         // A keeper with no pairing kept for it (one whose Search crashed
         // before it could say) has nothing to keep: it is let go, as it
         // would otherwise wait with no time limit.
@@ -461,9 +512,30 @@ final class ApplePasswords: ObservableObject {
         }
         // Room for the keeper to check Search's signature on disk, slow
         // right after an update.
-        let holds = await found?.identified(within: 10)
-        // Turned off or disconnected meanwhile: nothing to pick up.
-        guard state == .idle, link == nil, pairings.load() == saved else { found?.stop(); return }
+        var holds = await found?.identified(within: identifyWithin)
+        // A keeper there that closed without saying which helper it holds
+        // turned this Search away: it still had the last one, quitting a
+        // moment ago. Asked again for a while, rather than the pairing being
+        // forgotten and the keeper let go for a moment's overlap (reported by
+        // email, 8 Dec: "Not connected" right after a quit and relaunch).
+        let until = Date().addingTimeInterval(pickUpRetryFor)
+        while found != nil, holds == nil, Date() < until, state == .idle, link == nil, keeps() {
+            Self.log.notice("The keeper didn't say which helper it holds: asking again")
+            // Only this connection closed, never the keeper ended: one that
+            // timed out would otherwise hold it, and it takes one at a time.
+            found?.close()
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            found = await findKept?()
+            holds = await found?.identified(within: identifyWithin)
+        }
+        // Turned off or disconnected meanwhile: nothing to pick up. Turned
+        // off (a disconnect asked for during the pick-up leaves it here),
+        // the kept pairing is forgotten and its keeper let go.
+        guard state == .idle, link == nil, keeps(), pairings.load() == saved else {
+            found?.stop()
+            if !keeps() { pairings.clear() }
+            return
+        }
         // The same helper, held by the keeper the pairing Search started:
         // known by the secret it was given, as its program may be gone.
         guard let found, holds == saved.helper, found.proves(saved.keeper) else {

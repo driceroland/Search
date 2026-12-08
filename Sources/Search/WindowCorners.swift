@@ -77,6 +77,15 @@ enum WindowCorners {
         RunLoop.main.add(timer, forMode: .common)
     }
 
+    /// The system's window radius, read once from a window never shown.
+    static let system: Double = {
+        let probe = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                             backing: .buffered, defer: true)
+        probe.isReleasedWhenClosed = false
+        return radius(of: probe)
+    }()
+
     /// The radius AppKit has for the window now; 0 on a macOS without the call.
     static func radius(of window: NSWindow) -> Double {
         guard window.responds(to: getter) else { return 0 }

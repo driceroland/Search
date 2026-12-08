@@ -158,6 +158,39 @@ final class NewTabFieldFocusTests: XCTestCase {
         XCTAssertEqual(NSCursor.current, NSCursor.arrow, "leaving the address field onto CursorGround must restore the arrow cursor")
     }
 
+    func testNewTabAddressFieldRestoresArrowOnExit() async throws {
+        let browser = makePlainNewTabBrowser()
+        let (window, field, _) = try await hostField(for: browser)
+        defer { window.close() }
+        let content = try XCTUnwrap(window.contentView)
+        let host = try XCTUnwrap(content.subviews.first)
+        window.setContentSize(NSSize(width: 640, height: 360))
+        host.setFrameOrigin(NSPoint(x: 150, y: 110))
+        host.layoutSubtreeIfNeeded()
+        window.makeFirstResponder(field)
+        XCTAssertNotNil(field.currentEditor())
+        field.updateTrackingAreas()
+        XCTAssertTrue(field.trackingAreas.contains { $0.owner === field && $0.options.contains(.mouseEnteredAndExited) },
+                      "AppKit must notify the field when the pointer leaves its bounds")
+
+        let rect = field.convert(field.bounds, to: nil)
+        let outside = [
+            NSPoint(x: rect.minX - 1, y: rect.midY),
+            NSPoint(x: rect.maxX + 1, y: rect.midY),
+            NSPoint(x: rect.midX, y: rect.minY - 1),
+            NSPoint(x: rect.midX, y: rect.maxY + 1),
+        ]
+        for point in outside {
+            XCTAssertTrue(content.bounds.contains(content.convert(point, from: nil)))
+            let exited = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseExited, location: point,
+                modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, trackingNumber: 0, userData: nil))
+            NSCursor.iBeam.set()
+            field.mouseExited(with: exited)
+            XCTAssertEqual(NSCursor.current, .arrow, "leaving the field at \(point) should restore the arrow")
+        }
+    }
+
     /// ⌘T from a page with The field in the middle of the window on: the
     /// window's field is made, then the field of the pane just left, which
     /// never reaches a window. The window's field stays the one on show and

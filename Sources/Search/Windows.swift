@@ -1046,6 +1046,15 @@ enum Browsers {
         return true
     }
 
+    /// Closed windows of `spaces` closed since `cutoff` (nil: all of them),
+    /// gone with the history: ⇧⌘T no longer brings back a window whose pages
+    /// were cleared (#749).
+    static func forgetClosed(spaces: Set<UUID>, since cutoff: Date?) {
+        closed.removeAll { window in
+            spaces.contains(window.record.space) && (cutoff.map { window.at >= $0 } ?? true)
+        }
+    }
+
     /// When the newest closed window was closed, to weigh against the newest
     /// closed tab.
     static var lastClosedAt: Date? { closed.last?.at }

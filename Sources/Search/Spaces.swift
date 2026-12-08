@@ -909,6 +909,12 @@ extension Browser {
     /// them, and nothing is woken.
     func arrivingRow(_ id: UUID) -> Parked {
         guard var row = parked[id] else { return Parked(tabs: [], active: nil) }
+        // Nothing in front: the blank tab it will open on (frontBlank).
+        if row.active == nil {
+            let blank = blankAhead(id)
+            row.tabs.append(blank)
+            row.active = blank.id
+        }
         // Only from rows in memory: asked for the pages of one that isn't,
         // reusablePins reads it from its file, and nothing is read for a
         // drawing. That row has no page open to draw.
@@ -922,22 +928,34 @@ extension Browser {
         return row
     }
 
+    /// Space `id`'s blank tab, the same one each time it is drawn.
+    func blankAhead(_ id: UUID) -> Tab {
+        if let tab = blanksAhead[id] { return tab }
+        let tab = Tab(configuration: Web.configuration(space: id))
+        blanksAhead[id] = tab
+        return tab
+    }
+
     /// The page in front of space `id`, put on the stage now (pageAhead),
     /// before the column has taken the space: woken if it sleeps, as the
     /// space would wake it. Not a pair of Split View: that one comes with
     /// the space.
     func showAhead(_ id: UUID) {
-        // Back to this space's own, on a swipe brought back short.
-        if id == spaceID {
+        // Its row as its rows are drawn on the way in: the same page for a
+        // pin every space shows. No row, nothing in front.
+        let row = id == spaceID ? nil : arrivingRow(id)
+        let front = row.flatMap { row in
+            row.active.flatMap { active in row.tabs.first { $0.id == active } } ?? row.tabs.first { $0.pin == nil }
+        }
+        // Back to this space's own, on a swipe brought back short; and a
+        // blank page for a blank page, drawn the same: the one on screen
+        // stays, its field with it.
+        if id == spaceID || front?.isBlank == true && active?.isBlank == true && activeSplit == nil {
             pageAhead = nil
             if let window, let active { PaneStage.stages.object(forKey: window)?.show(now: active, fading: true) }
             return
         }
-        // Its row as its rows are drawn on the way in: the same page for a
-        // pin every space shows. No row, nothing in front.
-        let row = arrivingRow(id)
-        let front = row.active.flatMap { active in row.tabs.first { $0.id == active } } ?? row.tabs.first { $0.pin == nil }
-        guard let front, !(prefs.splitView && row.splits.contains { $0.contains(front.id) }) else { return }
+        guard let row, let front, !(prefs.splitView && row.splits.contains { $0.contains(front.id) }) else { return }
         if !front.wake() { front.revive() }
         pageAhead = front
         if let window { PaneStage.stages.object(forKey: window)?.show(now: front, fading: true) }

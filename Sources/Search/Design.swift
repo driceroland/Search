@@ -239,10 +239,13 @@ enum Metrics {
         Shared.prefs.compactStrip && !Shared.prefs.sidebar ? 36 : 52
     }
     /// With the tabs down the side the page is a card: this far from the
-    /// window's edges (and from the column, folded away), and its corners
-    /// this round.
+    /// window's edges (and from the column, folded away).
     static let cardGap: CGFloat = 8
-    static let cardRadius: CGFloat = 10
+    /// The window's radius less the gap, so the corners nest (#2214).
+    @MainActor static let cardRadius: CGFloat = {
+        let window = CGFloat(WindowCorners.system)
+        return window > 0 ? max(0, window - cardGap) : 10
+    }()
 
     /// The page's outline on its card: round at all four corners, or at the
     /// bottom two only when the row above the page is inside the card with
@@ -895,7 +898,7 @@ struct CardEdge: ViewModifier {
 private struct CardShape: InsettableShape {
     let on: Bool
     var insets = EdgeInsets()
-    var corner: CGFloat = Metrics.cardRadius
+    var corner: CGFloat
     var scale: CGFloat = 0
     var inset: CGFloat = 0
 

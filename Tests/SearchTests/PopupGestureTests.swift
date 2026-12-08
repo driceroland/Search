@@ -244,6 +244,56 @@ final class PopupGestureTests: XCTestCase {
         XCTAssertNil(read("input+opt"))
     }
 
+    /// A press of the mouse says so, and the link it was on after a line
+    /// break (see PopUnders).
+    func testRelayReadsThePressAndItsLink() {
+        let plain = PopupGestureRelay.read("input+mouse")
+        XCTAssertEqual(plain?.mouse, true)
+        XCTAssertNil(plain?.link)
+        let linked = PopupGestureRelay.read("click+cmd+mouse\nhttps://example.com/a?b=1")
+        XCTAssertEqual(linked?.kind, "click")
+        XCTAssertEqual(linked?.command, true)
+        XCTAssertEqual(linked?.link?.absoluteString, "https://example.com/a?b=1")
+        XCTAssertEqual(PopupGestureRelay.read("input")?.mouse, false)
+    }
+
+    func testRelayNamesTheLinkUnderThePress() throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript("""
+        var sent = [], listeners = {};
+        var window = { webkit: { messageHandlers: { officePopupGesture: {
+          postMessage: function (kind) { sent.push(kind); }
+        } } } };
+        function addEventListener(type, callback) { listeners[type] = callback; }
+        var link = { tagName: 'A', href: 'https://other.example/x' };
+        var span = { tagName: 'SPAN' };
+        """)
+        context.evaluateScript(PopupGestureRelay.script)
+        context.evaluateScript("""
+        listeners.mousedown({ type: 'mousedown', button: 0, isTrusted: true, composedPath: function () { return [span, link]; } });
+        listeners.mousedown({ type: 'mousedown', button: 0, isTrusted: true, composedPath: function () { return [span]; } });
+        listeners.keydown({ type: 'keydown', key: 'Enter', isTrusted: true, composedPath: function () { return [link]; } });
+        """)
+        XCTAssertEqual(context.evaluateScript("JSON.stringify(sent)")?.toString(),
+                       #"["input+mouse\nhttps://other.example/x","input+mouse","input\nhttps://other.example/x"]"#)
+        XCTAssertNil(context.exception)
+    }
+
+    /// What PopUnders refuses: another site's page in a window with no
+    /// size, not the page's site, the frame's or the pressed link's.
+    func testPopUndersRefuseOnlyAnotherSitesUnsizedTab() {
+        func refuses(_ target: String, link: String? = nil, frame: String = "video.example", sized: Bool = false) -> Bool {
+            PopUnders.refuses(target: URL(string: target), page: URL(string: "https://www.video.example/watch"),
+                              frameScheme: "https", frameHost: frame, link: link.flatMap(URL.init(string:)), sized: sized)
+        }
+        XCTAssertTrue(refuses("https://worncalmy.cfd/x"))
+        XCTAssertFalse(refuses("https://cdn.video.example/more"))
+        XCTAssertFalse(refuses("https://other.example/x", link: "https://www.other.example/x"))
+        XCTAssertFalse(refuses("https://accounts.google.com/o/oauth2", sized: true))
+        XCTAssertFalse(refuses("https://player.example/x", frame: "player.example"))
+        XCTAssertFalse(refuses("about:blank"))
+    }
+
     func testRelaySaysWhichKeysWereHeld() throws {
         let context = try XCTUnwrap(JSContext())
         context.evaluateScript("""
@@ -265,7 +315,7 @@ final class PopupGestureTests: XCTestCase {
         listeners.mousedown({ type: 'mousedown', button: 0, metaKey: true, isTrusted: false });
         """)
         XCTAssertEqual(context.evaluateScript("JSON.stringify(sent)")?.toString(),
-                       #"["input+cmd","input+cmd+shift","input+cmd","middle+shift"]"#)
+                       #"["input+cmd","input+cmd+shift","input+cmd+mouse","middle+shift+mouse"]"#)
         XCTAssertNil(context.exception)
     }
 

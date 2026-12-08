@@ -581,15 +581,16 @@ final class TabDrag: ObservableObject {
                 return .stage(page, edge: edge)
             }
         }
-        guard browser.split(for: source) != nil else { return .outside }
-        let pair = browser.split(for: source)
+        // Not `pair`: a local of that name, even declared down here, hides
+        // pair(of:browser:) from the closures above for Swift 6.3 (#2245).
+        guard let carried = browser.split(for: source) else { return .outside }
         if let stripTab = candidates.first(where: { view in
-            view.kind == .strip && view.tab.map { pair?.contains($0.id) == false } == true
+            view.kind == .strip && view.tab.map { !carried.contains($0.id) } == true
         }), let page = stripTab.tab {
             return .strip(page)
         }
         if candidates.contains(where: { view in
-            view.kind == .strip && view.tab.map { pair?.contains($0.id) == true } == true
+            view.kind == .strip && view.tab.map { carried.contains($0.id) } == true
         }) { return .outside }
         if candidates.contains(where: { $0.kind == .strip && $0.tab == nil }) { return .strip(nil) }
         return .outside

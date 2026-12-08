@@ -134,6 +134,26 @@ final class Float {
         case left, right, top, bottom
     }
 
+    /// Whether a window dragged against the edge of `screen` is pushing
+    /// toward another display: one lies just past that edge, alongside the
+    /// window. `moved` is where the pointer would put it, `spot` where it
+    /// is kept on this screen. Then the drag goes over, rather than holding
+    /// it at the edge until the pointer crosses on its own.
+    nonisolated static func crossing(
+        _ moved: NSRect,
+        kept spot: NSPoint,
+        from screen: NSRect,
+        toward others: [NSRect]
+    ) -> Bool {
+        let dx = moved.minX - spot.x, dy = moved.minY - spot.y
+        var beyond: [NSRect] = []
+        if dx > 0 { beyond.append(NSRect(x: screen.maxX, y: moved.minY, width: 2, height: moved.height)) }
+        if dx < 0 { beyond.append(NSRect(x: screen.minX - 2, y: moved.minY, width: 2, height: moved.height)) }
+        if dy > 0 { beyond.append(NSRect(x: moved.minX, y: screen.maxY, width: moved.width, height: 2)) }
+        if dy < 0 { beyond.append(NSRect(x: moved.minX, y: screen.minY - 2, width: moved.width, height: 2)) }
+        return beyond.contains { strip in others.contains { $0 != screen && $0.intersects(strip) } }
+    }
+
     /// Which resize handle sits under `point` in `bounds`, or nil for the
     /// middle (which moves the window). The top corners stop clear of the
     /// close and return buttons (14 pt in from the top and sides), while the
@@ -716,6 +736,10 @@ final class Float {
                     return
                 }
                 let spot = Float.kept(moved, in: room.area)
+                if spot != moved.origin, rooms.count > 1,
+                   Float.crossing(moved, kept: spot, from: room.screen, toward: rooms.map(\.screen)) {
+                    return handOver(event, at: moved.origin)
+                }
                 keptAt = spot
                 window.setFrameOrigin(NSPoint(
                     x: spot.x + Float.stretch(moved.minX - spot.x),
@@ -734,6 +758,44 @@ final class Float {
             // Not display: true — asking for an immediate redraw on every step
             // is what makes a live resize stutter.
             window.setFrame(frame, display: false)
+        }
+
+        /// Pushed at an edge with another display past it, the drag is the
+        /// system's from there on, as any window's dragged between displays
+        /// is: it follows the pointer over, the part on the display it isn't
+        /// on shows faintly, and it belongs to the one the pointer is on
+        /// when let go. Kept on its screen, it was held at the edge until
+        /// the pointer crossed on its own, and then jumped over.
+        private func handOver(_ event: NSEvent, at origin: NSPoint) {
+            guard let window else { return }
+            ignoringDrag = true
+            keptAt = nil
+            window.setFrameOrigin(origin)
+            window.performDrag(with: event)
+            landWhenLetGo()
+        }
+
+        /// The system's drag may still be going when it hands back.
+        private func landWhenLetGo() {
+            guard NSEvent.pressedMouseButtons & 1 == 0 else {
+                Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: false) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.landWhenLetGo() }
+                }
+                return
+            }
+            land()
+        }
+
+        /// Let go across two displays: wholly onto the one the pointer is on,
+        /// with the spring a drag let go past an edge has.
+        private func land() {
+            guard let window else { return }
+            let now = NSEvent.mouseLocation
+            let middle = NSPoint(x: window.frame.midX, y: window.frame.midY)
+            guard let room = rooms.first(where: { NSMouseInRect(now, $0.screen, false) })
+                    ?? rooms.first(where: { $0.screen.contains(middle) }) else { return }
+            let spot = Float.kept(window.frame, in: room.area)
+            if spot != window.frame.origin { glide(to: spot, bouncing: true) }
         }
 
         override func mouseUp(with event: NSEvent) {

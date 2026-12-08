@@ -617,6 +617,10 @@ struct AddressField: NSViewRepresentable {
             guard let coordinator, let field else { return false }
             return coordinator.wantsKeys(field)
         }
+        field.isNewTabField = { [weak coordinator = context.coordinator] in
+            guard let browser = coordinator?.browser, browser.fieldShowing, !browser.editingInline else { return false }
+            return browser.fieldMode == .blank || browser.fieldMode == .newTab
+        }
         field.canPasteAndGo = { [weak field] in field?.wanted?() == true }
         field.pasteAndGo = { [weak coordinator = context.coordinator] url in
             coordinator?.browser.submit(address: url)
@@ -744,6 +748,8 @@ struct AddressField: NSViewRepresentable {
     /// until it was clicked. Now the request waits for the window.
     final class Field: WebsiteAddressField {
         var arrived: (() -> Void)?
+        var isNewTabField: (() -> Bool)?
+        private var cursorExitArea: NSTrackingArea?
         /// Where the caret was as the field last let go of the keys.
         var leftAt: NSRange?
         /// How the selection looked then, for the keys given back.
@@ -759,6 +765,24 @@ struct AddressField: NSViewRepresentable {
         private var lostWithoutAsking = false
         /// The coordinator explicitly handed focus off (e.g. Tab to Home tiles).
         var handedOff = false
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let cursorExitArea { removeTrackingArea(cursorExitArea) }
+            let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInActiveApp],
+                                      owner: self, userInfo: nil)
+            addTrackingArea(area)
+            cursorExitArea = area
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            super.mouseExited(with: event)
+            // The page's cursor ground already surrounds the field, so
+            // leaving the text editor need not enter another cursor rect.
+            guard isNewTabField?() == true, NSCursor.current == .iBeam,
+                  !bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+            NSCursor.arrow.set()
+        }
 
         override func textDidEndEditing(_ note: Notification) {
             if let editor = note.object as? NSTextView {
