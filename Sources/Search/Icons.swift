@@ -380,6 +380,8 @@ final class Favicons {
         failed = []
         for tab in tabs {
             guard let url = tab.address else { continue }
+            // One its own page drew stays: it is that page's to change.
+            if tab.keepsLiveIcon() { continue }
             // One not kept for this look yet: the page's own in the other
             // stays on until it comes. Another page's would be a guess.
             let page = Favicons.page(url)
@@ -429,18 +431,23 @@ final class Favicons {
 
         let page = Favicons.page(url)
         let dark = Favicons.dark
+        // Wearing what its own page drew: that stays until the page changes it.
+        if !changed, tab.keepsLiveIcon() { return }
         // Fresh and right for this look: nothing to do.
         if !changed, let kept = (tab.shy ? shyPages[site]?[page] : nil) ?? pages[site]?[page], kept.seen > 0,
            let ident = dark ? kept.dark : kept.light, Favicons.fresh(ident), let known = known(ident) {
             tab.icon = known
             return
         }
-        let busyKey = site + page
+        // A change is asked for by its own tab: two tabs of one page, each
+        // drawing its own count, are two questions, not one.
+        let live = changed ? tab : nil
+        let busyKey = Favicons.busyKey(site: site, page: page, live: live)
         guard !busy.contains(busyKey), changed || !missing.contains(busyKey) else { return }
         busy.insert(busyKey)
 
         let shy = tab.shy
-        tab.web.evaluateJavaScript(Favicons.probe) { [weak self] answer, error in
+        tab.web.evaluateJavaScript(Favicons.probe) { [weak self, weak live] answer, error in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 // Navigation can replace the document before WebKit runs the probe.
@@ -453,7 +460,7 @@ final class Favicons {
                 // A failed probe can still fall back to the requested site's favicon.ico.
                 let declared = (result?["icons"] as? [[String: String]]) ?? []
                 let candidates = Favicons.rank(declared, page: url, dark: dark)
-                Task { await self.download(candidates, site: site, page: page, dark: dark, shy: shy) }
+                Task { await self.download(candidates, site: site, page: page, dark: dark, shy: shy, live: live) }
             }
         }
     }
@@ -490,8 +497,11 @@ final class Favicons {
         return .any
     }
 
-    func download(_ candidates: [URL], site: String, page: String, dark: Bool, shy: Bool, again: Bool = true) async {
-        let busyKey = site + page
+    /// `live`: the tab whose page changed its icon, which alone wears what
+    /// comes (see Tab.liveIcon).
+    func download(_ candidates: [URL], site: String, page: String, dark: Bool, shy: Bool, again: Bool = true,
+                  live: Tab? = nil) async {
+        let busyKey = Favicons.busyKey(site: site, page: page, live: live)
         defer { busy.remove(busyKey) }
         let session = URLSession(configuration: {
             let config = URLSessionConfiguration.ephemeral
@@ -513,7 +523,7 @@ final class Favicons {
             let other = Favicons.ident(candidate.absoluteString + (dark ? " light" : " dark"))
             // Another page of the site wears the same file, and it is fresh.
             if !shy, let ident = [drawn, plain].first(where: Favicons.fresh), let image = known(ident) {
-                wear(ident, image, site: site, page: page, dark: dark, shy: shy)
+                wear(ident, image, site: site, page: page, dark: dark, shy: shy, live: live)
                 return
             }
             // The other look was drawn from an SVG kept beside it, and is
@@ -554,7 +564,7 @@ final class Favicons {
                 if let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
                    let png = rep.representation(using: .png, properties: [:]) { shyImages[ident] = png }
             } else { keep(image, for: ident, svg: sent ? data : nil) }
-            wear(ident, image, site: site, page: page, dark: dark, shy: shy)
+            wear(ident, image, site: site, page: page, dark: dark, shy: shy, live: live)
             return
         }
         // Unreachable once more, a moment later: the first requests an app
@@ -564,7 +574,7 @@ final class Favicons {
         if !unanswered.isEmpty {
             if again {
                 try? await Task.sleep(for: .seconds(3))
-                await download(candidates, site: site, page: page, dark: dark, shy: shy, again: false)
+                await download(candidates, site: site, page: page, dark: dark, shy: shy, again: false, live: live)
             } else {
                 for candidate in unanswered { unreachable[candidate] = Date() + Favicons.backoff }
             }
@@ -591,7 +601,14 @@ final class Favicons {
         return (data, response)
     }
 
-    private func wear(_ ident: String, _ image: NSImage, site: String, page: String, dark: Bool, shy: Bool) {
+    /// What is being fetched: a site's page, or, for a page that changed its
+    /// icon, that page in that tab.
+    private static func busyKey(site: String, page: String, live: Tab?) -> String {
+        site + page + (live.map { " " + $0.id.uuidString } ?? "")
+    }
+
+    private func wear(_ ident: String, _ image: NSImage, site: String, page: String, dark: Bool, shy: Bool,
+                      live: Tab? = nil) {
         // One that stood for the whole site goes once a page says otherwise.
         let before = (shy ? shyPages : pages)[site]?[page]
         var kept = before.flatMap { $0.seen > 0 ? $0 : nil } ?? Page(seen: 0)
@@ -605,6 +622,14 @@ final class Favicons {
                 dropped.formUnion(Set([before.light, before.dark].compactMap { $0 }).subtracting([kept.light, kept.dark].compactMap { $0 }))
             }
             save()
+        }
+        // A page's own change is its tab's: still kept for the page, as the
+        // icon a tab arriving there starts with, but put on no other tab, or
+        // one account's count went on every profile's pin (#2211).
+        if let live {
+            live.liveIcon = (site, page, image)
+            if live.icon !== image { live.icon = image }
+            return
         }
         arrived?(site)
     }

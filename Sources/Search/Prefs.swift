@@ -897,6 +897,12 @@ final class Preferences: ObservableObject {
     @Published var mirrorsTabs: Bool {
         didSet { store.set(mirrorsTabs, forKey: "tabs.mirror") }
     }
+    /// A tab every window lists, or a pin, is one page, not one in each:
+    /// picked in a window, its page goes there from the window that had it
+    /// (see Twins.takeLivePage). Off unless asked for.
+    @Published var movesLivePages: Bool {
+        didSet { store.set(movesLivePages, forKey: "tabs.livePages") }
+    }
     /// What a launch opens on, as Settings › When Search opens offers it:
     /// read from and written to start.fresh alone, so a choice made with
     /// the old switch stands, and the launch (App, SessionCookies), which
@@ -2102,6 +2108,7 @@ final class Preferences: ObservableObject {
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         swipeBackCloses = Retired.on("tabs.swipeBackCloses", store)
         mirrorsTabs = store.bool(forKey: "tabs.mirror")
+        movesLivePages = store.bool(forKey: "tabs.livePages")
         privateTabsInSeparateWindow = store.bool(forKey: "tabs.privateWindow")
         newTabsArePrivate = store.bool(forKey: "tabs.newPrivate")
         newTabEveryTime = store.bool(forKey: "tabs.newEveryTime")

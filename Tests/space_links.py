@@ -8,7 +8,8 @@ Two. Pages are served from 127.0.0.1, which no rule names, and link to
 localhost on the same port. Checked:
 
 - a link from another app to localhost opens in Two, and Search switches to it;
-- one to 127.0.0.1 opens where you are;
+- links to 127.0.0.1 open in the space you were last in;
+- a link that launches Search opens in the space its window restores;
 - a target=_blank click and a ⌘-click from a page in the first space open
   their localhost tab in Two, and not in the first space;
 - a plain link followed in its own tab stays in its space;
@@ -65,7 +66,8 @@ sv.srv.RequestHandlerClass = H
 def space(**f): return sv.cmd({"do": "space", **f})
 def tabs(): return sv.cmd({"do": "tabs"})["tabs"]
 def paths(): return [urlparse(t["url"]).path for t in tabs()]
-def link(url): sv.cmd({"do": "windows", "action": "link", "url": url})
+def windows(**f): return sv.cmd({"do": "windows", **f})
+def link(url): windows(action="link", url=url)
 def current(): return space()["current"]
 
 
@@ -81,7 +83,7 @@ def opened(url, wait=1.0):
 def main():
     t = sv.T()
     try:
-        sv.setup(**{"spaces": True, "spaces.links": True, "start.fresh": False})
+        sv.setup(**{"spaces": True, "spaces.links": True, "links.little": False, "start.fresh": False})
         sv.launch()
         space(action="new", name="Two"); time.sleep(0.8)
         two = next(s["id"] for s in json.load(open(f"{sv.SUPPORT}/spaces.json")) if s["name"] == "Two")
@@ -98,6 +100,11 @@ def main():
         link(f"{LOCAL}/ext"); time.sleep(1.5)
         t.ok("a link from another app to localhost switches to Two", current() == "Two", current())
         t.ok("and opens there", "/ext" in paths(), paths())
+        count = len(windows()["windows"])
+        link(f"{sv.BASE}/in-two"); time.sleep(1.5)
+        t.ok("an unmatched link opens in the last-used space", current() == "Two" and "/in-two" in paths(), (current(), paths()))
+        st = windows()
+        t.ok("without opening another window", not st["littles"] and len(st["windows"]) == count, st)
         home()
         t.ok("not in the first space", "/ext" not in paths(), paths())
         link(f"{sv.BASE}/elsewhere"); time.sleep(1.5)
@@ -129,6 +136,12 @@ def main():
         sv.cmd({"do": "tap", "id": shy, "selector": "#go"}); time.sleep(2)
         t.ok("a private tab's target=_blank link stays in the first space",
              current() == first and "/opened-shy" in paths(), (current(), paths(), before.get("activeID")))
+
+        space(action="go", index=2); time.sleep(0.8)
+        sv.quit()
+        sv.launch(link=f"{sv.BASE}/cold")
+        t.ok("a link that launches Search opens in the restored space", current() == "Two" and "/cold" in paths(),
+             (current(), paths()))
     finally:
         t.done()
         sv.finish()

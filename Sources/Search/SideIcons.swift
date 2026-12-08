@@ -141,7 +141,7 @@ struct IconTileRow<Content: View>: View {
                     .onTapGesture {
                         guard interactive else { return }
                         browser.clearTabSelection()
-                        browser.select(tab)
+                        browser.select(tab, taking: true)
                     }
                     .contextMenu { if interactive { TabMenu(browser: browser, tab: tab, close: close) } }
                     .transition(.opacity)
@@ -179,7 +179,7 @@ struct PinSquareTitle: View {
             .onHover { hovering = $0 }
             .onTapGesture {
                 browser.clearTabSelection()
-                browser.select(tab)
+                browser.select(tab, taking: true)
             }
             .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
             .transition(.opacity)
@@ -302,14 +302,14 @@ struct IconTile: View {
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .modifier(TabPress(enabled: interactive && !browser.isPickedAmongOthers(tab), active: live, selected: $selectedOnPress, pressing: $pressed) {
             browser.clearTabSelection()
-            browser.select(tab)
+            browser.select(tab, taking: true)
         })
         .modifier(OneClick(double: live) {
             guard interactive, !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
             browser.clearTabSelection()
             // The tile you're on has no room for its address: a click opens
             // the field over the page, as ⌘L does in this column.
-            if live { browser.beginTabEdit(tab) } else { browser.select(tab) }
+            if live { browser.beginTabEdit(tab) } else { browser.select(tab, taking: true) }
         })
         .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: interactive))
         .overlay { if interactive { MiddleClick(act: close) } }

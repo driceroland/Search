@@ -675,11 +675,34 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
 
     func adoptIcon() {
+        // Its own page's, while it is on that page: not the one another tab
+        // of the site just drew.
+        if page == nil, keepsLiveIcon() { return }
         // Set only when it is another picture: each setting draws this tab's
         // row again, and an icon arriving for a site sets it on every tab of
         // that site in every window.
         let new = page.map(\.glyph) ?? Favicons.shared.cached(for: address, shy: shy)
         if icon !== new { icon = new }
+    }
+
+    /// The icon this tab's own page changed to after loading, and the site
+    /// and page it was drawn on. Gmail draws its unread count into its icon,
+    /// and every profile's Gmail is the same address: the count is this
+    /// tab's account's, not the site's, and kept for the site it went on
+    /// every profile's pin (#2211); a tab's number drawn by an extension
+    /// went on its neighbours' the same way (#1533).
+    var liveIcon: (site: String, page: String, image: NSImage)?
+
+    /// Whether the tab is still on the page its live icon was drawn on, and
+    /// so wears it; one gone to another page lets it go.
+    @discardableResult
+    func keepsLiveIcon() -> Bool {
+        guard let live = liveIcon, let address, Favicons.site(address) == live.site, Favicons.page(address) == live.page else {
+            liveIcon = nil
+            return false
+        }
+        if icon !== live.image { icon = live.image }
+        return true
     }
 
     /// True while the caret is in something on the page that takes typing.
@@ -1240,6 +1263,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// That picture, over the stage while the page is rebuilt underneath it:
     /// coming back to a tab that slept starts from what you left, not white.
     @Published private(set) var cover: NSImage?
+    /// Its page went to another window, picked there (Twins.takeLivePage):
+    /// the stage says so over the picture of it, until it has a page again.
+    @Published var away = false
 
     private var watch: [NSKeyValueObservation] = []
 
@@ -2389,11 +2415,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// and build the view again with the destination's store.
     func rehome(in space: UUID) {
         guard !shy, !bench, store !== Spaces.store(for: space) else { return }
+        // Pictures of the page under the sign-ins it leaves, and a word that
+        // its page is in another window (Twins.takeLivePage): neither is so
+        // here, whether it had a view or was asleep.
+        picture = nil
+        cover = nil
+        away = false
         if let built {
             memory = built.isLoading ? nil : built.interactionState
             pending = address ?? built.url
-            picture = nil
-            cover = nil
             discard()
         }
         configuration = Web.configuration(space: space)
@@ -2715,6 +2745,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         guard let url = pending else { return false }
         useExtensionConfiguration(for: url)
         pending = nil
+        away = false
         failure = nil
         reading = 0
         reader = false

@@ -30,7 +30,7 @@ struct PinIconHome: ViewModifier {
     static func clicked(_ tab: Tab, in browser: Browser) -> Bool {
         guard wandered(tab) else { return false }
         browser.clearTabSelection()
-        if browser.activeID != tab.id { browser.select(tab) }
+        if browser.activeID != tab.id { browser.select(tab, taking: true) }
         browser.goHome(tab)
         return true
     }

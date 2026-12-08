@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 // Same tabs in every window: Settings › Tabs › Windows, off unless asked for.
 // Arc's sidebar is the same in every window; a user asked for it ("tabs
@@ -437,14 +437,30 @@ extension Browser {
             .flatMap { browser in (browser.tabs + browser.parkedTabs).filter { $0.twinID == id }.map { (browser, $0) } }
     }
 
+    /// The other windows' tabs that are this one: its twins, or, with Move
+    /// the page to the window you're using on, the same pin in the same
+    /// space. Only the same space: a pin kept in every space is one in each,
+    /// and a space may have sign-ins of its own, which its page carries.
+    /// Never a private pin, which stays in its window.
+    func peers(of tab: Tab) -> [(browser: Browser, tab: Tab)] {
+        if let id = tab.twinID { return twins(of: id) }
+        guard prefs.movesLivePages, tab.pin != nil, !tab.shy, let id = tab.pinID else { return [] }
+        let space = spaceID
+        return Browsers.all.filter { $0 !== self && $0.profileID == profileID && $0.regularWindow && !$0.retired }
+            .flatMap { browser in
+                (browser.spaceID == space ? browser.tabs : browser.parked[space]?.tabs ?? [])
+                    .filter { $0.pin != nil && !$0.shy && $0.pinID == id }.map { (browser, $0) }
+            }
+    }
+
     /// A tab asleep here, picked: when another window has looked at its
     /// page since — or has it on screen now — it wakes where that window
     /// is, with its history and its place on the page, rather than where
     /// this window last left it.
     func catchUp(_ tab: Tab) {
-        guard mirrors, twinsJoined, tab.asleep, let id = tab.twinID else { return }
+        guard mirrors, twinsJoined, tab.asleep else { return }
         var best: (tab: Tab, live: Bool)?
-        for (browser, twin) in twins(of: id) {
+        for (browser, twin) in peers(of: tab) {
             let live = browser.isOpen && browser.visibleTabIDs.contains(twin.id)
             guard live || twin.touched > tab.touched, twin.address != nil, twin.keepsake != nil else { continue }
             if let chosen = best, chosen.live && !live || chosen.live == live && chosen.tab.touched >= twin.touched { continue }
@@ -452,6 +468,83 @@ extension Browser {
         }
         guard let twin = best?.tab, let url = twin.address, let state = twin.keepsake else { return }
         tab.restore(url: url, title: twin.title, name: tab.name, state: state)
+    }
+
+    /// Move the page to the window you're using: a tab picked here, asleep,
+    /// whose page another window has awake. That page comes over, view and
+    /// all, as Move to Window brings a tab, and the other window takes this
+    /// one's sleeping tab in its place. They are the same tab in every row,
+    /// so neither row changes, only which window has the page. Nil when
+    /// there is no page to take.
+    func takeLivePage(for tab: Tab) -> Tab? {
+        guard let found = livePage(of: tab) else { return nil }
+        let live = found.tab
+        // A peek over it there comes with it: it is the same tab here.
+        let peek = found.browser.peekFrom == live.id ? found.browser.handOverPeek() : nil
+        // On screen there, that window goes on showing the page as it was,
+        // under a word saying where it went (Stage.swift).
+        if found.browser.visibleTabIDs.contains(live.id) {
+            live.snapshot { [weak tab] data in
+                guard let tab, tab.away, let data, let image = NSImage(data: data) else { return }
+                tab.cover(with: image)
+            }
+        }
+        found.browser.swap(live, for: tab)
+        // What it asked there while out of sight, asked here once it's in
+        // front, as picking it there would have.
+        let held = found.browser.handOverQuestions(for: live.id)
+        tab.away = true
+        live.away = false
+        // Not yet the active one here, so that picking it goes all the way.
+        if activeID == tab.id { activeID = nil }
+        swap(tab, for: live)
+        takeQuestions(held, for: live.id)
+        if let peek { takePeek(peek.page, held: peek.held, over: live) }
+        return live
+    }
+
+    /// Move the page to the window you're using: another window's tab for
+    /// this one (its twin, or the same pin, see peers), asleep here, that
+    /// has its page awake.
+    func livePage(of tab: Tab) -> (browser: Browser, tab: Tab)? {
+        guard mirrors, prefs.movesLivePages, twinsJoined, tab.asleep,
+              tabs.contains(where: { $0.id == tab.id })
+        else { return nil }
+        // Only a page of the same sign-ins: a view carries its store.
+        return peers(of: tab).first { pair in
+            pair.tab.built != nil && pair.tab.store === tab.store && pair.browser.tabs.contains { $0.id == pair.tab.id }
+        }
+    }
+
+    /// A tab landed on here, not picked (select without `taking`), whose
+    /// page another window has awake: the page stays there, and this tab
+    /// says so over the stage, with Bring here (Stage.swift), rather than
+    /// loading a page of its own beside it. True when so.
+    func showsAway(_ tab: Tab) -> Bool {
+        guard livePage(of: tab) != nil else { return false }
+        tab.away = true
+        return true
+    }
+
+    /// This window closing, with Move the page to the window you're using
+    /// on: each page here of a tab every window lists, or of a pin, goes to
+    /// another window's sleeping tab for it, in its place, rather than
+    /// closing with the window. There it is as it was when next looked at,
+    /// and sleeps when left long enough, as any tab does.
+    func handOffLivePages() {
+        guard mirrors, prefs.movesLivePages, twinsJoined else { return }
+        for live in tabs where live.built != nil {
+            guard let found = peers(of: live).first(where: { pair in
+                      pair.tab.built == nil && pair.tab.store === live.store && pair.browser.tabs.contains { $0.id == pair.tab.id }
+                  })
+            else { continue }
+            // What it was waiting to ask goes too, not answered no as this
+            // window's own questions are when it closes.
+            found.browser.takeQuestions(handOverQuestions(for: live.id), for: live.id)
+            found.browser.swap(found.tab, for: live)
+            // Here, the sleeping tab closes with the window in its place.
+            swap(live, for: found.tab)
+        }
     }
 
     /// When a tab every window lists was last left, in any window: a tab
@@ -479,7 +572,7 @@ extension Browser {
         if destination.spaceID != spaceID { destination.enter(spaceID) }
         destination.twinsChanged(in: spaceID)
         guard let twin = destination.tabs.first(where: { $0.twinID == id }) else { return false }
-        destination.select(twin, floatPrevious: false)
+        destination.select(twin, floatPrevious: false, taking: true)
         return true
     }
 }
