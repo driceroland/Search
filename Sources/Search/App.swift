@@ -2294,7 +2294,7 @@ struct ContentView: View {
             }
             // Escape clears a deliberate pick first. The floating menu's
             // default highlight shouldn't cost an extra Escape to dismiss.
-            if browser.picked != nil, !(browser.launching && browser.typing.pickedByTyping) {
+            if browser.picked != nil, !browser.hasFloatingDefault {
                 browser.picked = nil
                 return true
             }
@@ -2399,7 +2399,7 @@ struct ContentView: View {
                 if !shift, browser.offers.isEmpty || browser.picked == browser.offers.count - 1 {
                     return false
                 }
-                if shift, browser.picked == nil {
+                if shift, browser.picked == nil || browser.hasFloatingDefault {
                     return false
                 }
             }

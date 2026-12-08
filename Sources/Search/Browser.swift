@@ -593,6 +593,8 @@ final class Browser: NSObject, ObservableObject {
             if typing.picked != newValue { typing.picked = newValue }
         }
     }
+    var hasFloatingDefault: Bool { launching && typing.pickedByTyping }
+
     /// Bumped when what was typed isn't an address and can't be searched for.
     @Published private(set) var refusals = 0
     /// Bumped whenever the cursor should go back into the field.
@@ -9971,18 +9973,7 @@ final class Browser: NSObject, ObservableObject {
             return
         }
 
-        // In the floating menu, Return takes the first visible result after
-        // ranking. Keep the query in the field, and don't complete it toward
-        // a lower row when Return would open a different place.
-        defer {
-            if launching, picked == nil, let first = offers.first {
-                if let ending, History.finishedPlace(typed + ending, among: [first]) == nil {
-                    self.ending = nil
-                }
-                picked = 0
-                typing.pickedByTyping = true
-            }
-        }
+        defer { if launching { selectFloatingDefault() } }
 
         // A site in the field: its search for what is typed after it, what
         // you searched it for before, and your engine's suggestions when the
@@ -10034,6 +10025,26 @@ final class Browser: NSObject, ObservableObject {
         if launching, prefs.arcTabPopup { offerTabs() }
         if prefs.returnTakesTop, picked == nil { pickTop() }
         askEngine()
+    }
+
+    private func selectFloatingDefault() {
+        guard let first = offers.first else { return }
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Leave a literal destination to submit(): only Return checks the
+        // filesystem or asks macOS which app handles a scheme. A search row
+        // must not capture a local path, nor an HTTP visit an HTTPS address.
+        if siteChip == nil, text.hasPrefix("/") || text.hasPrefix("~/") || Address.url(from: text) != nil
+            || (text.contains("://") && !text.contains(where: \.isWhitespace)) {
+            picked = nil
+            ending = nil
+            return
+        }
+        guard picked == nil else { return }
+        if let ending, History.finishedPlace(typed + ending, among: [first]) == nil {
+            self.ending = nil
+        }
+        picked = 0
+        typing.pickedByTyping = true
     }
 
     /// Settings › Browsing › Return takes the top suggestion (#1556): the

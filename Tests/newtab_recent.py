@@ -76,12 +76,33 @@ def main():
              any(tab["id"] == st["activeID"] and tab["blank"] for tab in st["tabs"])
              and any(tab["id"] == b and tab["url"].endswith("/bravo") for tab in st["tabs"]))
         t.ok("the usual blank tab has no floating menu command", not sv.cmd({"do": "suggest"})["offers"])
+        sv.sp("select", id=b)
+        cmd_t()
+        local_file = Path(__file__).resolve()
+        sv.cmd({"do": "field", "text": str(local_file)})
+        bare(36, "\r")
+        t.ok("a pasted local path opens the file instead of searching for its name",
+             sv.cmd({"do": "suggest"})["address"] == local_file.as_uri())
+        sv.sp("select", id=b)
+        cmd_t()
+        secure = f"{sv.BASE}/hotel".replace("http:", "https:")
+        sv.cmd({"do": "field", "text": secure})
+        s = sv.cmd({"do": "suggest"})
+        t.ok("an HTTP history match cannot override a typed HTTPS address",
+             any(o[2] == f"{sv.BASE}/hotel" for o in s["offers"]) and s["picked"] == -1 and s["completed"] == secure, s)
+        bare(36, "\r")
+        sv.sp("select", id=b)
+        cmd_t()
+        sv.cmd({"do": "field", "text": "vnc://127.0.0.1"})
+        s = sv.cmd({"do": "suggest"})
+        t.ok("a typed app link isn't turned into a selected web search",
+             s["picked"] == -1 and s["completed"] == "vnc://127.0.0.1", s)
         sv.quit()
 
         sv.setup(**{"newtab.floating": True, "newtab.recent": True, "home.tiles": True})
         sv.launch()
         b = world()
-        sv.cmd({"do": "tiles", "action": "add", "name": "Bravo", "url": f"{sv.BASE}/bravo"})
+        sv.cmd({"do": "tiles", "action": "add", "name": "Saved", "url": f"{sv.BASE}/saved"})
         cmd_t()
         s = sv.cmd({"do": "suggest"})
         offered = [o[2] for o in s["offers"][1:]]
@@ -91,7 +112,14 @@ def main():
              offered and offered[0].endswith("/hotel") and not any(u.endswith("/bravo") for u in offered), offered)
         tiles = sv.cmd({"do": "tiles"})
         t.ok("the floating menu still shows the saved site chip",
-             tiles["showing"] and any(tile["name"] == "Bravo" for tile in tiles["tiles"]), tiles)
+             tiles["showing"] and any(tile["name"] == "Saved" for tile in tiles["tiles"]), tiles)
+
+        bare(124, "\uf703")
+        bare(36, "\r")
+        t.ok("→ then Return from the default row opens the first saved site",
+             sv.cmd({"do": "suggest"})["address"] == f"{sv.BASE}/saved")
+        sv.sp("select", id=b)
+        cmd_t()
 
         bare(125, "")
         bare(36, "\r")
