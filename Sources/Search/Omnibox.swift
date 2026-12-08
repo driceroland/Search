@@ -72,17 +72,30 @@ struct Omnibox: View {
                 }
             } else if fitted {
                 GeometryReader { geometry in
-                    content(width: min(Metrics.fieldWidth, max(0, geometry.size.width - 28)))
+                    content(width: Self.width(in: geometry.size.width))
                 }
             } else if high {
                 GeometryReader { geometry in
-                    content(width: min(Metrics.fieldWidth, max(0, geometry.size.width - 28)), top: geometry.size.height * 0.24)
+                    content(width: Self.width(in: geometry.size.width), top: geometry.size.height * 0.24)
                 }
             } else {
                 content(width: Metrics.fieldWidth)
             }
         }
         .allowsHitTesting(browser.fieldShowing)
+    }
+
+    /// The field's width in room that wide: its usual width, or the room
+    /// less a margin on either side when that is narrower.
+    static func width(in room: CGFloat) -> CGFloat {
+        min(Metrics.fieldWidth, max(0, room - 28))
+    }
+
+    /// Centred on a window that wide, the field and its list stand clear of
+    /// a column that wide at the window's side, with a margin (#2254).
+    static func clearsColumn(window: CGFloat, column: CGFloat) -> Bool {
+        guard column > 0 else { return true }
+        return (window - width(in: window)) / 2 >= column + 14
     }
 
     /// `top`: the field that far down from the top, rather than a little

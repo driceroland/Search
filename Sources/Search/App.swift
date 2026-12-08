@@ -1144,6 +1144,15 @@ struct ContentView: View {
         .animation(Motion.settle, value: browser.cardOffering)
     }
 
+    /// A field centred on the window (Settings › The field in the middle of
+    /// the window) keeps clear of the column out beside it. In a window too
+    /// narrow for that, it is centred on the page beside the column instead,
+    /// rather than lying over the column's tabs (#2254).
+    private var windowFieldInset: CGFloat {
+        guard sidebar, !Omnibox.clearsColumn(window: across, column: columnRoom) else { return 0 }
+        return columnRoom
+    }
+
     /// The address field: raised over a page by ⌘L or ⌘K, and standing on its
     /// own whenever a tab has nowhere to be yet.
     @ViewBuilder
@@ -1156,6 +1165,8 @@ struct ContentView: View {
             // And over a peek, whose panel covers the pane's field. It
             // keeps the place the setting gives it (see fieldOverPeek).
             Omnibox(browser: browser, over: true, high: browser.prefs.fieldOnWindow)
+                .padding(.leading, sideOnRight ? 0 : windowFieldInset)
+                .padding(.trailing, sideOnRight ? windowFieldInset : 0)
         } else if browser.prefs.splitView, browser.blankFieldOnWindow {
             // Keep the blank page's tiles with its field and use the page's
             // vertical room, with the full window's width.
@@ -1165,6 +1176,8 @@ struct ContentView: View {
             }
             .padding(.top, chrome.height)
             .padding(.bottom, farGap)
+            .padding(.leading, sideOnRight ? 0 : windowFieldInset)
+            .padding(.trailing, sideOnRight ? windowFieldInset : 0)
         } else if !browser.prefs.splitView {
             let column = sidebar && !browser.blankFieldOnWindow ? columnRoom : 0
             ZStack {
