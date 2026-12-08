@@ -1513,8 +1513,11 @@ struct ContentView: View {
         guard !browser.fieldShowing, browser.editingTab == nil else { return }
         DispatchQueue.main.async {
             guard !browser.fieldShowing, browser.editingTab == nil else { return }
-            // Search's own pages have no web view to hand the keys to.
-            guard browser.active?.page == nil, let web = browser.active?.web, let window = web.window else { return }
+            // Search's own pages have no web view to hand the keys to, and a
+            // tab whose page is in another window (Twins.takeLivePage) is
+            // asleep here: asking it for its view would build an empty one.
+            guard browser.active?.page == nil, browser.active?.asleep == false,
+                  let web = browser.active?.web, let window = web.window else { return }
             // Not in a window a trade gave the other browser (Browsers.rehost):
             // its keys are that one's. Any other, WebKit's full screen too, still.
             if Browsers.tradedAway(window, from: browser) { return }

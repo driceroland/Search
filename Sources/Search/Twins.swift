@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 // Same tabs in every window: Settings › Tabs › Windows, off unless asked for.
 // Arc's sidebar is the same in every window; a user asked for it ("tabs
@@ -452,6 +452,56 @@ extension Browser {
         }
         guard let twin = best?.tab, let url = twin.address, let state = twin.keepsake else { return }
         tab.restore(url: url, title: twin.title, name: tab.name, state: state)
+    }
+
+    /// Move the page to the window you're using: a tab picked here, asleep,
+    /// whose page another window has awake. That page comes over, view and
+    /// all, as Move to Window brings a tab, and the other window takes this
+    /// one's sleeping tab in its place. They are the same tab in every row,
+    /// so neither row changes, only which window has the page. Nil when
+    /// there is no page to take.
+    func takeLivePage(for tab: Tab) -> Tab? {
+        guard mirrors, prefs.movesLivePages, twinsJoined, tab.built == nil, let id = tab.twinID,
+              tabs.contains(where: { $0.id == tab.id }),
+              let found = twins(of: id).first(where: { pair in
+                  pair.tab.built != nil && pair.browser.tabs.contains { $0.id == pair.tab.id }
+              })
+        else { return nil }
+        let live = found.tab
+        // On screen there, that window goes on showing the page as it was,
+        // under a word saying where it went (Stage.swift).
+        if found.browser.visibleTabIDs.contains(live.id) {
+            live.snapshot { [weak tab] data in
+                guard let tab, tab.away, let data, let image = NSImage(data: data) else { return }
+                tab.cover(with: image)
+            }
+        }
+        found.browser.swap(live, for: tab)
+        tab.away = true
+        live.away = false
+        // Not yet the active one here, so that picking it goes all the way.
+        if activeID == tab.id { activeID = nil }
+        swap(tab, for: live)
+        return live
+    }
+
+    /// This window closing, with Move the page to the window you're using
+    /// on: each page here of a tab every window lists goes to another
+    /// window's sleeping tab for it, in its place, rather than closing with
+    /// the window. There it is as it was when next looked at, and sleeps
+    /// when left long enough, as any tab does.
+    func handOffLivePages() {
+        guard mirrors, prefs.movesLivePages, twinsJoined else { return }
+        for live in tabs where live.built != nil {
+            guard let id = live.twinID,
+                  let found = twins(of: id).first(where: { pair in
+                      pair.tab.built == nil && pair.browser.tabs.contains { $0.id == pair.tab.id }
+                  })
+            else { continue }
+            found.browser.swap(found.tab, for: live)
+            // Here, the sleeping tab closes with the window in its place.
+            swap(live, for: found.tab)
+        }
     }
 
     /// When a tab every window lists was last left, in any window: a tab

@@ -7667,6 +7667,10 @@ final class Bench {
                     "shy": tab.shy,
                     "bench": tab.bench,
                     "asleep": tab.asleep,
+                    // Its page in another window (Twins.takeLivePage), and
+                    // whether the picture of it is up under the word.
+                    "away": tab.away,
+                    "covered": tab.cover != nil,
                     "awakeReason": browser.awake(because: tab) ?? "",
                     "staysReason": browser.stays(because: tab) ?? "",
                     // How long it counts as left (Closing.swift), and when

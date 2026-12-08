@@ -141,6 +141,37 @@ final class TwinsTests: XCTestCase {
         XCTAssertEqual(SettingsIndex.item("tabs.mirror")?.page, .tabs)
     }
 
+    /// One live page for each tab (#2220): a line inside Same tabs in every
+    /// window, not a row of its own, and off unless asked for.
+    func testLivePagesIsALineOfSameTabsOffByDefault() throws {
+        let key = "tabs.livePages"
+        let saved = Store.settings.object(forKey: key)
+        let savedMirror = Store.settings.object(forKey: "tabs.mirror")
+        defer {
+            Store.settings.set(saved, forKey: key)
+            Store.settings.set(savedMirror, forKey: "tabs.mirror")
+        }
+        Store.settings.removeObject(forKey: key)
+        let prefs = Preferences()
+        XCTAssertFalse(prefs.movesLivePages)
+
+        let item = try XCTUnwrap(SettingsIndex.item(key))
+        XCTAssertEqual(item.within, "tabs.mirror")
+        XCTAssertEqual(item.page, .tabs)
+        for words in ["live", "reload", "move page"] {
+            XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == key }, words)
+        }
+        prefs.mirrorsTabs = false
+        XCTAssertFalse(SettingsIndex.applies(item, prefs))
+        prefs.mirrorsTabs = true
+        XCTAssertTrue(SettingsIndex.applies(item, prefs))
+
+        prefs.movesLivePages = true
+        XCTAssertTrue(Preferences().movesLivePages)
+        prefs.movesLivePages = false
+        XCTAssertFalse(Preferences().movesLivePages)
+    }
+
     // MARK: - two windows
 
     private func open(_ browser: Browser, _ path: String) -> Tab {

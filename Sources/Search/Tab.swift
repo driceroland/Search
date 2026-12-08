@@ -1240,6 +1240,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// That picture, over the stage while the page is rebuilt underneath it:
     /// coming back to a tab that slept starts from what you left, not white.
     @Published private(set) var cover: NSImage?
+    /// Its page went to another window, picked there (Twins.takeLivePage):
+    /// the stage says so over the picture of it, until it has a page again.
+    @Published var away = false
 
     private var watch: [NSKeyValueObservation] = []
 
@@ -2713,6 +2716,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         guard let url = pending else { return false }
         useExtensionConfiguration(for: url)
         pending = nil
+        away = false
         failure = nil
         reading = 0
         reader = false
