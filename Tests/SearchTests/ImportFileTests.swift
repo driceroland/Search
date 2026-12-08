@@ -450,14 +450,22 @@ final class ImportFileTests: XCTestCase {
         XCTAssertEqual(Profiles.shared.profile(personal.profileID).name, "Profile 1")
         XCTAssertEqual(Profiles.shared.profile(personal.profileID).home, personal.id)
         XCTAssertEqual(Pins.defs(work.id).map(\.home), ["https://favorite-work.example/"])
+        XCTAssertEqual(Pins.defs(work.id).map(\.name), ["Work inbox"])
+        XCTAssertEqual(Pins.defs(work.id).map(\.title), ["Work favourite"])
         XCTAssertEqual(Pins.defs(personal.id).map(\.home), ["https://favorite-personal.example/"])
+        XCTAssertEqual(Pins.defs(personal.id).map(\.name), [nil])
         // The window is in that space now: its pin is open beside the tabs.
         let workSession = browser.readRow(work.id)
         let workTabs = workSession.tabs.filter { $0.pin == nil }
         XCTAssertEqual(workTabs.map(\.url), ["https://work-one.example/", "https://work-two.example/"])
+        XCTAssertEqual(workTabs.map(\.name), ["Compiler notes", nil])
+        XCTAssertEqual(workTabs.map(\.title), ["One", "Two"])
         let research = try XCTUnwrap(workSession.groups?.first { $0.name == "Research" })
         XCTAssertEqual(workTabs.map(\.groupID), [research.id, research.id])
-        XCTAssertEqual(Session.read(space: personal.id).tabs.map(\.url), ["https://personal.example/"])
+        let personalTabs = Session.read(space: personal.id).tabs
+        XCTAssertEqual(personalTabs.map(\.url), ["https://personal.example/"])
+        XCTAssertEqual(personalTabs.map(\.name), ["Personal reading"])
+        XCTAssertEqual(personalTabs.map(\.title), ["Personal page"])
         let record = try XCTUnwrap(ImportRecords.of(source.name))
         XCTAssertEqual(record.spaces, 2)
         XCTAssertEqual(record.pinned, 5)
@@ -543,19 +551,19 @@ private func writeChromiumBookmarks(_ entries: [[String: Any]], to profile: URL)
 }
 
 private func makeArcSidebarFixture(workName: String, personalName: String) throws -> Data {
-    func tab(_ id: String, _ title: String, _ url: String) -> [String: Any] {
-        ["id": id, "title": title, "data": ["tab": ["savedURL": url, "savedTitle": title]]]
+    func tab(_ id: String, _ title: String, _ url: String, name: String? = nil) -> [String: Any] {
+        ["id": id, "title": name ?? title, "data": ["tab": ["savedURL": url, "savedTitle": title]]]
     }
 
     let items: [[String: Any]] = [
         ["id": "work-pins", "childrenIds": ["work-folder"]],
         ["id": "work-folder", "title": "Research", "data": ["list": [String: Any]()], "childrenIds": ["work-one", "work-two"]],
-        tab("work-one", "One", "https://work-one.example/"),
+        tab("work-one", "One", "https://work-one.example/", name: "Compiler notes"),
         tab("work-two", "Two", "https://work-two.example/"),
         ["id": "personal-pins", "childrenIds": ["personal-tab"]],
-        tab("personal-tab", "Personal page", "https://personal.example/"),
+        tab("personal-tab", "Personal page", "https://personal.example/", name: "Personal reading"),
         ["id": "default-favorites", "childrenIds": ["favorite-work"]],
-        tab("favorite-work", "Work favourite", "https://favorite-work.example/"),
+        tab("favorite-work", "Work favourite", "https://favorite-work.example/", name: "Work inbox"),
         ["id": "profile-favorites", "childrenIds": ["favorite-personal"]],
         tab("favorite-personal", "Personal favourite", "https://favorite-personal.example/"),
     ]
