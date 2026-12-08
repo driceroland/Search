@@ -1167,7 +1167,7 @@ struct SettingsPanel: View {
                         .opacity(draftProblem == nil ? 1 : 0.4)
                 }
             }
-        case "links.little": Switch(on: $prefs.littleLinks)
+        case "links.little": ExternalLinkDestination(little: $prefs.littleLinks, usesSpaces: prefs.usesSpaces)
         case "links.little.tabs": Switch(on: $prefs.linksFindTabs)
         case "float.style": Segmented(options: FloatStyle.allCases.map { ($0, $0.title) }, selection: $prefs.floatStyle)
         case "float.own":
@@ -1821,6 +1821,21 @@ struct EarlierChoices: View {
                 }
             }
         }
+    }
+}
+
+private struct ExternalLinkDestination: View {
+    @Binding var little: Bool
+    let usesSpaces: Bool
+
+    var body: some View {
+        Picker("Open links from other apps in", selection: $little) {
+            Text("Small window").tag(true)
+            Text(usesSpaces ? "Tab in last-used space" : "Browser tab").tag(false)
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .fixedSize()
     }
 }
 

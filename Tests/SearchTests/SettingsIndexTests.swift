@@ -61,6 +61,24 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
+    func testExternalLinkDestinationIsFindableWithOrWithoutSpaces() throws {
+        let row = try XCTUnwrap(SettingsIndex.item(Preferences.littleKey))
+        XCTAssertEqual(row.page, .browsing)
+        XCTAssertEqual(row.group, "links")
+        XCTAssertFalse(row.advanced)
+        XCTAssertEqual(row.keys, [Preferences.littleKey])
+        for words in ["external links", "small window", "browser tab", "last-used space"] {
+            XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == row.id }, words)
+        }
+        fresh {
+            let prefs = Preferences()
+            prefs.usesSpaces = false
+            XCTAssertTrue(SettingsIndex.applies(row, prefs))
+            prefs.usesSpaces = true
+            XCTAssertTrue(SettingsIndex.applies(row, prefs))
+        }
+    }
+
     func testOldSectionNames() {
         XCTAssertEqual(SettingsPanel.Page.named("shortcuts"), .keyboard)
         XCTAssertEqual(SettingsPanel.Page.named("downloads"), .general)
