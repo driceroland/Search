@@ -3628,6 +3628,9 @@ final class Browser: NSObject, ObservableObject {
         }
     }
     @Published var makingSpace = false
+    /// New Space… sliding the card in (SpaceSwipe.slide): the spaces stop
+    /// going round (spacesWrap) until it is up, so the card comes in alone.
+    var cardComing = false
     /// The blank tab each space with nothing in front opens on, made when
     /// a swipe first draws it (blankAhead) and taken as it lands (frontBlank).
     var blanksAhead: [UUID: Tab] = [:]
