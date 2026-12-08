@@ -1280,6 +1280,25 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private(set) var showsMarkdown = false
     // Retain native selection and undo when SwiftUI takes the editor off stage.
     var markdownEditor: MarkdownEditor?
+    // Entries beyond the live WebKit list, when a native document splits it.
+    // Keep URLs rather than the old web view or a local file's read access.
+    private var markdownBack: [URL] = []
+    private var markdownForward: [URL] = []
+
+    private func clearMarkdownHistory() {
+        guard !markdownBack.isEmpty || !markdownForward.isEmpty else { return }
+        markdownBack = []
+        markdownForward = []
+        steps()
+    }
+
+    private func historyEndingHere(back: Bool) -> [URL] {
+        let list = built?.backForwardList
+        let items = back ? (list?.backList ?? []) : Array((list?.forwardList ?? []).reversed())
+        // Between two quick steps the destination may not have committed yet.
+        let urls = items.map(\.url) + [list?.currentItem?.url ?? address].compactMap { $0 }
+        return urls.filter { ["file", "http", "https"].contains($0.scheme?.lowercased() ?? "") }
+    }
 
     func canOpenMarkdown(_ url: URL) -> Bool {
         guard url.isFileURL, !agent, let browser = delegate as? Browser,
@@ -1290,6 +1309,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// A document owns its surface, never the web view configured for sites.
     private func openMarkdown(_ url: URL) -> Bool {
         guard canOpenMarkdown(url) else { return false }
+        if built != nil {
+            var visited = historyEndingHere(back: true)
+            if visited.last == url {
+                // Reloading a raw file with the setting just enabled.
+                visited.removeLast()
+                markdownForward += historyEndingHere(back: false).dropLast()
+            }
+            markdownBack += visited
+        }
         discard()
         committed = nil
         showsMarkdown = true
@@ -1361,6 +1389,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// same page, which only moves the address.
     func show(_ next: InternalPage, stepping: Bool = true) {
         guard leaveMarkdown() else { return }
+        clearMarkdownHistory()
         if let page, page != next, stepping, page.kind != next.kind {
             trail.append(page)
             ahead = []
@@ -1392,8 +1421,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     /// Back and Forward as this tab has them now.
     private func steps() {
-        let back = page != nil ? !trail.isEmpty : (built?.canGoBack ?? false) || behind != nil || (failedAt != nil && committed != nil)
-        let forward = page != nil ? !ahead.isEmpty : built?.canGoForward ?? false
+        let webBack = built?.canGoBack == true || !markdownBack.isEmpty
+        let back = page != nil ? !trail.isEmpty : webBack || behind != nil || (failedAt != nil && committed != nil)
+        let forward = page != nil ? !ahead.isEmpty : (built?.canGoForward ?? false) || !markdownForward.isEmpty
         if canGoBack != back { canGoBack = back }
         if canGoForward != forward { canGoForward = forward }
     }
@@ -1619,8 +1649,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             web.observe(\.isLoading, options: [.new]) { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.loading = self?.built?.isLoading ?? false }
             },
-            web.observe(\.canGoBack, options: [.new]) { [weak self] _, _ in
-                MainActor.assumeIsolated { self?.steps() }
+            web.observe(\.canGoBack, options: [.new]) { [weak self] web, _ in
+                MainActor.assumeIsolated {
+                    // Returning from Markdown starts this web view at one page.
+                    // Following a different link replaces the old forward path.
+                    if web.canGoBack { self?.markdownForward.removeAll() }
+                    self?.steps()
+                }
             },
             web.observe(\.canGoForward, options: [.new]) { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.steps() }
@@ -2281,7 +2316,16 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
 
     func go(to url: URL) {
+        navigate(to: url, recording: true)
+    }
+
+    private func navigate(to url: URL, recording: Bool) {
+        let previous = showsMarkdown ? address : nil
         guard leaveMarkdown() else { return }
+        if recording {
+            markdownForward = []
+            if let previous, previous != url { markdownBack.append(previous) }
+        }
         // You going somewhere: a certificate cancelled on the page before
         // may be asked for again (ClientCertificates.swift). Not the page
         // going somewhere by itself, which could ask on and on.
@@ -2385,6 +2429,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Mirroring another window can restore a tab whose WebKit view is
         // nil. A native draft is still a live document.
         guard markdown?.isDirty != true else { return }
+        clearMarkdownHistory()
         if showsMarkdown {
             _ = leaveMarkdown()
             loadGeneration &+= 1
@@ -2435,6 +2480,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     func rest(at home: URL? = nil, websiteConfiguration: WKWebViewConfiguration? = nil) {
         guard let url = home ?? address else { return }
         guard leaveMarkdown() else { return }
+        clearMarkdownHistory()
         // The title was the page it is leaving; the host stands in until the
         // pinned page is woken and names itself.
         if let home, address != home {
@@ -2883,7 +2929,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// there is nothing else for it to reload.
     func reload(fromOrigin: Bool = false) {
         if let address, showsMarkdown || canOpenMarkdown(address) {
-            go(to: address)
+            navigate(to: address, recording: false)
             return
         }
         // Developer Mode's cache turned off for the site (DevMode.swift).
@@ -2933,6 +2979,26 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         web.stopLoading()
     }
+
+    /// WebKit has no entry on this side. Reopen the page across a native
+    /// boundary, keeping the other direction available only after a confirmed move.
+    private func stepMarkdownHistory(back: Bool) -> Bool {
+        guard let next = back ? markdownBack.last : markdownForward.last else { return false }
+        let visited = historyEndingHere(back: !back)
+        guard leaveMarkdown() else { return true }
+        if back {
+            markdownBack.removeLast()
+            markdownForward += visited
+        } else {
+            markdownForward.removeLast()
+            markdownBack += visited
+        }
+        discard()
+        committed = nil
+        navigate(to: next, recording: false)
+        steps()
+        return true
+    }
     /// Straight through, every time. A page that has to be fetched again is
     /// fetched again — nothing is kept behind to make that look otherwise.
     func back() {
@@ -2952,6 +3018,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             address = there
             return
         }
+        if built?.canGoBack != true, stepMarkdownHistory(back: true) { return }
         // At the first web page after one of Search's own: back to it.
         if let behind, built?.canGoBack != true {
             show(behind, stepping: false)
@@ -2962,6 +3029,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.goBack()
     }
     func forward() {
+        if built?.canGoForward != true, stepMarkdownHistory(back: false) { return }
         guard !showsMarkdown else { return }
         if let page {
             guard let next = ahead.popLast() else { return }
@@ -2988,7 +3056,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     func stepURL(back: Bool) -> URL? {
         guard page == nil else { return nil }
         if back, failedAt != nil, failure != nil, let committed { return committed }
-        return back ? built?.backForwardList.backItem?.url : built?.backForwardList.forwardItem?.url
+        return back ? built?.backForwardList.backItem?.url ?? markdownBack.last
+                    : built?.backForwardList.forwardItem?.url ?? markdownForward.last
     }
     /// Straight to a page several steps away, as one step.
     func go(to item: WKBackForwardListItem) {
@@ -3011,6 +3080,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             }
         }
         if showsMarkdown { showsMarkdown = false; markdown = nil; markdownEditor = nil }
+        clearMarkdownHistory()
         TidyTitles.closed(self)
         onZoom = nil
         onLink = nil

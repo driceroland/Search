@@ -26,6 +26,102 @@ final class MarkdownRoutingTests: XCTestCase {
         XCTAssertFalse(tab.loading)
     }
 
+    func testHistoryAcrossLocalMarkdownLink() async throws {
+        let browser = Browser(record: WindowRecord())
+        let original = browser.prefs.localMarkdown
+        browser.prefs.localMarkdown = true
+        defer { browser.prefs.localMarkdown = original; browser.closeAll() }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let start = directory.appendingPathComponent("start.html")
+        let index = directory.appendingPathComponent("index.html")
+        let note = directory.appendingPathComponent("note.md")
+        try Data("<title>Start</title><a href='index.html'>Index</a>".utf8).write(to: start)
+        try Data("<title>Index</title><a href='note.md'>Note</a><a href='start.html'>Start</a>".utf8).write(to: index)
+        try Data("# First".utf8).write(to: note)
+        let tab = browser.open(start, foreground: true)
+        func waitForPage(_ title: String) async throws {
+            let deadline = Date().addingTimeInterval(5)
+            while (tab.built?.title != title || tab.loading), Date() < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertEqual(tab.built?.title, title)
+        }
+        func followLink(_ selector: String = "a") async throws {
+            let view = try XCTUnwrap(tab.built)
+            _ = try await view.evaluateJavaScript("document.querySelector('\(selector)').click(); 1")
+        }
+        try await waitForPage("Start")
+        try await followLink()
+        try await waitForPage("Index")
+        try await followLink()
+        let deadline = Date().addingTimeInterval(5)
+        while tab.markdown == nil && Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let draft = try XCTUnwrap(tab.markdown)
+        XCTAssertNil(tab.built)
+        XCTAssertEqual(tab.stepURL(back: true)?.lastPathComponent, "index.html")
+        guard tab.canGoBack else { return XCTFail("Opening the document lost Back to Index") }
+
+        draft.text += " unsaved"
+        defer { draft.discardChanges() }
+        let method = try XCTUnwrap(class_getInstanceMethod(NSAlert.self, #selector(NSAlert.runModal)))
+        var prompts = [String]()
+        let cancel: @convention(block) (NSAlert) -> Int = { alert in
+            prompts.append(alert.messageText)
+            return NSApplication.ModalResponse.alertSecondButtonReturn.rawValue
+        }
+        do {
+            let previous = method_setImplementation(method, imp_implementationWithBlock(cancel))
+            defer { imp_removeBlock(method_setImplementation(method, previous)) }
+            tab.back()
+        }
+        XCTAssertEqual(prompts.count, 1)
+        XCTAssertTrue(tab.markdown === draft && draft.isDirty)
+        XCTAssertEqual(try Data(contentsOf: note), Data("# First".utf8))
+        draft.discardChanges()
+        try Data("# Reloaded".utf8).write(to: note)
+        tab.reload()
+        try await finishOpening(tab)
+        XCTAssertEqual(tab.markdown?.text, "# Reloaded")
+
+        tab.back()
+        try await waitForPage("Index")
+        XCTAssertEqual(tab.stepURL(back: false)?.lastPathComponent, "note.md")
+        let generation = tab.documentGeneration
+        tab.reload()
+        let reloadDeadline = Date().addingTimeInterval(5)
+        while tab.documentGeneration == generation && Date() < reloadDeadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNotEqual(tab.documentGeneration, generation)
+        XCTAssertEqual(tab.stepURL(back: false)?.lastPathComponent, "note.md")
+        tab.back()
+        try await waitForPage("Start")
+        tab.forward()
+        XCTAssertEqual(tab.address?.lastPathComponent, "index.html")
+        tab.forward()
+        try await finishOpening(tab)
+        XCTAssertEqual(tab.markdown?.text, "# Reloaded")
+        XCTAssertFalse(tab.canGoForward)
+
+        tab.go(to: start)
+        try await waitForPage("Start")
+        tab.back()
+        try await finishOpening(tab)
+        XCTAssertEqual(tab.markdown?.text, "# Reloaded")
+        tab.back()
+        try await waitForPage("Index")
+        try await followLink("a:last-child")
+        try await waitForPage("Start")
+        XCTAssertFalse(tab.canGoForward, "A different navigation replaces the old Forward path")
+        tab.go(to: note)
+        try await finishOpening(tab)
+        XCTAssertTrue(tab.canGoBack)
+        tab.rest()
+        XCTAssertFalse(tab.canGoBack)
+    }
+
     func testOpeningRestoringAndDisablingWithDraft() async throws {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
