@@ -2358,6 +2358,12 @@ final class Browser: NSObject, ObservableObject {
             for history in Spaces.histories(of: profileID) { history.forget(since: cutoff) }
             // The tabs Search closed by itself are pages you have been to.
             archive.clear(since: cutoff)
+            // And so are the tabs and windows you closed (#749): this
+            // profile's windows, another profile being another browser.
+            for browser in Browsers.all where browser.profileID == profileID {
+                browser.forgetClosed(since: cutoff)
+            }
+            Browsers.forgetClosed(spaces: Set(all), since: cutoff)
         }
         if let cutoff {
             // A partial clear: where files came from in the range, and the
@@ -7065,6 +7071,22 @@ final class Browser: NSObject, ObservableObject {
         }
         if count > 12, let oldest = ghosts.first {
             if let batch = oldest.batch { ghosts.removeAll { $0.batch == batch } } else { ghosts.removeFirst() }
+        }
+        closedGroups = closedGroups.filter { id, _ in ghosts.contains { $0.groupID == id } }
+    }
+
+    /// Recently Closed is a list of where you have been, too: cleared with
+    /// the history, the tabs closed since `cutoff` (nil: all of them) go
+    /// from History › Recently Closed, ⇧⌘T and ⌘Z (#749). A bulk close goes
+    /// whole if any of it was in the range, as it comes back whole.
+    func forgetClosed(since cutoff: Date?) {
+        let gone = ghosts.filter { ghost in cutoff.map { ghost.at >= $0 } ?? true }
+        guard !gone.isEmpty else { return }
+        let batches = Set(gone.compactMap(\.batch))
+        let ids = Set(gone.map(\.id))
+        ghosts.removeAll { ids.contains($0.id) || $0.batch.map(batches.contains) == true }
+        if let last = Browser.lastClose, last.browser === self, !ghosts.contains(where: { $0.id == last.ghost }) {
+            Browser.lastClose = nil
         }
         closedGroups = closedGroups.filter { id, _ in ghosts.contains { $0.groupID == id } }
     }
