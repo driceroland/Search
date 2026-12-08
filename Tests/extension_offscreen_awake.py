@@ -24,8 +24,9 @@ A local extension whose worker counts its starts in storage.local:
 - the same once the extension is turned off with its document open and on
   again: the closed document asks nothing more.
 
-The document asks every 20 s (ExtensionOffscreen.awakeEvery); WebKit's idle
-time is about 30 s.
+The document asks 20 s after its last answer (ExtensionOffscreen.awakeEvery)
+and gives up on an answer after 10 s, so at most one ping is in flight;
+WebKit's idle time is about 30 s.
 """
 import json
 import shutil
