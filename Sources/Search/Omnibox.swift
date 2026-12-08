@@ -70,19 +70,30 @@ struct Omnibox: View {
                 if browser.fieldShowing, !browser.offers.isEmpty || browser.siteOffer != nil || browser.switcherNote != nil {
                     list.frame(width: width)
                 }
-            } else if fitted {
-                GeometryReader { geometry in
-                    content(width: min(Metrics.fieldWidth, max(0, geometry.size.width - 28)))
-                }
             } else if high {
                 GeometryReader { geometry in
                     content(width: min(Metrics.fieldWidth, max(0, geometry.size.width - 28)), top: geometry.size.height * 0.24)
                 }
             } else {
-                content(width: Metrics.fieldWidth)
+                GeometryReader { geometry in
+                    content(width: min(Metrics.fieldWidth, max(0, geometry.size.width - 28)))
+                }
             }
         }
         .allowsHitTesting(browser.fieldShowing)
+    }
+
+    /// The width of the visible sidebar to pad away when a blank tab's
+    /// window-centred field (`blankFieldOnWindow`) would otherwise overlap it.
+    /// Wide windows keep the field centred on the full window; narrow windows
+    /// shift it into the remaining content area so it shrinks cleanly (#2254).
+    static func blankSidebarInset(windowWidth: CGFloat, sidebarWidth: CGFloat,
+                                  fieldWidth: CGFloat = Metrics.fieldWidth,
+                                  margin: CGFloat = 14) -> CGFloat {
+        guard sidebarWidth > 0, windowWidth > 0 else { return 0 }
+        let shown = min(fieldWidth, max(0, windowWidth - margin * 2))
+        let sideClearance = (windowWidth - shown) / 2
+        return sideClearance < sidebarWidth + margin ? sidebarWidth : 0
     }
 
     /// `top`: the field that far down from the top, rather than a little

@@ -142,6 +142,65 @@ final class OmniboxTransitionTests: XCTestCase {
         XCTAssertEqual(right.midX, (left.maxX + content.bounds.maxX - prefs.columnWidth) / 2, accuracy: 8)
     }
 
+    func testBlankSidebarInsetMathAndNarrowWindowClearance() async throws {
+        // Wide window: full-window centering leaves plenty of room beside the sidebar.
+        XCTAssertEqual(Omnibox.blankSidebarInset(windowWidth: 1200, sidebarWidth: 220), 0)
+        // Narrow window (e.g. 752 pt with 220 pt sidebar): shifts clear of the sidebar.
+        XCTAssertEqual(Omnibox.blankSidebarInset(windowWidth: 752, sidebarWidth: 220), 220)
+        // No sidebar visible: no inset.
+        XCTAssertEqual(Omnibox.blankSidebarInset(windowWidth: 752, sidebarWidth: 0), 0)
+
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        browser.welcoming = false
+        browser.newsShowing = false
+        let prefs = browser.prefs
+        let saved = (prefs.fieldOnWindow, prefs.splitView, prefs.sidebar, prefs.sidePosition, prefs.cards)
+        defer {
+            browser.closeAll()
+            (prefs.fieldOnWindow, prefs.splitView, prefs.sidebar, prefs.sidePosition, prefs.cards) = saved
+        }
+        prefs.sidebar = true
+        prefs.cards = false
+        browser.folded = false
+        browser.newTab()
+
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 700, height: 600),
+                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = NSHostingView(rootView: ContentView(browser: browser))
+        window.contentView = content
+        defer {
+            ContentView.forget(browser)
+            window.contentView = nil
+            window.close()
+        }
+
+        let sidebarWidth = prefs.laidColumnWidth
+        for splitView in [true, false] {
+            prefs.splitView = splitView
+            for fieldOnWindow in [true, false] {
+                prefs.fieldOnWindow = fieldOnWindow
+                for side in [SidebarPosition.left, .right] {
+                    prefs.sidePosition = side
+                    try await Task.sleep(for: .milliseconds(350))
+                    let field = try XCTUnwrap(addressField(in: content))
+                    let frame = field.convert(field.bounds, to: content)
+                    if side == .left {
+                        XCTAssertGreaterThanOrEqual(frame.minX, sidebarWidth,
+                                                    "Field overlapped left sidebar (split: \(splitView), windowCenter: \(fieldOnWindow))")
+                        XCTAssertLessThanOrEqual(frame.maxX, content.bounds.maxX)
+                    } else {
+                        XCTAssertLessThanOrEqual(frame.maxX, content.bounds.maxX - sidebarWidth,
+                                                 "Field overlapped right sidebar (split: \(splitView), windowCenter: \(fieldOnWindow))")
+                        XCTAssertGreaterThanOrEqual(frame.minX, 0)
+                    }
+                }
+            }
+        }
+    }
+
     private func addressField(in view: NSView) -> AddressField.Field? {
         if let field = view as? AddressField.Field { return field }
         return view.subviews.compactMap { addressField(in: $0) }.first

@@ -1158,33 +1158,43 @@ struct ContentView: View {
             Omnibox(browser: browser, over: true, high: browser.prefs.fieldOnWindow)
         } else if browser.prefs.splitView, browser.blankFieldOnWindow {
             // Keep the blank page's tiles with its field and use the page's
-            // vertical room, with the full window's width.
-            ZStack {
-                HomeGrid(browser: browser)
-                Omnibox(browser: browser, over: false, fitted: true, tab: browser.activeID)
-            }
-            .padding(.top, chrome.height)
-            .padding(.bottom, farGap)
-        } else if !browser.prefs.splitView {
-            let column = sidebar && !browser.blankFieldOnWindow ? columnRoom : 0
-            ZStack {
-                // Keep the arrow cursor across the New Tab canvas and site tiles
-                // when leaving the address field in any direction (#2039).
-                if browser.fieldShowing {
-                    CursorGround()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .ignoresSafeArea()
+            // vertical room, with the full window's width — unless the window
+            // is too narrow and the field would overlap a visible sidebar (#2254).
+            GeometryReader { geo in
+                let column = sidebar ? Omnibox.blankSidebarInset(windowWidth: geo.size.width, sidebarWidth: columnRoom) : 0
+                ZStack {
+                    HomeGrid(browser: browser)
+                    Omnibox(browser: browser, over: false, fitted: true, tab: browser.activeID)
                 }
-                HomeGrid(browser: browser)
-                // The iPhone beta, a line under the field for now (IPhoneAsk.swift).
-                IPhoneAskNewTab(browser: browser)
-                // Higher up on an empty tab for whoever asked (Settings ›
-                // A new tab's field higher up); over a page it stays put.
-                Omnibox(browser: browser, over: !(browser.active?.isBlank ?? true),
-                        high: browser.prefs.newTabFieldHigh && (browser.active?.isBlank ?? true))
+                .padding(.leading, sideOnRight ? 0 : column)
+                .padding(.trailing, sideOnRight ? column : 0)
+                .padding(.top, chrome.height)
+                .padding(.bottom, farGap)
             }
-            .padding(.leading, sideOnRight ? 0 : column)
-            .padding(.trailing, sideOnRight ? column : 0)
+        } else if !browser.prefs.splitView {
+            GeometryReader { geo in
+                let column = sidebar ? (!browser.blankFieldOnWindow
+                    ? columnRoom
+                    : Omnibox.blankSidebarInset(windowWidth: geo.size.width, sidebarWidth: columnRoom)) : 0
+                ZStack {
+                    // Keep the arrow cursor across the New Tab canvas and site tiles
+                    // when leaving the address field in any direction (#2039).
+                    if browser.fieldShowing {
+                        CursorGround()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .ignoresSafeArea()
+                    }
+                    HomeGrid(browser: browser)
+                    // The iPhone beta, a line under the field for now (IPhoneAsk.swift).
+                    IPhoneAskNewTab(browser: browser)
+                    // Higher up on an empty tab for whoever asked (Settings ›
+                    // A new tab's field higher up); over a page it stays put.
+                    Omnibox(browser: browser, over: !(browser.active?.isBlank ?? true),
+                            high: browser.prefs.newTabFieldHigh && (browser.active?.isBlank ?? true))
+                }
+                .padding(.leading, sideOnRight ? 0 : column)
+                .padding(.trailing, sideOnRight ? column : 0)
+            }
         }
     }
 
