@@ -74,7 +74,7 @@ def main():
                     # that they aren't there is the next check's), and
                     # nothing of the page, the bars' AppKit views or a band.
                     above = set(v for v in down[x][:k - 1] if v)
-                    t.ok(f"{name}: at x {x}, nothing of Search's under what came down", len(above) <= 1 and all(v.startswith("AppKitWindowHo") for v in above),
+                    t.ok(f"{name}: at x {x}, nothing of Search's under what came down", len(above) <= 1 and all(v.startswith("BrowserView") for v in above),
                          [(y, v) for y, v in zip(YS, down[x][:k - 1])][:8])
                     # Everything else is the same, exactly the reveal lower.
                     # (Where macOS's title bar answered, at the very top, it
