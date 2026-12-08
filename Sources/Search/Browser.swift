@@ -10745,8 +10745,18 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
-    // A peek has the page in front; the tab underneath stays where it was.
-    func reload(fromOrigin: Bool = false) { ((peekInFront ? peekTab : nil) ?? active)?.reload(fromOrigin: fromOrigin) }
+    func reloadTargets(fromOrigin: Bool = false) -> [Tab] {
+        if peekInFront, let peekTab { return [peekTab] }
+        if !fromOrigin, !selectedTabIDs.isEmpty {
+            let picked = pickedTabs
+            if !picked.isEmpty { return picked }
+        }
+        return active.map { [$0] } ?? []
+    }
+
+    func reload(fromOrigin: Bool = false) {
+        for tab in reloadTargets(fromOrigin: fromOrigin) { tab.reload(fromOrigin: fromOrigin) }
+    }
     func back() { active?.back() }
     func forward() { active?.forward() }
 

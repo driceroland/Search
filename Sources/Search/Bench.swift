@@ -7614,6 +7614,26 @@ final class Bench {
             guard let page = tab() else { answer(["error": "split openIn needs id"]); return }
             browser.openInSplit(page)
             reply()
+        case "shiftPick":
+            guard let page = tab() else { answer(["error": "split shiftPick needs id"]); return }
+            browser.extendTabSelection(to: page, modifiers: .shift)
+            reply()
+        case "pressReload":
+            // Press the rendered button through accessibility. A hidden
+            // window doesn't deliver pointer events to SwiftUI buttons.
+            let help = request["stop"] as? Bool == true ? "Stop   ⌘." : ShortcutStore.shared.tip("Reload", "view.reload")
+            AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+            func press(_ element: AnyObject) -> Bool {
+                if element is WKWebView { return false }
+                if element.accessibilityHelp?() == help {
+                    return element.isAccessibilityEnabled?() == true && element.accessibilityPerformPress?() == true
+                }
+                return (element.accessibilityChildren?() ?? []).contains { press($0 as AnyObject) }
+            }
+            guard let window = browser.window, press(window) else {
+                answer(["error": "could not press \(help)"]); return
+            }
+            reply()
         case "pick":
             // ⌘-clicks in the column on exactly these tabs, from no selection.
             guard let ids = request["ids"] as? [String] else { answer(["error": "split pick needs ids"]); return }

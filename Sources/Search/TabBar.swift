@@ -838,7 +838,7 @@ struct Helm: View {
     }
 
     private struct Wheel: View {
-        let browser: Browser
+        @ObservedObject var browser: Browser
         @ObservedObject var tab: Tab
         @ObservedObject var nav: Navigation
         var vertical = false
@@ -878,26 +878,28 @@ struct Helm: View {
                 }
                 // Reload, or stop while it is still coming.
                 if !browser.prefs.hidesReload {
-                Door(
-                    icon: nav.loading ? "xmark" : "arrow.clockwise",
-                    // Stop's ⌘. is the Mac's own, not one of Settings › Shortcuts.
-                    help: nav.loading ? "Stop   ⌘." : "Reload",
-                    shortcut: nav.loading ? nil : "view.reload"
-                ) {
-                    if nav.loading { tab.stop() } else { browser.reload() }
-                }
-                .disabled(!tab.isWeb)
-                .opacity(tab.isWeb ? 1 : Helm.dimmed)
-                // The menu's second item is the reason for it: ⌥⌘R has no
-                // button. Nothing to offer while the door is Stop.
-                .contextMenu {
-                    if !nav.loading && tab.isWeb {
-                        Button("Reload Page") { browser.reload() }
-                            .shortcut("view.reload")
-                        Button("Reload Page From Origin") { browser.reload(fromOrigin: true) }
-                            .shortcut("view.reloadOrigin")
+                    let enabled = nav.loading ? tab.isWeb : browser.reloadTargets().contains(where: \.isWeb)
+                    Door(
+                        icon: nav.loading ? "xmark" : "arrow.clockwise",
+                        // Stop's ⌘. is the Mac's own, not one of Settings › Shortcuts.
+                        help: nav.loading ? "Stop   ⌘." : "Reload",
+                        shortcut: nav.loading ? nil : "view.reload"
+                    ) {
+                        if nav.loading { tab.stop() } else { browser.reload() }
                     }
-                }
+                    .disabled(!enabled)
+                    .opacity(enabled ? 1 : Helm.dimmed)
+                    // ⌥⌘R has no button. Nothing to offer while the door is Stop.
+                    .contextMenu {
+                        if !nav.loading && enabled {
+                            Button("Reload Page") { browser.reload() }
+                                .shortcut("view.reload")
+                        }
+                        if !nav.loading && tab.isWeb {
+                            Button("Reload Page From Origin") { browser.reload(fromOrigin: true) }
+                                .shortcut("view.reloadOrigin")
+                        }
+                    }
                 }
             }
             .animation(Motion.quick, value: back)
