@@ -212,6 +212,12 @@ struct SearchApp: App {
                 // strip across the top.
                 Button(browser.foldTitle) { browser.toggleFold() }
                     .shortcut("view.fold")
+                Toggle("Show Toolbar", isOn: Binding(
+                    get: { browser.prefs.toolbar },
+                    set: { _ in browser.prefs.toggleToolbar() }
+                ))
+                .shortcut("view.toolbar")
+                .disabled(!browser.prefs.sidebar)
                 Picker("Tabs Wear", selection: Binding(
                     get: { browser.prefs.glyph },
                     set: { browser.prefs.glyph = $0 }
@@ -1014,7 +1020,8 @@ struct ContentView: View {
     /// The row above the page is up (Preferences.toolbar): not while a page
     /// fills the screen.
     private var toolbarShown: Bool {
-        browser.prefs.toolbar && fullscreenTab == nil
+        // A split with a toolbar on each page has no row above them all.
+        browser.prefs.toolbar && fullscreenTab == nil && !browser.paneToolbarsShown
     }
 
     private var toolbarHeight: CGFloat {

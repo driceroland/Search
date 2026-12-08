@@ -599,6 +599,17 @@ final class Preferences: ObservableObject {
     @Published var addressLine: Bool {
         didSet { store.set(addressLine, forKey: "address.shown") }
     }
+    /// The address bar shows the site alone, a link before it that copies
+    /// the whole address, as Arc does with Show Full URLs off. A click still
+    /// edits the full one. Off unless chosen.
+    @Published var siteOnlyAddress: Bool {
+        didSet { store.set(siteOnlyAddress, forKey: "address.siteOnly") }
+    }
+    /// With the address above the page, each page of a split has a row of
+    /// its own, as in Arc, rather than one row for all. Off unless chosen.
+    @Published var paneToolbars: Bool {
+        didSet { store.set(paneToolbars, forKey: "address.paneToolbars") }
+    }
     /// Where Open Address brings up its field while the bar is on screen.
     @Published var floatingAddressOnCommand: Bool {
         didSet { store.set(floatingAddressOnCommand, forKey: "address.floatingOnCommand") }
@@ -624,6 +635,13 @@ final class Preferences: ObservableObject {
     /// The row above the page is drawn: the address in sight, put there,
     /// with the tabs down a side. Across the top, the strip has all of it.
     var toolbar: Bool { addressLine && sidebar && addressPlace == .page }
+    /// View › Show Toolbar, as in Arc: on puts the address above the page,
+    /// off hides the address line again. Only with the tabs in the column:
+    /// across the top there is no page-top address to show.
+    func toggleToolbar() {
+        guard sidebar else { return }
+        if toolbar { addressLine = false } else { addressPlace = .page; addressLine = true }
+    }
     var extensionsAtAddressShown: Bool { extensionsAtAddress && sidebar && !iconColumn && addressLine && !toolbar }
     /// The ground the card and the column sit on as glass: what is behind
     /// the window shows through, blurred (see Glass.swift). Off unless
@@ -2046,6 +2064,8 @@ final class Preferences: ObservableObject {
         menuBarOverPage = store.bool(forKey: "window.menuBarOver")
         squareFolded = store.bool(forKey: "window.squareFolded")
         addressLine = store.bool(forKey: "address.shown")
+        siteOnlyAddress = store.bool(forKey: "address.siteOnly")
+        paneToolbars = store.bool(forKey: "address.paneToolbars")
         floatingAddressOnCommand = store.bool(forKey: "address.floatingOnCommand")
         let fades = store.bool(forKey: "scrollbars.fade")
         scrollbarsFade = fades
@@ -2462,6 +2482,8 @@ final class Preferences: ObservableObject {
         take(\.menuBarOverPage, store.bool(forKey: "window.menuBarOver"))
         take(\.squareFolded, store.bool(forKey: "window.squareFolded"))
         take(\.addressLine, store.bool(forKey: "address.shown"))
+        take(\.siteOnlyAddress, store.bool(forKey: "address.siteOnly"))
+        take(\.paneToolbars, store.bool(forKey: "address.paneToolbars"))
         take(\.floatingAddressOnCommand, store.bool(forKey: "address.floatingOnCommand"))
         take(\.scrollbarsFade, store.bool(forKey: "scrollbars.fade"))
         take(\.addressWidth, "address.width", store.string(forKey: "address.width").flatMap(AddressWidth.init), or: .small)

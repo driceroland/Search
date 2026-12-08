@@ -815,9 +815,11 @@ struct Helm: View {
     @ObservedObject var browser: Browser
     /// One above the other, for the column of icons.
     var vertical = false
+    /// One page of a split's own doors (PaneToolbar); nil, the page in front.
+    var tab: Tab? = nil
 
     var body: some View {
-        if let tab = browser.active {
+        if let tab = tab ?? browser.active {
             Wheel(browser: browser, tab: tab, nav: tab.nav, vertical: vertical)
         } else {
             // Nowhere to go and nothing to reload: the doors stay in place,
@@ -850,6 +852,7 @@ struct Helm: View {
                 // Each can be hidden in Settings › Appearance (idea 815).
                 if !browser.prefs.hidesBack {
                     Door(icon: "chevron.left", help: "Back", shortcut: "tabs.back", held: { Rewind.menu(tab, back: true, in: browser) }) {
+                        front()
                         browser.backClick(from: tab)
                     }
                     .overlay {
@@ -864,6 +867,7 @@ struct Helm: View {
                 }
                 if !browser.prefs.hidesForward {
                     Door(icon: "chevron.right", help: "Forward", shortcut: "tabs.forward", held: { Rewind.menu(tab, back: false, in: browser) }) {
+                        front()
                         browser.forwardClick(from: tab)
                     }
                     .overlay {
@@ -884,6 +888,7 @@ struct Helm: View {
                     help: nav.loading ? "Stop   ⌘." : "Reload",
                     shortcut: nav.loading ? nil : "view.reload"
                 ) {
+                    front()
                     if nav.loading { tab.stop() } else { browser.reload() }
                 }
                 .disabled(!tab.isWeb)
@@ -892,9 +897,9 @@ struct Helm: View {
                 // button. Nothing to offer while the door is Stop.
                 .contextMenu {
                     if !nav.loading && tab.isWeb {
-                        Button("Reload Page") { browser.reload() }
+                        Button("Reload Page") { front(); browser.reload() }
                             .shortcut("view.reload")
-                        Button("Reload Page From Origin") { browser.reload(fromOrigin: true) }
+                        Button("Reload Page From Origin") { front(); browser.reload(fromOrigin: true) }
                             .shortcut("view.reloadOrigin")
                     }
                 }
@@ -903,6 +908,13 @@ struct Helm: View {
             .animation(Motion.quick, value: back)
             .animation(Motion.quick, value: forward)
             .animation(Motion.quick, value: nav.loading)
+        }
+
+        /// A split page's door, pressed: that page to the front first, as a
+        /// click on it would, so the browser's back, forward and reload,
+        /// which act on the page in front, act on this one.
+        private func front() {
+            if browser.activeID != tab.id { browser.focusPane(tab) }
         }
     }
 }

@@ -36,3 +36,43 @@ struct SplitPaneControls: View {
         .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
     }
 }
+
+/// With Settings › A toolbar on each page in Split View on and the address
+/// above the page, each page of the split on screen has a row of its own,
+/// as in Arc: its back, forward and reload, its address and a button to
+/// close it. The one row above the pages gives way to them (ContentView).
+struct PaneToolbar: View {
+    @ObservedObject var browser: Browser
+    let tab: Tab
+    /// Each page's own corners, for the row's top two.
+    var corner: CGFloat = 0
+
+    /// The room the stage leaves above each page (PaneStage.paneHead).
+    static let height: CGFloat = 40
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if browser.prefs.helmDoors > 0 { Helm(browser: browser, tab: tab) }
+            AddressLine(browser: browser, height: 28, cardAtEnd: true, tab: tab)
+                // Its suggestions hang over the page below.
+                .zIndex(1)
+            Door(icon: "xmark", help: "Close Tab") { browser.close(tab) }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: PaneToolbar.height)
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner, style: .continuous)
+                .fill(Palette.ground)
+        }
+        .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+        .environment(\.greys, .white)
+    }
+}
+
+extension Browser {
+    /// Each page of the split on screen has its own toolbar (PaneToolbar),
+    /// in place of the one row above the page.
+    var paneToolbarsShown: Bool {
+        prefs.paneToolbars && prefs.toolbar && activeSplit != nil && pageAhead == nil
+    }
+}
