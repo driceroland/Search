@@ -74,4 +74,12 @@ final class TabGroupWindowShimTests: XCTestCase {
         js.evaluateScript("group.id = 999;")
         XCTAssertTrue(try XCTUnwrap(settle(js, "chrome.tabGroups.get(999)")).contains(#""windowId":1"#))
     }
+
+    func testTabsThatCantBeHadLeaveTheGroupAsGiven() throws {
+        let js = try page()
+        js.evaluateScript(#"chrome.tabs.query = () => { throw new Error("no tabs"); };"#)
+        XCTAssertTrue(try XCTUnwrap(settle(js, "chrome.tabGroups.get(555)")).contains(#""windowId":1"#))
+        js.evaluateScript("chrome.tabs.query = () => Promise.resolve({ not: 'a list' });")
+        XCTAssertTrue(try XCTUnwrap(settle(js, "chrome.tabGroups.get(555)")).contains(#""windowId":1"#))
+    }
 }

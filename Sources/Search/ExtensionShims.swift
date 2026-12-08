@@ -5141,9 +5141,13 @@ enum ExtensionShims {
           const placeGroups = async (groups) => {
             const list = groups.filter((g) => g && typeof g === "object" && typeof g.id === "number");
             if (!list.length) return;
-            const tabs = await Promise.resolve(chrome.tabs.query({})).catch(() => []);
+            // Only ever an addition: the group comes back as the browser
+            // gave it if the tabs can't be had.
+            let tabs;
+            try { tabs = await chrome.tabs.query({}); } catch (e) { return; }
+            if (!Array.isArray(tabs)) return;
             const windowOf = new Map();
-            for (const t of tabs || []) {
+            for (const t of tabs) {
               if (isTab(t) && typeof t.groupId === "number" && t.groupId !== -1 && typeof t.windowId === "number"
                   && !windowOf.has(t.groupId)) windowOf.set(t.groupId, t.windowId);
             }
