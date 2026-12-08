@@ -3208,11 +3208,38 @@ enum ExtensionShims {
       }
       define("offscreen", ["createDocument", "closeDocument", "hasDocument"], [],
         { Reason: new Proxy({}, { get: (_, key) => String(key) }) });
+      const ownGroups = !chrome.tabGroups;
       define("tabGroups", ["get", "query", "update", "move"],
         ["onCreated", "onRemoved", "onUpdated", "onMoved"], { TAB_GROUP_ID_NONE: -1,
           // Read as the worker starts: Claude's lists its colours in a class.
           Color: { GREY: "grey", BLUE: "blue", RED: "red", YELLOW: "yellow", GREEN: "green",
             PINK: "pink", PURPLE: "purple", CYAN: "cyan", ORANGE: "orange" } });
+      // A group's windowId is WebKit's number for its window, which the
+      // browser can't give (WebKit's window numbers mean nothing to Search),
+      // so it is read off a tab in the group: a listed group always has one.
+      // Claude in Chrome opens its next tab in that window, and with the
+      // browser's stand-in every tabs_create failed "Window not found" (#2256).
+      const inWindows = async (value) => {
+        const groups = (Array.isArray(value) ? value : [value]).filter((g) => g && typeof g.id === "number");
+        if (!groups.length || !chrome.tabs || typeof chrome.tabs.query !== "function") return value;
+        const tabs = await Promise.resolve(chrome.tabs.query({})).catch(() => []);
+        for (const g of groups) {
+          const tab = (tabs || []).find((t) => t.groupId === g.id);
+          if (tab && typeof tab.windowId === "number") try { g.windowId = tab.windowId; } catch (e) {}
+        }
+        return value;
+      };
+      if (ownGroups && chrome.tabGroups) {
+        for (const name of ["get", "query"]) {
+          const plain = call("tabGroups." + name);
+          put(chrome.tabGroups, name, (...args) => {
+            const callback = args.length && typeof args[args.length - 1] === "function" ? args.pop() : null;
+            const p = plain(...args).then(inWindows);
+            if (!callback) return p;
+            p.then((value) => callback(value), (error) => withLastError(error, callback));
+          });
+        }
+      }
       \#(ExtensionDevtools.shim)
       // A port to the browser for as long as something here listens for an
       // event WebKit lacks: the browser speaks on it when there is news
@@ -3273,7 +3300,7 @@ enum ExtensionShims {
         };
         groupsChanged = () => {
           if (!told.some((name) => groups[name].listeners.size)) return;
-          native("tabGroups.query", [{}]).then((now) => {
+          native("tabGroups.query", [{}]).then(inWindows).then((now) => {
             const next = new Map((now || []).map((g) => [g.id, g]));
             if (known) {
               for (const [id, g] of next) {
@@ -3306,7 +3333,7 @@ enum ExtensionShims {
         }
         put(groups, "update", (id, props, callback) => {
           if (typeof props === "function") { callback = props; props = {}; }
-          const p = native("tabGroups.update", [id, props || {}]).then((g) => { groupsChanged(); return g; });
+          const p = native("tabGroups.update", [id, props || {}]).then(inWindows).then((g) => { groupsChanged(); return g; });
           if (typeof callback !== "function") return p;
           p.then((g) => callback(g), (e) => withLastError(e, callback));
         });
@@ -6469,7 +6496,8 @@ enum ExtensionShims {
     }
 
     /// A group as Chrome describes it. Search's groups have no colour; grey
-    /// is Chrome's first.
+    /// is Chrome's first. The windowId is a stand-in: the shim puts in
+    /// WebKit's number for the window, read off a tab in the group (#2256).
     private static func chromeGroup(_ group: TabGroup) -> [String: Any] {
         ["id": TabGroup.number(group.id), "title": group.name, "collapsed": group.collapsed,
          "color": "grey", "windowId": 1, "shared": false]
