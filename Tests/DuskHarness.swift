@@ -156,6 +156,27 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
             <style>body{background:#fff}</style><div id=d style="background-color:#fff;color:#000;border:2px solid #ccc">Inline</div>
             """, dark: false, shown: true,
                 looks: ["lum('#d','backgroundColor') < 0.05", "lum('#d','color') > 0.4"]),
+        // What an editor holds keeps the colours it was written in: an
+        // editor reads its text's colour back as the text's own, and Google
+        // Sheets threw on oklch() and took no more edits (#2196). The page
+        // around it is darkened as before, and so is a box that only says
+        // it isn't one.
+        Fixture(name: "colours-editor-content", html: """
+            <style>body{background:#fff;color:#222}</style><p id=outside style="color:#000">Outside</p>
+            <div id=ed contenteditable=true style="background-color:#fff;color:#000"><span id=run style="color:#000000;font-weight:bold">Typed</span></div>
+            <div id=off contenteditable=false style="color:#000">Not an editor</div>
+            <script>setTimeout(function () {
+              var ed = document.getElementById('ed');
+              ed.setAttribute('style', 'background-color:#fff;color:#000;-webkit-user-modify:read-write');
+              ed.insertAdjacentHTML('beforeend', '<span id=late style="color:#000000">typed later</span>');
+            }, 200)</script>
+            """, dark: false, shown: true,
+                looks: ["getComputedStyle(find('#run')).color === 'rgb(0, 0, 0)'",
+                        "getComputedStyle(find('#late')).color === 'rgb(0, 0, 0)'",
+                        "getComputedStyle(find('#ed')).color === 'rgb(0, 0, 0)'",
+                        "getComputedStyle(find('#ed')).backgroundColor === 'rgb(255, 255, 255)'",
+                        "lum('#outside','color') > 0.4", "lum('#off','color') > 0.4", "lum('body','backgroundColor') < 0.05"],
+                settle: 1.0),
         // The cascade as the site had it: a later layer wins, a media query
         // only where it matches, a nested rule, a selector's specificity.
         Fixture(name: "colours-cascade", html: """
@@ -383,6 +404,16 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
                         "lum('#a','borderTopColor') < 0.12", "lum('#b','backgroundColor') < 0.05",
                         "!document.getElementById('inner').hasAttribute('data-office-dusk-paint')",
                         "window.__officeDusk.state().colours.unreadable === true"], settle: 1.0, served: true),
+        // An editor coloured by a sheet that can't be read isn't painted
+        // either: the paint's !important would be its text's colour.
+        Fixture(name: "colours-unreadable-editor", html: """
+            <link rel=stylesheet href="test-other://cdn/sheet.css"><style>body{background:#fff}</style>
+            <div id=a class=cdn>Around</div><div id=ed class=cdn contenteditable>Typed <span id=run>here</span></div>
+            """, dark: false, shown: true,
+                looks: ["lum('#a','backgroundColor') < 0.05", "lum('#a','color') > 0.4",
+                        "!find('#ed').hasAttribute('data-office-dusk-paint')",
+                        "getComputedStyle(find('#ed')).color === 'rgb(17, 17, 17)'",
+                        "getComputedStyle(find('#run')).color === 'rgb(17, 17, 17)'"], settle: 1.0, served: true),
         // An element's own colour, the same as its parent's: taken light
         // with it. What does inherit is left be.
         Fixture(name: "colours-unreadable-same-as-parent", html: """

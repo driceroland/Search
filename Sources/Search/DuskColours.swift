@@ -382,6 +382,16 @@ enum DuskColours {
       };
       var anywhere = function (sel) { return roots.some(function (r) { return !!r.querySelector(sel); }); };
 
+      // What an editor holds (contenteditable) is left with the colours it
+      // was written in. Its style attributes are the formatting of what is
+      // typed, and an editor reads them back: Google Sheets takes the
+      // computed colour of the text being typed for the cell's own, and its
+      // parser knows hex and rgb() but no oklch(), so the next edit threw
+      // and the sheet stopped taking any (#2196). An editor that could read
+      // it would have saved the dark colour into the document.
+      var EDITING = '[contenteditable]:not([contenteditable="false"])';
+      var editing = function (el) { return !!(el.closest && el.closest(EDITING)); };
+
       // A style attribute's colours.
       var styled = marker('data-office-dusk-style', marks);
       // Looked at again only when its style attribute says something else,
@@ -392,7 +402,7 @@ enum DuskColours {
         var text = el.getAttribute('style') || '';
         if (lastStyle.get(el) === text) return;
         lastStyle.set(el, text);
-        styled.put(el, colourful.test(text) && el.style && el.style.length ? twin(el.style, true) : '');
+        styled.put(el, colourful.test(text) && el.style && el.style.length && !editing(el) ? twin(el.style, true) : '');
       };
 
       // What a sheet that can't be read colours, read off the elements it
@@ -453,7 +463,7 @@ enum DuskColours {
         };
         var todo = [], painted = 0;
         all.forEach(function (el) {
-          if (!skip[el.tagName] && !el.hasAttribute('data-office-dusk-style')) todo.push([el, el instanceof SVGElement ? sides : htmlSides]);
+          if (!skip[el.tagName] && !el.hasAttribute('data-office-dusk-style') && !editing(el)) todo.push([el, el instanceof SVGElement ? sides : htmlSides]);
         });
         for (var round = 0; todo.length && round < 8; round++) {
           var found = [], unsure = [];
