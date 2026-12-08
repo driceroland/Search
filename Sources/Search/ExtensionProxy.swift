@@ -5,7 +5,11 @@ import Network
 //
 // An extension that sets the browser's proxy (Tailchrome, a VPN's, a
 // proxy switcher) used to have the value kept and read back as its own, and
-// nothing else: every page went straight out.
+// nothing else: every page went straight out. Tailchrome had it worse: it
+// waits for a request through its helper to be challenged with a 407 and
+// answered by its own webRequest.onAuthRequired, and with no request
+// ever reaching the helper it sat at "Preparing helper authentication"
+// for good.
 //
 // WebKit takes a proxy per data store, and only an HTTP CONNECT or SOCKS5
 // one with a fixed address: no PAC script, no rules per host. So when an
@@ -13,9 +17,11 @@ import Network
 // pointed at a relay on this Mac (127.0.0.1, a port of the system's
 // choosing), and the relay reads the extension's rules for each connection
 // — its PAC script, or its fixed_servers and bypass list — and goes out
-// directly, through an HTTP proxy with CONNECT, or through a SOCKS5 one, as
-// they say. A proxy that asks for a sign-in (407) isn't answered yet: its
-// 407 is passed on.
+// directly, through an HTTP proxy with CONNECT (over TLS for an HTTPS one,
+// as NordVPN's are), or through a SOCKS5 one, as they say. A proxy that
+// asks for a sign-in (407) is answered by the extension's own
+// onAuthRequired listeners, as Chrome asks them, over a native port its
+// worker opens (ExtensionProxyAuth.swift).
 //
 // The proxy set in Settings › Privacy wins over an extension's: someone who
 // typed one in asked for it, and the extension is told the setting is
@@ -24,17 +30,17 @@ import Network
 // as in Chrome. This Mac itself (localhost, 127.0.0.0/8, ::1) stays
 // direct, as Chrome keeps it, unless the bypass list says "<-loopback>".
 //
-// The relay is a way into whatever the extension's proxy reaches, and
-// 127.0.0.1 is open to every app on this Mac. So WebKit signs in to it
-// with a secret made at each launch, checked before anything else is read,
-// and anything else is turned away with a 407. Its port is its own (no port
-// reuse), so no other process can listen beside it. A private tab's store
-// has a secret of its own, so the relay knows which requests came from
-// one: private tabs go through an extension's proxy only when that
-// extension is let into them, as in Chrome, and the relay turns a private
-// tab's request away (403) otherwise. While the relay isn't listening (at
-// launch, or if it can't), stores are pointed at a port that refuses: a
-// VPN's rules are never gone around.
+// The relay is a way into whatever the extension's proxy reaches, already
+// signed in, and 127.0.0.1 is open to every app on this Mac. So WebKit
+// signs in to it with a secret made at each launch, checked before
+// anything else is read, and anything else is turned away with a 407. Its
+// port is its own (no port reuse), so no other process can listen beside
+// it. A private tab's store has a secret of its own, so the relay knows
+// which requests came from one: private tabs go through an extension's
+// proxy only when that extension is let into them, as in Chrome, and the
+// relay turns a private tab's request away (403) otherwise. While the
+// relay isn't listening (at launch, or if it can't), stores are pointed at
+// a port that refuses: a VPN's rules are never gone around.
 //
 // A PAC script is the extension's code, run for every connection, so it
 // runs outside Search, in a web page of its own that can load nothing
@@ -45,10 +51,20 @@ import Network
 enum ProxyRoute: Equatable {
     case direct
     case http(String, UInt16)
+    case https(String, UInt16)
     case socks5(String, UInt16)
 
+    /// An HTTP proxy's address, and whether it is reached over TLS.
+    var httpProxy: (host: String, port: UInt16, secure: Bool)? {
+        switch self {
+        case .http(let host, let port): return (host, port, false)
+        case .https(let host, let port): return (host, port, true)
+        default: return nil
+        }
+    }
+
     /// A PAC script's answer: "PROXY a:1; SOCKS5 b:2; DIRECT". Entries
-    /// Search can't follow (HTTPS, QUIC, SOCKS4 proxies) are left out, so the
+    /// Search can't follow (QUIC, SOCKS4 proxies) are left out, so the
     /// next one is tried as Chrome tries the next when one fails. An answer
     /// with nothing usable in it is no way out at all, not direct: a script
     /// that only names a proxy meant everything to go through one.
@@ -57,10 +73,11 @@ enum ProxyRoute: Equatable {
             let words = item.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
             guard let kind = words.first?.uppercased() else { return nil }
             if kind == "DIRECT" { return .direct }
-            guard words.count >= 2, let (host, port) = hostPort(words[1], defaultPort: kind.hasPrefix("SOCKS") ? 1080 : 80)
-            else { return nil }
+            let implied: UInt16 = kind.hasPrefix("SOCKS") ? 1080 : kind == "HTTPS" ? 443 : 80
+            guard words.count >= 2, let (host, port) = hostPort(words[1], defaultPort: implied) else { return nil }
             switch kind {
             case "PROXY", "HTTP": return .http(host, port)
+            case "HTTPS": return .https(host, port)
             case "SOCKS", "SOCKS5": return .socks5(host, port)
             default: return nil
             }
@@ -139,6 +156,7 @@ struct ExtensionProxyRules: @unchecked Sendable {
                 guard ProxyRoute.usable(host: host) else { return nil }
                 switch scheme {
                 case "http": return .http(host, UInt16(given ?? 80))
+                case "https": return .https(host, UInt16(given ?? 443))
                 case "socks5": return .socks5(host, UInt16(given ?? 1080))
                 default: return nil
                 }
@@ -303,7 +321,7 @@ struct ExtensionProxyRules: @unchecked Sendable {
 
 // MARK: - the relay
 
-/// A sign-in sent in a Proxy-Authorization header: WebKit's to the relay.
+/// A proxy's sign-in, as onAuthRequired answers one.
 struct ProxyCredentials: Equatable, Sendable {
     let username: String
     let password: String
@@ -311,6 +329,18 @@ struct ProxyCredentials: Equatable, Sendable {
     var header: String {
         "Proxy-Authorization: Basic " + Data("\(username):\(password)".utf8).base64EncodedString()
     }
+}
+
+/// What the relay asks when a proxy wants a sign-in.
+struct ProxyChallenge: Sendable {
+    let url: String
+    let method: String
+    let proxyHost: String
+    let proxyPort: UInt16
+    let realm: String
+    let scheme: String
+    /// From a private tab: only extensions let into them may hear of it.
+    var inPrivate = false
 }
 
 /// The proxy every store and session is pointed at while an extension holds
@@ -322,6 +352,7 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     private let lock = NSLock()
     private var listener: NWListener?
     private var current: ExtensionProxyRules?
+    private var credentials: [String: ProxyCredentials] = [:]
     private var live: [ObjectIdentifier: NWConnection] = [:]
     /// Connections that haven't signed in yet, oldest first, with when
     /// each came.
@@ -340,6 +371,8 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     var mostWaiting = 64
     var mostAtAll = 512
     var silentFor: TimeInterval = 1
+    /// Asked when a proxy answers 407; nil means no sign-in.
+    let authenticate: @Sendable (ProxyChallenge) async -> ProxyCredentials?
     /// What WebKit signs in to the relay with (see the top of this file):
     /// one secret for ordinary tabs, one for private tabs.
     static let username = "search"
@@ -354,9 +387,23 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         set { lock.withLock { lettingPrivate = newValue } }
     }
 
+    init(authenticate: @escaping @Sendable (ProxyChallenge) async -> ProxyCredentials? = { _ in nil }) {
+        self.authenticate = authenticate
+    }
+
+    /// Sign-ins are kept across a change of rules: they are kept by proxy,
+    /// and one a proxy turns down is forgotten and asked for again.
+    /// Tailchrome sets its rules again each time its state changes, and
+    /// its helper would otherwise be signed in to over and over.
     var rules: ExtensionProxyRules? {
         get { lock.withLock { current } }
         set { lock.withLock { current = newValue } }
+    }
+
+    /// When another extension takes over the proxy: what the last one
+    /// signed in to isn't the new one's to use.
+    func forgetSignIns() {
+        lock.withLock { credentials = [:] }
     }
 
     /// Which of Search's own sign-ins a request carries: false for an
@@ -456,6 +503,8 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         /// For a plain request: the head to send on, in origin form, without
         /// the Proxy- headers that were for this relay.
         let forward: Data?
+        /// Signed in with a private tab's secret.
+        var inPrivate = false
 
         static func read(_ data: Data) -> Head? {
             guard let text = String(data: data, encoding: .isoLatin1) else { return nil }
@@ -555,6 +604,7 @@ final class ExtensionProxyRelay: @unchecked Sendable {
                 return
             }
         }
+        head.inPrivate = inPrivate
         // No rules is no way out, not direct: the relay is only listened to
         // while an extension's proxy is followed.
         let routes = await rules?.routes(url: head.url, host: head.host) ?? []
@@ -568,8 +618,8 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         var refusal = "502 Bad Gateway"
         for route in routes {
             do {
-                if plain, case .http(let host, let port) = route {
-                    try await relayPlain(client, head: head, rest: rest, proxy: host, port: port)
+                if plain, let proxy = route.httpProxy {
+                    try await relayPlain(client, head: head, rest: rest, proxy: proxy)
                     return
                 }
                 upstream = try await open(route, to: head)
@@ -606,27 +656,43 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     /// which would come in origin form — comes on a new connection instead.
     /// Throws, so the next route is tried, only while nothing has been said
     /// to the client yet.
-    private func relayPlain(_ client: NWConnection, head: Head, rest: Data, proxy host: String, port: UInt16) async throws {
+    private func relayPlain(_ client: NWConnection, head: Head, rest: Data,
+                            proxy: (host: String, port: UInt16, secure: Bool)) async throws {
+        let (host, port) = (proxy.host, proxy.port)
+        let key = Self.signInKey(host, port, secure: proxy.secure, inPrivate: head.inPrivate)
         let endpoint = try Self.endpoint(host, port)
-        let connection = NWConnection(to: endpoint, using: .tcp)
+        let using = Self.parameters(secure: proxy.secure)
+        var connection = NWConnection(to: endpoint, using: using)
         do { try await connection.ready(on: queue) } catch { connection.cancel(); throw error }
         let (request, body) = (head.forward ?? Data(), rest)
-        guard let sent = Self.absolute(request, host: head.host, port: head.port) else {
-            connection.cancel()
-            await refuse(client, "400 Bad Request")
+        var asked = 0
+        while true {
+            guard let sent = Self.absolute(request, host: head.host, port: head.port, credentials: credential(key)) else {
+                connection.cancel()
+                await refuse(client, "400 Bad Request")
+                return
+            }
+            do {
+                try await connection.sendAll(sent + body)
+                let (answer, after) = try await connection.readHead()
+                // Asked again only for a request whose body is all here: one
+                // still arriving can't be sent twice.
+                if Self.status(answer) == 407, Self.whole(request, body),
+                   await signIn(after: answer, to: host, port, secure: proxy.secure, for: head, method: Self.method(request), asked: &asked) {
+                    connection.cancel()
+                    connection = NWConnection(to: endpoint, using: using)
+                    try await connection.ready(on: queue)
+                    continue
+                }
+                try await passAnswer(from: connection, to: client, read: (answer, after))
+            } catch {
+                connection.cancel(); drop(client)
+                return
+            }
+            hold(connection)
+            join(client, connection)
             return
         }
-        do {
-            try await connection.sendAll(sent + body)
-            // The proxy's answer is the answer, a 407 too: nobody is asked
-            // for a sign-in.
-            try await passAnswer(from: connection, to: client)
-        } catch {
-            connection.cancel(); drop(client)
-            return
-        }
-        hold(connection)
-        join(client, connection)
     }
 
     /// The answer to a plain request, passed on told to close. The request
@@ -636,8 +702,8 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     /// on to where the rules sent this one. Interim answers (100 Continue)
     /// go as they are, the final one closing; a 101 switches to a WebSocket
     /// and keeps its connection.
-    private func passAnswer(from upstream: NWConnection, to client: NWConnection) async throws {
-        var (answer, after) = try await upstream.readHead()
+    private func passAnswer(from upstream: NWConnection, to client: NWConnection, read: (Data, Data)? = nil) async throws {
+        var (answer, after) = if let read { read } else { try await upstream.readHead() }
         for _ in 0..<8 {
             let status = Self.status(answer)
             guard (100..<200).contains(status), status != 101 else { break }
@@ -671,10 +737,25 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         return (data.subdata(in: data.startIndex..<end.upperBound), data.subdata(in: end.upperBound..<data.endIndex))
     }
 
+    static func method(_ request: Data) -> String {
+        String(data: request.prefix(16), encoding: .isoLatin1)?.split(separator: " ").first.map(String.init) ?? "GET"
+    }
+
+    /// Whether a request's body has all arrived: none, or Content-Length of
+    /// it here. A chunked one is never whole in advance.
+    static func whole(_ request: Data, _ body: Data) -> Bool {
+        let text = String(data: request, encoding: .isoLatin1)?.lowercased() ?? ""
+        if text.contains("transfer-encoding:") { return false }
+        for line in text.components(separatedBy: "\r\n") where line.hasPrefix("content-length:") {
+            return Int(line.dropFirst("content-length:".count).trimmingCharacters(in: .whitespaces)) ?? 0 <= body.count
+        }
+        return true
+    }
+
     /// An origin-form request head made absolute for a proxy: its full
-    /// address on the first line, and "Connection: close" unless it asks
-    /// for an upgrade (a WebSocket).
-    static func absolute(_ request: Data, host: String, port: UInt16) -> Data? {
+    /// address on the first line, the sign-in if there is one, and
+    /// "Connection: close" unless it asks for an upgrade (a WebSocket).
+    static func absolute(_ request: Data, host: String, port: UInt16, credentials: ProxyCredentials? = nil) -> Data? {
         guard let text = String(data: request, encoding: .isoLatin1) else { return nil }
         var lines = text.components(separatedBy: "\r\n")
         while lines.last == "" { lines.removeLast() }
@@ -698,11 +779,48 @@ final class ExtensionProxyRelay: @unchecked Sendable {
             out.append(line)
         }
         if !upgrade { out.append("Connection: close") }
+        if let credentials { out.append(credentials.header) }
         return (out.joined(separator: "\r\n") + "\r\n\r\n").data(using: .isoLatin1)
     }
 
-    /// A proxy's answer the client should see instead of a 502: a proxy
-    /// that wants a sign-in is a 407.
+    /// Where a sign-in to a proxy is kept: a private tab's apart from an
+    /// ordinary one's, as Chrome keeps an incognito profile's, so one given
+    /// in a private tab is never sent for an ordinary tab, or the other way.
+    /// One given over TLS is kept apart too, never sent in the clear.
+    static func signInKey(_ host: String, _ port: UInt16, secure: Bool = false, inPrivate: Bool) -> String {
+        (inPrivate ? "private " : "") + (secure ? "https://" : "") + "\(host.lowercased()):\(port)"
+    }
+
+    private func credential(_ key: String) -> ProxyCredentials? {
+        lock.withLock { credentials[key] }
+    }
+
+    private func keep(_ given: ProxyCredentials?, for key: String) {
+        lock.withLock { credentials[key] = given }
+    }
+
+    /// After a proxy's 407: the sign-in it turned down is forgotten, and the
+    /// listeners asked for one, twice per request at most, as Chrome stops
+    /// asking after the same request fails again. True when one was given.
+    private func signIn(after answer: Data, to host: String, _ port: UInt16, secure: Bool, for head: Head,
+                        method: String, asked: inout Int) async -> Bool {
+        let key = Self.signInKey(host, port, secure: secure, inPrivate: head.inPrivate)
+        keep(nil, for: key)
+        guard asked < 2 else { return false }
+        let (scheme, realm) = Self.challenge(answer)
+        // Only Basic is sent: a password asked for by Digest or NTLM would
+        // otherwise go in the clear to where it was never to be sent so.
+        guard scheme == "basic" else { return false }
+        let challenge = ProxyChallenge(url: head.url, method: method, proxyHost: host, proxyPort: port, realm: realm,
+                                       scheme: scheme, inPrivate: head.inPrivate)
+        guard let given = await authenticate(challenge) else { return false }
+        asked += 1
+        keep(given, for: key)
+        return true
+    }
+
+    /// A proxy's answer the client should see instead of a 502: a sign-in
+    /// nobody could give is a 407.
     struct Refusal: Error { let status: String }
 
     private func open(_ route: ProxyRoute, to head: Head) async throws -> NWConnection {
@@ -721,24 +839,32 @@ final class ExtensionProxyRelay: @unchecked Sendable {
                 connection.cancel()
                 throw error
             }
-        case .http(let host, let port):
+        case .http, .https:
+            guard let (host, port, secure) = route.httpProxy else { throw Refusal(status: "502 Bad Gateway") }
+            let key = Self.signInKey(host, port, secure: secure, inPrivate: head.inPrivate)
+            var asked = 0
             let target = ProxyRoute.authority(head.host, head.port)
-            let connection = NWConnection(to: try Self.endpoint(host, port), using: .tcp)
-            do {
-                try await connection.ready(on: queue)
-                var answer = Data()
-                try await answered(connection) {
-                    try await connection.sendAll(Data("CONNECT \(target) HTTP/1.1\r\nHost: \(target)\r\n\r\n".utf8))
-                    (answer, _) = try await connection.readHead()
+            while true {
+                let connection = NWConnection(to: try Self.endpoint(host, port), using: Self.parameters(secure: secure))
+                do {
+                    try await connection.ready(on: queue)
+                    let authorization = credential(key).map { $0.header + "\r\n" } ?? ""
+                    var answer = Data()
+                    try await answered(connection) {
+                        try await connection.sendAll(Data("CONNECT \(target) HTTP/1.1\r\nHost: \(target)\r\n\(authorization)\r\n".utf8))
+                        (answer, _) = try await connection.readHead()
+                    }
+                    let status = Self.status(answer)
+                    if (200..<300).contains(status) { return connection }
+                    connection.cancel()
+                    guard status == 407 else { throw Refusal(status: "502 Bad Gateway") }
+                    guard await signIn(after: answer, to: host, port, secure: secure, for: head, method: "GET", asked: &asked) else {
+                        throw Refusal(status: "407 Proxy Authentication Required")
+                    }
+                } catch {
+                    connection.cancel()
+                    throw error
                 }
-                let status = Self.status(answer)
-                if (200..<300).contains(status) { return connection }
-                connection.cancel()
-                // Nobody is asked for a sign-in: the proxy's 407 is passed on.
-                throw Refusal(status: status == 407 ? "407 Proxy Authentication Required" : "502 Bad Gateway")
-            } catch {
-                connection.cancel()
-                throw error
             }
         }
     }
@@ -757,6 +883,13 @@ final class ExtensionProxyRelay: @unchecked Sendable {
 
     /// Where a connection goes. Port 0, which Network reads as any port,
     /// is refused, never swapped for another.
+    /// TCP, or TLS for an HTTPS proxy: the system's own check of its
+    /// certificate for the name it was reached by, never skipped, so a
+    /// sign-in goes only to the proxy the extension named.
+    static func parameters(secure: Bool) -> NWParameters {
+        secure ? NWParameters(tls: NWProtocolTLS.Options()) : .tcp
+    }
+
     static func endpoint(_ host: String, _ port: UInt16) throws -> NWEndpoint {
         guard port > 0, let port = NWEndpoint.Port(rawValue: port) else { throw Refusal(status: "502 Bad Gateway") }
         return .hostPort(host: .init(host), port: port)
@@ -766,6 +899,23 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         let line = String(data: head.prefix(64), encoding: .isoLatin1)?.split(separator: "\r\n").first ?? ""
         let parts = line.split(separator: " ")
         return parts.count >= 2 ? Int(parts[1]) ?? 0 : 0
+    }
+
+    /// The scheme and realm of a Proxy-Authenticate header, Basic's if the
+    /// proxy offers it among others.
+    static func challenge(_ head: Data) -> (String, String) {
+        let text = String(data: head, encoding: .isoLatin1) ?? ""
+        var offered: [(String, String)] = []
+        for line in text.components(separatedBy: "\r\n") where line.lowercased().hasPrefix("proxy-authenticate:") {
+            let value = line.dropFirst("proxy-authenticate:".count).trimmingCharacters(in: .whitespaces)
+            let scheme = String(value.prefix(while: { $0 != " " })).lowercased()
+            var realm = ""
+            if let found = value.range(of: #"realm="([^"]*)""#, options: [.regularExpression, .caseInsensitive]) {
+                realm = String(value[found].dropFirst(7).dropLast())
+            }
+            offered.append((scheme.isEmpty ? "basic" : scheme, realm))
+        }
+        return offered.first { $0.0 == "basic" } ?? offered.first ?? ("basic", "")
     }
 
     /// RFC 1928, no sign-in, the name sent as it is so the proxy resolves it.
