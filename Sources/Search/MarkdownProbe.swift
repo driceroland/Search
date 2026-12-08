@@ -20,7 +20,23 @@ enum MarkdownProbe {
         }
         let doc = tab.markdown
         let editor = visible(NSTextView.self, in: root).first { $0.accessibilityLabel() == "Markdown source" }
+        let page = visible(WKWebView.self, in: root).first {
+            !$0.bounds.isEmpty && !root.bounds.intersection($0.convert($0.bounds, to: root)).isEmpty &&
+            (doc == nil ? $0 === tab.built : $0.navigationDelegate is LocalMarkdownPreview.Coordinator)
+        }
+        func paneFrame(_ view: NSView?) -> [CGFloat]? {
+            guard let view else { return nil }
+            let rect = view.convert(view.bounds, to: root)
+            return [rect.minX, rect.width]
+        }
         switch request["action"] as? String {
+        case "file-menu":
+            guard let menu = NSApp.mainMenu?.item(withTitle: "File")?.submenu else {
+                answer(["error": "no File menu"]); return
+            }
+            menu.delegate?.menuNeedsUpdate?(menu)
+            let item = menu.item(withTitle: "Save As…")
+            answer(["available": item?.isEnabled == true && item?.isHidden == false])
         case "state":
             var state: [String: Any] = [
                 "world": Store.world ?? "", "home": Store.folder.path,
@@ -35,6 +51,8 @@ enum MarkdownProbe {
                 state["editing"] = doc.isEditing
                 state["fullWidth"] = doc.fullWidth
                 state["editor"] = editor?.string
+                state["sourceFrame"] = paneFrame(editor?.enclosingScrollView)
+                state["previewFrame"] = paneFrame(page)
                 state["focusedEditor"] = editor != nil && window.firstResponder === editor
                 state["responder"] = window.firstResponder.map { String(describing: type(of: $0)) } ?? ""
                 state["fieldShowing"] = browser.fieldShowing
@@ -44,11 +62,7 @@ enum MarkdownProbe {
         case "page":
             // The preview is a different WKWebView from the ordinary tab's.
             // Ask the view actually mounted in the browser's content area.
-            let pages = visible(WKWebView.self, in: root).filter {
-                !$0.bounds.isEmpty && !root.bounds.intersection($0.convert($0.bounds, to: root)).isEmpty &&
-                (doc == nil ? $0 === tab.built : $0.navigationDelegate is LocalMarkdownPreview.Coordinator)
-            }
-            guard let page = pages.max(by: { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }) else {
+            guard let page else {
                 answer(["error": "no mounted web view"]); return
             }
             page.evaluateJavaScript("""
@@ -79,9 +93,25 @@ enum MarkdownProbe {
                         return
                     }
                 }
-                answer(["pressed": pressMode(label, in: root), "control": "accessibility"])
+                let pressed = press(kAXRadioButtonRole, named: label, in: window)
+                answer(["pressed": pressed, "control": "accessibility"])
                 return
-            case "width": doc.fullWidth = request["full"] as? Bool == true
+            case "width":
+                answer(["pressed": press(kAXCheckBoxRole, named: "Full Width", in: window)]); return
+            case "toolbar-save":
+                answer(["pressed": press(kAXButtonRole, named: "Save", in: window)]); return
+            case "divider":
+                var ancestor = editor?.superview
+                while let view = ancestor {
+                    if let split = view as? NSSplitView, split.isVertical, split.arrangedSubviews.count == 2,
+                       let editor, editor.isDescendant(of: split.arrangedSubviews[0]),
+                       let page, page.isDescendant(of: split.arrangedSubviews[1]) {
+                        split.setPosition(split.arrangedSubviews[0].frame.maxX + 130, ofDividerAt: 0)
+                        answer(["moved": true, "control": "NSSplitView"]); return
+                    }
+                    ancestor = view.superview
+                }
+                answer(["moved": false]); return
             case "focus":
                 guard let editor else { answer(["error": "no mounted source editor"]); return }
                 answer(["focused": window.makeFirstResponder(editor)]); return
@@ -94,37 +124,62 @@ enum MarkdownProbe {
                     editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
                     editor.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
                     editor.breakUndoCoalescing()
-                } else if request["action"] as? String == "undo", editor.undoManager?.canUndo == true {
-                    editor.undoManager?.undo()
-                } else if request["action"] as? String == "redo", editor.undoManager?.canRedo == true {
-                    editor.undoManager?.redo()
                 } else {
-                    answer(["error": "edit action unavailable"]); return
+                    let redo = request["action"] as? String == "redo"
+                    let flags: NSEvent.ModifierFlags = redo ? [.command, .shift] : .command
+                    guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                       context: nil, characters: redo ? "Z" : "z", charactersIgnoringModifiers: "z",
+                                                       isARepeat: false, keyCode: 6),
+                          ContentView.keyHooks[ObjectIdentifier(browser)]?(event) != nil,
+                          window.firstResponder?.tryToPerform(Selector(redo ? "redo:" : "undo:"), with: nil) == true else {
+                        answer(["error": "edit action did not reach the source responder"]); return
+                    }
                 }
             case "save", "cancel", "cancel-close", "cancel-reload":
                 answer(shortcut(request["action"] as? String ?? "", in: browser, window: window))
                 return
+            case "menu-cancel":
+                guard let menu = NSApp.mainMenu?.item(withTitle: "File")?.submenu else {
+                    answer(["error": "no File menu"]); return
+                }
+                menu.delegate?.menuNeedsUpdate?(menu)
+                guard let item = menu.item(withTitle: "Save As…"), !item.isHidden, item.isEnabled else {
+                    answer(["error": "no enabled File > Save As… in \(menu.items.map(\.title))"]); return
+                }
+                var result = cancelling(NSSavePanel(), selector: #selector(NSSavePanel.runModal)) {
+                    menu.performActionForItem(at: menu.index(of: item))
+                    return true
+                }
+                result["key"] = item.keyEquivalent.lowercased()
+                result["commandShift"] = item.keyEquivalentModifierMask == [.command, .shift] ||
+                    (item.keyEquivalent == "S" && item.keyEquivalentModifierMask == .command)
+                answer(result); return
             default: answer(["error": "unknown local-markdown action"]); return
             }
             answer(["ok": true])
         }
     }
 
-    /// Some macOS versions draw the segments in SwiftUI. Press only a child
-    /// of the control offering both modes; everything is local to this view.
-    private static func pressMode(_ label: String, in root: NSView) -> Bool {
-        var seen = Set<ObjectIdentifier>()
-        func press(in node: NSAccessibilityProtocol) -> Bool {
-            guard !(node is WKWebView), !(node is NSTextView),
-                  seen.insert(ObjectIdentifier(node)).inserted else { return false }
-            let children = (node.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityProtocol }
-            let labels = children.map { $0.accessibilityLabel() ?? $0.accessibilityTitle() ?? "" }
-            if labels.contains("Preview"), labels.contains("Edit"), let index = labels.firstIndex(of: label) {
-                return children[index].accessibilityPerformPress()
-            }
-            return children.contains(where: press)
+    /// SwiftUI draws some controls itself. Query only this process's own AX
+    /// window, where even a hidden SwiftUI checkbox has a role and press action.
+    private static func press(_ role: String, named label: String, in window: NSWindow) -> Bool {
+        func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success ? value : nil
         }
-        return press(in: root)
+        func find(_ element: AXUIElement) -> Bool {
+            let actualRole = attribute(element, kAXRoleAttribute) as? String
+            if actualRole == role, [kAXTitleAttribute, kAXDescriptionAttribute].contains(where: { attribute(element, $0) as? String == label }) {
+                return AXUIElementPerformAction(element, kAXPressAction as CFString) == .success
+            }
+            guard actualRole != "AXWebArea" else { return false }
+            return (attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []).contains(where: find)
+        }
+        let app = AXUIElementCreateApplication(getpid())
+        guard let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement],
+              let target = windows.first(where: { attribute($0, kAXTitleAttribute) as? String == window.title }) else { return false }
+        return find(target)
     }
 
     /// The same hook as Bench keyeq, without transferring focus to a web page.
@@ -144,8 +199,7 @@ enum MarkdownProbe {
         return cancelling(NSAlert(), selector: #selector(NSAlert.runModal)) { take(event) == nil }
     }
 
-    /// Count and identify the actual dialog, then supply Cancel before it
-    /// orders a window in. Restore its implementation before the reply.
+    /// Supply Cancel before the dialog orders a window in.
     private static func cancelling(_ exemplar: NSObject, selector: Selector, perform: () -> Bool) -> [String: Any] {
         guard let panelClass = object_getClass(exemplar),
               let method = class_getInstanceMethod(panelClass, selector) else { return ["error": "no modal dialog"] }

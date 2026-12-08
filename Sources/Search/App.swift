@@ -33,6 +33,17 @@ struct SearchApp: App {
     /// What the menus act on: the window in front's browser.
     private var browser: Browser { front.browser ?? SceneSlot.shared.browser }
 
+    private var markdownTab: Tab? {
+        guard !browser.peekInFront, let tab = browser.active, tab.markdown != nil else { return nil }
+        return tab
+    }
+
+    private func sidebarShortcut(_ id: String) -> String? {
+        guard markdownTab != nil, let combo = shortcuts.key(for: id),
+              combo == KeyCombo("s") || combo == KeyCombo("s", shift: true) else { return id }
+        return nil
+    }
+
     /// A page open on another device, as History's menu lists it.
     @ViewBuilder
     private func elsewhere(_ page: DeviceTabs.Page) -> some View {
@@ -143,7 +154,7 @@ struct SearchApp: App {
                 StopAgentMenuItem()
             }
             CommandGroup(replacing: .printItem) {
-                if let tab = browser.active, tab.markdown != nil {
+                if let tab = markdownTab {
                     Button("Save") { tab.saveMarkdown() }
                         .keyboardShortcut("s")
                     Button("Save As…") { tab.saveMarkdown(as: true) }
@@ -210,18 +221,18 @@ struct SearchApp: App {
                 }
             }
             CommandGroup(replacing: .toolbar) {
-                if let document = browser.active?.markdown {
+                if let document = markdownTab?.markdown {
                     MarkdownEditMenu(document: document)
                 }
                 Toggle("Show Tabs in Sidebar", isOn: Binding(
                     get: { browser.prefs.sidebar },
                     set: { _ in browser.toggleSidebar() }
                 ))
-                .shortcut(browser.active?.markdown == nil ? "view.sidebar" : nil)
+                .shortcut(sidebarShortcut("view.sidebar"))
                 // Folded away, not moved (see Fold.swift) — the column, or the
                 // strip across the top.
                 Button(browser.foldTitle) { browser.toggleFold() }
-                    .shortcut(browser.active?.markdown == nil ? "view.fold" : nil)
+                    .shortcut(sidebarShortcut("view.fold"))
                 Picker("Tabs Wear", selection: Binding(
                     get: { browser.prefs.glyph },
                     set: { browser.prefs.glyph = $0 }

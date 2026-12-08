@@ -152,7 +152,7 @@ print(String(decoding: try JSONEncoder().encode(readings), as: UTF8.self))
 
 
 def run(enabled):
-    sv.setup(**{"markdown.local": enabled})
+    sv.setup(**{"markdown.local": enabled, "links.little.tabs": enabled})
     fixtures = Path(sv.SUPPORT, "markdown-fixtures")
     fixtures.mkdir(parents=True)
     md = fixtures / "survey.md"
@@ -177,18 +177,20 @@ def run(enabled):
 
     check("opened exact file in clean preview", state.get("url") == str(md) and state.get("dirty") is False
           and state.get("editing") is False and state.get("text") == SOURCE)
-    for look, width, full in [("light", 1180, False), ("dark", 1180, True),
-                              ("dark", 700, False), ("light", 700, True)]:
+    check("preview starts at reading width", not state["fullWidth"])
+    check("clean Markdown Preview offers File > Save As…", probe("file-menu")["available"])
+    for look, width, full in [("dark", 1180, True), ("light", 1180, False),
+                              ("dark", 700, True), ("light", 700, False)]:
         appearance(look, width)
-        probe("width", full=full)
+        check(f"{width}: Full Width checkbox pressed", probe("width")["pressed"])
         page = mounted("page", lambda r: r.get("heading") == TITLE and r.get("dark") == (look == "dark")
                        and r.get("fullWidth") == full)
         check(f"{look} {width}: rendered Markdown", page.get("heading") == TITLE and page.get("table") == 4
               and page.get("dark") == (look == "dark") and page.get("fullWidth") == full, page=page)
-        if width == 1180 and not full:
-            column = page["width"]
         if width == 1180 and full:
-            check("full width expands the rendered column", page["width"] > column + 30, normal=column, full=page["width"])
+            full_column = page["width"]
+        if width == 1180 and not full:
+            check("full width expands the rendered column", full_column > page["width"] + 30, normal=page["width"], full=full_column)
         screenshot(f"preview-{look}-{width}")
 
     edit_mode(True)
@@ -201,6 +203,22 @@ def run(enabled):
     state = probe("state")
     check("native edit changes buffer only", state.get("editor") == SOURCE + ADDITION and state["dirty"]
           and md.read_bytes() == original)
+    check("narrow Edit mounts only the source", state.get("sourceFrame") and "previewFrame" not in state)
+    screenshot("source-light-700")
+    appearance("dark", 1180)
+    page = mounted("page", lambda r: "Evening sample" in r.get("text", ""))
+    check("wide Edit mounts the live draft preview", "Evening sample" in page.get("text", ""))
+    before = probe("state")
+    divider = probe("divider")
+    after = mounted("state", lambda r: r.get("sourceFrame", [0, 0])[1] > before["sourceFrame"][1] + 50)
+    check("native divider resizes the mounted source and preview", divider["moved"]
+          and after["sourceFrame"][1] > before["sourceFrame"][1] + 50
+          and after["previewFrame"][0] > before["previewFrame"][0] + 50
+          and after["previewFrame"][1] < before["previewFrame"][1] - 50,
+          sourceBefore=before["sourceFrame"], sourceAfter=after["sourceFrame"],
+          previewBefore=before["previewFrame"], previewAfter=after["previewFrame"], divider=divider)
+    check("divider preserves draft and editor focus", after["focusedEditor"] and after["dirty"]
+          and after["text"] == after["editor"] == SOURCE + ADDITION and md.read_bytes() == original)
     probe("undo")
     state = mounted("state", lambda r: r.get("editor") == SOURCE and r["text"] == SOURCE)
     check("undo returns source to opened text", state.get("editor") == SOURCE and state["text"] == SOURCE,
@@ -208,19 +226,23 @@ def run(enabled):
     probe("redo")
     state = probe("state")
     check("redo restores the edit", state.get("editor") == SOURCE + ADDITION and state["dirty"])
-    screenshot("source-light-700")
-    appearance("dark", 1180)
+    mounted("page", lambda r: "Evening sample" in r.get("text", ""))
     screenshot("source-dark-1180")
 
+    original_id = state["tabID"]
     other = opened(txt)
     raw = mounted("page", lambda r: "# " + TITLE in r.get("text", ""))
     state = probe("state")
     check(".txt stays raw with Markdown enabled", at_file(state, txt) and not state["document"]
           and not raw.get("heading") and "# " + TITLE in raw.get("text", ""), page=raw)
-    bench("select", id=tab)
+    check("ordinary text tab has no Markdown Save As… command", not probe("file-menu")["available"])
+    prior_tabs = bench("windows")["windows"][0]["ids"]
+    delivered = bench("windows", action="link", url=md.as_uri())["windows"]
     state = mounted("state", lambda r: r.get("editor") == SOURCE + ADDITION)
-    check("tab switch preserves source and edit mode", other != tab and state.get("editor") == SOURCE + ADDITION
-          and state["dirty"] and state["editing"])
+    check("external delivery reuses the original dirty tab and editor", other != tab and state.get("tabID") == original_id
+          and state.get("editor") == state.get("text") == SOURCE + ADDITION and state["dirty"] and state["editing"]
+          and len(delivered) == 1 and set(delivered[0]["ids"]) == set(prior_tabs),
+          before=prior_tabs, after=[w["ids"] for w in delivered], active=state.get("tabID"))
     edit_mode(False)
     page = mounted("page", lambda r: "Evening sample" in r.get("text", ""))
     check("Preview renders unsaved changes", "Evening sample" in page.get("text", "") and md.read_bytes() == original)
@@ -242,24 +264,33 @@ def run(enabled):
               routing=reply, sameTab=after.get("tabID") == state["tabID"], sameEditorText=after.get("editor") == SOURCE + ADDITION,
               focusBefore=state["focusedEditor"], focusAfter=after.get("focusedEditor"), dirty=after.get("dirty"))
     before = sorted(p.name for p in fixtures.iterdir())
-    reply = probe("cancel")
-    state = probe("state")
-    check("⇧⌘S: Save As Cancel leaves document and files alone", reply["handled"] and reply["dialogs"] == ["Save Markdown As"]
-          and state["dirty"] and state.get("editor") == SOURCE + ADDITION and state["url"] == str(md)
-          and md.read_bytes() == original and sorted(p.name for p in fixtures.iterdir()) == before, picker=reply)
+    for action, name in [("cancel", "⇧⌘S"), ("menu-cancel", "File > Save As…")]:
+        reply = probe(action)
+        state = probe("state")
+        if action == "menu-cancel":
+            check("File > Save As… advertises ⇧⌘S", reply["key"] == "s" and reply["commandShift"], menu=reply)
+        check(f"{name}: Cancel keeps draft, tab and files", reply["handled"] and reply["dialogs"] == ["Save Markdown As"]
+              and state["tabID"] == original_id and state["dirty"] and state.get("editor") == SOURCE + ADDITION and state["url"] == str(md)
+              and md.read_bytes() == original and sorted(p.name for p in fixtures.iterdir()) == before, picker=reply)
     reply = probe("save")
     actual = md.read_bytes()
     check("⌘S writes exact UTF-8 bytes and clears dirty", reply["handled"] and not reply["dialogs"]
           and not probe("state")["dirty"] and actual == changed,
           expectedSHA256=hashlib.sha256(changed).hexdigest(), actualSHA256=hashlib.sha256(actual).hexdigest())
+    probe("append", text="Toolbar save.\n")
+    edit_mode(False)
+    reply = probe("toolbar-save")
+    saved = changed + b"Toolbar save.\n"
+    state = mounted("state", lambda r: not r["dirty"])
+    check("Preview toolbar Save writes the dirty draft", reply["pressed"] and not state["dirty"] and md.read_bytes() == saved)
     # Leave a failed save in the probe: closing a dirty document could prompt.
     if probe("state")["dirty"]:
         return
     bench("split", action="close", id=tab)
     new_tab = opened(md)
-    state = mounted("state", lambda r: r.get("text") == SOURCE + ADDITION)
+    state = mounted("state", lambda r: r.get("text", "").encode() == saved)
     check("freshly reopened tab reads saved bytes", new_tab != tab and state.get("url") == str(md)
-          and not state.get("dirty") and state.get("text", "").encode() == changed)
+          and not state.get("dirty") and state.get("text", "").encode() == saved)
     check("the .txt fixture was never changed", txt.read_bytes() == original)
 
 
