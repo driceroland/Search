@@ -3169,7 +3169,7 @@ final class Browser: NSObject, ObservableObject {
         if case .command(let command) = offer.kind {
             command.run(on: self)
         } else if let open = offer.tab, let other = tabs.first(where: { $0.id == open }) {
-            select(other)
+            select(other, taking: true)
         } else {
             tab.go(to: offer.url)
         }
@@ -5622,14 +5622,14 @@ final class Browser: NSObject, ObservableObject {
     /// the bench's) is chosen as a plain click chooses it.
     func optionClick(_ tab: Tab) {
         clearTabSelection()
-        guard prefs.splitView, let current = active, tabs.contains(where: { $0.id == tab.id }) else { return select(tab) }
+        guard prefs.splitView, let current = active, tabs.contains(where: { $0.id == tab.id }) else { return select(tab, taking: true) }
         if let pair = activeSplit, pair.contains(tab.id) {
             let other = pair.partner(of: tab.id).flatMap { id in tabs.first { $0.id == id } }
             leaveSplit(tab)
             if let other { select(other) }
             return
         }
-        guard tab.id == current.id || canJoin(tab, beside: current) else { return select(tab) }
+        guard tab.id == current.id || canJoin(tab, beside: current) else { return select(tab, taking: true) }
         openInSplit(tab)
     }
 
@@ -6264,15 +6264,20 @@ final class Browser: NSObject, ObservableObject {
         if activeID == tab.id { activeID = page.id; editing = false }
     }
 
-    func select(_ tab: Tab, floatPrevious: Bool = true, unfoldGroup: Bool = true) {
-        // Its page awake in another window, with Move the page to the window
-        // you're using on: that page comes here, and is the one picked.
-        if let live = takeLivePage(for: tab) {
+    func select(_ tab: Tab, floatPrevious: Bool = true, unfoldGroup: Bool = true, taking: Bool = false) {
+        // Picked, `taking`, its page awake in another window, with Move the
+        // page to the window you're using on: that page comes here, and is
+        // the one picked. Only a pick (its row, the keys, Bring here, Move to
+        // Window), not a tab landed on: the neighbour of one closed, one
+        // restored, another window's row changing. Two windows landing on
+        // the same tab would take its page from each other, and a page
+        // would go to a window you aren't using.
+        if taking, let live = takeLivePage(for: tab) {
             return select(live, floatPrevious: floatPrevious, unfoldGroup: unfoldGroup)
         }
         // Picked again here, its page gone to another window that has let
         // it sleep since: woken here, as any sleeping tab picked is.
-        if tab.away, tab.id == activeID {
+        if taking, tab.away, tab.id == activeID {
             catchUp(tab)
             if !tab.wake() { tab.revive() }
             return
@@ -6313,21 +6318,24 @@ final class Browser: NSObject, ObservableObject {
         if floating == tab.id { land() }
         if pictured == tab.id { unpicture(tab) }
         if floatPrevious { leaving() }
+        // Landed on, not picked, its page awake in another window: it stays
+        // there, and this tab says so (Twins.showsAway).
+        let away = !taking && showsAway(tab)
         // Asleep here and read in another window since: it wakes where that
         // window is (see Twins.swift).
-        catchUp(tab)
+        if !away { catchUp(tab) }
         activeID = tab.id
         tab.touch()
         // A tab brought back from last time, or waking from ⌘W while pinned,
         // opens the moment you look at it — and only if there was nothing to
         // wake is this the other case, one whose page quietly died while you
         // were elsewhere, which revive() checks for on its own.
-        if !tab.wake() { tab.revive() }
+        if !away, !tab.wake() { tab.revive() }
         // Show the page now rather than after SwiftUI's update (see PaneStage.show(now:)).
         if activeSplit == nil, let window { PaneStage.stages.object(forKey: window)?.show(now: tab) }
         if let pair = activeSplit {
             for other in tabs where pair.contains(other.id) && other.id != tab.id {
-                if !other.isBlank, !other.wake() { other.revive() }
+                if !other.isBlank, !showsAway(other), !other.wake() { other.revive() }
             }
         }
         rememberSession()
@@ -7735,6 +7743,11 @@ final class Browser: NSObject, ObservableObject {
         guard let index = tabs.firstIndex(where: { $0.id == outgoing.id }) else { return }
         if peekFrom == outgoing.id { closePeek() }
         if let web = outgoing.built { cancelDisplay(for: web) }
+        // A question up over it here is answered no, as when it leaves a
+        // pair (letGoOfTwin). One still held goes with the page
+        // (handOverQuestions).
+        dropQuestions(for: outgoing.id)
+        dropCertificateAsks(for: outgoing.id)
         if floating == outgoing.id { land() }
         if pictured == outgoing.id { pictured = nil }
         if editingTab == outgoing.id { cancelTabEdit() }
@@ -8170,7 +8183,7 @@ final class Browser: NSObject, ObservableObject {
               let here = tabs.firstIndex(where: { $0.id == anchor }) else { return }
         for n in 1..<tabs.count {
             let next = tabs[((here + direction * n) % tabs.count + tabs.count) % tabs.count]
-            if shown.contains(next.id) { select(entry(next)); return }
+            if shown.contains(next.id) { select(entry(next), taking: true); return }
         }
     }
 
@@ -8190,13 +8203,13 @@ final class Browser: NSObject, ObservableObject {
         guard targets.indices.contains(index) else { return }
         let tab = entry(targets[index].tab)
         if prefs.pinNumberGoesBack, tab.pin != nil, activeID == tab.id, let back = tabBefore(tab) {
-            select(back)
+            select(back, taking: true)
             return
         }
         // The number of the tab you're on, its video full screen elsewhere:
         // the video front, as a click on its row (FullScreenReturn.swift).
         if tab.id == activeID, FullScreenReturn.front(tab) { return }
-        select(tab, unfoldGroup: false)
+        select(tab, unfoldGroup: false, taking: true)
     }
 
     /// The tab last left that is still in the row, other than `tab`.
@@ -8225,7 +8238,7 @@ final class Browser: NSObject, ObservableObject {
     func jumpTab(back: Bool) {
         let row = Dictionary(tabs.filter(standsInRow).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         guard let id = tabJumps.step(back: back, usable: { row[$0] != nil }), let tab = row[id] else { return }
-        select(entry(tab))
+        select(entry(tab), taking: true)
     }
 
     /// The row's tabs the switcher offers: not a pin put down, nor a grouped
@@ -8292,7 +8305,7 @@ final class Browser: NSObject, ObservableObject {
     /// in front. A test run goes to the tab and puts nothing on a screen.
     func bringForward(_ id: Tab.ID) {
         guard let tab = tabs.first(where: { $0.id == id }) else { return }
-        select(entry(tab))
+        select(entry(tab), taking: true)
         guard !Store.testing, let window else { return }
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
@@ -8312,7 +8325,7 @@ final class Browser: NSObject, ObservableObject {
     func commitTabSwitch(picking id: Tab.ID? = nil) {
         guard let target = tabSwitcher.finish(picking: id) else { return }
         if let tab = tabs.first(where: { $0.id == target }) {
-            select(entry(tab))
+            select(entry(tab), taking: true)
         } else {
             // A moon: its small window comes forward, and the row stays as
             // it was. Open in Search is still what moves it in.
@@ -8555,7 +8568,7 @@ final class Browser: NSObject, ObservableObject {
         if !behind, let pin = pinned(at: url) {
             editing = false
             typed = ""
-            select(entry(pin))
+            select(entry(pin), taking: true)
         } else if launching {
             open(url, foreground: !behind, from: active, mayWait: behind, loose: true)
         } else {
@@ -9444,7 +9457,7 @@ final class Browser: NSObject, ObservableObject {
             switchSpace(to: space)
         }
         guard tabs.contains(where: { $0 === tab }) else { return }
-        select(tab, floatPrevious: false)
+        select(tab, floatPrevious: false, taking: true)
         Browsers.show(self)
         guard !Store.testing else { return }
         NSApp.activate(ignoringOtherApps: true)
@@ -10371,7 +10384,7 @@ final class Browser: NSObject, ObservableObject {
                tab.shy == blank.shy, split(for: tab)?.contains(blank.id) != true {
                 fill(blank, with: tab)
             } else {
-                select(tab)
+                select(tab, taking: true)
             }
         } else if launching || aside {
             open(offer.url, foreground: true, from: active, loose: true)
@@ -10536,7 +10549,7 @@ final class Browser: NSObject, ObservableObject {
                 fill(blank, with: tab)
                 return
             }
-            select(tab)
+            select(tab, taking: true)
             editing = false
             typed = ""
             return

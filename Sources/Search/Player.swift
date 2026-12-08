@@ -113,7 +113,7 @@ extension Browser {
             switchSpace(to: space)
         }
         guard let tab = tabs.first(where: { $0.id == tab.id }) else { return }
-        select(tab)
+        select(tab, taking: true)
     }
 
     /// A tab's sound started or stopped, or the player paused it or let it

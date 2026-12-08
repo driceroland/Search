@@ -2390,11 +2390,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// and build the view again with the destination's store.
     func rehome(in space: UUID) {
         guard !shy, !bench, store !== Spaces.store(for: space) else { return }
+        // Pictures of the page under the sign-ins it leaves, and a word that
+        // its page is in another window (Twins.takeLivePage): neither is so
+        // here, whether it had a view or was asleep.
+        picture = nil
+        cover = nil
+        away = false
         if let built {
             memory = built.isLoading ? nil : built.interactionState
             pending = address ?? built.url
-            picture = nil
-            cover = nil
             discard()
         }
         configuration = Web.configuration(space: space)

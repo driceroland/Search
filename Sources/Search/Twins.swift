@@ -461,12 +461,7 @@ extension Browser {
     /// so neither row changes, only which window has the page. Nil when
     /// there is no page to take.
     func takeLivePage(for tab: Tab) -> Tab? {
-        guard mirrors, prefs.movesLivePages, twinsJoined, tab.built == nil, let id = tab.twinID,
-              tabs.contains(where: { $0.id == tab.id }),
-              let found = twins(of: id).first(where: { pair in
-                  pair.tab.built != nil && pair.browser.tabs.contains { $0.id == pair.tab.id }
-              })
-        else { return nil }
+        guard let found = livePage(of: tab) else { return nil }
         let live = found.tab
         // On screen there, that window goes on showing the page as it was,
         // under a word saying where it went (Stage.swift).
@@ -477,12 +472,37 @@ extension Browser {
             }
         }
         found.browser.swap(live, for: tab)
+        // What it asked there while out of sight, asked here once it's in
+        // front, as picking it there would have.
+        let held = found.browser.handOverQuestions(for: live.id)
         tab.away = true
         live.away = false
         // Not yet the active one here, so that picking it goes all the way.
         if activeID == tab.id { activeID = nil }
         swap(tab, for: live)
+        takeQuestions(held, for: live.id)
         return live
+    }
+
+    /// Move the page to the window you're using: another window's tab for
+    /// this one, asleep here, that has its page awake.
+    func livePage(of tab: Tab) -> (browser: Browser, tab: Tab)? {
+        guard mirrors, prefs.movesLivePages, twinsJoined, tab.asleep, let id = tab.twinID,
+              tabs.contains(where: { $0.id == tab.id })
+        else { return nil }
+        return twins(of: id).first { pair in
+            pair.tab.built != nil && pair.browser.tabs.contains { $0.id == pair.tab.id }
+        }
+    }
+
+    /// A tab landed on here, not picked (select without `taking`), whose
+    /// page another window has awake: the page stays there, and this tab
+    /// says so over the stage, with Bring here (Stage.swift), rather than
+    /// loading a page of its own beside it. True when so.
+    func showsAway(_ tab: Tab) -> Bool {
+        guard livePage(of: tab) != nil else { return false }
+        tab.away = true
+        return true
     }
 
     /// This window closing, with Move the page to the window you're using
@@ -498,6 +518,9 @@ extension Browser {
                       pair.tab.built == nil && pair.browser.tabs.contains { $0.id == pair.tab.id }
                   })
             else { continue }
+            // What it was waiting to ask goes too, not answered no as this
+            // window's own questions are when it closes.
+            found.browser.takeQuestions(handOverQuestions(for: live.id), for: live.id)
             found.browser.swap(found.tab, for: live)
             // Here, the sleeping tab closes with the window in its place.
             swap(live, for: found.tab)
@@ -529,7 +552,7 @@ extension Browser {
         if destination.spaceID != spaceID { destination.enter(spaceID) }
         destination.twinsChanged(in: spaceID)
         guard let twin = destination.tabs.first(where: { $0.twinID == id }) else { return false }
-        destination.select(twin, floatPrevious: false)
+        destination.select(twin, floatPrevious: false, taking: true)
         return true
     }
 }

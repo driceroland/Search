@@ -213,7 +213,7 @@ final class SiteNotifications: NSObject {
 
     private func bringForward(_ info: [AnyHashable: Any], from store: WKWebsiteDataStore?) {
         guard let (browser, tab) = SiteNotifications.tabToBringForward(info, from: store, among: Browsers.all) else { return }
-        browser.select(tab)
+        browser.select(tab, taking: true)
         Browsers.show(browser)
         NSApp.activate()
     }

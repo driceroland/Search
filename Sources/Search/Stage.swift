@@ -118,7 +118,7 @@ struct Page: View {
                     Text("Showing in another window")
                         .font(.system(size: 14))
                         .foregroundStyle(Palette.ink)
-                    Button("Bring here") { browser?.select(tab) }
+                    Button("Bring here") { browser?.select(tab, taking: true) }
                         .buttonStyle(.plain)
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
@@ -126,7 +126,7 @@ struct Page: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Palette.ground.opacity(tab.cover == nil ? 1 : 0.75))
                 .contentShape(Rectangle())
-                .onTapGesture { browser?.select(tab) }
+                .onTapGesture { browser?.select(tab, taking: true) }
                 .transition(.opacity)
             }
 

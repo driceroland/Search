@@ -160,7 +160,7 @@ enum FolderPeek {
         hide()
         guard browser.tabs.contains(where: { $0 === tab }) else { return }
         browser.clearTabSelection()
-        browser.select(tab)
+        browser.select(tab, taking: true)
     }
 
     static func hide() {

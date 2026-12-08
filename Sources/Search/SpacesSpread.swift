@@ -111,7 +111,7 @@ extension Browser {
         closeSpacesSpread()
         if space != spaceID { switchSpace(to: space) }
         guard let tab = tabs.first(where: { $0.id == id }) else { return }
-        select(tab, floatPrevious: false)
+        select(tab, floatPrevious: false, taking: true)
     }
 
     /// A space's tabs as its panel shows them: the column's own for the

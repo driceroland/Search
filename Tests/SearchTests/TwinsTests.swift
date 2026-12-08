@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 import XCTest
 @testable import Search
 
@@ -170,6 +171,29 @@ final class TwinsTests: XCTestCase {
         XCTAssertTrue(Preferences().movesLivePages)
         prefs.movesLivePages = false
         XCTAssertFalse(Preferences().movesLivePages)
+    }
+
+    /// A tab left behind, its page in another window (Twins.takeLivePage),
+    /// moved to a space with sign-ins of its own: asleep, with no view, it
+    /// still lets go of the old page's picture and of saying it is elsewhere.
+    func testATabLeftBehindMovedToOtherSignInsKeepsNoPictureOrAway() {
+        _ = NSApplication.shared
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let tab = Tab(configuration: configuration)
+        tab.setAddressOptimistically(URL(string: "https://mail.example/")!)
+        _ = tab.web
+        tab.sleep(picture: Data([1, 2, 3]))
+        tab.cover(with: NSImage(size: NSSize(width: 1, height: 1)))
+        tab.away = true
+        XCTAssertNil(tab.built)
+        XCTAssertNotNil(tab.keptPicture)
+
+        tab.rehome(in: UUID())
+        XCTAssertNil(tab.keptPicture)
+        XCTAssertNil(tab.cover)
+        XCTAssertFalse(tab.away)
+        XCTAssertTrue(tab.asleep, "still at its page, to wake under the new sign-ins")
     }
 
     // MARK: - two windows
