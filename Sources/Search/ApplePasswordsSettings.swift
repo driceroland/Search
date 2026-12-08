@@ -64,14 +64,29 @@ struct ApplePasswordsCard: View {
                 .padding(.horizontal, 14)
                 .padding(.bottom, 12)
         case .paired:
-            Line("Connected", Self.connectedDetail(kept: apple.kept && prefs.appleStaysConnected, fillsPasswords: prefs.fillsPasswords)) {
-                Pill("Disconnect") { apple.disconnect() }
+            if apple.keptFromNextConnect {
+                // Stay connected turned on after this pairing was made: it
+                // still ends with Search, so the row says so, and offers the
+                // one way to keep it (reported by email, 8 Dec).
+                Line("Connected", Self.connectedDetail(kept: false, fromNextConnect: true, fillsPasswords: prefs.fillsPasswords)) {
+                    HStack(spacing: 6) {
+                        Pill("Connect again") { Task { await apple.reconnect() } }
+                        Pill("Disconnect") { apple.disconnect() }
+                    }
+                }
+            } else {
+                Line("Connected", Self.connectedDetail(kept: apple.kept && prefs.appleStaysConnected, fillsPasswords: prefs.fillsPasswords)) {
+                    Pill("Disconnect") { apple.disconnect() }
+                }
             }
         }
     }
 
-    static func connectedDetail(kept: Bool, fillsPasswords: Bool) -> String {
-        let duration = kept ? "Until you disconnect or restart your Mac" : "Until Search quits"
+    static func connectedDetail(kept: Bool, fromNextConnect: Bool = false, fillsPasswords: Bool) -> String {
+        let duration = kept ? "Until you disconnect or restart your Mac"
+            : fromNextConnect
+            ? "Until Search quits: this connection was made before Stay connected was on. Connect again once, with a new code, to stay connected after Search quits"
+            : "Until Search quits"
         let suggestions = fillsPasswords
             ? "Accounts show under sign-in boxes, marked Apple Passwords. macOS may ask for Touch ID before filling."
             : fillPrompt

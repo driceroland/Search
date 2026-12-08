@@ -381,6 +381,14 @@ final class ApplePasswords: ObservableObject {
     /// Back to nothing: the helper told goodbye and stopped, every secret
     /// dropped. Also when the switch goes off and when Search quits.
     func disconnect(because why: String = "asked in Search") {
+        // Nothing held yet while the last Search's pairing is being picked
+        // up: a pairing card cancelled meanwhile (it waits on the pick-up)
+        // has nothing to let go, and the pick-up decides about the kept
+        // pairing. Going on would forget it and end its keeper under it.
+        if link == nil, state == .idle, resuming != nil {
+            Self.log.notice("Disconnect while the kept pairing is being picked up: left to the pick-up (\(why, privacy: .public))")
+            return
+        }
         if link != nil || state != .idle {
             Self.log.notice("Disconnecting: \(why, privacy: .public), \(self.context, privacy: .public)")
         }
@@ -422,7 +430,13 @@ final class ApplePasswords: ObservableObject {
     /// again, the pairing is kept again. A pairing made with the switch off
     /// has no keeper: turned on then, it counts from the next Connect.
     func keepChanged() {
-        guard state == .paired, let link = link as? KeptLink else { return }
+        guard state == .paired else { return }
+        guard let link = link as? KeptLink else {
+            if keeps() {
+                Self.log.notice("Stay connected turned on while paired through Search's own helper: this pairing ends with Search, the next Connect is kept")
+            }
+            return
+        }
         if keeps() {
             if !kept { keepForNextLaunch() }
         } else if kept {
@@ -431,6 +445,26 @@ final class ApplePasswords: ObservableObject {
             kept = false
         }
     }
+
+    /// Paired through Search's own helper with Stay connected on: the
+    /// pairing was made before the switch was, and a helper Search runs
+    /// itself can't be handed to a keeper, so this pairing still ends with
+    /// Search. Settings says so and offers to connect again (reconnect),
+    /// which pairs through a keeper, kept from then on.
+    var keptFromNextConnect: Bool {
+        state == .paired && !kept && keeps() && link != nil && !(link is KeptLink)
+    }
+
+    /// Connect again, through a keeper, once Stay connected is on: one more
+    /// code now, rather than an unexpected one at the next launch.
+    func reconnect() async {
+        guard keptFromNextConnect else { return }
+        disconnect(because: "connecting again to stay connected after Search quits")
+        await connect()
+    }
+
+    /// Whether the last Search's pairing is still being picked up (tests).
+    var pickingUp: Bool { resuming != nil }
 
     /// Search starting: a pairing whose helper the keeper still holds is
     /// picked up where the last Search left it, with no code. One whose

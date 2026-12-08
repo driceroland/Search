@@ -1309,6 +1309,101 @@ final class ApplePasswordsTests: XCTestCase {
         XCTAssertTrue(ended)
     }
 
+    /// Stay connected turned on after pairing through Search's own helper
+    /// (as Connect does with the switch off): that helper can't be handed
+    /// to a keeper, so the pairing still ends with Search. Settings says so
+    /// rather than reading as kept, and Connect again pairs through a
+    /// keeper, which then outlives the quit (reported by email, 8 Dec:
+    /// "disconnecting even after Stay connected is turned on").
+    @available(macOS 15.4, *)
+    @MainActor
+    func testStayConnectedTurnedOnAfterPairingSaysSoAndConnectAgainKeepsIt() async {
+        let own = FakeHelper(code: "135790")
+        let fake = FakeHelper(code: "246810")
+        let kept = Keeping(fake)
+        let started = await kept.keeper.start()
+        XCTAssertTrue(started)
+        let pairings = Pairings()
+        var chosen = false
+        // As ApplePasswords.link(to:kept:) chooses: a keeper only with the switch on.
+        func make() -> ApplePasswords {
+            ApplePasswords(makeLink: { chosen ? kept.link() as AppleLink : own }, pairings: pairings,
+                           findKept: { await kept.found() }, keeps: { chosen })
+        }
+        let apple = make()
+        await apple.connect()
+        await apple.enter("135790")
+        XCTAssertEqual(apple.state, .paired, apple.trouble ?? "")
+        XCTAssertFalse(apple.keptFromNextConnect, "switch off: nothing to say")
+
+        chosen = true
+        apple.keepChanged()
+        XCTAssertFalse(apple.kept, "Search's own helper can't be kept")
+        XCTAssertNil(pairings.kept)
+        XCTAssertTrue(apple.keptFromNextConnect, "Settings says this pairing still ends with Search")
+        let detail = ApplePasswordsCard.connectedDetail(kept: false, fromNextConnect: true, fillsPasswords: true)
+        XCTAssertTrue(detail.hasPrefix("Until Search quits"))
+        XCTAssertTrue(detail.contains("Connect again"))
+
+        await apple.reconnect()
+        XCTAssertTrue(own.stopped, "Search's own helper let go")
+        XCTAssertEqual(apple.state, .code, apple.trouble ?? "")
+        await apple.enter("246810")
+        XCTAssertEqual(apple.state, .paired, apple.trouble ?? "")
+        XCTAssertTrue(apple.kept)
+        XCTAssertNotNil(pairings.kept)
+        XCTAssertFalse(apple.keptFromNextConnect)
+        let keeping = await settle { kept.keeper.keeping }
+        XCTAssertTrue(keeping)
+
+        apple.quitting()
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertFalse(kept.ended, "the keeper outlives the quit")
+        let next = make()
+        await next.resume()
+        XCTAssertEqual(next.state, .paired, "no code at the next launch")
+        XCTAssertEqual(fake.handshakes, 1)
+        next.disconnect()
+        let ended = await settle { kept.ended }
+        XCTAssertTrue(ended)
+    }
+
+    /// A pairing card cancelled while the last Search's pairing is still
+    /// being picked up (Connect waits on the pick-up) has nothing to let
+    /// go: the kept pairing isn't forgotten under the pick-up, nor its
+    /// keeper ended.
+    @available(macOS 15.4, *)
+    @MainActor
+    func testACancelDuringThePickUpKeepsTheKeptPairing() async {
+        let fake = FakeHelper(code: "246810")
+        let kept = Keeping(fake)
+        let started = await kept.keeper.start()
+        XCTAssertTrue(started)
+        let pairings = Pairings()
+        let first = kept.apple(pairings)
+        await first.connect()
+        await first.enter("246810")
+        _ = await settle { kept.keeper.keeping }
+        first.quitting()
+
+        // A pick-up that takes a moment, as finding the keeper can.
+        let second = ApplePasswords(makeLink: { kept.link() }, pairings: pairings, findKept: {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            return await kept.found()
+        }, keeps: { true })
+        async let picking: Void = second.resume()
+        let pending = await settle { second.pickingUp }
+        XCTAssertTrue(pending)
+        second.disconnect()
+        await picking
+        XCTAssertEqual(second.state, .paired, "picked up, no code")
+        XCTAssertNotNil(pairings.kept)
+        XCTAssertFalse(kept.ended)
+        second.disconnect()
+        let ended = await settle { kept.ended }
+        XCTAssertTrue(ended)
+    }
+
     /// A process not signed as Search is closed at once: it isn't told even
     /// which helper the keeper holds, and the keeper goes on for Search.
     /// The socket's folder is the user's alone.
