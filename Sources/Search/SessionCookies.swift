@@ -246,6 +246,7 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     private var scrolled: Date?
     /// Raised by forget: a read begun before it writes nothing after it.
     private var generation: [String: Int] = [:]
+    private var clearingSites: Set<String> = []
     /// The last save at quit, begun or done.
     private var quitSave = false
     /// The network process each store was last seen with (its pid; 0 while
@@ -324,6 +325,33 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     /// when it was asked to forget can't put the file back.
     static func forgotten(_ store: WKWebsiteDataStore) {
         shared.drop(Self.key(store))
+    }
+
+    /// WebKit removes the live data. Keep a cleared site's session cookies
+    /// out of the file too, so the next launch can't bring the sign-in back.
+    static func clearingSite(_ site: String, in store: WKWebsiteDataStore, clear: () async -> Void) async {
+        let key = Self.key(store)
+        guard store.isPersistent, shared.watched[key] != nil else { return await clear() }
+        while shared.restores.busy(key) {
+            await withCheckedContinuation { (ready: CheckedContinuation<Void, Never>) in
+                shared.afterRestore[key, default: []].append { ready.resume() }
+            }
+        }
+        shared.clearingSites.insert(key)
+        shared.generation[key, default: 0] += 1
+        if let saved = shared.written[key] ?? Self.read(key) {
+            let kept = saved.cookies.filter { !SiteDataReload.includes($0.domain, in: site) }
+            if kept.isEmpty {
+                Self.remove(key)
+                shared.written[key] = nil
+            } else if kept.count != saved.cookies.count {
+                let rest = SavedCookies(saved: saved.saved, cookies: kept)
+                shared.written[key] = Self.write(rest, key) ? rest : nil
+            }
+        }
+        await clear()
+        shared.clearingSites.remove(key)
+        await shared.save(key)
     }
 
     /// A deleted space's or profile's store, by its id, opened this run or not.
@@ -474,7 +502,7 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     }
 
     private func save(_ key: String) async {
-        guard let store = watched[key] else { return }
+        guard !clearingSites.contains(key), let store = watched[key] else { return }
         let asked = generation[key, default: 0]
         let all = await store.httpCookieStore.allCookies()
         // Forgotten meanwhile: what was read is what was being cleared.
@@ -565,7 +593,8 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     }
 
     private func bringBackIfRestarted(_ key: String, then go: @escaping @MainActor () -> Void) {
-        guard watched[key] != nil, restarted(key), let back = written[key]?.fresh(), !back.isEmpty else {
+        guard !clearingSites.contains(key), watched[key] != nil, restarted(key),
+              let back = written[key]?.fresh(), !back.isEmpty else {
             return whenRestored(key, go)
         }
         // What to set back, and the generation it belongs to, taken now:

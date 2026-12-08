@@ -917,6 +917,9 @@ enum SettingsIndex {
               title: "Cookies and sign-ins", detail: "Signs you out of every site", words: ["cookies", "sign out"]),
         .init(id: "clear.cache", group: "clear", icon: "internaldrive",
               title: "Cache", detail: "Only the saved copies of pages' pictures and files", words: ["clear cache", "empty caches", "cache storage"]),
+        .init(id: "clear.siteReload.confirm", group: "clear", icon: "arrow.clockwise",
+              title: "Ask before clearing a site's data and reloading", detail: "On unless you choose Don’t ask again",
+              keys: [Preferences.confirmSiteDataReloadKey], words: ["hard refresh", "hard reload", "site data", "confirmation"], advanced: true),
 
         // Keyboard & Mouse
         // Drawn with the shortcut list; also reachable from Find a setting.

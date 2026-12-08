@@ -10747,6 +10747,14 @@ final class Browser: NSObject, ObservableObject {
 
     // A peek has the page in front; the tab underneath stays where it was.
     func reload(fromOrigin: Bool = false) { ((peekInFront ? peekTab : nil) ?? active)?.reload(fromOrigin: fromOrigin) }
+
+    private var siteDataReloadTab: Tab? {
+        LittleWindow.owning(NSApp.keyWindow)?.tab ?? (peekInFront ? peekTab : active)
+    }
+
+    var canClearSiteAndReload: Bool { SiteDataReload.site(at: siteDataReloadTab?.siteDataReloadAddress) != nil }
+    func clearSiteAndReload() { siteDataReloadTab?.clearSiteAndReload(prefs: prefs) }
+
     func back() { active?.back() }
     func forward() { active?.forward() }
 

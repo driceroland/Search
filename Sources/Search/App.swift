@@ -236,6 +236,9 @@ struct SearchApp: App {
                     .shortcut("view.reload")
                 Button("Reload Page From Origin") { browser.reload(fromOrigin: true) }
                     .shortcut("view.reloadOrigin")
+                Button(SiteDataReload.title) { browser.clearSiteAndReload() }
+                    .shortcut(SiteDataReload.command)
+                    .disabled(!browser.canClearSiteAndReload)
                 Button("Reading Mode") { browser.toggleReader() }
                     .shortcut("view.reader")
                 Button("Float Video") { browser.toggleFloat() }
@@ -2457,6 +2460,7 @@ struct ContentView: View {
                     return false
                 }
                 if event.isARepeat, command.id == Command.downloadsPanel || command.id == Command.floatingSidebar { return true }
+                if event.isARepeat, command.id == SiteDataReload.command { return true }
                 command.run(browser)
                 return true
             }

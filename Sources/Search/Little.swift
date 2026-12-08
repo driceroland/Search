@@ -364,6 +364,10 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             if combo == keys.key(for: "view.actualSize") { tab.resetZoom(); return true }
             // An arrow the text system uses moves the caret in this page.
             if combo.movesCaret, tab.typing || tab.built?.inputContext != nil { return false }
+            if combo == keys.key(for: SiteDataReload.command) {
+                if !event.isARepeat { tab.clearSiteAndReload(prefs: Shared.prefs) }
+                return true
+            }
             if combo == keys.key(for: "tabs.back") { tab.back(); return true }
             if combo == keys.key(for: "tabs.forward") { tab.forward(); return true }
             // Previous and next tab walk the small windows, not the row

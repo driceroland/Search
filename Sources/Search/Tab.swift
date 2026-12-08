@@ -2835,6 +2835,24 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             return true
         }
     }
+    var siteDataReloadAddress: URL? {
+        guard page == nil, pending == nil, built != nil, let shown = restAddress,
+              failure != nil || address == shown else { return nil }
+        return shown
+    }
+
+    func clearSiteAndReload(prefs: Preferences) {
+        guard let address = siteDataReloadAddress, let site = SiteDataReload.site(at: address), let web = built else { return }
+        let token = loadGeneration
+        let store = self.store
+        SiteDataReload.run(site: site, in: store, over: web, prefs: prefs, stillThere: { [weak self, weak web] in
+            guard let self, let web else { return false }
+            return self.built === web && self.loadGeneration == token && self.siteDataReloadAddress == address
+        }, reload: { [weak self] in
+            self?.reload(fromOrigin: true)
+        })
+    }
+
     func stop() {
         loadGeneration &+= 1
         web.stopLoading()

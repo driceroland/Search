@@ -888,14 +888,17 @@ struct Helm: View {
                 }
                 .disabled(!tab.isWeb)
                 .opacity(tab.isWeb ? 1 : Helm.dimmed)
-                // The menu's second item is the reason for it: ⌥⌘R has no
-                // button. Nothing to offer while the door is Stop.
+                // The other ways to reload have no button. Nothing to
+                // offer while the door is Stop.
                 .contextMenu {
                     if !nav.loading && tab.isWeb {
                         Button("Reload Page") { browser.reload() }
                             .shortcut("view.reload")
                         Button("Reload Page From Origin") { browser.reload(fromOrigin: true) }
                             .shortcut("view.reloadOrigin")
+                        Button(SiteDataReload.title) { browser.clearSiteAndReload() }
+                            .shortcut(SiteDataReload.command)
+                            .disabled(!browser.canClearSiteAndReload)
                     }
                 }
                 }
