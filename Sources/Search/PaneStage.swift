@@ -487,7 +487,17 @@ final class PaneStage: NSView {
     var immersedID: Tab.ID? = nil {
         didSet { if immersedID != oldValue { needsLayout = true } }
     }
-    fileprivate var immersed: Int? { immersedID.flatMap { id in tabs.firstIndex { $0.id == id } } }
+    fileprivate var immersed: Int? {
+        if let id = immersedID { return tabs.firstIndex { $0.id == id } }
+        // On its way out, the page keeps the stage until WebKit has it back:
+        // WebKit shrinks its window to the placeholder's frame, and with a
+        // pane's half of the window it was seen shrinking over the desktop.
+        return tabs.firstIndex { $0.built?.fullscreenState == .exitingFullscreen }
+    }
+
+    /// The page kept the stage on its way out (see immersed), watched so the
+    /// stage is laid out again once WebKit has given it back.
+    private var leaving: NSKeyValueObservation?
 
     /// Whether the page in this slot is on screen.
     private func shown(_ index: Int) -> Bool {
@@ -499,6 +509,15 @@ final class PaneStage: NSView {
 
     override func layout() {
         super.layout()
+        if immersedID == nil, leaving == nil, let index = immersed, let web = tabs[index].built {
+            leaving = web.observe(\.fullscreenState, options: [.new]) { [weak self] web, _ in
+                MainActor.assumeIsolated {
+                    guard let self, web.fullscreenState == .notInFullscreen else { return }
+                    self.leaving = nil
+                    self.needsLayout = true
+                }
+            }
+        }
         let area = bounds
         var frames: [CGRect] = Array(repeating: .zero, count: tabs.count)
         var grew = false // see backPages
