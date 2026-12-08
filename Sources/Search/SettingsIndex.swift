@@ -583,7 +583,7 @@ enum SettingsIndex {
               more: "A tab opened, closed, moved, grouped or renamed in one window is so in the others. Each window shows the page on its own, so the same tab can be open in two windows at once. Private tabs stay in their window, and closing a window leaves its tabs in the others.",
               keys: ["tabs.mirror"], words: ["mirror", "arc", "sync tabs", "shared tabs", "every window", "all windows", "same tabs", "windows"], advanced: true),
         .init(id: "tabs.livePages", group: "tabwindows", icon: "macwindow.and.cursorarrow",
-              title: "A tab's page moves to the window you're in", detail: "One live page for each tab, as in Arc, not one in each window",
+              title: "Move the page to the window you're using", detail: "One live page for each tab, as in Arc, not one in each window",
               more: "Pick a tab in another window and its page comes over as it was, without loading again: what you typed, where you'd scrolled, a video or a call. The window it left shows Showing in another window, with Bring here. Closing the window that has the page leaves it in another window on the same space. Pinned tabs still have a page in each window.",
               keys: ["tabs.livePages"], words: ["arc", "live", "move page", "reload", "load again", "same page", "one page", "every window", "windows", "bring here", "call"],
               parent: "tabs.mirror", advanced: true, within: "tabs.mirror"),
