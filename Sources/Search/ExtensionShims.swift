@@ -5132,6 +5132,37 @@ enum ExtensionShims {
             p.then((r) => callback(r), (e) => withLastError(e, callback));
           });
         }
+        // A group's window, by WebKit's number for it, which the browser
+        // can't know: read from a tab in the group. Claude in Chrome opens
+        // its next tab with tabs.create({ windowId }) from tabGroups.get,
+        // and the stand-in number the browser gave was "Window not found"
+        // (#2256). One query for every group asked about at once.
+        if (seesGroups && chrome.tabGroups && typeof chrome.tabs.query === "function") {
+          const placeGroups = async (groups) => {
+            const list = groups.filter((g) => g && typeof g === "object" && typeof g.id === "number");
+            if (!list.length) return;
+            const tabs = await Promise.resolve(chrome.tabs.query({})).catch(() => []);
+            const windowOf = new Map();
+            for (const t of tabs || []) {
+              if (isTab(t) && typeof t.groupId === "number" && t.groupId !== -1 && typeof t.windowId === "number"
+                  && !windowOf.has(t.groupId)) windowOf.set(t.groupId, t.windowId);
+            }
+            for (const g of list) if (windowOf.has(g.id)) try { g.windowId = windowOf.get(g.id); } catch (e) {}
+          };
+          for (const name of ["get", "query", "update"]) {
+            if (typeof chrome.tabGroups[name] !== "function") continue;
+            const original = chrome.tabGroups[name].bind(chrome.tabGroups);
+            put(chrome.tabGroups, name, (...args) => {
+              const callback = typeof args[args.length - 1] === "function" ? args.pop() : null;
+              const p = Promise.resolve(original(...args)).then(async (r) => {
+                await placeGroups(Array.isArray(r) ? r : [r]);
+                return r;
+              });
+              if (!callback) return p;
+              p.then((r) => callback(r), (e) => withLastError(e, callback));
+            });
+          }
+        }
         for (const name of ["get", "getAll", "getCurrent", "getLastFocused", "create"]) mendResult(chrome.windows, name);
         // A new window in Chrome holds only the tabs it was made with. Here
         // it holds the space's pins too, and they come first in its row, so
