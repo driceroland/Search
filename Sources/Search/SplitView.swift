@@ -68,7 +68,7 @@ struct SplitStage: View {
         .overlay(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 ForEach(shown) { tab in
-                    if let frame = frames[tab.id] {
+                    if let frame = SplitStage.frame(for: tab.id, in: frames, shown: shown.count) {
                         PaneLayers(browser: browser, tab: tab, paired: shown.count > 1, width: frame.width,
                                    hovered: hovered == tab.id, corner: corner, squareTop: squareTop)
                             .frame(width: frame.width, height: frame.height)
@@ -125,6 +125,14 @@ struct SplitStage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .animation(Motion.quick, value: drag.preview)
         .animation(Motion.quick, value: drag.over)
+    }
+
+    /// Where a page's layers are drawn. The stage reports frames a turn of
+    /// the run loop after a space's page is put ahead (PaneStage): for one
+    /// page, the place already known is the same place, so keep it rather
+    /// than leave the blank wall and the field undrawn for a frame.
+    static func frame(for id: Tab.ID, in frames: [Tab.ID: CGRect], shown: Int) -> CGRect? {
+        frames[id] ?? (shown == 1 && frames.count == 1 ? frames.values.first : nil)
     }
 }
 
