@@ -266,7 +266,18 @@ final class BrowserProxy: ObservableObject {
     /// space's store is held by Spaces. Spaces.everyStore is not enough on
     /// its own, since a private tab's is left out of it on purpose.
     private let stores = NSHashTable<WKWebsiteDataStore>.weakObjects()
+    /// Those of them that are a private tab's.
+    private let privateStores = NSHashTable<WKWebsiteDataStore>.weakObjects()
     private static let key = "network.proxy"
+
+    /// The extension whose proxy the relay follows, while none is set here.
+    @Published private(set) var extensionInControl: String?
+    @Published private(set) var extensionName: String?
+    private var relay: ExtensionProxyRelay?
+    private var relayPort: UInt16?
+    /// What was last acted on, so other changes don't restart the relay.
+    private var followed: (id: String, value: NSObject?, goesPrivate: Bool)?
+    private var goesPrivate = false
 
     init(defaults: UserDefaults = Store.settings,
          password: String? = nil,
@@ -283,6 +294,139 @@ final class BrowserProxy: ObservableObject {
         ProxyNetwork.keep(value.configuration(password: self.password))
     }
 
+    /// The proxy set here, else the relay while an extension holds it. A
+    /// private tab gets the relay only if the extension is let in, as in Chrome.
+    private func effective(private inPrivate: Bool = false) -> ProxyConfiguration? {
+        if let mine = value.configuration(password: password) { return mine }
+        guard extensionInControl != nil, !inPrivate || goesPrivate else { return nil }
+        // Port 1, which refuses, until the relay listens: fail closed.
+        let port = relayPort.flatMap { NWEndpoint.Port(rawValue: $0) } ?? 1
+        var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: port))
+        if let relay {
+            proxy.applyCredential(username: ExtensionProxyRelay.username, password: inPrivate ? relay.privateSecret : relay.secret)
+        }
+        proxy.allowFailover = false
+        proxy.excludedDomains = ProxySettingsValue.direct
+        return proxy
+    }
+
+    private func apply() {
+        ProxyNetwork.keep(effective())
+        for store in stores.allObjects {
+            Self.put([effective(private: privateStores.contains(store))].compactMap { $0 }, on: store)
+        }
+    }
+
+    /// Even an empty list starts WebKit's network process (see attach), so a
+    /// store with no proxy, given none, is left alone.
+    private static func put(_ configurations: [ProxyConfiguration], on store: WKWebsiteDataStore) {
+        guard !configurations.isEmpty || !store.proxyConfigurations.isEmpty else { return }
+        store.proxyConfigurations = configurations
+    }
+
+    /// The extension, on, installed last of those that set a proxy Search
+    /// can follow, as Chrome gives the proxy to the most recently installed.
+    @available(macOS 15.4, *)
+    static func controller(in owner: Extensions) -> String? {
+        owner.installed.last { item in
+            guard item.enabled, Self.allowed(item), let set = owner.settings(for: item.id)["proxy.settings"] else { return false }
+            return (try? ExtensionProxyRules.read(set)) != nil
+        }?.id
+    }
+
+    /// Whether "proxy" was among what its user said yes to. One added before
+    /// Search asked has its setting kept, and not followed.
+    nonisolated static func allowed(_ item: Installed) -> Bool {
+        item.permissions.contains("search:proxy")
+    }
+
+    /// Being asked now, so a second change doesn't ask twice.
+    private var askingAboutProxy: Set<String> = []
+
+    /// Those whose user said no: asked once, never again until removed.
+    private static let declinedKey = "extensions.proxy.declined"
+
+    nonisolated static func declined(_ id: String, in defaults: UserDefaults = Store.settings) -> Bool {
+        defaults.stringArray(forKey: declinedKey)?.contains(id) == true
+    }
+
+    nonisolated static func decline(_ id: String, in defaults: UserDefaults = Store.settings) {
+        var ids = defaults.stringArray(forKey: declinedKey) ?? []
+        if !ids.contains(id) { ids.append(id) }
+        defaults.set(ids, forKey: declinedKey)
+    }
+
+    /// A removed extension, added again, is asked at install like any other.
+    nonisolated static func forgetDeclined(_ id: String, in defaults: UserDefaults = Store.settings) {
+        let ids = (defaults.stringArray(forKey: declinedKey) ?? []).filter { $0 != id }
+        if ids.isEmpty { defaults.removeObject(forKey: declinedKey) } else { defaults.set(ids, forKey: declinedKey) }
+    }
+
+    /// Asks about an extension that set a proxy before Search asked about it.
+    @available(macOS 15.4, *)
+    private func askAboutProxy(_ owner: Extensions) {
+        let waiting = owner.installed.filter { item in
+            guard item.enabled, !Self.allowed(item), !askingAboutProxy.contains(item.id), !Self.declined(item.id, in: owner.defaults),
+                  let set = owner.settings(for: item.id)["proxy.settings"] else { return false }
+            return (try? ExtensionProxyRules.read(set)) != nil
+        }
+        for item in waiting {
+            askingAboutProxy.insert(item.id)
+            Task { @MainActor [weak owner] in
+                guard let owner else { return }
+                let yes = await owner.ask(proxy: item.name, id: item.id)
+                BrowserProxy.shared.askingAboutProxy.remove(item.id)
+                guard yes else { Self.decline(item.id, in: owner.defaults); return }
+                owner.allowProxy(item.id)
+                BrowserProxy.shared.extensionsChanged(owner)
+            }
+        }
+    }
+
+    /// When an extension sets or clears the proxy, is turned on or off, or goes.
+    @available(macOS 15.4, *)
+    func extensionsChanged(_ owner: Extensions) {
+        askAboutProxy(owner)
+        let holder = Self.controller(in: owner)
+        let set = holder.flatMap { owner.settings(for: $0)["proxy.settings"] } as? NSObject
+        let goes = holder.flatMap { owner.contexts[$0] }.map(owner.mayGoPrivate) ?? false
+        // Nothing held before and nothing now is no change either.
+        let now = holder.map { (id: $0, value: set, goesPrivate: goes) }
+        if followed?.id == now?.id, followed?.value == now?.value, followed?.goesPrivate == now?.goesPrivate { return }
+        followed = now
+        goesPrivate = goes
+        extensionName = owner.installed.first { $0.id == holder }?.name
+        guard let holder, let rules = try? ExtensionProxyRules.read(set) else {
+            extensionInControl = nil
+            relay?.stop()
+            relay = nil
+            relayPort = nil
+            apply()
+            return
+        }
+        extensionInControl = holder
+        if let relay {
+            relay.rules = rules
+            relay.privateLetIn = goes
+            apply()
+            return
+        }
+        let made = ExtensionProxyRelay()
+        made.rules = rules
+        made.privateLetIn = goes
+        relay = made
+        made.start { port in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let proxy = BrowserProxy.shared
+                    guard proxy.relay === made else { return }
+                    proxy.relayPort = port
+                    proxy.apply()
+                }
+            }
+        }
+    }
+
     /// Called where a store is made, not where one is read: `Store.websites`
     /// hands out WebKit's default store on every read, and attaching there
     /// meant hopping to the main actor inside a getter that is read off it.
@@ -291,12 +435,11 @@ final class BrowserProxy: ObservableObject {
     /// even an empty list starts WebKit's network process, and Search at
     /// rest on a new tab ran it for nothing (5.7 MB). `save` still reaches
     /// every store attached here.
-    func attach(_ store: WKWebsiteDataStore) {
+    func attach(_ store: WKWebsiteDataStore, private inPrivate: Bool = false) {
         guard !stores.contains(store) else { return }
         stores.add(store)
-        let configurations = [value.configuration(password: password)].compactMap { $0 }
-        guard !configurations.isEmpty || !store.proxyConfigurations.isEmpty else { return }
-        store.proxyConfigurations = configurations
+        if inPrivate { privateStores.add(store) }
+        Self.put([effective(private: inPrivate)].compactMap { $0 }, on: store)
     }
 
     func save(_ proposed: ProxySettingsValue, password: String) throws {
@@ -310,10 +453,7 @@ final class BrowserProxy: ObservableObject {
         defaults.set(try JSONEncoder().encode(proposed), forKey: Self.key)
         self.password = secret
         value = proposed
-        let proxy = proposed.configuration(password: secret)
-        ProxyNetwork.keep(proxy)
-        let configurations = [proxy].compactMap { $0 }
-        for store in stores.allObjects { store.proxyConfigurations = configurations }
+        apply()
     }
 
     var savedPassword: String { password }
@@ -344,7 +484,9 @@ struct ProxySettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Line("Send everything through a proxy", draft.mode == .system ? "Off: Search follows the Mac's own network settings." : note) {
+            Line("Send everything through a proxy", draft.mode != .system ? note
+                 : proxy.extensionName.map { "Off: \($0) sets the proxy, as an extension can. A video call goes around it: WebRTC sends its own traffic over UDP, so a call can still show a site your address. Turning one on here takes over from it." }
+                 ?? "Off: Search follows the Mac's own network settings.") {
                 Picker("Proxy", selection: $draft.mode) {
                     ForEach(ProxySettingsValue.Mode.allCases) { Text($0.title).tag($0) }
                 }
