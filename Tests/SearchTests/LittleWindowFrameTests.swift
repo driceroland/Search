@@ -79,6 +79,22 @@ final class LittleWindowFrameTests: XCTestCase {
         XCTAssertEqual(LittleWindow.fronted, little.tab.id)
     }
 
+    /// The browser's windows go back under the front window of the app
+    /// the link came from (idea 1834): its plain window, not a menu bar
+    /// item or a panel of it above, nor another app's.
+    func testTheWindowToStayBehindIsTheAppsFrontPlainWindow() {
+        let key = (pid: kCGWindowOwnerPID as String, layer: kCGWindowLayer as String, number: kCGWindowNumber as String)
+        let list: [[String: Any]] = [
+            [key.pid: NSNumber(value: 50), key.layer: NSNumber(value: 25), key.number: NSNumber(value: 1)],
+            [key.pid: NSNumber(value: 77), key.layer: NSNumber(value: 0), key.number: NSNumber(value: 2)],
+            [key.pid: NSNumber(value: 50), key.layer: NSNumber(value: 0), key.number: NSNumber(value: 3)],
+            [key.pid: NSNumber(value: 50), key.layer: NSNumber(value: 0), key.number: NSNumber(value: 4)],
+        ]
+        XCTAssertEqual(StayBehind.frontWindow(of: 50, in: list), 3)
+        XCTAssertEqual(StayBehind.frontWindow(of: 77, in: list), 2)
+        XCTAssertNil(StayBehind.frontWindow(of: 99, in: list))
+    }
+
     func testPreviewRemembersItsSizeAndPositionAfterClosing() throws {
         let saved = Store.settings.object(forKey: "little.frame")
         defer { Store.settings.set(saved, forKey: "little.frame") }
