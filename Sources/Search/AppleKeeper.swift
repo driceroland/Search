@@ -372,7 +372,7 @@ final class KeeperLink: AppleLink {
         // known by its proof instead (proves): the program it runs may be
         // one an update has since deleted.
         guard launch == nil || admits(fd) else {
-            close(fd)
+            Darwin.close(fd)
             throw ApplePasswordsError.notTheHelper
         }
         let channel = KeeperChannel(fd: fd)
@@ -456,6 +456,14 @@ final class KeeperLink: AppleLink {
         channel = nil
     }
 
+    /// This connection closed, nothing said: the keeper goes on, free for
+    /// the next Search's connection.
+    func close() {
+        channel?.onEnd = nil
+        channel?.close()
+        channel = nil
+    }
+
     /// The keeper ends, and the helper with it.
     func stop() {
         channel?.onEnd = nil
@@ -481,6 +489,8 @@ protocol KeptLink: AppleLink {
     func release()
     /// Search quitting: the keeper and its helper go on without it.
     func detach()
+    /// This connection closed, nothing said: the keeper goes on.
+    func close()
 }
 
 @available(macOS 15.4, *)
