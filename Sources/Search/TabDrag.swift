@@ -582,14 +582,14 @@ final class TabDrag: ObservableObject {
             }
         }
         guard browser.split(for: source) != nil else { return .outside }
-        let pair = browser.split(for: source)
+        let carried = browser.split(for: source)
         if let stripTab = candidates.first(where: { view in
-            view.kind == .strip && view.tab.map { pair?.contains($0.id) == false } == true
+            view.kind == .strip && view.tab.map { carried?.contains($0.id) == false } == true
         }), let page = stripTab.tab {
             return .strip(page)
         }
         if candidates.contains(where: { view in
-            view.kind == .strip && view.tab.map { pair?.contains($0.id) == true } == true
+            view.kind == .strip && view.tab.map { carried?.contains($0.id) == true } == true
         }) { return .outside }
         if candidates.contains(where: { $0.kind == .strip && $0.tab == nil }) { return .strip(nil) }
         return .outside
