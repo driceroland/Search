@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
-"""With Recent places in the new tab on, ⌘T's floating field offers the last
-few places from history before anything is typed, never a page already open
-and never in a private tab, and Return on the empty field still opens nothing
-until an arrow key picks a row. With it off, as it is unless turned on, the
-field lists nothing.
+"""The empty floating ⌘T menu selects Open Blank Tab first. Recent places
+follow it when enabled, excluding pages already open and private browsing.
 
 Build first (`./build.sh` or `./build.sh debug`), then
 `python3 Tests/newtab_recent.py`. It uses the split suite's harness: started
@@ -45,27 +42,40 @@ def world():
 def main():
     t = sv.T()
     try:
-        sv.setup(**{"newtab.floating": True})
+        sv.setup(**{"newtab.floating": True, "newtab.recent": False})
         sv.launch()
         b = world()
         cmd_t()
         s = sv.cmd({"do": "suggest"})
-        t.ok("switch off, as it ships: ⌘T lists nothing", s["editing"] and s["offers"] == [], s["offers"])
+        t.ok("recent places off: only Open Blank Tab, selected with the field empty",
+             [o[0] for o in s["offers"]] == ["Open Blank Tab"] and s["picked"] == 0 and not s["completed"], s)
+        bare(7, "x")
+        s = sv.cmd({"do": "suggest"})
+        t.ok("typing replaces the blank-tab option with suggestions for the text",
+             s["typed"] == "x" and all(o[0] != "Open Blank Tab" for o in s["offers"]), s)
+        bare(51, "\x7f")
+        bare(36, "\r")
+        st = sv.sp("state")
+        t.ok("Return lands on a blank tab and leaves Bravo open",
+             any(tab["id"] == st["activeID"] and tab["blank"] for tab in st["tabs"])
+             and any(tab["id"] == b and tab["url"].endswith("/bravo") for tab in st["tabs"]))
+        t.ok("the usual blank tab has no floating menu command", not sv.cmd({"do": "suggest"})["offers"])
         sv.quit()
 
-        sv.setup(**{"newtab.floating": True, "newtab.recent": True})
+        sv.setup(**{"newtab.floating": True, "newtab.recent": True, "home.tiles": True})
         sv.launch()
         b = world()
+        sv.cmd({"do": "tiles", "action": "add", "name": "Bravo", "url": f"{sv.BASE}/bravo"})
         cmd_t()
         s = sv.cmd({"do": "suggest"})
-        offered = [o[2] for o in s["offers"]]
-        t.ok("⌘T, nothing typed: three recent places", len(offered) == 3, offered)
+        offered = [o[2] for o in s["offers"][1:]]
+        t.ok("⌘T: Open Blank Tab selected above three recent places",
+             s["picked"] == 0 and s["offers"][0][0] == "Open Blank Tab" and len(offered) == 3, s)
         t.ok("newest first, and not Bravo, which is open",
              offered and offered[0].endswith("/hotel") and not any(u.endswith("/bravo") for u in offered), offered)
-
-        count = len(urls())
-        bare(36, "\r")
-        t.ok("Return with nothing picked opens nothing", len(urls()) == count, urls())
+        tiles = sv.cmd({"do": "tiles"})
+        t.ok("the floating menu still shows the saved site chip",
+             tiles["showing"] and any(tile["name"] == "Bravo" for tile in tiles["tiles"]), tiles)
 
         bare(125, "")
         bare(36, "\r")
@@ -79,7 +89,11 @@ def main():
         sv.sp("select", id=shy["id"]); time.sleep(0.5)
         cmd_t()
         s = sv.cmd({"do": "suggest"})
-        t.ok("from a private tab: nothing offered", s["offers"] == [], s["offers"])
+        t.ok("from a private tab: no recent places", [o[0] for o in s["offers"]] == ["Open Blank Tab"], s)
+        sv.cmd({"do": "suggest", "action": "take", "index": 0})
+        st = sv.sp("state")
+        t.ok("clicking Open Blank Tab lands on a private blank",
+             any(tab["id"] == st["activeID"] and tab["blank"] and tab["shy"] for tab in st["tabs"]))
     finally:
         t.done()
         sv.finish()
