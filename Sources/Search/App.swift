@@ -2717,8 +2717,8 @@ struct SceneRoot: View {
     /// A view of its own around the one slot: SwiftUI making its window
     /// again tears the old one's views down, and the slot itself, handed
     /// over, could be taken out of the new window by then.
-    private struct Slot: NSViewRepresentable {
-        let slot: SceneSlot
+    struct Slot: NSViewRepresentable {
+        let slot: NSView
 
         func makeNSView(context: Context) -> NSView {
             // At the slot's own size, never zero: the browser's live view
@@ -2731,6 +2731,17 @@ struct SceneRoot: View {
         }
 
         func updateNSView(_ view: NSView, context: Context) {}
+
+        /// The room the window offers, taken as it is. Asked nothing,
+        /// SwiftUI measured the slot by its fitting size: AppKit filled a
+        /// layout engine with every view of the browser inside, at each
+        /// step of a resize, and the window lagged as it zoomed or grew
+        /// into full screen (#2255).
+        func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSView, context: Context) -> CGSize? {
+            guard let width = proposal.width, let height = proposal.height,
+                  width.isFinite, height.isFinite else { return nil }
+            return CGSize(width: width, height: height)
+        }
     }
 }
 

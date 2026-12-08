@@ -23,6 +23,27 @@ enum PaceFrames {
     }
 
     static var hitNames: [String] = []
+
+    /// Times AppKit measured the view around a window's slot by its fitting
+    /// size (see SceneRoot.Slot): counted from the first zoom on.
+    static var slotMeasured = 0
+    private static var countsSlotMeasures = false
+    private static func countSlotMeasures() {
+        guard !countsSlotMeasures else { return }
+        countsSlotMeasures = true
+        let pick = NSSelectorFromString("systemLayoutSizeFittingSize:withHorizontalFittingPriority:verticalFittingPriority:")
+        guard let method = class_getInstanceMethod(NSView.self, pick) else { return }
+        typealias Fit = @convention(c) (AnyObject, Selector, NSSize, Swift.Float, Swift.Float) -> NSSize
+        let original = unsafeBitCast(method_getImplementation(method), to: Fit.self)
+        let block: @convention(block) (AnyObject, NSSize, Swift.Float, Swift.Float) -> NSSize = { view, size, wide, tall in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { if let view = view as? NSView, view.subviews.contains(where: { $0 is WindowSlot }) { slotMeasured += 1 } }
+            }
+            return original(view, pick, size, wide, tall)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(block))
+    }
+
     static func run(_ browser: Browser, _ request: [String: Any], _ answer: @escaping ([String: Any]) -> Void) {
         guard NSApp.isHidden else { answer(["error": "needs a hidden probe"]); return }
         guard let window = browser.window else { answer(["error": "no window"]); return }
@@ -76,8 +97,33 @@ enum PaceFrames {
                             "busyMs": (passes.reduce(0, +) * 10).rounded() / 10, "longestPass": pct(passes.sorted(), 1),
                             "cpuMs": ((cpu1 - cpu0) * 10000).rounded() / 10, "rows": Bench.bodies["row", default: 0],
                             "landed": browser.spaceID != from, "tabs": browser.tabs.count,
-                            "offsetFrom": offs.first ?? -1, "hit": hitNames, "offsetTo": offs.last ?? -1])
+                            "offsetFrom": offs.first ?? -1, "hit": hitNames, "bodies": Bench.bodies, "slotMeasured": slotMeasured,
+                            "size": [Double(window.frame.width), Double(window.frame.height)], "offsetTo": offs.last ?? -1])
                 }
+            }
+            if kind == "zoom" {
+                // The window grown to `to` (width, height), its top left
+                // kept, a step each display frame easing out, as Search's
+                // own way into full screen grows it (FullScreenTransition):
+                // laid out and drawn at each.
+                countSlotMeasures()
+                slotMeasured = 0
+                let start = window.frame
+                let size = request["to"] as? [Double] ?? [1700, 1050]
+                let target = NSRect(x: start.minX, y: start.maxY - size[1], width: size[0], height: size[1])
+                @MainActor func step(_ n: Int) {
+                    guard n <= steps else { finish(); return }
+                    let f = 1 - pow(1 - Double(n) / Double(steps), 2)
+                    func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { (a + (b - a) * f).rounded() }
+                    let t = CFAbsoluteTimeGetCurrent()
+                    window.setFrame(NSRect(x: mix(start.minX, target.minX), y: mix(start.minY, target.minY),
+                                           width: mix(start.width, target.width), height: mix(start.height, target.height)), display: true)
+                    window.contentView?.layoutSubtreeIfNeeded()
+                    stepMs.append((CFAbsoluteTimeGetCurrent() - t) * 1000)
+                    later(every) { step(n + 1) }
+                }
+                step(1)
+                return
             }
             if kind == "swipe" {
                 let t0 = CFAbsoluteTimeGetCurrent()
