@@ -3551,6 +3551,9 @@ final class Browser: NSObject, ObservableObject {
         }
     }
     @Published var makingSpace = false
+    /// The blank tab each space with nothing in front opens on, made when
+    /// a swipe first draws it (blankAhead) and taken as it lands (frontBlank).
+    var blanksAhead: [UUID: Tab] = [:]
     /// Every space's column laid out side by side beside this one
     /// (SpacesSpread.swift), from the button at the foot.
     @Published var spacesSpread = false
@@ -4010,7 +4013,7 @@ final class Browser: NSObject, ObservableObject {
         // not a moment after launch. Made then, it started WebKit's GPU
         // process at once, 4.5 MB and a process more for a browser at rest
         // that may never be given an address.
-        let tab = Tab(configuration: Web.configuration(space: spaceID))
+        let tab = blanksAhead.removeValue(forKey: spaceID) ?? Tab(configuration: Web.configuration(space: spaceID))
         adopt(tab)
         activeID = tab.id
     }
