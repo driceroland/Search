@@ -134,10 +134,6 @@ final class Float {
         case left, right, top, bottom
     }
 
-    /// Which resize handle sits under `point` in `bounds`, or nil for the
-    /// middle (which moves the window). The top corners stop clear of the
-    /// close and return buttons (14 pt in from the top and sides), while the
-    /// bottom corners take a wider square past the rounded corner.
     /// Whether a window dragged against the edge of `screen` is pushing
     /// toward another display: one lies just past that edge, alongside the
     /// window. `moved` is where the pointer would put it, `spot` where it
@@ -158,6 +154,10 @@ final class Float {
         return beyond.contains { strip in others.contains { $0 != screen && $0.intersects(strip) } }
     }
 
+    /// Which resize handle sits under `point` in `bounds`, or nil for the
+    /// middle (which moves the window). The top corners stop clear of the
+    /// close and return buttons (14 pt in from the top and sides), while the
+    /// bottom corners take a wider square past the rounded corner.
     nonisolated static func resizeHandle(at point: NSPoint, in bounds: NSRect) -> ResizeHandle? {
         guard bounds.contains(point) else { return nil }
         let edge: CGFloat = 10
