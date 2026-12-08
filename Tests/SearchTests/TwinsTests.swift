@@ -260,4 +260,50 @@ final class TwinsTests: XCTestCase {
         one.publishTwins()
         XCTAssertEqual(Set(paths(one)), ["a", "c"])
     }
+
+    /// A pin's page goes only to the same pin in a window on the same space
+    /// (#2220): a pin kept in every space is one in each, and a space may
+    /// have sign-ins of its own. Never to or from a private pin, and only
+    /// with the switch on.
+    func testAPinsPageGoesOnlyToTheSamePinOnTheSameSpace() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let prefs = Shared.prefs
+        let saved = (prefs.mirrorsTabs, prefs.movesLivePages)
+        prefs.mirrorsTabs = false
+        let one = Browser(record: WindowRecord())
+        let two = Browser(record: WindowRecord())
+        // Windows the others can see; closed, they are retired, and seen no more.
+        Browsers.register(one)
+        Browsers.register(two)
+        defer {
+            one.closeAll()
+            two.closeAll()
+            prefs.mirrorsTabs = saved.0
+            prefs.movesLivePages = saved.1
+        }
+        let id = UUID()
+        let mine = open(one, "a")
+        let theirs = open(two, "a")
+        let other = open(two, "b")
+        for tab in [mine, theirs] { tab.pin = "A"; tab.pinID = id }
+        other.pin = "B"
+        other.pinID = UUID()
+        two.spaceID = one.spaceID
+
+        prefs.movesLivePages = false
+        XCTAssertTrue(one.peers(of: mine).isEmpty, "off: each window's own page")
+
+        prefs.movesLivePages = true
+        XCTAssertEqual(one.peers(of: mine).map(\.tab.id), [theirs.id], "the same pin, not another")
+
+        two.spaceID = UUID()
+        XCTAssertTrue(one.peers(of: mine).isEmpty, "a window on another space keeps its own")
+        two.spaceID = one.spaceID
+
+        let hidden = two.benchOpen(URL(string: "https://a.example/")!, shy: true)
+        hidden.pin = "A"
+        hidden.pinID = id
+        XCTAssertEqual(one.peers(of: mine).map(\.tab.id), [theirs.id], "never a private pin")
+    }
 }

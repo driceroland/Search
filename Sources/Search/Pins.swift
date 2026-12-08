@@ -5,6 +5,9 @@ import Foundation
 // its own tab for each pin — its own page, wherever you took it — and only
 // what makes the pin a pin is shared: its letter, its name, the page it was
 // pinned at, its place among the pins. Per space, as the pins always were.
+// With Same tabs in every window › Move the page to the window you're
+// using, a pin's page is one for every window on its space instead, and
+// goes to the window it's picked in (Twins.peers, Twins.takeLivePage).
 //
 // pins.json holds them. The oldest window's session file keeps its pins as
 // it always did, so 1.0.3 finds them there; the first launch of 1.0.4 takes

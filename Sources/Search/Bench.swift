@@ -7671,6 +7671,7 @@ final class Bench {
                     // whether the picture of it is up under the word.
                     "away": tab.away,
                     "covered": tab.cover != nil,
+                    "pinned": tab.pin != nil,
                     "awakeReason": browser.awake(because: tab) ?? "",
                     "staysReason": browser.stays(because: tab) ?? "",
                     // How long it counts as left (Closing.swift), and when

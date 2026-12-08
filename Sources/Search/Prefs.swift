@@ -897,9 +897,9 @@ final class Preferences: ObservableObject {
     @Published var mirrorsTabs: Bool {
         didSet { store.set(mirrorsTabs, forKey: "tabs.mirror") }
     }
-    /// A tab every window lists is one page, not one in each: picked in a
-    /// window, its page goes there from the window that had it (see
-    /// Twins.takeLivePage). Off unless asked for.
+    /// A tab every window lists, or a pin, is one page, not one in each:
+    /// picked in a window, its page goes there from the window that had it
+    /// (see Twins.takeLivePage). Off unless asked for.
     @Published var movesLivePages: Bool {
         didSet { store.set(movesLivePages, forKey: "tabs.livePages") }
     }

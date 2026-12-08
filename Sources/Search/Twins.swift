@@ -437,14 +437,30 @@ extension Browser {
             .flatMap { browser in (browser.tabs + browser.parkedTabs).filter { $0.twinID == id }.map { (browser, $0) } }
     }
 
+    /// The other windows' tabs that are this one: its twins, or, with Move
+    /// the page to the window you're using on, the same pin in the same
+    /// space. Only the same space: a pin kept in every space is one in each,
+    /// and a space may have sign-ins of its own, which its page carries.
+    /// Never a private pin, which stays in its window.
+    func peers(of tab: Tab) -> [(browser: Browser, tab: Tab)] {
+        if let id = tab.twinID { return twins(of: id) }
+        guard prefs.movesLivePages, tab.pin != nil, !tab.shy, let id = tab.pinID else { return [] }
+        let space = spaceID
+        return Browsers.all.filter { $0 !== self && $0.profileID == profileID && $0.regularWindow && !$0.retired }
+            .flatMap { browser in
+                (browser.spaceID == space ? browser.tabs : browser.parked[space]?.tabs ?? [])
+                    .filter { $0.pin != nil && !$0.shy && $0.pinID == id }.map { (browser, $0) }
+            }
+    }
+
     /// A tab asleep here, picked: when another window has looked at its
     /// page since — or has it on screen now — it wakes where that window
     /// is, with its history and its place on the page, rather than where
     /// this window last left it.
     func catchUp(_ tab: Tab) {
-        guard mirrors, twinsJoined, tab.asleep, let id = tab.twinID else { return }
+        guard mirrors, twinsJoined, tab.asleep else { return }
         var best: (tab: Tab, live: Bool)?
-        for (browser, twin) in twins(of: id) {
+        for (browser, twin) in peers(of: tab) {
             let live = browser.isOpen && browser.visibleTabIDs.contains(twin.id)
             guard live || twin.touched > tab.touched, twin.address != nil, twin.keepsake != nil else { continue }
             if let chosen = best, chosen.live && !live || chosen.live == live && chosen.tab.touched >= twin.touched { continue }
@@ -485,12 +501,13 @@ extension Browser {
     }
 
     /// Move the page to the window you're using: another window's tab for
-    /// this one, asleep here, that has its page awake.
+    /// this one (its twin, or the same pin, see peers), asleep here, that
+    /// has its page awake.
     func livePage(of tab: Tab) -> (browser: Browser, tab: Tab)? {
-        guard mirrors, prefs.movesLivePages, twinsJoined, tab.asleep, let id = tab.twinID,
+        guard mirrors, prefs.movesLivePages, twinsJoined, tab.asleep,
               tabs.contains(where: { $0.id == tab.id })
         else { return nil }
-        return twins(of: id).first { pair in
+        return peers(of: tab).first { pair in
             pair.tab.built != nil && pair.browser.tabs.contains { $0.id == pair.tab.id }
         }
     }
@@ -506,15 +523,14 @@ extension Browser {
     }
 
     /// This window closing, with Move the page to the window you're using
-    /// on: each page here of a tab every window lists goes to another
-    /// window's sleeping tab for it, in its place, rather than closing with
-    /// the window. There it is as it was when next looked at, and sleeps
-    /// when left long enough, as any tab does.
+    /// on: each page here of a tab every window lists, or of a pin, goes to
+    /// another window's sleeping tab for it, in its place, rather than
+    /// closing with the window. There it is as it was when next looked at,
+    /// and sleeps when left long enough, as any tab does.
     func handOffLivePages() {
         guard mirrors, prefs.movesLivePages, twinsJoined else { return }
         for live in tabs where live.built != nil {
-            guard let id = live.twinID,
-                  let found = twins(of: id).first(where: { pair in
+            guard let found = peers(of: live).first(where: { pair in
                       pair.tab.built == nil && pair.browser.tabs.contains { $0.id == pair.tab.id }
                   })
             else { continue }
