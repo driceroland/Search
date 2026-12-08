@@ -1465,6 +1465,16 @@ struct SpaceButtons: View {
     }
 }
 
+private struct SpaceButtonPressStyle: ButtonStyle {
+    let snappy: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(snappy && configuration.isPressed ? 0.88 : 1)
+            .animation(snappy ? .spring(response: 0.22, dampingFraction: 0.72) : nil, value: configuration.isPressed)
+    }
+}
+
 private struct SpaceButton: View {
     @Environment(\.greys) private var greys
     let browser: Browser
@@ -1541,7 +1551,7 @@ private struct SpaceButton: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SpaceButtonPressStyle(snappy: browser.prefs.snappySpaces && !Motion.reduced))
         .background(AnchorView(anchor: anchor))
         .onHover { on in
             hovering = on
