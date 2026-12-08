@@ -2985,10 +2985,13 @@ enum ExtensionShims {
         // The message itself doesn't wait on the answer: a worker busy
         // starting up can take seconds. An empty reply means gone; silence
         // for a quarter of a minute does too.
-        let asking = false;
-        const check = () => {
-          if (!hasWorker || asking || Date.now() - heard < 5000) return;
-          asking = true;
+        // One question at a time, shared by whoever needs the answer: the
+        // check that every message starts, and an empty reply to a page
+        // (below). It settles "alive", or "revived" once the browser has
+        // been asked to take the extension up afresh.
+        let probing = null;
+        const probe = () => {
+          if (probing) return probing;
           // Asked three times, a second apart, then once more after waking
           // it — only then taken for gone: a restart has consequences
           // (welcome pages, a popup loading again), and a question can go
@@ -3001,15 +3004,18 @@ enum ExtensionShims {
             () => native("background.wake", []).catch(() => {}).then(() => pause(1000)).then(ask)];
           const attempt = (i, last) => i >= tries.length || last === "pong" ? Promise.resolve(last) : tries[i]().then((r) => attempt(i + 1, r));
           const started = Date.now();
-          attempt(0).then((r) => {
+          probing = attempt(0).then((r) => {
             // Any real answer from the worker meanwhile says it runs, too:
             // the question alone can go unheard from a page that listens.
-            if (r === "pong" || heard >= started) heard = Math.max(heard, Date.now());
-            else {
-              if (__SEARCH_VERBOSE__) native("debug.error", ["worker check: " + String(r) + " from " + location.pathname]).catch(() => {});
-              native("background.revive", []).catch(() => {});
-            }
-          }).finally(() => { asking = false; });
+            if (r === "pong" || heard >= started) { heard = Math.max(heard, Date.now()); return "alive"; }
+            if (__SEARCH_VERBOSE__) native("debug.error", ["worker check: " + String(r) + " from " + location.pathname]).catch(() => {});
+            return native("background.revive", []).catch(() => {}).then(() => "revived");
+          }).finally(() => { probing = null; });
+          return probing;
+        };
+        const check = () => {
+          if (!hasWorker || probing || Date.now() - heard < 5000) return;
+          probe();
         };
         // Never from the background itself: a background page (WebKit makes
         // one when a manifest names scripts beside its worker, as Language
@@ -3022,27 +3028,29 @@ enum ExtensionShims {
         // that asks its worker for its state as it opens took that for a
         // dead extension and said so (Proton Pass: "Your browser is having
         // difficulties activating"). So an empty answer to one of the
-        // extension's own pages is checked there and then. A worker that
-        // answers the ping heard the message and chose to say nothing, and
-        // nothing is what the page gets, as before. One that doesn't never
-        // heard it: it is woken, or the extension taken up afresh, and the
-        // message sent once more to the worker that now runs. All the
-        // messages that found it gone wait on the same recovery.
+        // extension's own pages waits on the same question, with the same
+        // patience: a worker that answers it heard the message and chose to
+        // say nothing, or is only busy, and nothing is what the page gets,
+        // as before — never the message a second time. Only once the
+        // extension has been taken up afresh, and its new worker answers,
+        // is the message sent once more. A lost worker answers the question
+        // with nothing at once, so that takes seconds; a busy one can keep
+        // it waiting, so the page is answered within twenty seconds
+        // whatever happens, and a message not sent again by then never is.
         let recovering = null;
         const recover = () => {
           if (recovering) return recovering;
           const ping = Object.getPrototypeOf(runtime).sendMessage;
           const ask = () => Promise.race([ping.call(runtime, { __searchPing: true }), new Promise((r) => setTimeout(() => r("late"), 4000))]).catch(() => undefined);
           const pause = (ms) => new Promise((w) => setTimeout(w, ms));
-          const answers = (r) => { if (r === "pong") heard = Math.max(heard, Date.now()); return r === "pong"; };
-          // A revive reloads the worker from scratch: give it up to ten
-          // seconds to answer before the page is told there's nobody there.
-          const back = (left) => left <= 0 ? Promise.resolve(false)
-            : pause(500).then(ask).then((r) => answers(r) || back(left - 1));
-          recovering = ask().then((r) => answers(r) ? "alive"
-            : native("background.wake", []).catch(() => {}).then(ask).then((r) => answers(r) ? "back"
-              : native("background.revive", []).catch(() => {}).then(() => back(20)).then((ok) => ok ? "back" : "gone")))
-            .finally(() => { recovering = null; });
+          let expired = false, timer = 0;
+          const deadline = new Promise((r) => { timer = setTimeout(() => { expired = true; r("late"); }, 20000); });
+          // A revive reloads the worker from scratch: wait for it to
+          // answer, up to the deadline.
+          const back = () => expired ? Promise.resolve(false)
+            : pause(500).then(ask).then((r) => { if (r !== "pong") return back(); heard = Math.max(heard, Date.now()); return true; });
+          const settled = probe().then((state) => state === "alive" ? "alive" : back().then((ok) => ok ? "back" : "gone"));
+          recovering = Promise.race([settled, deadline]).finally(() => { clearTimeout(timer); recovering = null; });
           return recovering;
         };
         const answered = (args, first) => !(page && !background && hasWorker) ? first

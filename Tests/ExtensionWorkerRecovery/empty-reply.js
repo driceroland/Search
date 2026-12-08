@@ -21,14 +21,19 @@ const fixture = vm.runInNewContext(harness + '\nrecoveryFixture', { console });
 // worker: "dead" answers everything with nothing; "alive" answers the ping
 // and the extension's own message; "silent" answers the ping only.
 // revives: what the worker is after background.revive (wake leaves it be).
-function load(worker, revives = 'alive') {
+// "busy" answers the ping only after `busy` ms (never, if Infinity) and the
+// message with nothing.
+function load(worker, revives = 'alive', busy = 0) {
   const state = fixture(false);
   state.worker = worker;
   state.sent = [];
   const proto = Object.getPrototypeOf(state.runtime);
   proto.sendMessage = function (...args) {
     const message = typeof args[0] === 'string' ? args[1] : args[0];
-    if (message && message.__searchPing) return Promise.resolve(state.worker === 'dead' ? undefined : 'pong');
+    if (message && message.__searchPing) {
+      if (state.worker === 'busy') return new Promise(r => { if (busy !== Infinity) state.root.setTimeout(() => r('pong'), busy); });
+      return Promise.resolve(state.worker === 'dead' ? undefined : 'pong');
+    }
     if (message && Object.keys(message).some(k => k.startsWith('__search'))) return Promise.resolve(undefined);
     state.sent.push(message);
     return Promise.resolve(state.worker === 'alive' ? { type: 'success', echo: message.type } : undefined);
@@ -43,15 +48,20 @@ function load(worker, revives = 'alive') {
 }
 
 const drain = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
-// The fixture keeps timers; run them in order of delay until the answer lands.
+// The fixture keeps timers; run them in the order they fall due, on a
+// clock that moves to each one, until the answer lands.
 async function settle(state, promise) {
   let done = false, value;
   promise.then(v => { done = true; value = v; });
-  for (let round = 0; round < 200 && !done; round++) {
+  for (let round = 0; round < 400 && !done; round++) {
     await drain();
     if (done) break;
-    const due = state.timers.splice(0).sort((a, b) => a.delay - b.delay);
-    if (due.length) { state.now += due[0].delay; due[0].callback(); state.timers.push(...due.slice(1)); }
+    state.timers.forEach(t => { if (t.at === undefined) t.at = state.now + t.delay; });
+    if (!state.timers.length) continue;
+    state.timers.sort((a, b) => a.at - b.at);
+    const next = state.timers.shift();
+    state.now = Math.max(state.now, next.at);
+    next.callback();
   }
   assert.ok(done, 'the answer came');
   return value;
@@ -99,6 +109,22 @@ async function test(name, run) { await run(); console.log('PASS ' + name); passe
     const reply = await settle(state, state.runtime.sendMessage('other-extension-id', { type: 'HELLO' }));
     assert.equal(reply, undefined);
     assert.ok(!state.calls.includes('background.revive'));
+  });
+  await test('a worker busy for longer than a ping is neither woken nor sent the message again', async () => {
+    const state = load('busy', 'alive', 10000);
+    const reply = await settle(state, state.runtime.sendMessage({ type: 'SAVE_ITEM' }));
+    assert.equal(reply, undefined);
+    assert.equal(state.sent.length, 1, 'sent once');
+    assert.ok(!state.calls.includes('background.wake'));
+    assert.ok(!state.calls.includes('background.revive'));
+  });
+  await test('a worker that never answers leaves the page an empty answer within twenty seconds, sent once', async () => {
+    const state = load('busy', 'alive', Infinity);
+    const started = state.now;
+    const reply = await settle(state, state.runtime.sendMessage({ type: 'SAVE_ITEM' }));
+    assert.equal(reply, undefined);
+    assert.ok(state.now - started <= 20000, 'answered after ' + (state.now - started) + ' ms');
+    assert.equal(state.sent.length, 1, 'sent once');
   });
   console.log(passed + ' passed');
 })().catch(error => { console.error(error); process.exit(1); });
