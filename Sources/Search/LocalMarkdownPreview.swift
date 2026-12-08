@@ -32,6 +32,8 @@ struct LocalMarkdownPreview: NSViewRepresentable {
         private var previous: LocalMarkdownPreview?
         private var render: Task<Void, Never>?
         private let renderer = LocalPreviewRenderer()
+        private(set) var diagramWorker: LocalMermaidWorker?
+        private var diagrams: [String: LocalMermaid.Output] = [:]
         private var displayedFile: URL?
         private var restoreScroll: (navigation: WKNavigation, offset: Double)?
         private(set) var document: LocalPreviewDocument?
@@ -55,34 +57,60 @@ struct LocalMarkdownPreview: NSViewRepresentable {
             previous = preview
             guard !unchanged else { return }
             render?.cancel()
-            render = Task { [renderer, weak self, weak view] in
+            diagramWorker?.stop()
+            diagramWorker = nil
+            if displayedFile != preview.url { diagrams.removeAll() }
+            render = Task { [renderer, diagrams, weak self, weak view] in
                 if !initial { try? await Task.sleep(for: .milliseconds(140)) }
                 guard !Task.isCancelled,
-                      let page = await renderer.render(text: preview.draft.text, url: preview.url, fullWidth: preview.fullWidth),
+                      let page = await renderer.render(text: preview.draft.text, url: preview.url, fullWidth: preview.fullWidth, cached: diagrams),
                       !Task.isCancelled, let self, let view else { return }
-                var offset = 0.0
-                if self.displayedFile == preview.url {
-                    // Host-only scroll bookkeeping; no document script or message bridge.
-                    offset = self.restoreScroll?.offset ?? 0
-                    if self.restoreScroll == nil {
-                        let position = try? await view.callAsyncJavaScript("return window.scrollY", arguments: [:],
-                                                                            in: nil, contentWorld: .defaultClient)
-                        offset = position as? Double ?? 0
-                    }
-                }
+                await self.show(page, file: preview.url, in: view)
                 guard !Task.isCancelled else { return }
-                self.document = page
-                self.displayedFile = preview.url
-                self.restoreScroll = nil
-                if let nav = view.load(URLRequest(url: page.url)), offset > 0 {
-                    self.restoreScroll = (nav, offset)
+                self.diagrams = diagrams.filter { page.diagrams.contains($0.key) }
+                var needed = [String]()
+                for source in page.diagrams where diagrams[source] == nil && !needed.contains(source) {
+                    needed.append(source)
                 }
+                guard !needed.isEmpty else { return }
+                let worker = LocalMermaidWorker()
+                self.diagramWorker = worker
+                let results = await worker.render(needed)
+                guard !Task.isCancelled else { return }
+                self.diagramWorker = nil
+                self.diagrams.merge(results) { _, new in new }
+                guard !results.isEmpty, let enhanced = await renderer.enhance(page, with: results),
+                      !Task.isCancelled else { return }
+                await self.show(enhanced, file: preview.url, in: view)
+            }
+        }
+
+        private func show(_ page: LocalPreviewDocument, file: URL, in view: WKWebView) async {
+            var offset = 0.0
+            if displayedFile == file {
+                // Host-only scroll bookkeeping; no document script or message bridge.
+                if let restoreScroll { offset = restoreScroll.offset }
+                else {
+                    let position = try? await view.callAsyncJavaScript("return window.scrollY", arguments: [:],
+                                                                         in: nil, contentWorld: .defaultClient)
+                    offset = position as? Double ?? 0
+                }
+            }
+            guard !Task.isCancelled else { return }
+            document = page
+            displayedFile = file
+            restoreScroll = nil
+            if let nav = view.load(URLRequest(url: page.url)), offset > 0 {
+                restoreScroll = (nav, offset)
             }
         }
 
         func cancel() {
             render?.cancel()
             render = nil
+            diagramWorker?.stop()
+            diagramWorker = nil
+            diagrams.removeAll()
             document = nil
             previous = nil
             restoreScroll = nil
@@ -132,17 +160,31 @@ struct LocalMarkdownPreview: NSViewRepresentable {
 /// A parser that's inside an OS read or regex cannot always stop immediately.
 /// Keep at most one such parse running for this view, even while typing.
 private actor LocalPreviewRenderer {
-    func render(text: String, url: URL, fullWidth: Bool) -> LocalPreviewDocument? {
+    func render(text: String, url: URL, fullWidth: Bool, cached: [String: LocalMermaid.Output]) -> LocalPreviewDocument? {
         guard !Task.isCancelled else { return nil }
-        return LocalPreviewDocument.render(text: text, url: url, fullWidth: fullWidth)
+        var page = LocalPreviewDocument.render(text: text, url: url, fullWidth: fullWidth)
+        page.apply(cached)
+        return page
+    }
+
+    func enhance(_ document: LocalPreviewDocument, with results: [String: LocalMermaid.Output]) -> LocalPreviewDocument? {
+        guard !Task.isCancelled else { return nil }
+        var page = document
+        page.apply(results)
+        // A distinct navigation, still inside the same immutable resource origin.
+        page.url = page.url.deletingLastPathComponent().appendingPathComponent("rendered")
+        return page
     }
 }
 
 struct LocalPreviewDocument {
     static let scheme = "search-md-preview"
-    let url: URL
-    let html: String
-    fileprivate let images: [URL: Resource]
+    fileprivate(set) var url: URL
+    fileprivate(set) var html: String
+    fileprivate var images: [URL: Resource]
+    let diagrams: [String]
+    fileprivate var remainingBytes: Int
+    fileprivate var remainingPixels: Int
 
     struct Resource {
         let mime: String
@@ -163,13 +205,25 @@ struct LocalPreviewDocument {
     static func render(text: String, url: URL, fullWidth: Bool) -> Self {
         let pageURL = URL(string: "\(scheme)://\(UUID().uuidString.lowercased())/document")!
         let assets = LocalRasterAssets(document: url, origin: pageURL)
+        var diagrams = [String]()
+        var fenceCount = 0
         let page: Markdown.Page
         if fitsPreview(text) {
             // TextKit drafts can be backed by a fragmented NSString. Convert
             // once for the parser, after debounce, size checks and cancellation.
             var source = text
             source.makeContiguousUTF8()
-            page = Markdown.page(source, base: nil, local: .init(image: assets.image, code: code))
+            page = Markdown.page(source, base: nil, local: .init(image: assets.image, code: { language, source in
+                guard language?.lowercased() == "mermaid" else { return code(language: language, text: source) }
+                fenceCount += 1
+                let block = "<pre><code>\(Markdown.escape(source))</code></pre>"
+                guard fenceCount <= LocalMermaid.maxBlocks, LocalMermaid.admits(source) else {
+                    return "<figure><figcaption>Mermaid diagram source · outside preview support</figcaption>\(block)</figure>"
+                }
+                let index = diagrams.count
+                diagrams.append(source)
+                return "<figure data-mermaid=\"\(index)\"><figcaption>Mermaid diagram source</figcaption>\(block)</figure>"
+            }))
         } else {
             page = Markdown.Page(title: "Preview paused", html: "<p>The preview limit is 5 MiB or 50,000 lines. Your source is available in Edit.</p>")
         }
@@ -191,13 +245,44 @@ struct LocalPreviewDocument {
         pre { padding: .85em 1em; background: var(--panel); border-radius: 6px; overflow: auto; }
         pre code { padding: 0; background: none; line-height: 1.5; }
         figure { margin: 1em 0; } figcaption { font-size: .85em; font-weight: 600; }
+        figure summary { font-size: .85em; cursor: pointer; }
+        @media(prefers-color-scheme: dark) { img.mermaid { filter: invert(1) hue-rotate(180deg); } }
         .office-wide { overflow-x: auto; } table { border-collapse: collapse; }
         td,th { border: 1px solid var(--line); padding: .35em .7em; } th { background: var(--panel); }
         li:has(> input[type=checkbox]:first-child) { list-style: none; } ul,ol { padding-inline-start: 1.8em; }
         .keyword { color: #7334a2; } @media(prefers-color-scheme: dark) { .keyword { color: #d0a4ef; } }
         </style></head><body><main>\(title)\(page.html)</main></body></html>
         """
-        return Self(url: pageURL, html: html, images: assets.images)
+        return Self(url: pageURL, html: html, images: assets.images, diagrams: diagrams,
+                    remainingBytes: assets.remainingBytes, remainingPixels: assets.remainingPixels)
+    }
+
+    /// Replace only parser-authored figure slots. Raw source is already
+    /// escaped; neither Mermaid output nor parse diagnostics become HTML.
+    fileprivate mutating func apply(_ results: [String: LocalMermaid.Output]) {
+        guard !results.isEmpty else { return }
+        for (index, source) in diagrams.enumerated() {
+            guard !Task.isCancelled, let result = results[source],
+                  let start = html.range(of: "<figure data-mermaid=\"\(index)\">"),
+                  let end = html.range(of: "</figure>", range: start.upperBound..<html.endIndex) else { continue }
+            let block = "<pre><code>\(Markdown.escape(source))</code></pre>"
+            let body: String
+            switch result {
+            case .invalid:
+                body = "<figcaption>Couldn’t render Mermaid diagram</figcaption>\(block)"
+            case let .picture(png, width, pixels):
+                guard png.count <= remainingBytes, pixels <= remainingPixels else { continue }
+                remainingBytes -= png.count
+                remainingPixels -= pixels
+                let address = url.deletingLastPathComponent().appendingPathComponent("diagram-\(index)")
+                images[address] = Resource(mime: "image/png", data: png)
+                body = """
+                    <img class="mermaid" src="\(address.absoluteString)" width="\(width)" alt="Mermaid diagram" aria-describedby="mermaid:source:\(index)">
+                    <details><summary>Mermaid diagram source</summary><div id="mermaid:source:\(index)">\(block)</div></details>
+                    """
+            }
+            html.replaceSubrange(start.lowerBound..<end.upperBound, with: "<figure>\(body)</figure>")
+        }
     }
 
     /// A paste can exceed the file-open limit. Count lines before the parser
@@ -224,8 +309,6 @@ struct LocalPreviewDocument {
     private static func code(language: String?, text: String) -> String {
         let escaped = Markdown.escape(text)
         switch language?.lowercased() {
-        case "mermaid":
-            return "<figure><figcaption>Mermaid diagram source</figcaption><pre><code>\(escaped)</code></pre></figure>"
         case "swift", "javascript", "js", "typescript", "ts", "python", "py", "json":
             guard escaped.utf8.count <= 128 * 1024 else { return "<pre><code>\(escaped)</code></pre>" }
             let colored = keywords.stringByReplacingMatches(in: escaped, range: NSRange(escaped.startIndex..., in: escaped),
@@ -267,8 +350,8 @@ enum LocalAssetScope {
 /// path component, including during the open itself.
 private final class LocalRasterAssets {
     private static let maxFileBytes = 4 * 1024 * 1024
-    private var remainingBytes = 16 * 1024 * 1024
-    private var remainingPixels = 32_000_000
+    private(set) var remainingBytes = 16 * 1024 * 1024
+    private(set) var remainingPixels = 32_000_000
     private let directory: Int32
     private let folder: URL
     private lazy var nested = LocalAssetScope.allowsSubdirectories(fd: directory, folder: folder)

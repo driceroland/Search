@@ -36,6 +36,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Local Markdown diagrams
+
+Search bundles [Mermaid Tiny 12.4.1](https://registry.npmjs.org/@mermaid-js/tiny/-/tiny-12.4.1.tgz)
+for offline rendering. `Sources/Search/Mermaid/` is copied into the app at
+`Contents/Resources/Mermaid/`. It contains Mermaid’s MIT `LICENSE`, upstream `THIRD_PARTY_NOTICES`
+(Pele), and `DEPENDENCY_LICENSES`. The upstream JavaScript, including its
+embedded license notices, is compressed without modification:
+
+- npm archive integrity: `sha512-7J/PqHLNKM3ElSIHuhnmGXZ+Qca9OAQVubhKvAD+6Rd+9OM7mdCBPH6uw4/TcmTqRTThIcOxgwl8WEL/WLdDQA==`
+- `package/dist/mermaid.tiny.js` SHA-256: `b600fd4cc8927eb4f8f0b2883bfcd864d3575a983d07a44e243c949bdd3ea27f`
+- Reproduce the asset on macOS with `compression_tool -encode -a lzfse -i package/dist/mermaid.tiny.js -o mermaid.tiny.lzfse`. `LocalMermaidTests` verifies the decompressed bytes.
+
 ## Developer Tools Lite (Sources/DevToolsLite)
 
 ### Lighthouse

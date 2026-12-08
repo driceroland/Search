@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Local Markdown previews render simple Mermaid flowcharts, sequence diagrams and pie charts offline. Open the source beneath a diagram to read it; unsupported syntax and diagrams that fail to render stay as source. `swift test --filter LocalMermaidTests`, `python3 Tests/local_mermaid.py` ([#1572](https://github.com/driceroland/Search/issues/1572), idea 1230)
+
 ### Held back
 
 Not in this version, kept on main for a later one:
