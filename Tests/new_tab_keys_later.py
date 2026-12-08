@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
-CMD_T, ESC, H = 17, 53, 4
+CMD_T, CMD_L, ESC, H = 17, 37, 53, 4
 
 SETUPS = {
     "defaults": {},
@@ -60,6 +60,16 @@ def main():
                 f = new_tab_then_h(wait)
                 t.ok(f"{name}: ⌘T from a page, typing {wait} s later", f["inField"] and f["typed"] == "h", f)
                 press(ESC, "\x1b"); time.sleep(0.3)
+            # ⌘L on the new tab ⌘T just opened: on 1.0.26 with The field in
+            # the middle of the window on, it found no field either, and
+            # only a click gave the keys back (mail, 8 Dec).
+            sv.sp("select", id=page); time.sleep(0.4)
+            press(CMD_T, "t", ["cmd"]); time.sleep(0.5)
+            press(CMD_L, "l", ["cmd"]); time.sleep(0.4)
+            press(H, "h"); time.sleep(0.3)
+            f = field()
+            t.ok(f"{name}: ⌘L on the new tab after ⌘T from a page", f["inField"] and f["typed"].endswith("h"), f)
+            press(ESC, "\x1b"); time.sleep(0.3)
             sv.finish()
     finally:
         t.done(); sv.finish()
