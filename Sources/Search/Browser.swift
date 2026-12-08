@@ -11204,6 +11204,19 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         }
         let popup = windowFeatures.width != nil || windowFeatures.height != nil
             || windowFeatures.toolbarsVisibility?.boolValue == false
+        // A pop-under: a tab for another site, opened by a press of the
+        // mouse that wasn't on a link to it (see PopUnders.swift). Not for
+        // a link menu's choice, nor a page you allowed pop-ups from, nor
+        // where the blocker is off.
+        if clicked, PopUnders.on(for: opener.committed ?? webView.url), !behind, !beside, opener.popupGesture.pointer,
+           PopUnders.refuses(target: action.request.url, page: opener.committed ?? webView.url,
+                             frameScheme: action.sourceFrame.securityOrigin.protocol,
+                             frameHost: action.sourceFrame.securityOrigin.host,
+                             link: opener.popupGesture.link, sized: popup),
+           !popupsAllowed(opener, from: action.sourceFrame, top: opener.committed ?? webView.url) {
+            opener.noteBlocked(action.request.url)
+            return nil
+        }
         // A link clicked open in a new tab, to a site Settings sends to
         // another space: there instead, without its opener, which is in
         // another space's store anyway (see SpaceRoutes.swift). A window
