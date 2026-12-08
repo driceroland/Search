@@ -3728,7 +3728,7 @@ private struct Rise: GeometryEffect {
 /// folded without a key (Preferences.foldButton). Out over the page (the
 /// pointer at the edge brought it), the same click keeps it out beside the
 /// page, as ⌘S does there.
-private struct FoldDoor: View {
+struct FoldDoor: View {
     @ObservedObject var browser: Browser
     /// The column down the window's right side: the icon mirrored to it.
     let right: Bool

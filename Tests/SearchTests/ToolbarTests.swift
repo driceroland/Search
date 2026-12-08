@@ -87,4 +87,17 @@ final class ToolbarTests: XCTestCase {
         XCTAssertNotNil(item)
         XCTAssertEqual(item?.parent, "address.shown")
     }
+
+    /// The Sidebar button stays at the row's start while the column is
+    /// folded away, as Arc's does, so a click brings the column back.
+    func testSidebarButtonStaysWhileFolded() {
+        let prefs = Preferences()
+        let saved = prefs.foldButton
+        defer { prefs.foldButton = saved }
+        prefs.foldButton = true
+        XCTAssertTrue(Toolbar.keepsFoldDoor(prefs, folded: true))
+        XCTAssertFalse(Toolbar.keepsFoldDoor(prefs, folded: false), "the column has its own")
+        prefs.foldButton = false
+        XCTAssertFalse(Toolbar.keepsFoldDoor(prefs, folded: true), "off unless the button is asked for")
+    }
 }
