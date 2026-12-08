@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 import XCTest
 @testable import Search
 
@@ -141,6 +142,60 @@ final class TwinsTests: XCTestCase {
         XCTAssertEqual(SettingsIndex.item("tabs.mirror")?.page, .tabs)
     }
 
+    /// One live page for each tab (#2220): a line inside Same tabs in every
+    /// window, not a row of its own, and off unless asked for.
+    func testLivePagesIsALineOfSameTabsOffByDefault() throws {
+        let key = "tabs.livePages"
+        let saved = Store.settings.object(forKey: key)
+        let savedMirror = Store.settings.object(forKey: "tabs.mirror")
+        defer {
+            Store.settings.set(saved, forKey: key)
+            Store.settings.set(savedMirror, forKey: "tabs.mirror")
+        }
+        Store.settings.removeObject(forKey: key)
+        let prefs = Preferences()
+        XCTAssertFalse(prefs.movesLivePages)
+
+        let item = try XCTUnwrap(SettingsIndex.item(key))
+        XCTAssertEqual(item.within, "tabs.mirror")
+        XCTAssertEqual(item.page, .tabs)
+        for words in ["live", "reload", "move page"] {
+            XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == key }, words)
+        }
+        prefs.mirrorsTabs = false
+        XCTAssertFalse(SettingsIndex.applies(item, prefs))
+        prefs.mirrorsTabs = true
+        XCTAssertTrue(SettingsIndex.applies(item, prefs))
+
+        prefs.movesLivePages = true
+        XCTAssertTrue(Preferences().movesLivePages)
+        prefs.movesLivePages = false
+        XCTAssertFalse(Preferences().movesLivePages)
+    }
+
+    /// A tab left behind, its page in another window (Twins.takeLivePage),
+    /// moved to a space with sign-ins of its own: asleep, with no view, it
+    /// still lets go of the old page's picture and of saying it is elsewhere.
+    func testATabLeftBehindMovedToOtherSignInsKeepsNoPictureOrAway() {
+        _ = NSApplication.shared
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let tab = Tab(configuration: configuration)
+        tab.setAddressOptimistically(URL(string: "https://mail.example/")!)
+        _ = tab.web
+        tab.sleep(picture: Data([1, 2, 3]))
+        tab.cover(with: NSImage(size: NSSize(width: 1, height: 1)))
+        tab.away = true
+        XCTAssertNil(tab.built)
+        XCTAssertNotNil(tab.keptPicture)
+
+        tab.rehome(in: UUID())
+        XCTAssertNil(tab.keptPicture)
+        XCTAssertNil(tab.cover)
+        XCTAssertFalse(tab.away)
+        XCTAssertTrue(tab.asleep, "still at its page, to wake under the new sign-ins")
+    }
+
     // MARK: - two windows
 
     private func open(_ browser: Browser, _ path: String) -> Tab {
@@ -204,5 +259,51 @@ final class TwinsTests: XCTestCase {
         two.closeAll()
         one.publishTwins()
         XCTAssertEqual(Set(paths(one)), ["a", "c"])
+    }
+
+    /// A pin's page goes only to the same pin in a window on the same space
+    /// (#2220): a pin kept in every space is one in each, and a space may
+    /// have sign-ins of its own. Never to or from a private pin, and only
+    /// with the switch on.
+    func testAPinsPageGoesOnlyToTheSamePinOnTheSameSpace() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let prefs = Shared.prefs
+        let saved = (prefs.mirrorsTabs, prefs.movesLivePages)
+        prefs.mirrorsTabs = false
+        let one = Browser(record: WindowRecord())
+        let two = Browser(record: WindowRecord())
+        // Windows the others can see; closed, they are retired, and seen no more.
+        Browsers.register(one)
+        Browsers.register(two)
+        defer {
+            one.closeAll()
+            two.closeAll()
+            prefs.mirrorsTabs = saved.0
+            prefs.movesLivePages = saved.1
+        }
+        let id = UUID()
+        let mine = open(one, "a")
+        let theirs = open(two, "a")
+        let other = open(two, "b")
+        for tab in [mine, theirs] { tab.pin = "A"; tab.pinID = id }
+        other.pin = "B"
+        other.pinID = UUID()
+        two.spaceID = one.spaceID
+
+        prefs.movesLivePages = false
+        XCTAssertTrue(one.peers(of: mine).isEmpty, "off: each window's own page")
+
+        prefs.movesLivePages = true
+        XCTAssertEqual(one.peers(of: mine).map(\.tab.id), [theirs.id], "the same pin, not another")
+
+        two.spaceID = UUID()
+        XCTAssertTrue(one.peers(of: mine).isEmpty, "a window on another space keeps its own")
+        two.spaceID = one.spaceID
+
+        let hidden = two.benchOpen(URL(string: "https://a.example/")!, shy: true)
+        hidden.pin = "A"
+        hidden.pinID = id
+        XCTAssertEqual(one.peers(of: mine).map(\.tab.id), [theirs.id], "never a private pin")
     }
 }

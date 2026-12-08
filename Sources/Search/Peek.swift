@@ -208,6 +208,38 @@ extension Browser {
         if #available(macOS 15.4, *) { Extensions.shared.peekChanged(in: self) }
     }
 
+    /// Its tab's page gone to another window, picked there (see
+    /// Twins.takeLivePage): the peek goes with it, still open, as the tab is
+    /// the same tab there. Not closed, so nothing in it loads again. A
+    /// question up for it here is answered no, as hiding it answers one;
+    /// an alert, confirm, prompt or file chooser it was holding back goes
+    /// with it (handOverQuestions).
+    func handOverPeek() -> (page: Tab, held: [HeldQuestion])? {
+        guard let page = peekTab else { return nil }
+        putAwayPeekField()
+        peekPinch = 0
+        peekFill = false
+        peekTab = nil
+        peekFrom = nil
+        dropCertificateAsks(for: page.id)
+        settleCapture(for: page)
+        if let web = page.built { cancelDisplay(for: web) }
+        let held = handOverQuestions(for: page.id)
+        if #available(macOS 15.4, *) { Extensions.shared.peekChanged(in: self) }
+        return (page, held)
+    }
+
+    /// A peek handed over with its tab's page (see handOverPeek), over that
+    /// tab here: one at a time, as any new peek is.
+    func takePeek(_ page: Tab, held: [HeldQuestion], over tab: Tab) {
+        if peekTab != nil { closePeek() }
+        prepare(page)
+        takeQuestions(held, for: page.id)
+        peekTab = page
+        peekFrom = tab.id
+        if #available(macOS 15.4, *) { Extensions.shared.peekChanged(in: self) }
+    }
+
     /// A pinch spread past the line: the panel grows to the page's size,
     /// and once there it is the tab, in place — the zoom seen to its end.
     func openPeekGrown() {

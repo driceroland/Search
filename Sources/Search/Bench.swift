@@ -787,7 +787,7 @@ final class Bench {
                 return
             }
             guard let tab = find(request, in: browser) else { answer(missing(request)); return }
-            browser.select(tab)
+            browser.select(tab, taking: true)
             answer(describe(tab))
 
         case "text":
@@ -5904,7 +5904,7 @@ final class Bench {
                 }
             // The column let go at a width, as its edge is (sidebar.doorsUp).
             case "width": browser.prefs.sideWidth = CGFloat(request["width"] as? Double ?? Double(Metrics.side))
-            case "select": if let tab = find(request, in: browser) { browser.select(tab) }
+            case "select": if let tab = find(request, in: browser) { browser.select(tab, taking: true) }
             case "swipe":
                 // Two fingers along the column, a step every frame for the
                 // first eight, then let go: the next space coming in, as a
@@ -7400,7 +7400,7 @@ final class Bench {
 
         case "focus", "select":
             guard let page = tab() else { answer(["error": "split focus needs id"]); return }
-            if request["action"] as? String == "select" { browser.select(page) }
+            if request["action"] as? String == "select" { browser.select(page, taking: true) }
             else { browser.focusPane(page) }
             reply()
 
@@ -7667,6 +7667,11 @@ final class Bench {
                     "shy": tab.shy,
                     "bench": tab.bench,
                     "asleep": tab.asleep,
+                    // Its page in another window (Twins.takeLivePage), and
+                    // whether the picture of it is up under the word.
+                    "away": tab.away,
+                    "covered": tab.cover != nil,
+                    "pinned": tab.pin != nil,
                     "awakeReason": browser.awake(because: tab) ?? "",
                     "staysReason": browser.stays(because: tab) ?? "",
                     // How long it counts as left (Closing.swift), and when

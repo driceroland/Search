@@ -1009,7 +1009,7 @@ extension Browser {
     /// address to open, and its own click goes back to its page: the card
     /// hangs from the square instead.
     func showSiteInformation(_ tab: Tab) {
-        if activeID != tab.id { select(tab) }
+        if activeID != tab.id { select(tab, taking: true) }
         // The column of icons has no address in a tile either: the card
         // hangs from the tile, as from a square.
         if tab.pin != nil || prefs.iconColumn || prefs.iconsOpened, SiteCardPanel.hasSquare(tab.id) {

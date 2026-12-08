@@ -110,6 +110,26 @@ struct Page: View {
                     .transition(.opacity)
             }
 
+            if tab.away {
+                // Its page went to another window, picked there (see
+                // Twins.takeLivePage): the picture of it dimmed, and a way to
+                // have it back. Anywhere on it does, as the button does.
+                VStack(spacing: 10) {
+                    Text("Showing in another window")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Palette.ink)
+                    Button("Bring here") { browser?.select(tab, taking: true) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Palette.muted)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Palette.ground.opacity(tab.cover == nil ? 1 : 0.75))
+                .contentShape(Rectangle())
+                .onTapGesture { browser?.select(tab, taking: true) }
+                .transition(.opacity)
+            }
+
             if let failure = tab.failure {
                 Trouble(message: failure) { tab.reload() }
                     .transition(.opacity)
@@ -120,6 +140,7 @@ struct Page: View {
         .animation(Motion.quick, value: tab.page?.kind)
         .animation(Motion.quick, value: tab.failure)
         .animation(Motion.quick, value: tab.floating)
+        .animation(Motion.quick, value: tab.away)
         .animation(Motion.quick, value: tab.reader)
         .animation(Motion.timed(.easeOut(duration: 0.2)), value: tab.cover == nil)
     }

@@ -2828,7 +2828,7 @@ private struct PinSquare: View, Equatable {
             browser.goHome(tab)
         }) {
             browser.clearTabSelection()
-            browser.select(tab)
+            browser.select(tab, taking: true)
         })
         .modifier(OneClick(double: false) {
             guard !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
@@ -2836,7 +2836,7 @@ private struct PinSquare: View, Equatable {
             // front (FullScreenReturn.swift). Otherwise nothing, as before.
             guard !live else { FullScreenReturn.front(tab); return }
             browser.clearTabSelection()
-            browser.select(tab)
+            browser.select(tab, taking: true)
         })
         .modifier(ModifiedTabClick(browser: browser, tab: tab, allowsOptionActions: !lettering))
         // Put down, like ⌘W: close() is what knows a pin isn't removed.
@@ -3132,7 +3132,7 @@ private struct SideRow: View, Equatable {
             .contentShape(Rectangle())
             .modifier(TabPress(enabled: interactive && !editing && !pickedAmongOthers, active: live, selected: $selectedOnPress, pressing: $pressed) {
                 browser.clearTabSelection()
-                browser.select(tab)
+                browser.select(tab, taking: true)
             })
 
             if peeking, let page = peek {
@@ -3227,7 +3227,7 @@ private struct SideRow: View, Equatable {
         .modifier(OneClick(double: false) {
             guard interactive, !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
             browser.clearTabSelection()
-            if live { browser.beginTabEdit(tab) } else { browser.select(tab) }
+            if live { browser.beginTabEdit(tab) } else { browser.select(tab, taking: true) }
         })
         .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: interactive && !editing))
         .overlay { if interactive { MiddleClick(act: close) } }
