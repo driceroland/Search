@@ -106,8 +106,10 @@ enum MarkdownProbe {
                     if let split = view as? NSSplitView, split.isVertical, split.arrangedSubviews.count == 2,
                        let editor, editor.isDescendant(of: split.arrangedSubviews[0]),
                        let page, page.isDescendant(of: split.arrangedSubviews[1]) {
-                        split.setPosition(split.arrangedSubviews[0].frame.maxX + 130, ofDividerAt: 0)
-                        answer(["moved": true, "control": "NSSplitView"]); return
+                        let fraction: CGFloat = request["moreSource"] as? Bool == true ? 0.60 : 0.40
+                        let position = round(split.bounds.width * fraction)
+                        split.setPosition(position, ofDividerAt: 0)
+                        answer(["moved": true, "position": position]); return
                     }
                     ancestor = view.superview
                 }

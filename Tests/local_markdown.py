@@ -209,14 +209,17 @@ def run(enabled):
     page = mounted("page", lambda r: "Evening sample" in r.get("text", ""))
     check("wide Edit mounts the live draft preview", "Evening sample" in page.get("text", ""))
     before = probe("state")
-    divider = probe("divider")
-    after = mounted("state", lambda r: r.get("sourceFrame", [0, 0])[1] > before["sourceFrame"][1] + 50)
-    check("native divider resizes the mounted source and preview", divider["moved"]
-          and after["sourceFrame"][1] > before["sourceFrame"][1] + 50
-          and after["previewFrame"][0] > before["previewFrame"][0] + 50
-          and after["previewFrame"][1] < before["previewFrame"][1] - 50,
-          sourceBefore=before["sourceFrame"], sourceAfter=after["sourceFrame"],
-          previewBefore=before["previewFrame"], previewAfter=after["previewFrame"], divider=divider)
+    for more in [False, True]:
+        divider = probe("divider", moreSource=more)
+        target = divider["position"]
+        after = mounted("state", lambda r: abs(r.get("sourceFrame", [0, 0])[1] - target) <= 2)
+        check(f"native divider gives source {target} pt", divider["moved"]
+              and abs(after["sourceFrame"][1] - target) <= 2
+              and abs(after["previewFrame"][0] - target) <= 2
+              and abs(after["previewFrame"][1] - before["previewFrame"][1]) > 50,
+              sourceBefore=before["sourceFrame"], sourceAfter=after["sourceFrame"],
+              previewBefore=before["previewFrame"], previewAfter=after["previewFrame"])
+        before = after
     check("divider preserves draft and editor focus", after["focusedEditor"] and after["dirty"]
           and after["text"] == after["editor"] == SOURCE + ADDITION and md.read_bytes() == original)
     probe("undo")
