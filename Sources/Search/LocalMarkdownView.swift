@@ -39,9 +39,13 @@ extension Tab {
 
     func reviewMarkdownChanges() -> Bool {
         guard let document = markdown, document.isDirty else { return true }
+        if let browser = delegate as? Browser, browser.active !== self,
+           browser.tabs.contains(where: { $0 === self }) {
+            browser.select(self, taking: true)
+        }
         let alert = NSAlert()
         alert.messageText = "Save changes to “\(document.url.lastPathComponent)”?"
-        alert.informativeText = "Your edits haven’t been written to the file."
+        alert.informativeText = "Your edits haven’t been written to \(document.url.path)."
         alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         alert.addButton(withTitle: "Discard Changes").hasDestructiveAction = true
@@ -88,15 +92,10 @@ struct LocalMarkdownView: View {
                     .labelsHidden()
                     .fixedSize()
                     Spacer(minLength: 0)
-                    // Below the reading measure both widths already fill the pane.
-                    if !document.isEditing && geometry.size.width >= 820 {
-                        Picker("Reading width", selection: $document.fullWidth) {
-                            Text("Narrow").tag(false)
-                            Text("Full Width").tag(true)
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                        .help("Reading width")
+                    if !document.isEditing {
+                        Toggle("Full Width", isOn: $document.fullWidth)
+                            .toggleStyle(.checkbox)
+                            .help("Use the whole pane for the preview")
                     }
                     if document.isDirty {
                         Text("Edited")
@@ -104,32 +103,43 @@ struct LocalMarkdownView: View {
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("Unsaved changes")
                     }
-                    if document.isDirty || document.isEditing {
-                        Button("Save") { tab.saveMarkdown() }
-                            .disabled(!document.isDirty)
-                            .help("Save changes to \(document.url.lastPathComponent)")
+                    Menu {
+                        Button("Save As…") { tab.saveMarkdown(as: true) }
+                    } label: {
+                        Text("Save")
+                    } primaryAction: {
+                        tab.saveMarkdown()
                     }
+                    .fixedSize()
+                    .help("Save \(document.url.lastPathComponent), or choose Save As…")
                 }
                 .controlSize(.small)
                 .padding(.horizontal, 14)
                 .frame(height: 40)
                 Divider()
-                HStack(spacing: 0) {
-                    if document.isEditing {
-                        MarkdownSource(tab: tab, document: document)
-                            .frame(width: split ? floor(geometry.size.width / 2) : geometry.size.width)
-                    }
-                    if document.isEditing && split { Divider() }
-                    if !document.isEditing || split {
-                        LocalMarkdownPreview(text: document.text, url: document.url, fullWidth: document.fullWidth) { url in
-                            (tab.delegate as? Browser)?.open(url, foreground: true, from: tab)
+                Group {
+                    if document.isEditing && split {
+                        HSplitView {
+                            MarkdownSource(tab: tab, document: document)
+                                .frame(minWidth: 220, idealWidth: geometry.size.width / 2)
+                            preview.frame(minWidth: 220, idealWidth: geometry.size.width / 2)
                         }
+                    } else if document.isEditing {
+                        MarkdownSource(tab: tab, document: document)
+                    } else {
+                        preview
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(Color(nsColor: .windowBackgroundColor))
             .simultaneousGesture(TapGesture().onEnded { tab.onKeys?(tab) })
+        }
+    }
+
+    private var preview: some View {
+        LocalMarkdownPreview(text: document.text, url: document.url, fullWidth: document.fullWidth) { url in
+            (tab.delegate as? Browser)?.open(url, foreground: true, from: tab)
         }
     }
 }

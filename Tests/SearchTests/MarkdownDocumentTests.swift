@@ -101,6 +101,22 @@ final class MarkdownDocumentTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: cleanCopy), expected)
     }
 
+    func testPastedWindowsLinesStaySingleLinesInCRFile() throws {
+        let url = try file("\u{feff}one\r")
+        let document = try MarkdownDocument(url: url)
+        let editor = MarkdownEditor(document: document)
+        let view = try XCTUnwrap(editor.scroll.documentView as? NSTextView)
+        view.setSelectedRange(NSRange(location: view.string.utf16.count, length: 0))
+        view.insertNewline(nil)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.setString("two\r\nthree", forType: .string)
+        XCTAssertTrue(view.readSelection(from: pasteboard, type: .string))
+        try document.save()
+        XCTAssertEqual(try Data(contentsOf: url), Data("\u{feff}one\r\rtwo\rthree".utf8))
+        XCTAssertFalse(document.isDirty)
+    }
+
     func testOffMainOpenKeepsOriginalRevisionForConflictDetection() async throws {
         let url = try file()
         let loaded = try await Task.detached { try MarkdownDocument.preload(url: url) }.value
@@ -161,6 +177,12 @@ final class MarkdownDocumentTests: XCTestCase {
         XCTAssertThrowsError(try document.saveAs(to: alias.appendingPathComponent(url.lastPathComponent)))
         XCTAssertEqual(try Data(contentsOf: url), Data("base".utf8))
         XCTAssertTrue(document.isDirty)
+        let copy = try directory().appendingPathComponent(url.lastPathComponent)
+        try document.saveAs(to: copy)
+        document.text += " again"
+        try document.save()
+        XCTAssertEqual(try Data(contentsOf: copy), Data("unsaved again".utf8))
+        XCTAssertEqual(try Data(contentsOf: url), Data("base".utf8))
     }
 
     func testDiscardRestoresLastSavedBytesInMemoryEvenAfterDeletion() throws {
@@ -192,10 +214,7 @@ final class MarkdownDocumentTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), Data("base!?".utf8))
     }
 
-    func testSaveChecksForConflictAfterAnAlreadyCoordinatedWriterFinishes() throws {
-        let url = try file()
-        let document = try MarkdownDocument(url: url)
-        document.text = "my edit"
+    private func assertSaveConflictsWithPendingWrite(at url: URL, save: () throws -> Void) throws {
         let holdsFile = DispatchSemaphore(value: 0)
         let releaseFile = DispatchSemaphore(value: 0)
         let finished = DispatchSemaphore(value: 0)
@@ -211,11 +230,31 @@ final class MarkdownDocumentTests: XCTestCase {
             XCTAssertNil(error)
         }
         guard holdsFile.wait(timeout: .now() + 5) == .success else { return XCTFail("Writer never acquired file") }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { releaseFile.signal() }
-        XCTAssertThrowsError(try document.save())
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { releaseFile.signal() }
+        XCTAssertThrowsError(try save())
         XCTAssertEqual(finished.wait(timeout: .now() + 5), .success)
         XCTAssertEqual(try Data(contentsOf: url), Data("other edit".utf8))
+    }
+
+    func testSaveChecksForConflictAfterAnAlreadyCoordinatedWriterFinishes() throws {
+        let url = try file()
+        let document = try MarkdownDocument(url: url)
+        document.text = "my edit"
+        try assertSaveConflictsWithPendingWrite(at: url) { try document.save() }
         XCTAssertTrue(document.isDirty)
+    }
+
+    func testSaveAsDoesNotOverwriteDestinationCreatedOrEditedWhileWaiting() throws {
+        let source = try file()
+        let document = try MarkdownDocument(url: source)
+        document.text = "my draft"
+        let destination = source.deletingLastPathComponent().appendingPathComponent("copy.md")
+        for original in [nil, "old contents"] {
+            if let original { try Data(original.utf8).write(to: destination) }
+            try assertSaveConflictsWithPendingWrite(at: destination) { try document.saveAs(to: destination) }
+            XCTAssertEqual(document.url, source)
+            XCTAssertTrue(document.isDirty)
+        }
     }
 
     func testMissingAndReadOnlyFilesKeepDraftRecoverableWithSaveAs() throws {

@@ -95,12 +95,21 @@ enum Markdown {
     /// text and kept for the links that name them.
     private static func references(_ lines: inout [Substring], local: Bool) -> [String: (String, String?)] {
         var found: [String: (String, String?)] = [:]
-        var fenced = false
+        var fence: String?
         lines.removeAll { line in
             if local && (Task.isCancelled || line.utf8.count > LocalRendering.maxInlineBytes || line.hasPrefix("    ")) { return false }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") { fenced.toggle() }
-            guard !fenced, trimmed.hasPrefix("["), let close = trimmed.range(of: "]:") else { return false }
+            if local {
+                // A README can quote a fenced example inside a longer fence.
+                if let opening = fence {
+                    if Parser.closesFence(trimmed, opening) { fence = nil }
+                    return false
+                }
+                fence = Parser.fence(trimmed)?.0
+            } else if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+                fence = fence == nil ? "```" : nil
+            }
+            guard fence == nil, trimmed.hasPrefix("["), let close = trimmed.range(of: "]:") else { return false }
             let name = trimmed[trimmed.index(after: trimmed.startIndex)..<close.lowerBound]
             guard !name.isEmpty, !name.contains("]") else { return false }
             var scanner = Inline.Scanner(Array(trimmed[close.upperBound...]))
@@ -248,7 +257,7 @@ private struct Parser {
                     if stopped { return out }
                     let inner = lines[i]
                     let bare = inner.trimmingCharacters(in: .whitespaces)
-                    if bare.hasPrefix(fence), bare.allSatisfy({ $0 == fence.first }) {
+                    if Self.closesFence(bare, fence) {
                         i += 1
                         break
                     }
@@ -377,6 +386,10 @@ private struct Parser {
     static func interrupts(_ line: Substring) -> Bool {
         guard let item = marker(line) else { return false }
         return !item.ordered || item.start == 1
+    }
+
+    static func closesFence(_ line: String, _ opening: String) -> Bool {
+        line.hasPrefix(opening) && line.allSatisfy { $0 == opening.first }
     }
 
     static func fence(_ bare: String) -> (String, String)? {

@@ -55,6 +55,21 @@ final class LocalMarkdownPreviewTests: XCTestCase {
         XCTAssertFalse(page.isAnchor(URL(string: "https://example.com/document#notes")!))
     }
 
+    func testReadmeExampleKeepsReferenceDefinitionsInsideItsOuterFence() {
+        let page = LocalPreviewDocument.render(text: """
+        ````markdown
+        ```swift
+        [manual]: https://example.invalid/example
+        ```
+        ````
+
+        [manual]: https://example.invalid/actual
+        See [manual].
+        """, url: URL(fileURLWithPath: "/Notes.md"), fullWidth: false)
+        XCTAssertTrue(page.html.contains("[manual]: https://example.invalid/example"))
+        XCTAssertTrue(page.html.contains("href=\"https://example.invalid/actual\""))
+    }
+
     func testOversizedDraftOrExcessiveLinesPausesOnlyThePreview() {
         let url = URL(fileURLWithPath: "/Notes.md")
         for text in [String(repeating: "x", count: LocalText.largest + 1),

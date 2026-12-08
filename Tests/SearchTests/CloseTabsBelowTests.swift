@@ -250,6 +250,38 @@ final class CloseTabsBelowTests: XCTestCase {
         }
     }
 
+    func testCancellingDocumentReviewKeepsGroupAndItsMembers() throws {
+        try withBrowser { browser, tabs in
+            browser.prefs.usesTabGroups = true
+            let group = browser.addTabGroup(containing: tabs[0])
+            browser.move(tabs[1], toGroup: group)
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).md")
+            try Data("saved".utf8).write(to: file)
+            defer { try? FileManager.default.removeItem(at: file) }
+            let document = try MarkdownDocument(url: file)
+            tabs[1].takeMarkdown(document, editor: nil)
+            document.text = "pending"
+            defer { document.discardChanges() }
+            browser.select(tabs[2])
+
+            let cancel: @convention(block) (NSAlert) -> Int = { alert in
+                XCTAssertTrue(alert.informativeText.contains(file.path))
+                XCTAssertEqual(browser.activeID, tabs[1].id)
+                return NSApplication.ModalResponse.alertSecondButtonReturn.rawValue
+            }
+            let method = try XCTUnwrap(class_getInstanceMethod(NSAlert.self, #selector(NSAlert.runModal)))
+            let reply = imp_implementationWithBlock(cancel)
+            let original = method_setImplementation(method, reply)
+            defer { method_setImplementation(method, original); imp_removeBlock(reply) }
+
+            browser.closeTabGroup(group)
+            XCTAssertEqual(browser.tabs(in: group).map(\.id), tabs.prefix(2).map(\.id))
+            XCTAssertEqual(document.text, "pending")
+            XCTAssertTrue(document.isDirty)
+            XCTAssertTrue(browser.recentlyClosed.isEmpty)
+        }
+    }
+
     func testClearTakesEveryLooseTabUnlessTurnedOn() {
         TestWorld.enter()
         let key = "tabs.clearKeepsFront", was = Store.settings.object(forKey: key)

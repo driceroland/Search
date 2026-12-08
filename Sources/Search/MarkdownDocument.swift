@@ -54,8 +54,11 @@ final class MarkdownDocument: ObservableObject {
         let prefix = revision.bytes.starts(with: Self.bom) ? Self.bom.count : 0
         guard LocalText.isText(revision.bytes) else { throw DocumentError.notText }
         let text = String(decoding: revision.bytes.dropFirst(prefix), as: UTF8.self)
-        return Loaded(url: openedURL, revision: revision, bomLength: prefix, text: text,
-                      returnEnding: uniformReturnEnding(in: text))
+        let ending = uniformReturnEnding(in: text)
+        // TextKit inserts LF for Return. In a CR file a Return immediately
+        // after an original CR would otherwise look exactly like a pasted CRLF.
+        let buffer = ending == "\r" ? text.replacingOccurrences(of: "\r", with: "\n", options: .literal) : text
+        return Loaded(url: openedURL, revision: revision, bomLength: prefix, text: buffer, returnEnding: ending)
     }
 
     convenience init(url: URL) throws {
@@ -92,18 +95,17 @@ final class MarkdownDocument: ObservableObject {
 
     private func persist(to destination: URL, savingAs: Bool) throws {
         try Self.checkLocal(destination, allowMissing: savingAs)
+        // Capture what Save As may replace before waiting for write access.
+        // A file created while we wait was never confirmed for replacement.
+        let selectedRevision = savingAs ? try Revision(ifPresentAt: destination) : nil
         let bytes = isDirty ? try encodeDraft() : revision.bytes
 
         let (savedURL, savedRevision) = try Self.coordinated(
             at: destination, writing: savingAs ? .forReplacing : []
         ) { target -> (URL, Revision) in
             try Self.checkLocal(target, allowMissing: savingAs)
-            let existing: Revision?
-            do {
-                existing = try Revision(reading: target)
-            } catch let error as POSIXError where savingAs && error.code == .ENOENT {
-                existing = nil
-            }
+            let existing = try Revision(ifPresentAt: target)
+            if savingAs, selectedRevision != existing { throw DocumentError.changed }
             // A second tab (or another application) may already have saved.
             // Compare the actual file and its bytes inside the write coordination.
             // Account for alternate spellings of the same file, including a
@@ -142,7 +144,7 @@ final class MarkdownDocument: ObservableObject {
         let diskText: String
         switch returnEnding {
         case "\r":
-            diskText = text.replacingOccurrences(of: "\n", with: "\r", options: .literal)
+            diskText = text.replacingOccurrences(of: "\\r?\\n", with: "\r", options: .regularExpression)
         case "\r\n":
             diskText = text.replacingOccurrences(of: "(?<!\\r)\\n", with: "\r\n", options: .regularExpression)
         default:
@@ -239,6 +241,11 @@ final class MarkdownDocument: ObservableObject {
     fileprivate struct Revision: Equatable, Sendable {
         let identity: Identity
         let bytes: Data
+
+        init?(ifPresentAt url: URL) throws {
+            do { try self.init(reading: url) }
+            catch let error as POSIXError where error.code == .ENOENT { return nil }
+        }
 
         init(reading url: URL) throws {
             // Inspect the descriptor we actually read. Do not follow a replaced
