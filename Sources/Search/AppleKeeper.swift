@@ -310,6 +310,9 @@ final class KeeperLink: AppleLink {
     /// Sent with hello, fresh each time, and what the keeper proved over it.
     private let nonce = Data(SymmetricKey(size: .bits256).withUnsafeBytes { Array($0) })
     private var proof: Data?
+    /// The keeper closed the connection (it turned this Search away, or
+    /// ended): nothing more will be said on it.
+    private var closed = false
 
     /// `launch`: how to start a keeper when none answers, saying whether it
     /// still runs; nil to only find one already running.
@@ -385,6 +388,7 @@ final class KeeperLink: AppleLink {
             self.onMessage?(message)
         }
         channel.onEnd = { [weak self] in
+            self?.closed = true
             MainActor.assumeIsolated { self?.said() }
             self?.onEnd?()
         }
@@ -398,7 +402,10 @@ final class KeeperLink: AppleLink {
     @MainActor
     func identified(within seconds: TimeInterval = 3) async -> String? {
         if !helperID.isEmpty { return helperID }
-        guard channel != nil else { return nil }
+        // Closed before this was asked: no answer is coming, so none is
+        // waited for (a keeper turning a Search away cost the pick-up its
+        // whole wait).
+        guard channel != nil, !closed else { return nil }
         return await withCheckedContinuation { continuation in
             waiting.append(continuation)
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
