@@ -8,6 +8,19 @@ import XCTest
 final class ExtensionFetchTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+    func testEmbeddedXHRSchemesAndDowngrades() {
+        let tls = URL(string: "https://api.example.test/account")!
+        let local = URL(string: "http://127.0.0.1:8080/account")!
+        XCTAssertTrue(ExtensionFetch.allowsEmbeddedXHR(tls))
+        XCTAssertTrue(ExtensionFetch.allowsEmbeddedXHR(local))
+        XCTAssertTrue(ExtensionFetch.allowsEmbeddedXHR(tls, from: local))
+        XCTAssertFalse(ExtensionFetch.allowsEmbeddedXHR(local, from: tls))
+        for address in ["http://api.example.test/", "http://localhost.example.test/",
+                        "https://fixture@api.example.test/", "file:///account", "data:text/plain,account"] {
+            XCTAssertFalse(ExtensionFetch.allowsEmbeddedXHR(URL(string: address)!), address)
+        }
+    }
+
     private func cookie(_ name: String = "s", domain: String, path: String = "/", secure: Bool = false,
                         expires: Date? = nil, extra: [HTTPCookiePropertyKey: Any] = [:]) -> HTTPCookie {
         var properties: [HTTPCookiePropertyKey: Any] = [.name: name, .value: "1", .domain: domain, .path: path]

@@ -57,7 +57,7 @@ enum ExtensionShims {
     nonisolated static let stamp = ".search-shim"
     /// Raised when `prepare` changes what it does to a package, so that
     /// extensions prepared before are prepared again.
-    nonisolated private static let preparation = "9"
+    nonisolated private static let preparation = "10"
     nonisolated static let version: String = {
         SHA256.hash(data: Data((script + PasskeyRelay.page + preparation).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() + (Store.testing ? "-test" : "")
     }()
@@ -750,8 +750,12 @@ enum ExtensionShims {
       };
       // Even if a package gives a site access to all of its resources, only
       // WebKit's background view should run its generated background page.
-      if (root.location?.protocol === "chrome-extension:" && decodeURIComponent(root.location.pathname) === "/_generated_background_page.html"
-          && !isBackgroundPage()) throw new Error("The background page can only run in its own view.");
+      if (root.location?.protocol === "chrome-extension:") {
+        let path = root.location.pathname;
+        try { path = decodeURIComponent(path); } catch (e) {}
+        if (path === "/_generated_background_page.html" && !isBackgroundPage())
+          throw new Error("The background page can only run in its own view.");
+      }
       // A page's own world, where an extension's MAIN-world script runs with
       // this before it, has no extension APIs. Nothing to mend there, and
       // nothing may be left there for a page to see: Safari leaves nothing.
@@ -1590,7 +1594,7 @@ enum ExtensionShims {
             await staticHeadersRead;
             const number = ++sequence, id = number + "-" + Math.random().toString(36).slice(2);
             const hello = { fetch: id, url: request.url, method: request.method, headers: [...request.headers], body,
-                            redirect: request.redirect, userAgent: navigator.userAgent, credentials, popup: popupPage,
+                            redirect: request.redirect, userAgent: navigator.userAgent, credentials, popup: popupPage, xhr: forXHR,
                             headerRules: headerRules.size ? [...headerRules.values()] : undefined, tell: ownTell() };
             return await new Promise((resolve, reject) => {
               let port;
@@ -1672,8 +1676,9 @@ enum ExtensionShims {
         // even to an extension-origin frame. An API request with an
         // Authorization header can fail there while the same request from
         // the extension's top-level page succeeds. Use the same
-        // host-permission checked transport as fetch. Other XHRs retain
-        // WebKit's behavior, and credentials are never added by default.
+        // host-permission checked transport as fetch, without browser
+        // credentials. A credentialed XHR needs the calling frame's store,
+        // which the native port cannot identify. Leave it with WebKit.
         if (embedded && typeof root.XMLHttpRequest === "function") {
           const NativeXHR = root.XMLHttpRequest;
           const supported = new Set(["", "text", "json", "arraybuffer", "blob"]);
@@ -1688,10 +1693,10 @@ enum ExtensionShims {
               }
               this.#request = null;
               super.open(method, address, async, ...auth);
-              if (!async || auth.length) return;
+              if (!async || auth.length || typeof address !== "string" || typeof method !== "string") return;
               const url = new URL(address, location.href);
               if (/^https?:$/.test(url.protocol) && url.origin !== location.origin) {
-                this.#request = { method: String(method).toUpperCase(), url: url.href, headers: new Headers() };
+                this.#request = { method, url: url.href, headers: new Headers() };
               }
             }
             setRequestHeader(name, value) {
@@ -1707,19 +1712,23 @@ enum ExtensionShims {
               const request = this.#request, type = this.responseType;
               if (this.#exchange) throw new DOMException("The request has already been sent.", "InvalidStateError");
               // Keep upload events and document serialization with WebKit.
-              if (!request || !request.headers.has("authorization") || !supported.has(type)
-                  || this.#usesUpload || body instanceof Document) return super.send(body);
+              if (!request || !request.headers.get("authorization") || !supported.has(type)
+                  || this.withCredentials || this.#usesUpload || body instanceof Document) {
+                this.#request = null;
+                return super.send(body);
+              }
               if (super.readyState !== 1) throw new DOMException("The request is not open.", "InvalidStateError");
               const signal = new AbortController();
               const exchange = this.#exchange = { signal, state: 1, type, response: null, text: "", value: null, loaded: 0, timer: null };
               if (this.timeout) exchange.timer = setTimeout(() => this.#finish(exchange, "timeout"), this.timeout);
               const { url, method, headers } = request;
-              const init = { method, headers, signal: signal.signal, credentials: this.withCredentials ? "include" : "omit" };
-              if (method !== "GET" && method !== "HEAD") init.body = body;
+              const init = { method, headers, signal: signal.signal, credentials: "omit" };
+              if (!["GET", "HEAD"].includes(method.toUpperCase())) init.body = body;
               Promise.resolve(throughBrowser(url, init, () => null, true)).then(async (response) => {
                 if (!this.#current(exchange)) return;
                 if (!response) {
                   this.#discard(exchange);
+                  this.#request = null;
                   try { super.send(body); }
                   catch (e) { this.#exchange = exchange; this.#finish(exchange, "error"); }
                   return;
@@ -8034,6 +8043,9 @@ enum ExtensionAuth {
     }
 
     static func run(_ url: URL, extension id: String, browser: Browser, keepBackground: @escaping () -> Void) async throws -> URL {
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
+            throw Quiet.failure("Authorization page could not be loaded.")
+        }
         if #available(macOS 15.4, *) { try Extensions.mayOpen(url) }
         return try await withCheckedThrowingContinuation { continuation in
             waiting[id]?.finish(.failure(Declined()))
@@ -8042,7 +8054,7 @@ enum ExtensionAuth {
             // Closing the tab is saying no. Moved to another window, or to
             // a space not on screen, it is still there.
             watches[id]?.invalidate()
-            let started = Date()
+            let started = ProcessInfo.processInfo.systemUptime
             var lastWake = started
             watches[id] = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
                 MainActor.assumeIsolated {
@@ -8052,12 +8064,12 @@ enum ExtensionAuth {
                     }
                     // So is ten minutes with nobody finishing: its address is
                     // no longer watched for.
-                    let now = Date()
-                    if !exists(entry.tab) || now.timeIntervalSince(started) > 600 {
+                    let now = ProcessInfo.processInfo.systemUptime
+                    if !exists(entry.tab) || now - started > 600 {
                         waiting[id] = nil
                         watches.removeValue(forKey: id)?.invalidate()
                         entry.finish(.failure(Declined()))
-                    } else if now.timeIntervalSince(lastWake) >= 20 {
+                    } else if now - lastWake >= 20 {
                         // WebKit can unload an idle background after 30 s,
                         // even while its native authorization call is pending.
                         // Reset the idle timer while the user is signing in.
@@ -8156,8 +8168,7 @@ enum ExtensionAuth {
 
         /// The extension's own redirect address, and nobody else's.
         private func answer(_ url: URL?) -> Bool {
-            guard let url, url.scheme?.lowercased() == "https",
-                  url.host()?.lowercased() == extensionID + ".chromiumapp.org" else { return false }
+            guard let url, ExtensionAuth.callback(url, for: extensionID) else { return false }
             end(.success(url))
             return true
         }
@@ -8308,18 +8319,27 @@ enum ExtensionAuth {
         }
     }
 
+    nonisolated static func callback(_ url: URL, for id: String) -> Bool {
+        url.scheme?.lowercased() == "https" && (url.port == nil || url.port == 443)
+            && url.user == nil && url.password == nil
+            && url.host()?.lowercased() == id.lowercased() + ".chromiumapp.org"
+    }
+
     /// True when the address is an extension's OAuth redirect arriving in
     /// the tab that began the sign-in, which is then handed over and never
     /// loaded. Any page can go to an address shaped like one of these, and
     /// what it carries would be delivered as the flow's answer: only the
     /// tab the flow was started in may finish it, or a window that tab's
     /// page opened, since some providers finish the sign-in in a popup.
-    static func intercept(_ url: URL, browser: Browser, from webView: WKWebView) -> Bool {
-        guard url.scheme?.lowercased() == "https", let host = url.host()?.lowercased(), host.hasSuffix(".chromiumapp.org") else { return false }
+    static func intercept(_ url: URL, mainFrame: Bool, browser: Browser, from webView: WKWebView) -> Bool {
+        guard let host = url.host()?.lowercased(), host.hasSuffix(".chromiumapp.org") else { return false }
         let id = String(host.dropLast(".chromiumapp.org".count))
         guard let entry = waiting[id], let from = browser.tab(for: webView),
-              from.id == entry.tab || from.opener == entry.tab
+               from.id == entry.tab || from.opener == entry.tab
         else { return false }
+        // Fail closed inside the authorization tab: a nested or malformed
+        // callback must neither complete the flow nor load on the network.
+        guard mainFrame, callback(url, for: id) else { return true }
         waiting.removeValue(forKey: id)
         entry.finish(.success(url))
         // The popup, when the answer came in one, goes with the flow's tab:

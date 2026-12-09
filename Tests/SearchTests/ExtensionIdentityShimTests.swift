@@ -45,4 +45,21 @@ final class ExtensionIdentityShimTests: XCTestCase {
         let js = try page(["manifest_version": 3, "optional_permissions": ["identity"]])
         XCTAssertEqual(js.evaluateScript("typeof chrome.identity.getRedirectURL")?.toString(), "function")
     }
+
+    func testOAuthCallbackUsesOnlyTheExtensionsOwnHTTPSOrigin() throws {
+        let id = "abcdefghijklmnopabcdefghijklmnop"
+        let host = id + ".chromiumapp.org"
+        let valid = ["https://\(host)/callback?code=fixture", "https://\(host.uppercased()):443/#state"]
+        let invalid = [
+            "http://\(host)/", "https://\(host):444/", "https://fixture@\(host)/",
+            "https://\(host).example.test/", "https://other.chromiumapp.org/", "https://\(host)./",
+            "https://sub.\(host)/", "https://chromiumapp.org/", "https://example.test/\(host)",
+        ]
+        for address in valid {
+            XCTAssertTrue(ExtensionAuth.callback(try XCTUnwrap(URL(string: address)), for: id), address)
+        }
+        for address in invalid {
+            XCTAssertFalse(ExtensionAuth.callback(try XCTUnwrap(URL(string: address)), for: id), address)
+        }
+    }
 }

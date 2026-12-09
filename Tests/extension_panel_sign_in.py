@@ -63,6 +63,8 @@ class Provider(BaseHTTPRequestHandler):
             self.send(302, Location=callback + "?" + urlencode({"code": "fixture-code", "state": query["state"][0]}))
         elif url.path == "/cookie":
             self.send(200, "Cookie set", Set_Cookie="site-session=fixture; Path=/; SameSite=Lax")
+        elif url.path == "/cookie-check":
+            self.send(200, "Cookie check")
         elif url.path == "/panel":
             mode = "restore" if "restore" in url.query else "sign-in"
             source = f"chrome-extension://{self.server.extension}/panel.html?{mode}"
@@ -80,6 +82,14 @@ window.addEventListener("message", (event) => {{
             self.send(404)
 
     def do_POST(self):
+        if self.path == "/redirect":
+            self.server.redirect_requests += 1
+            self.send(307, Location=f"http://localhost:{self.server.server_port}/account")
+            return
+        if self.path == "/credentialed":
+            self.server.credentialed_requests += 1
+            self.send(403)
+            return
         if self.path == "/account":
             # localhost is the website hosting the panel. Only 127.0.0.1
             # is granted to the extension, even though both reach this server.
@@ -87,7 +97,8 @@ window.addEventListener("message", (event) => {{
                 self.server.ungranted_requests += 1
             elif self.headers.get("Authorization") == f"Bearer {ACCESS}" and not self.headers.get("Cookie"):
                 self.server.account_reads += 1
-                self.send(200, json.dumps({"name": "Fixture Account"}), Content_Type="application/json")
+                self.send(200, json.dumps({"name": "Fixture Account"}), Content_Type="application/json",
+                          Set_Cookie="panel-session=unexpected; Path=/; SameSite=Lax")
                 return
             self.send(403)
             return
@@ -213,13 +224,15 @@ function report(state, title, status, style) {
   element.className = style;
   parent.postMessage({ fixtureState: state }, website);
 }
-const account = (url, token) => new Promise((resolve) => {
+const account = (url, token, withCredentials = false) => new Promise((resolve) => {
   const xhr = new XMLHttpRequest();
   xhr.open("POST", url);
   xhr.responseType = "json";
   xhr.timeout = 5000;
+  xhr.withCredentials = withCredentials;
   xhr.setRequestHeader("Authorization", "Bearer " + token);
-  xhr.onloadend = () => resolve(xhr.status === 200 ? xhr.response : null);
+  xhr.onloadend = () => resolve({ status: xhr.status, user: xhr.response,
+                                  setCookie: xhr.getResponseHeader("set-cookie") });
   xhr.send();
 });
 (async () => {
@@ -230,12 +243,15 @@ const account = (url, token) => new Promise((resolve) => {
     return;
   }
   const user = await account(api, reply.access);
-  if (!user) {
+  if (user.status !== 200 || user.setCookie !== null) {
     report("account-failed", "Could not load the account", "The session was saved, but the embedded panel could not reach the API.", "error");
     return;
   }
   const denied = await account(website + "/account", reply.access);
-  report(denied ? "permission-failed" : "signed-in", "Signed in", user.name + " · Session ready", "success");
+  const redirect = await account(__SITE__ + "/redirect", reply.access);
+  const credentialed = await account(__SITE__ + "/credentialed", reply.access, true);
+  const passed = [denied, redirect, credentialed].every((result) => result.status === 0);
+  report(passed ? "signed-in" : "permission-failed", "Signed in", user.user.name + " · Session ready", "success");
 })().catch(() => report("unexpected-error", "Sign-in did not complete", "The extension did not receive a usable reply.", "error"));
 """
 
@@ -288,17 +304,39 @@ def check(folder, server, site, website):
     t.ok("the embedded panel leaves sign-in", result == "signed-in", result)
     t.ok("the granted API received the authorized request without the site cookie", server.account_reads == 1)
     t.ok("an ungranted host did not receive the authenticated request", server.ungranted_requests == 0)
+    t.ok("the native request stopped at a redirect to an ungranted host", server.redirect_requests == 1 and
+         server.ungranted_requests == 0)
+    t.ok("explicit credentials leave the XHR on WebKit's CORS path", server.credentialed_requests == 0)
     if result != "signed-in":
         return t
 
+    cookie_check = sv.cmd({"do": "open", "url": site + "/cookie-check"})["id"]
+    sv.cmd({"do": "wait", "id": cookie_check, "seconds": 10})
+    cookies = sv.ev(cookie_check, "document.cookie")
+    t.ok("the API response did not write a cookie into the browser's store",
+         "site-session=fixture" in cookies and "panel-session=" not in cookies)
+    sv.cmd({"do": "close", "id": cookie_check})
     sv.cmd({"do": "close", "id": panel})
+
+    key = "extensions.credentialedFetch"
+    subprocess.run(["defaults", "write", sv.SUITE, key, "-bool", "false"], check=True)
+    try:
+        time.sleep(0.5)  # Let the running app observe the test suite's defaults change.
+        disabled = sv.cmd({"do": "open", "url": website + "/panel?restore"})["id"]
+        result = panel_result(disabled)
+        t.ok("turning off the native transport leaves the embedded request on WebKit",
+             result == "account-failed" and server.refreshes == 1 and server.account_reads == 1, result)
+        sv.cmd({"do": "close", "id": disabled})
+    finally:
+        subprocess.run(["defaults", "delete", sv.SUITE, key], check=True)
+
     sv.quit()
     sv.launch()
     assert wait_for(lambda: any(e["id"] == server.extension and e["loaded"]
                                 for e in sv.cmd({"do": "extensions"})["extensions"]), 20)
     reopened = sv.cmd({"do": "open", "url": website + "/panel?restore"})["id"]
     result = panel_result(reopened, 20)
-    t.ok("the reopened background decrypts the refresh record with a key that cannot be exported", server.refreshes == 1)
+    t.ok("the reopened background decrypts the refresh record with a key that cannot be exported", server.refreshes == 2)
     t.ok("the reopened panel signs in without another authorization", result == "signed-in" and
          server.account_reads == 2 and server.authorizations == 1, result)
     t.ok("the ungranted host still received no authenticated request", server.ungranted_requests == 0)
@@ -316,7 +354,8 @@ def main():
         site = f"http://127.0.0.1:{server.server_port}"
         website = f"http://localhost:{server.server_port}"
         server.delay = args.delay
-        server.authorizations = server.exchanges = server.refreshes = server.account_reads = server.ungranted_requests = 0
+        server.authorizations = server.exchanges = server.refreshes = server.account_reads = 0
+        server.ungranted_requests = server.redirect_requests = server.credentialed_requests = 0
         folder = Path(tmp, "extension")
         write_fixture(folder, site, website)
         app = Path(tmp, "Search.app")
