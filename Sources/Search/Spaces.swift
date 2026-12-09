@@ -28,8 +28,8 @@ struct Space: Codable, Identifiable, Equatable {
     var icon: String?
     /// Signed in wherever the first space is — the same cookies and
     /// sign-ins, only the tabs its own — rather than a store of its own.
-    /// Chosen when it is made; nil, for a space from before the choice, is
-    /// a store of its own.
+    /// Chosen when it is made, and changed from its menu; nil, for a space
+    /// from before the choice, is a store of its own.
     var sharesSignIns: Bool?
     /// Where this space's downloads go; nil for the folder in Settings.
     var downloads: String?
@@ -236,12 +236,33 @@ enum Spaces {
     /// space made signed in with the others; a store of its own otherwise.
     @MainActor static func store(for id: UUID) -> WKWebsiteDataStore {
         guard ownsStore(id) else { return Profiles.store(profile(of: id)) }
+        return storeOfItsOwn(id)
+    }
+
+    /// The store a signed-out space keeps, made once: the same one comes
+    /// back if the space is signed out again after being signed in.
+    @MainActor static func storeOfItsOwn(_ id: UUID) -> WKWebsiteDataStore {
         if let made = stores[id] { return made }
         let made = WKWebsiteDataStore(forIdentifier: id)
         if Store.keepsSignIns { Store.followSignIns(made) } else { Store.followCookies(made) }
         BrowserProxy.shared.attach(made)
         stores[id] = made
         return made
+    }
+
+    /// A space signed back in with the others: what it kept alone is gone,
+    /// its cookies, sign-ins, storage and caches emptied, and the store kept
+    /// for a later sign-out rather than removed — WebKit won't remove one
+    /// this run may still hold. Downloads that used it go, as Delete's do.
+    @MainActor static func wipeStoreOfItsOwn(_ id: UUID) {
+        let store = storeOfItsOwn(id)
+        SessionCookies.forget(identifier: id)
+        Browsers.all.first?.forgetDownloads(of: store)
+        let everything = WKWebsiteDataStore.allWebsiteDataTypes()
+        store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
+        }
     }
 
     /// Whether a space is signed out of the others, with a store of its own:
@@ -332,7 +353,18 @@ enum Spaces {
         stores[id] = nil
         eraseStore(store, id: id)
         // Its history goes with its cookies, opened this run or not.
-        if let history = histories.removeValue(forKey: id) { history.retire() } else { Disk.remove(Store.file(historyFile(id))) }
+        forgetHistoryOfItsOwn(id)
+    }
+
+    /// A space signed back in with the others, or deleted: the history it
+    /// kept alone is emptied and its file removed, so what was visited
+    /// signed out never comes up again.
+    @MainActor static func forgetHistoryOfItsOwn(_ id: UUID) {
+        if let history = histories.removeValue(forKey: id) {
+            history.retire()
+        } else {
+            Disk.remove(Store.file(historyFile(id)))
+        }
     }
 
     /// A store made by identifier, emptied now and removed once WebKit lets
@@ -1129,6 +1161,72 @@ extension Browser {
         guard let at = spaces.firstIndex(where: { $0.id == id }) else { return }
         spaces[at].downloads = folder?.path
         Spaces.write(spaces, profile: profileID)
+    }
+
+    /// The space's sign-ins, changed from its menu. A store is bound to a
+    /// page when its view is made, so every tab the space has open, in this
+    /// window, another one or a small window, is made again with the other
+    /// store and opens the same page there. The first space keeps the store
+    /// Search had before spaces: it is never changed.
+    func setSpaceSignIns(_ id: UUID, to shared: Bool) {
+        guard id != Space.firstID,
+              let at = spaces.firstIndex(where: { $0.id == id }),
+              Spaces.ownsStore(id) != !shared
+        else { return }
+        spaces[at].sharesSignIns = shared
+        Spaces.write(spaces, profile: profileID)
+        for window in Browsers.all where window.profileID == profileID {
+            if window.spaceID == id {
+                // The tabs on screen come back at once; the others wait,
+                // as a sleeping tab does, with the page to open kept.
+                if window.peekTab != nil { window.closePeek() }
+                if let floating = window.floating, window.tabs.contains(where: { $0.id == floating }) { window.land() }
+                let visible = window.visibleTabIDs
+                for tab in window.tabs where tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil {
+                    tab.rehome(in: id, includingBench: true)
+                    if visible.contains(tab.id), !tab.wake() { tab.revive() }
+                }
+                if window.activeSplit == nil, let active = window.active, let nsWindow = window.window {
+                    PaneStage.stages.object(forKey: nsWindow)?.show(now: active)
+                }
+                window.reloadSitePanel()
+            }
+            if let row = window.parked[id] {
+                for tab in row.tabs where tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil {
+                    tab.rehome(in: id, includingBench: true)
+                }
+            }
+        }
+        LittleWindow.rehome(in: id)
+        guard shared else { return }
+        // Signed in where the others are, nothing of its own is left behind:
+        // its cookies and sign-ins go, and the history it kept alone.
+        Spaces.wipeStoreOfItsOwn(id)
+        Spaces.forgetHistoryOfItsOwn(id)
+    }
+
+    /// Sign-ins chosen from the space's menu, after saying what follows:
+    /// its tabs reopen, and what it kept alone goes when it joins the
+    /// others. The first space stays signed in, with the store Search had
+    /// before spaces.
+    func askSpaceSignIns(_ id: UUID, to shared: Bool) {
+        guard let space = spaces.first(where: { $0.id == id }) else { return }
+        if id == Space.firstID, !shared {
+            Ask.tell("“\(space.name)” Stays Signed In",
+                     detail: "It is the first space, where Search keeps the sign-ins it had before spaces. Make a space of its own to start signed out, with its own cookies.")
+            return
+        }
+        guard Spaces.ownsStore(id) != !shared else { return }
+        Ask.sure(
+            shared ? "Sign “\(space.name)” In?" : "Sign “\(space.name)” Out?",
+            detail: shared
+                ? "Its tabs reopen signed in where your other spaces are. The cookies, sign-ins and history it kept alone are erased from this Mac, and pages with text typed and not sent may lose it."
+                : "Its tabs reopen signed out, with no cookies or sign-ins of their own and a history of its own. Your other spaces keep their sign-ins, and pages with text typed and not sent may lose it.",
+            confirm: shared ? "Sign In" : "Sign Out",
+            returnCancels: shared
+        ) {
+            self.setSpaceSignIns(id, to: shared)
+        }
     }
 
     /// The profile's first space: the one a window shows with spaces off.
@@ -2034,6 +2132,18 @@ enum SpaceMenu {
             // Once the menu has gone: a popover shown while it tracks closes with it.
             DispatchQueue.main.async { SpaceLookPopover.show(for: browser) }
         })
+        // Whether its tabs share the other spaces' cookies or keep their
+        // own. Chosen when it is made; changed here, with the tabs reopened
+        // in the other store (see Browser.setSpaceSignIns).
+        let signIns = NSMenuItem(title: "Sign-ins", action: nil, keyEquivalent: "")
+        signIns.submenu = NSMenu()
+        signIns.submenu?.addItem(item("Signed In with Your Other Spaces", checked: !Spaces.ownsStore(here.id)) {
+            browser.askSpaceSignIns(here.id, to: true)
+        })
+        signIns.submenu?.addItem(item("Signed Out, with Its Own Cookies", checked: Spaces.ownsStore(here.id)) {
+            browser.askSpaceSignIns(here.id, to: false)
+        })
+        menu.addItem(signIns)
         // The order is the swipe's, and ⌃1–⌃9's. With profiles in one
         // window, past its profile's first or last space the move takes the
         // whole profile past the one beside it, so any profile can come first.
