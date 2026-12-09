@@ -8,14 +8,18 @@ agent's side is ./search-mcp, spoken to over stdio as Claude Code would.
 The window's question is answered through the bench's `agents` verb, which
 only a test run has.
 
-Checked: nothing happens until the question is answered, and only one agent
-at a time; the agent's own tab on a page served from 127.0.0.1, read with a
+Checked: nothing happens until the question is answered, and only one
+question at a time; the agent's own tab on a page served from 127.0.0.1, read with a
 password's value kept in the page; typing checked; a real click and the page
 it leads to; addresses Search won't go to and keys it won't press; a
 picture with the password blacked out; your tabs unseen unless allowed,
 read-only when allowed, a private one never; Stop dropping the connection;
-Don't Allow, and no question again straight after. The pill gone as soon as
+Don't Allow for that one alone, the one waiting asked at once and the
+refused one not straight back; Don't Allow All. The pill gone as soon as
 the agent disconnects, and shown idle, then let go, when it stops asking.
+Several agents at once: each asked in turn, driving its own tab at the
+same time as the other, never seeing the other's; Stop on one, and idle,
+leaving the other; more connections each waiting their turn.
 
 "Always allow": not offered for a client the harness's Python started, nor
 for one an ad-hoc signed launcher started; a launcher's own requirement
@@ -259,8 +263,13 @@ def main():
         tabs_before = {x["id"] for x in sv.cmd({"do": "tabs"})["tabs"]}
         t.ok("no agent tab yet", not any(x.get("bench") and x["id"] not in (yours,) for x in sv.cmd({"do": "tabs"})["tabs"]
                                         if x["url"].endswith("/form")), tabs_before)
-        other = raw_connect()
-        t.ok("a second agent is turned away", code(other) == "busy", other)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as other:
+            other.connect(AGENT_SOCK)
+            other.sendall(b'{"do":"hello","client":"other"}\n')
+            t.ok("a second agent waits its turn, the first question still up",
+                 until(lambda: agents().get("client") == "Claude Code"
+                       and [s["state"] for s in agents().get("sessions", [])] == ["asking", "waiting"]), agents())
+        t.ok("and goes with its connection, unasked", until(lambda: len(agents().get("sessions", [])) == 1), agents())
         agents("allow")
         opened, err = said("open_tab", {}, a.answer(n))
         t.ok("allowed: its tab opens", not err and opened.get("page") == "p1" and opened["url"].endswith("/form"), opened)
@@ -436,13 +445,28 @@ def main():
         c = Client("someone"); clients.append(c)
         n = c.send("tools/call", {"name": "open_tab", "arguments": {"url": f"{BASE}/form"}})
         t.ok("asked a third time", until(lambda: agents().get("state") == "asking"), agents())
+        waiter = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        waiter.settimeout(5)
+        waiter.connect(AGENT_SOCK)
+        waiter.sendall(b'{"do":"hello","client":"waiter"}\n')
+        t.ok("another one waits its turn", until(lambda: [x["state"] for x in agents().get("sessions", [])]
+                                                 == ["asking", "waiting"]), agents())
         agents("deny")
         x, err = said("open_tab", {}, c.answer(n))
         t.ok("Don't Allow: refused", err and code(x) == "not_allowed", x)
         t.ok("and nothing opened", not any(t_["url"].endswith("/form") and t_["bench"] and not t_["url"].startswith(BASE + "/done")
                                            and t_["id"] not in tabs_before for t_ in sv.cmd({"do": "tabs"})["tabs"]))
+        t.ok("Don't Allow refuses that one alone: the one waiting is asked at once",
+             until(lambda: [(x["client"], x["state"]) for x in agents().get("sessions", [])]
+                   == [("waiter", "asking")]), agents())
         x, err = c.tool("list_tabs")
-        t.ok("no new question straight after", err and code(x) == "not_now", x)
+        t.ok("Don't Allow: the refused one can't ask again straight away", err and code(x) == "not_now", x)
+        until(lambda: agents("draw").get("drawn") is True)
+        time.sleep(0.7)
+        agents("click", on="denyAll")
+        heard = waiter.recv(4096)
+        waiter.close()
+        t.ok("Don't Allow All: refused", b'"not_allowed"' in heard and agents().get("connected") is False, heard)
 
         # ---- L5: a question walked away from isn't asked again straight away
         time.sleep(11)
@@ -494,6 +518,116 @@ def main():
         t.ok("L5: the window closed, the question is gone", until(lambda: agents().get("connected") is False), agents())
         e.close()
 
+
+        # ---- several agents at once: each asked in turn, each in its own
+        # tabs, each stopped and let go on its own
+        time.sleep(11)
+        agents("forget")
+        sv.cmd({"do": "space", "action": "go", "index": 1}); time.sleep(1)
+        one = Client("claude-code"); clients.append(one)
+        two = Client("codex"); clients.append(two)
+        n1 = one.send("tools/call", {"name": "open_tab", "arguments": {"url": f"{BASE}/form?one"}})
+        t.ok("several: the first is asked", until(lambda: agents().get("client") == "Claude Code"
+                                                  and agents().get("state") == "asking"), agents())
+        n2 = two.send("tools/call", {"name": "open_tab", "arguments": {"url": f"{BASE}/form?two"}})
+        t.ok("several: the second waits, one question at a time",
+             until(lambda: [s["state"] for s in agents().get("sessions", [])] == ["asking", "waiting"]), agents())
+        agents("allow")
+        opened1, err1 = said("open_tab", {}, one.answer(n1))
+        t.ok("several: the first is let in, its tab opens", not err1 and opened1["url"].endswith("?one"), opened1)
+        t.ok("several: then the second is asked", until(lambda: agents().get("client") == "Codex"
+                                                        and agents().get("state") == "asking"), agents())
+        agents("allow", tabs=True)
+        opened2, err2 = said("open_tab", {}, two.answer(n2))
+        t.ok("several: the second is let in, its own tab opens", not err2 and opened2["url"].endswith("?two"), opened2)
+        st = agents("draw")
+        t.ok("several: both allowed, each with a Stop drawn",
+             [(s["client"], s["state"], s["pillDrawn"]) for s in st.get("sessions", [])]
+             == [("Claude Code", "allowed", True), ("Codex", "allowed", True)], st)
+
+        # Each drives its own tab at the same time.
+        results = {}
+
+        def drive(who, client, page, name):
+            out = []
+            for _ in range(3):
+                read, err = client.tool("read_page", page=page)
+                field = node(read, "textbox", "Name") if not err else None
+                typed, err = client.tool("type", element=field["element"], text=name) if field else ({}, True)
+                out.append(not err and typed.get("verified") is True)
+            results[who] = out
+
+        threads = [threading.Thread(target=drive, args=("one", one, opened1["page"], "Ada")),
+                   threading.Thread(target=drive, args=("two", two, opened2["page"], "Grace"))]
+        for th in threads: th.start()
+        for th in threads: th.join(90)
+        t.ok("several: both drive their own tabs at once", results.get("one") == [True] * 3
+             and results.get("two") == [True] * 3, results)
+        listed1, _ = one.tool("list_tabs")
+        listed2, _ = two.tool("list_tabs")
+        urls1 = [p["url"] for p in listed1.get("tabs", [])]
+        urls2 = [p["url"] for p in listed2.get("tabs", [])]
+        t.ok("several: the first sees only its own tab", urls1 == [f"{BASE}/form?one"], listed1)
+        t.ok("several: the second, with your tabs, sees yours but never the other agent's",
+             any(u.endswith("/yours") for u in urls2) and not any(u.endswith("?one") for u in urls2)
+             and any(u.endswith("?two") for u in urls2), listed2)
+
+        # Stop one: the other goes on.
+        agents("stop", client="Claude Code")
+        x, err = one.tool("list_tabs")
+        t.ok("several: Stop on one stops it", err and code(x) == "stopped", x)
+        x, err = two.tool("read_page", page=opened2["page"])
+        t.ok("several: and leaves the other working", not err and agents().get("sessions", [{}])[0].get("client") == "Codex"
+             and len(agents()["sessions"]) == 1, (x, agents()))
+        x, err = one.tool("list_tabs")
+        t.ok("several: no new question straight after the Stop", err and code(x) == "not_now", x)
+        one.close()
+
+        # Idle is each one's own: the quiet one is let go, the busy one kept.
+        time.sleep(11)
+        three = Client("claude-code"); clients.append(three)
+        n3 = three.send("tools/call", {"name": "list_tabs", "arguments": {}})
+        t.ok("several: asked again", until(lambda: agents().get("state") == "asking"), agents())
+        agents("allow")
+        said("list_tabs", {}, three.answer(n3))
+        agents("idle", after=1, letGo=4)
+        end = time.time() + 7
+        while time.time() < end:
+            three.tool("list_tabs")
+            time.sleep(0.5)
+        st = agents()
+        t.ok("several: the quiet one let go, the busy one kept",
+             [s["client"] for s in st.get("sessions", [])] == ["Claude Code"], st)
+        agents("idle")
+        x, err = three.tool("list_tabs")
+        t.ok("several: the busy one still works", not err, x)
+        two.close()
+
+        # No cap: more come in, one asked, the rest waiting their turn.
+        held = []
+        try:
+            for i in range(5):
+                s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                s.connect(AGENT_SOCK)
+                s.sendall(json.dumps({"do": "hello", "client": f"extra {i}"}).encode() + b"\n")
+                held.append(s)
+            t.ok("several: six connected, none turned away, one question up",
+                 until(lambda: [x["state"] for x in agents().get("sessions", [])]
+                       == ["allowed", "asking"] + ["waiting"] * 4), agents())
+            until(lambda: agents("draw").get("drawn") is True)
+            time.sleep(0.7)
+            agents("click", on="denyAll")
+            t.ok("several: Don't Allow All, clicked, refuses the one asked and every one waiting, never the allowed one",
+                 until(lambda: [(x["client"], x["state"]) for x in agents().get("sessions", [])]
+                       == [("Claude Code", "allowed")]), agents())
+            other = raw_connect()
+            t.ok("several: and nobody new for a few seconds", code(other) == "not_now", other)
+        finally:
+            for s in held: s.close()
+        agents("stop")
+        x, err = three.tool("list_tabs")
+        t.ok("several: Stop for all stops every one", err and code(x) == "stopped" and agents().get("connected") is False, x)
+        three.close()
 
         # ---- Always allow
         time.sleep(11)

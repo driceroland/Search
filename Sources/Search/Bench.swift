@@ -904,10 +904,11 @@ final class Bench {
             case "idle":
                 agents.idleForTest = request["after"] as? Double
                 agents.letGoForTest = request["letGo"] as? Double
-            case "deny": agents.answerForTest(allow: false, seesTabs: false)
+            // "all": Don't Allow All.
+            case "deny": agents.answerForTest(allow: false, seesTabs: false, all: request["all"] as? Bool ?? false)
             // The question's Allow pressed with no click behind it, as
             // Accessibility would press it: ignored.
-            case "press": agents.answer(allow: true, event: nil)
+            case "press": if let session = agents.asking { agents.answer(session, allow: true, event: nil) }
             // A click made on one of the question's controls ("allow",
             // "deny", "tabs"), or beside it, now or stamped from before the
             // question was up: only a fresh one on the control counts.
@@ -918,13 +919,23 @@ final class Bench {
                 let which = request["on"] as? String ?? "allow"
                 let made = agents.madeClick(on: which, inside: request["outside"] as? Bool != true,
                                             stale: request["stale"] as? Bool == true)
-                guard let made else { answer(["error": "the question isn't drawn"]); return }
+                guard let made, let session = agents.asking else { answer(["error": "the question isn't drawn"]); return }
                 switch which {
                 case "tabs": agents.toggleTabs(event: made)
                 case "always": agents.toggleAlways(event: made)
-                default: agents.answer(allow: which == "allow", event: made)
+                default: agents.answer(session, allow: which == "allow", all: which == "denyAll", event: made)
                 }
-            case "stop": agents.stopSession()
+            // Every agent's Stop, as File › Stop Agent; with "client", that
+            // one's alone, as its card's.
+            case "stop":
+                if let client = request["client"] as? String {
+                    guard let one = agents.sessions.first(where: { $0.client == client }) else {
+                        answer(["error": "no agent \(client)"]); return
+                    }
+                    agents.stopSession(one)
+                } else {
+                    agents.stopSession()
+                }
             // The switch in Settings turned off, as its click would.
             case "off": browser.prefs.agents = false
             default: break
