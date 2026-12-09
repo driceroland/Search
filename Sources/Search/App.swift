@@ -2335,8 +2335,8 @@ struct ContentView: View {
                 browser.closeFind()
                 return true
             }
-            // One step at a time: the list first, then the field.
-            if browser.picked != nil {
+            // The empty menu's default blank row shouldn't cost an extra Escape.
+            if browser.picked != nil, !browser.blankTabPickedByDefault {
                 browser.picked = nil
                 return true
             }
@@ -2441,7 +2441,7 @@ struct ContentView: View {
                 if !shift, browser.offers.isEmpty || browser.picked == browser.offers.count - 1 {
                     return false
                 }
-                if shift, browser.picked == nil {
+                if shift, browser.picked == nil || browser.blankTabPickedByDefault {
                     return false
                 }
             }
