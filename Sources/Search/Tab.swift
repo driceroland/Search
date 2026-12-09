@@ -1284,6 +1284,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
 
     private func sampleTop() {
+        // Only for the row that wears it (Show only the site): a snapshot of
+        // every page as it loads costs, for a colour nobody would see.
+        guard Shared.prefs.siteOnlyAddress, Shared.prefs.toolbar else { return }
         guard let web = built, web.bounds.width > 8, web.window != nil else { return }
         let config = WKSnapshotConfiguration()
         config.rect = CGRect(x: 0, y: web.isFlipped ? 0 : web.bounds.height - 2, width: web.bounds.width, height: 2)

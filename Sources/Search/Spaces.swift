@@ -1609,6 +1609,16 @@ struct SpaceButtons: View {
     }
 }
 
+/// Snappier space switches on: the press scale; off, the plain style the
+/// space button always had.
+private struct SpaceButtonPress: ViewModifier {
+    let snappy: Bool
+
+    func body(content: Content) -> some View {
+        if snappy { content.buttonStyle(SpaceButtonPressStyle(snappy: true)) } else { content.buttonStyle(.plain) }
+    }
+}
+
 private struct SpaceButtonPressStyle: ButtonStyle {
     let snappy: Bool
 
@@ -1695,7 +1705,7 @@ private struct SpaceButton: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .buttonStyle(SpaceButtonPressStyle(snappy: browser.prefs.snappySpaces && !Motion.reduced))
+        .modifier(SpaceButtonPress(snappy: browser.prefs.snappySpaces && !Motion.reduced))
         .background(AnchorView(anchor: anchor))
         .onHover { on in
             hovering = on
