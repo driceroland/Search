@@ -195,6 +195,29 @@ final class ExtensionProxyTests: XCTestCase {
         return server
     }
 
+    /// An HTTP CONNECT proxy that wants Basic user:secret, and tunnels to
+    /// the echo server whatever is asked for.
+    private func signedProxy(to echo: UInt16, seen: Counter) async throws -> Server {
+        let server = try Server { connection in
+            guard let (head, _) = try? await connection.readHead() else { return }
+            let text = String(decoding: head, as: UTF8.self)
+            seen.add(text)
+            let expected = "Proxy-Authorization: Basic " + Data("user:secret".utf8).base64EncodedString()
+            guard text.hasPrefix("CONNECT "), text.contains(expected) else {
+                try? await connection.sendAll(Data("HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"helper\"\r\nContent-Length: 0\r\n\r\n".utf8))
+                connection.cancel()
+                return
+            }
+            let onward = NWConnection(to: .hostPort(host: "127.0.0.1", port: .init(rawValue: echo)!), using: .tcp)
+            guard (try? await onward.ready(on: .global())) != nil else { connection.cancel(); return }
+            try? await connection.sendAll(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
+            Task { while let d = try? await connection.receiveSome(), !d.isEmpty { try? await onward.sendAll(d) } }
+            while let d = try? await onward.receiveSome(), !d.isEmpty { try? await connection.sendAll(d) }
+        }
+        try await server.start()
+        return server
+    }
+
     final class Counter: @unchecked Sendable {
         private let lock = NSLock()
         private var heads: [String] = []
@@ -226,18 +249,54 @@ final class ExtensionProxyTests: XCTestCase {
         return (status, String(decoding: back, as: UTF8.self))
     }
 
-    func testNoSignInIsA407AndARouteThroughAProxyIsA502() async throws {
+    func testNoSignInIsA407AndABlockedRouteIsA502() async throws {
+        let echo = try await echo()
+        let proxy = try await signedProxy(to: echo.port, seen: Counter())
         let relay = ExtensionProxyRelay()
-        relay.rules = try ExtensionProxyRules.read(["mode": "direct"])
+        relay.rules = try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [
+            "singleProxy": ["host": "127.0.0.1", "port": proxy.port]]])
         let port = try await start(relay)
         defer { relay.stop() }
-        var (status, _) = try await ping(through: port, to: "example.com:443", signIn: "")
+        var (status, _) = try await ping(through: port, to: "example.com:443", signIn: signIn(relay))
         XCTAssertTrue(status.contains("407"), status)
-        // Not followed yet: refused, never taken directly instead.
         relay.rules = try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [
             "singleProxy": ["host": "127.0.0.1", "port": 1]]])
         (status, _) = try await ping(through: port, to: "blocked.example:443", signIn: signIn(relay))
         XCTAssertTrue(status.contains("502"), status)
+    }
+
+    func testAProxyThatSaysNothingIsLetGo() async throws {
+        let silent = try Server { _ in }
+        try await silent.start()
+        let relay = ExtensionProxyRelay()
+        relay.headTime = 0.3
+        let started = Date()
+        for scheme in ["http", "socks5"] {
+            relay.rules = try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [
+                "singleProxy": ["scheme": scheme, "host": "127.0.0.1", "port": silent.port]]])
+            let port = try await start(relay)
+            let (status, _) = try await ping(through: port, to: "example.com:443", signIn: signIn(relay))
+            relay.stop()
+            XCTAssertTrue(status.contains("502"), "\(scheme): \(status)")
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+    }
+
+    func testTheRelaysSignInNeverGoesUpstream() async throws {
+        let echo = try await echo()
+        let seen = Counter()
+        let proxy = try await signedProxy(to: echo.port, seen: seen)
+        let relay = ExtensionProxyRelay()
+        relay.rules = try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [
+            "singleProxy": ["host": "127.0.0.1", "port": proxy.port]]])
+        let port = try await start(relay)
+        defer { relay.stop() }
+        _ = try await ping(through: port, to: "example.com:443", signIn: signIn(relay))
+        XCTAssertEqual(seen.all.count, 1)
+        for head in seen.all {
+            XCTAssertFalse(head.contains(relay.secret))
+            XCTAssertFalse(head.lowercased().contains("proxy-authorization"), head)
+        }
     }
 
     func testNoRulesIsNoWayOut() async throws {
@@ -250,42 +309,52 @@ final class ExtensionProxyTests: XCTestCase {
         XCTAssertEqual(back, "")
     }
 
-    func testDirect() async throws {
+    func testDirectAndSOCKS5() async throws {
         let echo = try await echo()
+        // A SOCKS5 server without sign-in that joins every request to echo.
+        let socks = try Server { connection in
+            guard let hello = try? await connection.readExactly(3), hello == Data([5, 1, 0]) else { return }
+            try? await connection.sendAll(Data([5, 0]))
+            guard let head = try? await connection.readExactly(5) else { return }
+            _ = try? await connection.readExactly(Int(head[4]) + 2)
+            let onward = NWConnection(to: .hostPort(host: "127.0.0.1", port: .init(rawValue: echo.port)!), using: .tcp)
+            guard (try? await onward.ready(on: .global())) != nil else { connection.cancel(); return }
+            try? await connection.sendAll(Data([5, 0, 0, 1, 127, 0, 0, 1, 0, 0]))
+            Task { while let d = try? await connection.receiveSome(), !d.isEmpty { try? await onward.sendAll(d) } }
+            while let d = try? await onward.receiveSome(), !d.isEmpty { try? await connection.sendAll(d) }
+        }
+        try await socks.start()
         let relay = ExtensionProxyRelay()
         relay.rules = try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [
-            "singleProxy": ["scheme": "socks5", "host": "127.0.0.1", "port": 1], "bypassList": ["127.0.0.1"]]])
+            "singleProxy": ["scheme": "socks5", "host": "127.0.0.1", "port": socks.port], "bypassList": ["127.0.0.1"]]])
         let port = try await start(relay)
         defer { relay.stop() }
         var (_, back) = try await ping(through: port, to: "127.0.0.1:\(echo.port)", signIn: signIn(relay))
-        XCTAssertEqual(back, "ping", "bypassed: direct")
-        relay.rules = try ExtensionProxyRules.read(["mode": "direct"])
-        (_, back) = try await ping(through: port, to: "127.0.0.1:\(echo.port)", signIn: signIn(relay))
-        XCTAssertEqual(back, "ping", "direct mode")
+        XCTAssertEqual(back, "ping", "direct")
+        (_, back) = try await ping(through: port, to: "somewhere.example:443", signIn: signIn(relay))
+        XCTAssertEqual(back, "ping", "through SOCKS5")
     }
 
     /// 127.0.0.1 is open to every app on this Mac: only Search, signed in
     /// with the relay's secret, is let through.
     func testOnlySearchMayUseTheRelay() async throws {
+        let echo = try await echo()
         let seen = Counter()
-        let target = try Server { connection in
-            seen.add("connected")
-            while let data = try? await connection.receiveSome(), !data.isEmpty { try? await connection.sendAll(data) }
-        }
-        try await target.start()
+        let proxy = try await signedProxy(to: echo.port, seen: seen)
         let relay = ExtensionProxyRelay()
-        relay.rules = try ExtensionProxyRules.read(["mode": "direct"])
+        relay.rules = try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [
+            "singleProxy": ["host": "127.0.0.1", "port": proxy.port]]])
         let port = try await start(relay)
         defer { relay.stop() }
 
-        var (status, _) = try await ping(through: port, to: "127.0.0.1:\(target.port)", signIn: "")
+        var (status, _) = try await ping(through: port, to: "nas.tail0000.ts.net:443", signIn: "")
         XCTAssertTrue(status.contains("407"), status)
         let stranger = ProxyCredentials(username: ExtensionProxyRelay.username, password: "guess").header + "\r\n"
-        (status, _) = try await ping(through: port, to: "127.0.0.1:\(target.port)", signIn: stranger)
+        (status, _) = try await ping(through: port, to: "nas.tail0000.ts.net:443", signIn: stranger)
         XCTAssertTrue(status.contains("407"), status)
-        XCTAssertEqual(seen.all, [], "nothing is reached")
+        XCTAssertEqual(seen.all, [], "the extension's proxy is never reached")
 
-        _ = try await ping(through: port, to: "127.0.0.1:\(target.port)", signIn: signIn(relay))
+        _ = try await ping(through: port, to: "nas.tail0000.ts.net:443", signIn: signIn(relay))
         XCTAssertEqual(seen.all.count, 1)
     }
 
