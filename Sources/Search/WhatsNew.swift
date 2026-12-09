@@ -309,6 +309,24 @@ enum WhatsNew {
 
     /// Newest first. A release fills in its counts, settings and lines.
     static let releases: [Release] = [
+        Release(version: "1.0.28", changes: 5, fixes: 3,
+                settings: ["tabs.closeGroupedTabs"],
+                lines: [
+                    "Search opens again on macOS 14 Sonoma.",
+                    "⌘Return in ⌘T's field opens exactly what you typed.",
+                    "View › Clear Site Data and Reload… clears the site you're on, after asking.",
+                    "The + after the last space's button can be turned off.",
+                ],
+                highlights: [
+                    Highlight(symbol: "checkmark.shield", title: "Back on macOS 14",
+                              text: "Search opens again on macOS 14 Sonoma, where 1.0.25 to 1.0.27 stopped at launch."),
+                    Highlight(symbol: "arrow.clockwise", title: "Clear Site Data and Reload",
+                              text: "In the View menu: the site's cookies, storage and cache, after asking."),
+                    Highlight(symbol: "return", title: "Exactly what you typed",
+                              text: "⌘Return in ⌘T's field opens your address or search as typed, in a new tab."),
+                    Highlight(symbol: "square.stack", title: "One ⌘W for a group",
+                              text: "Off until you turn it on in Settings › Tabs: ⌘W closes grouped tabs in one press."),
+                ]),
         Release(version: "1.0.27", changes: 34, fixes: 47,
                 settings: ["address.siteOnly", "address.paneToolbars", "address.floatingOnCommand", "address.floatingOnClick",
                            "tabs.newAfterCurrent", "tabs.livePages", "spaces.heading", "spaces.wrap", "motion.snappySpaces",
@@ -583,6 +601,23 @@ enum WhatsNew {
 
     /// Newest first.
     static let notes: [Notes] = [
+        Notes(
+            version: "1.0.28", date: "9 December 2026",
+            headline: "Search opens again on macOS 14 Sonoma, and your fixes.",
+            new: [
+                "⌘Return in ⌘T's field opens exactly what you typed, and the empty floating ⌘T menu starts on Open Blank Tab.",
+                "View › Clear Site Data and Reload… clears the site you're on, after asking.",
+                "⌘W closing grouped tabs in one press, off until you turn it on.",
+            ],
+            better: [
+                "The + after the last space's button can be turned off.",
+            ],
+            fixed: [
+                "Search stopping at launch on macOS 14 Sonoma since 1.0.25.",
+                "⇧⌘B bookmarking the page under ⌘T's field instead of the address typed in it.",
+                "Tab numbers covering pinned icons while you take a screenshot.",
+            ]
+        ),
         Notes(
             version: "1.0.27", date: "9 December 2026",
             headline: "Split View laid out as in Arc, an address bar above the page, and your fixes.",
