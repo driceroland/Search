@@ -87,6 +87,9 @@ final class FetchEntry: ObservableObject, Identifiable {
     var askedAfterRefusal = false
     var download: WKDownload?
     @Published var pendingStop: StopAction?
+    /// Lit for a moment when its link was clicked again while it was
+    /// still coming in (idea 512): the row you were sent to see.
+    @Published var spotlit = false
     var operationID = UUID()
     private var destinationWasAbsent: Bool?
     private var partialFileVersion: PartialFileVersion?
@@ -415,6 +418,32 @@ final class Fetches: ObservableObject {
     }
 
     private var running: [ObjectIdentifier: Running] = [:]
+
+    /// The same file asked for again (idea 512, #829): one already coming
+    /// in, or one downloaded before whose file is still where it was saved.
+    enum Twice {
+        case underWay(FetchEntry)
+        case kept(Keep)
+    }
+
+    /// What `url` was asked for before, in `profile`'s Downloads: matched
+    /// on the address as the Completed list keeps it (no password, never a
+    /// blob: or data: one), so a file whose address went with the history
+    /// is never matched. `besides`: the download asking, never its own twin.
+    static func twice(of url: URL?, profile: UUID, besides own: FetchEntry?, entries: [FetchEntry], kept: [Keep],
+                      exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Twice? {
+        guard let address = Keep.address(of: url) else { return nil }
+        if let going = entries.first(where: { entry in
+            entry !== own && entry.profile == profile && !entry.addressForgotten && entry.state != .failed
+                && Keep.address(of: entry.request?.url) == address
+        }) {
+            return .underWay(going)
+        }
+        if let keep = kept.first(where: { $0.address == address && exists($0.path) }) {
+            return .kept(keep)
+        }
+        return nil
+    }
 
     /// How many downloads are actively transferring right now, private ones
     /// included, so Quit can warn before stopping them (#1528, idea 1154).

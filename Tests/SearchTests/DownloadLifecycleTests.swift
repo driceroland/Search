@@ -48,6 +48,9 @@ final class DownloadLifecycleTests: XCTestCase {
         try FileManager.default.createDirectory(at: downloadFolder, withIntermediateDirectories: true)
         browser.prefs.downloads = downloadFolder
         browser.prefs.asksWhereToSave = false
+        // These ask for the same fixture again and again, some at once:
+        // the warning before a second download (DownloadTwiceTests) is off.
+        browser.prefs.warnsDownloadingTwice = false
 
         window = NSWindow(
             contentRect: NSRect(x: -20000, y: -20000, width: 700, height: 680),

@@ -963,6 +963,9 @@ final class Bench {
             // panel calls it (Tests/download_retry.py). Only on a test run.
             guard Store.testing else { answer(["error": "downloads-rows only works on a --test run"]); return }
             let entries = browser.fetches.entries
+            // The answer the question about a file downloaded before gets
+            // (idea 512): "again", "finder", or "cancel".
+            if let twice = request["twice"] as? String { Browser.twiceAnswerForTest = twice }
             if let press = request["press"] as? String {
                 let index = request["index"] as? Int ?? 0
                 guard entries.indices.contains(index) else { answer(["error": "no row \(index)"]); return }
@@ -976,10 +979,14 @@ final class Bench {
                 "rows": browser.fetches.entries.map { entry in
                     ["name": entry.name, "state": "\(entry.state)", "canResume": entry.canResume,
                      "canRetry": entry.canRetry, "completed": entry.completedBytes, "total": entry.totalBytes,
-                     "error": entry.errorDescription ?? "", "file": entry.destination?.path ?? ""] as [String: Any]
+                     "error": entry.errorDescription ?? "", "file": entry.destination?.path ?? "",
+                     "spotlit": entry.spotlit] as [String: Any]
                 },
                 "completed": browser.loot.kept.map { ["name": $0.name, "path": $0.path] },
                 "started": browser.gauge.started,
+                "asked": Dialogs.askedInTest,
+                "revealed": Browser.revealedForTest,
+                "showing": browser.hoarding || browser.downloadsHanging || (browser.sidePanelShown && browser.sidePanel == .downloads),
             ])
 
         case "devmode":
