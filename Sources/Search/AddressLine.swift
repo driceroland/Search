@@ -85,6 +85,8 @@ struct AddressLine: View {
         @Environment(\.greys) private var greys
         @State private var frame: CGRect = .zero
         @State private var hovered = false
+        /// Where the site's room is, for centring it on the window.
+        @State private var middle: CGRect = .zero
         @State private var clicks: Any?
         /// The line and its site button, for the site card to hang under.
         @State private var line = ViewAnchor.Box()
@@ -102,6 +104,22 @@ struct AddressLine: View {
         /// Arc's line: only the site, with no field around it at rest.
         private var bare: Bool { prefs.siteOnlyAddress && tab.isWeb && !address.isEmpty }
 
+        private var label: some View {
+            Text(address.isEmpty ? "Search or enter address" : shown)
+                .font(.system(size: bare ? 13 : 12, weight: bare ? .medium : .regular))
+                .foregroundStyle(address.isEmpty ? Palette.faint : bare ? Palette.ink : Palette.muted)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+
+        /// How far the site moves to sit at the window's middle, no further
+        /// than a quarter of its room either way.
+        private var toCentre: CGFloat {
+            guard let width = line.view?.window?.contentView?.bounds.width, middle.width > 0 else { return 0 }
+            let shift = width / 2 - middle.midX
+            return min(max(shift, -middle.width / 4), middle.width / 4)
+        }
+
         private var editing: Bool { browser.editingInline && (!pane || browser.activeID == tab.id) }
 
         var body: some View {
@@ -113,18 +131,22 @@ struct AddressLine: View {
                     // site centred, a link before it that copies the whole
                     // address. A click on the line still edits the full one.
                     if prefs.siteOnlyAddress {
-                        Spacer(minLength: 0)
-                        if tab.isWeb {
-                            button("link", help: "Copy Address") { browser.copyAddress(of: tab) }
-                                .padding(.trailing, -4)
+                        // Centred on the window, not between the buttons, as
+                        // Arc's: in full screen, right under the notch. A
+                        // split page's own line, on its page.
+                        HStack(spacing: 2) {
+                            if tab.isWeb {
+                                button("link", help: "Copy Address") { browser.copyAddress(of: tab) }
+                            }
+                            label
                         }
+                        .frame(maxWidth: .infinity)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { middle = $0 }
+                        .offset(x: pane ? 0 : toCentre)
+                    } else {
+                        label
+                        Spacer(minLength: 0)
                     }
-                    Text(address.isEmpty ? "Search or enter address" : shown)
-                        .font(.system(size: bare ? 13 : 12, weight: bare ? .medium : .regular))
-                        .foregroundStyle(address.isEmpty ? Palette.faint : bare ? Palette.ink : Palette.muted)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer(minLength: 0)
                     if let trailing { trailing }
                     // The site card (#1240), for a page on the web.
                     if tab.isWeb {

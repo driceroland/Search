@@ -26,15 +26,18 @@ struct Toolbar: View {
     /// The air at its ends: none over a card it stands beside, whose edges
     /// the row lines up with; inside a card or edge to edge, some.
     var air: CGFloat = 10
-    /// At the column's side, the band a column hidden for good keeps free
-    /// for the pointer: the buttons stay out of it, the ground goes under it.
-    var lead: CGFloat = 0
 
     /// The column's top row's height (Metrics.strip).
     static let height: CGFloat = Metrics.strip
     /// Inside the card, from the card's top down, centred on the lights'
     /// line as the column's top row is.
     static let inCard: CGFloat = 2 * (Metrics.strip / 2 - Metrics.cardGap)
+    /// Arc's thin row, for Show only the site in full screen with the column
+    /// folded away: no window buttons and no column row to line up with.
+    static let thin: CGFloat = 34
+    @MainActor static func rowHeight(_ browser: Browser) -> CGFloat {
+        browser.fullScreen && browser.folded && browser.prefs.siteOnlyAddress ? thin : height
+    }
     /// The address field: a tab's height, as it is in the column.
     private static let field: CGFloat = 28
     /// The site card under the line's right end, where its button is: the
@@ -51,8 +54,7 @@ struct Toolbar: View {
             ExtensionSlot(browser: browser, edge: .bottom, puzzle: !prefs.hidesExtensionsDoor)
         }
         .padding(.horizontal, air)
-        .padding(prefs.sidePosition == .right ? .trailing : .leading, lead)
-        .frame(height: ground == .card ? Toolbar.inCard : Toolbar.height)
+        .frame(height: ground == .card ? Toolbar.inCard : Toolbar.rowHeight(browser))
         .frame(maxWidth: .infinity)
         // With Show only the site, the page's own colour under the row, as
         // Arc's: over the row's ground and its foot's hairline.

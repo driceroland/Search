@@ -768,8 +768,8 @@ struct ContentView: View {
             // The pointer reaching an auto-hidden sidebar's edge brings it
             // over the rows above the page.
             // The band a column hidden for good keeps free at its edge, for
-            // the pointer to bring it out: the rows' buttons leave it, their
-            // ground runs on under it to the window's edge (Toolbar.lead).
+            // the pointer to bring it out: the row above the page runs on
+            // over it to the window's edge, as Arc's does.
             let band = browser.folded && browser.prefs.sideHides ? Fold.hiddenEdge : 0
             let side = chrome.width + band
 
@@ -790,7 +790,7 @@ struct ContentView: View {
             }
             if toolbarShown {
                 Toolbar(browser: browser, prefs: browser.prefs, ground: rowGround,
-                        air: rowsInCard ? 8 : cards && !edgeToEdge ? 0 : 10, lead: band)
+                        air: rowsInCard ? 8 : cards && !edgeToEdge ? 0 : 10)
                     .padding(.leading, sideOnRight ? farGap : side - band)
                     .padding(.trailing, sideOnRight ? side - band : farGap)
                     .padding(.top, rowsInCard ? Metrics.cardGap : 0)
@@ -1030,7 +1030,7 @@ struct ContentView: View {
 
     private var toolbarHeight: CGFloat {
         guard toolbarShown else { return 0 }
-        return rowsInCard ? Toolbar.inCard : Toolbar.height
+        return rowsInCard ? Toolbar.inCard : Toolbar.rowHeight(browser)
     }
 
     /// The address above the page, and the bookmarks bar under it, inside
