@@ -755,12 +755,16 @@ struct Fold: View {
                         .animation(Motion.fadesColumn ? .easeInOut(duration: Motion.fade) : nil) { column in
                             column.opacity(lightsOff && Motion.fadesColumn ? 0 : 1)
                         }
+                        // Out of sight with the spaces' tray narrowed to its
+                        // icons beside a page's tab (SpacesSpread.swift): the
+                        // page lies where the rest of it would show.
+                        .opacity(browser.trayOnly ? 0 : 1)
                         .modifier(PixelOffset(offset: CGSize(width: columnOffset, height: 0), scale: displayScale))
                         // The window's buttons ride the column's own frames:
                         // on an animation of Core Animation's they ran ahead
                         // of it by a frame or two each way (see LightsRide).
                         .modifier(LightsRide(offset: columnOffset, inset: lightsInset, away: columnAway, rides: ridesLights))
-                        .allowsHitTesting(!lightsOff)
+                        .allowsHitTesting(!lightsOff && !browser.trayOnly)
                         .transition(.move(edge: onRight ? .trailing : .leading))
                 }
             }

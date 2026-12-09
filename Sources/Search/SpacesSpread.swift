@@ -27,48 +27,93 @@ struct SpreadDoor: View {
     }
 }
 
-/// What the room beside the tray shows: every space's panel, or one of
-/// Search's own pages, alone, in a single panel where theirs were.
+/// What the tray has picked: every space's panel beside it, or one of
+/// Search's own pages, open in a tab of the space on screen, with only the
+/// tray's icons beside it.
 enum SpreadPlace: Equatable {
     case spaces, bookmarks, downloads, settings, history, archive
 
-    /// The least the page's panel is drawn: Settings can't be narrower than
-    /// about 540 points (InternalPageView), the lists read well from 420.
-    var least: CGFloat {
+    /// The page's kind, for its tab. Nil for the spaces.
+    var kind: InternalPage.Kind? {
         switch self {
-        case .spaces: return 0
-        case .bookmarks: return 460
-        case .downloads: return 420
-        case .settings: return 600
-        case .history: return 480
-        case .archive: return 460
+        case .spaces: return nil
+        case .bookmarks: return .bookmarks
+        case .downloads: return .downloads
+        case .settings: return .settings
+        case .history: return .history
+        case .archive: return .archive
+        }
+    }
+
+    /// The tray's place for a page of that kind, if it has one.
+    init?(_ kind: InternalPage.Kind) {
+        switch kind {
+        case .bookmarks: self = .bookmarks
+        case .downloads: self = .downloads
+        case .settings: self = .settings
+        case .history: self = .history
+        case .archive: self = .archive
+        default: return nil
         }
     }
 }
 
 extension Browser {
-    /// One of the tray's places beside it: the spaces, or a page of
-    /// Search's own in their room.
+    /// Bookmarks, Downloads, Settings, History and Archive come with the
+    /// tray beside them (Settings › Spaces' switch, the spaces' button at
+    /// the column's foot on, the tabs down the side and not folded away).
+    var trayTakesPages: Bool {
+        prefs.spreadPages && prefs.showsSpreadDoor && showsSpaces && prefs.sidebar && !folded
+    }
+
+    /// The tray narrowed to its icons, a page's tab beside it: the column
+    /// under it is out of sight (Fold), the page has the rest.
+    var trayOnly: Bool { spacesSpread && spreadShows != .spaces }
+
+    /// One of the tray's buttons: the spaces' panels back beside it, or a
+    /// page of Search's own in a tab of the space on screen, its button picked.
     func showInSpread(_ place: SpreadPlace) {
-        guard spreadShows != place else { return }
-        // History comes up on its list, not its clearing controls, as a
-        // History tab opening afresh does (Browser.show).
-        if place == .history { recallMode = .history }
+        guard let kind = place.kind else {
+            guard spreadShows != .spaces else { return }
+            withAnimation(Motion.glide) { spreadShows = .spaces }
+            return
+        }
         withAnimation(Motion.glide) { spreadShows = place }
+        show(kind == .settings ? InternalPage(.settings, settingsPage.rawValue) : InternalPage(kind))
+        if kind == .settings { settingsFind += 1 }
     }
 
-    /// Settings, Bookmarks, Downloads, History or Archived Tabs asked for (the menus, their keys,
-    /// the buttons) while the spaces are out: shown beside the tray rather
-    /// than in a tab behind them. False when they aren't out.
-    func takenBySpread(_ place: SpreadPlace) -> Bool {
-        guard prefs.spreadPages, spacesSpread, !spreadClosing else { return false }
-        showInSpread(place)
-        return true
+    /// Settings, Bookmarks, Downloads, History or Archived Tabs asked for
+    /// from anywhere (the menus, their keys, the buttons): the tray brought
+    /// out, or kept, with only its icons, that page's picked. The caller
+    /// opens the page's tab, as it would without the tray.
+    func trayFor(_ place: SpreadPlace) {
+        guard trayTakesPages else { return }
+        withAnimation(Motion.glide) { spreadShows = place }
+        if !spacesSpread {
+            spreadClosing = false
+            withAnimation(Motion.glide) { spacesSpread = true }
+        } else if spreadClosing {
+            // Going away: back out, icons only (SpacesSpread.onChange).
+            spreadClosing = false
+        }
     }
 
-    /// The page put away while it is beside the tray: the spaces back.
+    /// The page put away while its button is picked: the tray goes too.
     func leaveSpread(_ place: SpreadPlace) {
-        if spacesSpread, spreadShows == place { showInSpread(.spaces) }
+        if spacesSpread, spreadShows == place { closeSpacesSpread() }
+    }
+
+    /// Another tab in front while the tray shows a page: its button follows
+    /// to another of the tray's pages; anything else, and the tray goes,
+    /// the column back.
+    func trayFollowsFront() {
+        guard trayOnly, !spreadClosing else { return }
+        if let kind = active?.page?.kind, let place = SpreadPlace(kind) {
+            if place != spreadShows { withAnimation(Motion.glide) { spreadShows = place } }
+        } else {
+            closeSpacesSpread()
+        }
     }
 
     /// The button at the foot, Escape, and the tray's own button. Out, the
@@ -382,19 +427,18 @@ struct SpacesSpread: View {
     /// How wide the tray and the panels are drawn, in a window `across`
     /// wide: what the page gives up to them while they are out
     /// (ContentView.columnRoom), and so shrinks to fit beside them.
-    /// With a page of Search's own shown (`place`), its one panel takes the
-    /// spaces' room, or its own least if that is more.
+    /// With a page of Search's own picked (`place`), the tray alone: the
+    /// page is in a tab beside it.
     /// The spaces' panels that don't all fit stop half way through one, so
     /// the half panel at the far edge, in shadow, says there are more.
     static func width(_ count: Int, least: CGFloat, across: CGFloat, place: SpreadPlace = .spaces) -> CGFloat {
+        // A page picked: its tab has the window, the tray only its icons.
+        guard place == .spaces else { return SpreadTray.width }
         let step = panelWidth + gap
-        let spaces = CGFloat(count) * step
-        let room = place == .spaces ? spaces : max(spaces, place.least + gap)
-        let whole = SpreadTray.width + room
+        let whole = SpreadTray.width + CGFloat(count) * step
         guard across > 0 else { return max(least, whole) }
         let most = across - max(pageLeast, (across * pageShare).rounded())
         guard whole > most else { return max(least, whole) }
-        guard place == .spaces else { return max(least, most) }
         // As many whole panels as leave room for half of one more, and that half.
         let shown = max(1, ((most - SpreadTray.width - panelWidth / 2) / step).rounded(.down))
         let peeking = SpreadTray.width + shown * step + panelWidth / 2
@@ -411,7 +455,8 @@ struct SpacesSpread: View {
                 room
             }
         }
-        .frame(minWidth: least, maxHeight: .infinity, alignment: onRight ? .trailing : .leading)
+        // Icons only beside a page's tab: no wider than the tray.
+        .frame(minWidth: browser.trayOnly ? 0 : least, maxHeight: .infinity, alignment: onRight ? .trailing : .leading)
         // The window's ground under them, washed in the space's colour as
         // the column and the gaps around the page are (ContentView), so the
         // tray, the gaps and the window's edge all wear it.
@@ -429,6 +474,8 @@ struct SpacesSpread: View {
         .onAppear {
             if Motion.reduced { phase = .out } else { DispatchQueue.main.async { comeOut() } }
         }
+        // A page picked: its button follows the tab in front.
+        .onChange(of: browser.activeID) { _, _ in browser.trayFollowsFront() }
         .onChange(of: browser.spreadClosing) { _, closing in
             // Back out only if still wanted: pressed again while going.
             if closing { goAway() } else if browser.spacesSpread { comeOut() }
@@ -459,17 +506,11 @@ struct SpacesSpread: View {
         }
     }
 
-    /// Beside the tray: every space's panel, or the page picked in the tray.
+    /// Beside the tray: every space's panel, or nothing, the page picked
+    /// in the tray being in its tab beside it.
     @ViewBuilder private var room: some View {
         if browser.spreadShows == .spaces || !browser.prefs.spreadPages {
             panels
-                .transition(.opacity)
-        } else {
-            SpreadPagePanel(browser: browser, place: browser.spreadShows)
-                .padding(.trailing, SpacesSpread.gap)
-                .padding(.leading, onRight ? SpacesSpread.gap : 0)
-                .padding(.vertical, Metrics.cardGap)
-                .opacity(phase == .out ? 1 : 0)
                 .transition(.opacity)
         }
     }
@@ -778,8 +819,9 @@ private struct SpreadTray: View {
     var body: some View {
         VStack(spacing: 4) {
             if browser.prefs.spreadPages {
-                // Each shows its place beside the tray, in the panels' room;
-                // the one shown is picked (#1958).
+                // Spaces shows the panels beside the tray; each page opens
+                // in a tab of the space on screen, the tray narrowed to its
+                // icons beside it. The one shown is picked (#1958).
                 TrayButton(icon: "square.on.square", label: "Spaces", on: shows(.spaces)) { browser.showInSpread(.spaces) }
                 TrayButton(icon: "bookmark", label: "Bookmarks", on: shows(.bookmarks)) { browser.showInSpread(.bookmarks) }
                 TrayButton(icon: "arrow.down.circle", label: "Downloads", on: shows(.downloads)) { browser.showInSpread(.downloads) }
@@ -866,44 +908,6 @@ private struct TrayButton: View {
         .animation(Motion.quick, value: hovering)
         .accessibilityLabel(label)
         .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
-/// Bookmarks, Downloads or Settings in the panels' room: one panel, the
-/// page as its tab would draw it, on the page's own ground.
-private struct SpreadPagePanel: View {
-    @ObservedObject var browser: Browser
-    let place: SpreadPlace
-
-    var body: some View {
-        content
-            .environment(\.asTab, true)
-            // In English, as the words are (InternalPageView).
-            .environment(\.locale, Locale(languageCode: .english, languageRegion: Locale.current.region))
-            // Its own state for each: Bookmarks' search doesn't follow you
-            // into Downloads.
-            .id(place)
-            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
-            .background(Palette.ground)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
-    }
-
-    @ViewBuilder private var content: some View {
-        switch place {
-        case .spaces:
-            EmptyView()
-        case .bookmarks:
-            BookmarksPanel(browser: browser, bookmarks: browser.bookmarks)
-        case .downloads:
-            DownloadsPanel(browser: browser, loot: browser.loot, close: { browser.showInSpread(.spaces) })
-        case .settings:
-            SettingsPanel(browser: browser, prefs: browser.prefs, asked: browser.settingsPage.rawValue)
-        case .history:
-            HistoryPanel(browser: browser)
-        case .archive:
-            ArchivePanel(browser: browser, archive: browser.archive)
-        }
     }
 }
 

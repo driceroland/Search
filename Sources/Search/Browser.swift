@@ -245,8 +245,8 @@ final class Browser: NSObject, ObservableObject {
         get { pageTab(.settings) != nil }
         set {
             guard newValue else { leaveSpread(.settings); return putAway(.settings) }
-            // With the spaces out, in their place beside the tray instead.
-            if takenBySpread(.settings) { settingsFind += 1; return }
+            // In a tab, the tray's icons beside it (SpacesSpread.swift).
+            trayFor(.settings)
             show(InternalPage(.settings, settingsPage.rawValue))
             // Already open: its Find a setting takes the keys again, as it
             // does as Settings first opens (SettingsPanel).
@@ -269,7 +269,8 @@ final class Browser: NSObject, ObservableObject {
         get { pageTab(.bookmarks) != nil }
         set {
             if newValue {
-                if !takenBySpread(.bookmarks) { show(InternalPage(.bookmarks)) }
+                trayFor(.bookmarks)
+                show(InternalPage(.bookmarks))
             } else {
                 leaveSpread(.bookmarks)
                 putAway(.bookmarks)
@@ -2234,9 +2235,9 @@ final class Browser: NSObject, ObservableObject {
         get { pageTab(.history) != nil }
         set {
             if newValue {
-                // With the spaces out and Settings › Spaces' switch on,
-                // beside the tray instead (SpacesSpread.swift).
-                if !takenBySpread(.history) { show(InternalPage(.history)) }
+                // In a tab, the tray's icons beside it (SpacesSpread.swift).
+                trayFor(.history)
+                show(InternalPage(.history))
             } else {
                 leaveSpread(.history)
                 putAway(.history)
@@ -2248,7 +2249,8 @@ final class Browser: NSObject, ObservableObject {
         get { pageTab(.downloads) != nil }
         set {
             if newValue {
-                if !takenBySpread(.downloads) { show(InternalPage(.downloads)) }
+                trayFor(.downloads)
+                show(InternalPage(.downloads))
             } else {
                 leaveSpread(.downloads)
                 putAway(.downloads)
@@ -2263,8 +2265,8 @@ final class Browser: NSObject, ObservableObject {
     /// as a second press on an extension's button does; ⇧⌘J and the menu
     /// only ever show, as they do the tab.
     func showDownloads(toggles: Bool = false) {
-        // With the spaces out, beside the tray, whatever the setting says.
-        if takenBySpread(.downloads) { return }
+        // With the tray, in a tab beside it, whatever the setting says.
+        if trayTakesPages { hoarding = true; return }
         switch prefs.downloadsOpening {
         case .tab:
             hoarding = true

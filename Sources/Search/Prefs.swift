@@ -1497,10 +1497,11 @@ final class Preferences: ObservableObject {
     }
     nonisolated static let spreadDoorKey = "spaces.spread"
     var showsSpreadDoor: Bool { spreadDoor && usesSpaces }
-    /// With the spaces out side by side, Bookmarks, Downloads, Settings,
-    /// History and Archived Tabs shown beside the tray, in the panels' room, rather than in a tab
-    /// (SpacesSpread.swift, #1958). Off unless asked for: it changes where
-    /// ⌘, ⇧⌘J and the bookmarks list come up while the spaces are out.
+    /// With the spaces' button at the column's foot, Bookmarks, Downloads,
+    /// Settings, History and Archived Tabs open in a tab of the space on
+    /// screen with the tray beside them, narrowed to its icons, the page's
+    /// picked: from the tray, ⌘, ⇧⌘J, the menus, anywhere (SpacesSpread.swift,
+    /// #1958). On unless turned off.
     @Published var spreadPages: Bool {
         didSet { store.set(spreadPages, forKey: Preferences.spreadPagesKey) }
     }
@@ -2296,7 +2297,7 @@ final class Preferences: ObservableObject {
         spaceDots = store.bool(forKey: Preferences.spaceDotsKey)
         spaceHeading = store.bool(forKey: Preferences.spaceHeadingKey)
         spreadDoor = store.bool(forKey: Preferences.spreadDoorKey)
-        spreadPages = store.bool(forKey: Preferences.spreadPagesKey)
+        spreadPages = store.object(forKey: Preferences.spreadPagesKey) as? Bool ?? true
         spaceRoutes = (store.array(forKey: SpaceRoutes.rulesKey) ?? []).compactMap(SpaceRoute.init(plist:))
         spaceForOtherLinks = store.string(forKey: SpaceRoutes.otherKey).flatMap(UUID.init)
         asksSpaceForLinks = store.bool(forKey: "links.ask")

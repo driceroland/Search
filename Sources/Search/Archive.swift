@@ -170,9 +170,9 @@ extension Browser {
         get { pageTab(.archive) != nil }
         set {
             if newValue {
-                // With the spaces out and Settings › Spaces' switch on,
-                // beside the tray instead (SpacesSpread.swift).
-                if !takenBySpread(.archive) { show(InternalPage(.archive)) }
+                // In a tab, the tray's icons beside it (SpacesSpread.swift).
+                trayFor(.archive)
+                show(InternalPage(.archive))
             } else {
                 leaveSpread(.archive)
                 putAway(.archive)
