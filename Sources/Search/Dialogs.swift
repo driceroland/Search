@@ -335,6 +335,17 @@ extension Browser {
             completionHandler(.performDefaultHandling, nil)
             return
         }
+        // One question for all the page's connections meeting this
+        // certificate at once (TrustAnswers, #2054): this one waits on it if
+        // it is up already, or takes the answer given a moment ago.
+        let asks = TrustAnswers.shared.join(excuse) { ok in
+            if ok {
+                completionHandler(.useCredential, URLCredential(trust: trust))
+            } else {
+                completionHandler(.cancelAuthenticationChallenge, nil)
+            }
+        }
+        guard asks else { return }
         // Over its own tab only, as a page's own questions are (see ask).
         // Always the same question, whatever the network: a name it could
         // be told to soften the wording for is a name a network in the
@@ -349,13 +360,13 @@ extension Browser {
                 alert.addButton(withTitle: "Continue Anyway")
                 Dialogs.show(alert, over: webView) { answer in
                     guard answer == .alertSecondButtonReturn else {
-                        completionHandler(.cancelAuthenticationChallenge, nil)
+                        TrustAnswers.shared.answer(excuse, ok: false)
                         return
                     }
                     Dialogs.excused.insert(excuse)
-                    completionHandler(.useCredential, URLCredential(trust: trust))
+                    TrustAnswers.shared.answer(excuse, ok: true)
                 }
-            }, drop: { completionHandler(.cancelAuthenticationChallenge, nil) })
+            }, drop: { TrustAnswers.shared.answer(excuse, ok: false) })
         }
         // Wi-Fi that wants a sign-in answers every https name with a
         // certificate of its own, and "can't prove who it is" over google.com
@@ -370,7 +381,7 @@ extension Browser {
         Task { @MainActor in
             if await CaptivePortal.shared.confirm() {
                 tab.failure = "This Wi-Fi needs you to sign in first."
-                completionHandler(.cancelAuthenticationChallenge, nil)
+                TrustAnswers.shared.answer(excuse, ok: false)
             } else {
                 question()
             }
