@@ -593,7 +593,9 @@ final class Browser: NSObject, ObservableObject {
             if typing.picked != newValue { typing.picked = newValue }
         }
     }
-    var hasFloatingDefault: Bool { launching && typing.pickedByTyping }
+    var blankTabPickedByDefault: Bool {
+        launching && typing.pickedByTyping && picked == 0 && offers.first?.kind == .command(.openBlankTab)
+    }
 
     /// Bumped when what was typed isn't an address and can't be searched for.
     @Published private(set) var refusals = 0
@@ -9973,8 +9975,6 @@ final class Browser: NSObject, ObservableObject {
             return
         }
 
-        defer { if launching { selectFloatingDefault() } }
-
         // A site in the field: its search for what is typed after it, what
         // you searched it for before, and your engine's suggestions when the
         // site is your engine (see engineQuestion).
@@ -9993,7 +9993,8 @@ final class Browser: NSObject, ObservableObject {
             offers = launching ? [.command(.openBlankTab)] : []
             if launching, prefs.recentInNewTab { offers += recentPlaces() }
             ending = nil
-            picked = nil
+            picked = launching ? 0 : nil
+            if launching { typing.pickedByTyping = true }
             siteOffer = nil
             return
         }
@@ -10025,26 +10026,6 @@ final class Browser: NSObject, ObservableObject {
         if launching, prefs.arcTabPopup { offerTabs() }
         if prefs.returnTakesTop, picked == nil { pickTop() }
         askEngine()
-    }
-
-    private func selectFloatingDefault() {
-        guard let first = offers.first else { return }
-        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Leave a literal destination to submit(): only Return checks the
-        // filesystem or asks macOS which app handles a scheme. A search row
-        // must not capture a local path, nor an HTTP visit an HTTPS address.
-        if siteChip == nil, text.hasPrefix("/") || text.hasPrefix("~/") || Address.url(from: text) != nil
-            || (text.contains("://") && !text.contains(where: \.isWhitespace)) {
-            picked = nil
-            ending = nil
-            return
-        }
-        guard picked == nil else { return }
-        if let ending, History.finishedPlace(typed + ending, among: [first]) == nil {
-            self.ending = nil
-        }
-        picked = 0
-        typing.pickedByTyping = true
     }
 
     /// Settings › Browsing › Return takes the top suggestion (#1556): the

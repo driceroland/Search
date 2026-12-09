@@ -2292,9 +2292,8 @@ struct ContentView: View {
                 browser.closeFind()
                 return true
             }
-            // Escape clears a deliberate pick first. The floating menu's
-            // default highlight shouldn't cost an extra Escape to dismiss.
-            if browser.picked != nil, !browser.hasFloatingDefault {
+            // The empty menu's default blank row shouldn't cost an extra Escape.
+            if browser.picked != nil, !browser.blankTabPickedByDefault {
                 browser.picked = nil
                 return true
             }
@@ -2399,7 +2398,7 @@ struct ContentView: View {
                 if !shift, browser.offers.isEmpty || browser.picked == browser.offers.count - 1 {
                     return false
                 }
-                if shift, browser.picked == nil || browser.hasFloatingDefault {
+                if shift, browser.picked == nil || browser.blankTabPickedByDefault {
                     return false
                 }
             }

@@ -1001,7 +1001,7 @@ struct AddressField: NSViewRepresentable {
             textView: NSTextView,
             doCommandBy command: Selector
         ) -> Bool {
-            let defaultOrNoPick = browser.picked == nil || browser.hasFloatingDefault
+            let defaultOrNoPick = browser.picked == nil || browser.blankTabPickedByDefault
             switch command {
             case #selector(NSResponder.insertNewline(_:)):
                 browser.submit()
@@ -1018,7 +1018,7 @@ struct AddressField: NSViewRepresentable {
                 return true
             case #selector(NSResponder.moveUp(_:)):
                 if HomeTiles.showing(browser), HomeTiles.count(browser) > 0,
-                    defaultOrNoPick {
+                   defaultOrNoPick {
                     browser.picked = nil
                     (control as? Field)?.handedOff = true
                     NotificationCenter.default.post(name: HomeTiles.focusLast, object: browser)
