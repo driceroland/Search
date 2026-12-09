@@ -372,7 +372,7 @@ enum SettingsIndex {
               words: ["toolbar", "buttons", "footer", "bottom", "hide", "new tab", "plus", "extensions", "puzzle", "bookmarks", "profile", "customise", "customize", "minimal", "clean"], kind: .wide, advanced: true, within: "buttons.shown"),
         .init(id: "sidebar.foldButton", group: "tablook", icon: "sidebar.left",
               title: "Sidebar button", detail: "Beside the window's buttons, to hide the sidebar as ⌘S does",
-              more: "With the sidebar hidden, ⌘S or the pointer at the window's edge brings it back; the button then keeps it out.",
+              more: "With the sidebar hidden, ⌘S or the pointer at the window's edge brings it back; the button then keeps it out. With the address bar above the page, the button stays at the bar's start while the sidebar is hidden, as Arc's does, and brings it back.",
               keys: ["sidebar.foldButton"], words: ["hide sidebar", "collapse", "toggle", "fold", "traffic lights", "safari", "arc"], advanced: true, within: "window.column"),
         .init(id: "sidebar.narrowIcons", group: "tablook", icon: "rectangle.leftthird.inset.filled",
               title: "Narrow to icons", detail: "Pull the sidebar past its narrowest and it turns into a strip of site icons",

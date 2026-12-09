@@ -39,13 +39,23 @@ struct Toolbar: View {
     /// the top is (#1967, #2137).
     static let cardAtEnd = true
 
+    /// The Sidebar button (Preferences.foldButton), here only while the
+    /// column is folded away and so can't show its own.
+    private var foldDoor: Bool { Toolbar.keepsFoldDoor(prefs, folded: browser.folded) }
+    static func keepsFoldDoor(_ prefs: Preferences, folded: Bool) -> Bool { prefs.foldButton && folded }
+    private var right: Bool { prefs.sidePosition == .right }
+
     var body: some View {
         HStack(spacing: 8) {
+            // The column folded away (⌘S) takes its Sidebar button with it:
+            // the row keeps one at its start to bring it back, as Arc's does.
+            if foldDoor && !right { FoldDoor(browser: browser, right: false) }
             if prefs.helmDoors > 0 { Helm(browser: browser) }
             AddressLine(browser: browser, height: Toolbar.field, cardAtEnd: Toolbar.cardAtEnd)
                 // Its suggestions hang over the page below.
                 .zIndex(1)
             ExtensionSlot(browser: browser, edge: .bottom, puzzle: !prefs.hidesExtensionsDoor)
+            if foldDoor && right { FoldDoor(browser: browser, right: true) }
         }
         .padding(.horizontal, air)
         .frame(height: ground == .card ? Toolbar.inCard : Toolbar.height)
