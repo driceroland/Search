@@ -44,6 +44,11 @@ final class ExtensionPortTests: XCTestCase {
             XCTAssertEqual(js.evaluateScript("received.length")?.toInt32(), content ? 2 : 1)
             js.evaluateScript("runtime.connect('another-extension').postMessage({ external: true });")
             XCTAssertEqual(js.evaluateScript("sent.external")?.toBool(), true)
+            // An empty id is the extension's own, as Chrome takes it
+            // (LastPass's popup): numbered like a port with no id.
+            js.evaluateScript("runtime.connect('', { name: 'state' }).postMessage({ empty: true });")
+            XCTAssertEqual(js.evaluateScript("sent.empty === true")?.toBool(), content)
+            XCTAssertEqual(js.evaluateScript("Array.isArray(sent.__searchPort)")?.toBool(), !content)
         }
     }
 }
