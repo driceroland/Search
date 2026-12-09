@@ -1346,11 +1346,39 @@ final class SwipeGlide: NSObject {
     /// Steps it on when no frame comes: a window that isn't drawn — a hidden
     /// one, as the bench's — gets none, and the rows stayed out of place.
     private var watch: Timer?
+    /// Preference key for Settings › Appearance › Motion › Snappier space switches (#2216).
+    nonisolated static let snappyKey = "motion.snappySpaces"
+
+    /// Off by default; when on, click/shortcut space switches use the tighter spring.
+    static var snappy = false
+
     /// How quickly the spring pulls, a second: most of the way in a tenth
     /// of a second, within a point of its place in a fifth. At 20, a slide
     /// took 0.4 s, and at 26 a third of a second: it felt slow, and the
     /// next stroke often had to wait for it.
-    private static let pull: Double = 34
+    nonisolated static let defaultPull: Double = 34
+    nonisolated static let snappyPull: Double = 42
+    nonisolated static let defaultKick: Double = 0.5
+    nonisolated static let snappyKick: Double = 0.8
+
+    /// Spring stiffness `w` and starting velocity `v0` for a glide of distance `x0`.
+    /// Trackpad swipes (`speed != nil`) always keep the default spring; click and
+    /// key switches (`speed == nil`) use the tighter spring when `snappy` is on (#2216).
+    nonisolated static func spring(x0: Double, speed: CGFloat?, snappy: Bool) -> (w: Double, v0: Double) {
+        if let speed {
+            return (defaultPull, Double(speed))
+        }
+        let w = snappy ? snappyPull : defaultPull
+        let kick = snappy ? snappyKick : defaultKick
+        return (w, -kick * w * x0)
+    }
+
+    /// Remaining distance at elapsed time `t` along the critically-damped spring.
+    nonisolated static func offset(at t: Double, x0: Double, speed: CGFloat?, snappy: Bool) -> Double {
+        let (w, v0) = spring(x0: x0, speed: speed, snappy: snappy)
+        let x = (x0 + (v0 + w * x0) * t) * exp(-w * t)
+        return x * x0 < 0 ? 0 : x
+    }
 
     private init(_ browser: Browser, to: CGFloat, speed: CGFloat?, land: (() -> CGFloat)?,
                  halfway: (() -> Void)?, done: @escaping () -> Void) {
@@ -1459,7 +1487,8 @@ final class SwipeGlide: NSObject {
         // buttons): under way at once, gently. From rest, the first moment
         // barely moved and the key seemed not to have been taken; at the
         // spring's whole pace, the rows whipped off.
-        let w = Self.pull, x0 = Double(from - to), v0 = speed.map(Double.init) ?? -0.5 * w * x0
+        let x0 = Double(from - to)
+        let (w, v0) = Self.spring(x0: x0, speed: speed, snappy: Self.snappy)
         let fade = exp(-w * t)
         var x = (x0 + (v0 + w * x0) * t) * fade
         let v = (v0 - w * (v0 + w * x0) * t) * fade

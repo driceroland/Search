@@ -417,12 +417,16 @@ enum SettingsIndex {
               more: "In Low Power Mode, or while the Mac runs hot. Pages are left as they are.",
               keys: [Motion.lightKey], words: ["battery", "animations", "motion"], kind: .note, findOnly: true),
         .init(id: "motion.extras", group: "motion", icon: "wind",
-              title: "Motion", detail: "Fewer animations, or one more for downloads",
+              title: "Motion", detail: "Fewer animations, download arcs, or snappier space switches",
               kind: .wide, advanced: true),
         .init(id: "motion.downloads", group: "motion", icon: "arrow.down.circle",
               title: "Animate downloads", detail: "A new download arcs into the downloads button, and a check shows when it's in",
               more: "From where you clicked. Skipped with Reduce Motion; the Saved line still says when a file is in.",
               keys: ["motion.downloads"], words: ["downloads", "animation", "arc", "fly", "checkmark", "motion"], advanced: true, within: "motion.extras"),
+        .init(id: "motion.snappySpaces", group: "motion", icon: "hare",
+              title: "Snappier space switches", detail: "Quicker spring when changing spaces by click or key; swipes stay as they are",
+              more: "Uses a tighter spring and a brief press on the space button when switching by click or shortcut, closer to Arc. Trackpad swipes are unchanged, and Reduce animations still skips the slide.",
+              keys: [SwipeGlide.snappyKey], words: ["spaces", "spring", "snappy", "faster", "animation", "motion", "arc", "switch", "click", "shortcut"], advanced: true, within: "motion.extras"),
         .init(id: "motion.instant", group: "motion", icon: "bolt",
               title: "Reduce animations", detail: "Switching tabs, spaces and panels happens at once, without sliding or fading",
               more: "For Search alone, whatever Reduce Motion in System Settings says. The tab ⌘1–⌘9 picks is lit at once, and the page shows at once.",
@@ -1539,6 +1543,7 @@ extension SettingsIndex {
             "keys.tabLinks": prefs.tabHighlightsLinks,
             "keys.escapeStops": prefs.escapeStopsLoading,
             "media.keepKeys": prefs.keepsMediaKeys,
+            "motion.snappySpaces": prefs.snappySpaces,
             "swipe.taps": prefs.swipeTaps,
             "sites.scripts": prefs.userScripts,
             "tabs.newEveryTime": prefs.newTabEveryTime,
@@ -1619,6 +1624,9 @@ extension SettingsIndex {
         case "media.keepKeys":
             guard let on = value as? Bool else { return false }
             prefs.keepsMediaKeys = on
+        case "motion.snappySpaces":
+            guard let on = value as? Bool else { return false }
+            prefs.snappySpaces = on
         case "swipe.taps":
             guard let on = value as? Bool else { return false }
             prefs.swipeTaps = on
