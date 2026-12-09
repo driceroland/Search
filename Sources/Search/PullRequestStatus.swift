@@ -99,18 +99,11 @@ struct PullRequestSign: View {
     let state: PullRequestStatus
     @Environment(\.colorScheme) private var scheme
 
-    private static let images: [PullRequestStatus: NSImage] = {
-        let directory = Bundle.main.url(forResource: "Octicons", withExtension: nil)
-            ?? Bundle.module.url(forResource: "Octicons", withExtension: nil)
-        guard let directory else { return [:] }
-        let names: [PullRequestStatus: String] = [.open: "git-pull-request", .draft: "git-pull-request-draft",
-                                                  .merged: "git-merge", .closed: "git-pull-request-closed"]
-        return names.compactMapValues { name in
-            guard let image = NSImage(contentsOf: directory.appendingPathComponent(name + "-16.svg")) else { return nil }
-            image.size = NSSize(width: Metrics.tabGlyph, height: Metrics.tabGlyph)
-            return image
-        }
-    }()
+    private static let images: [PullRequestStatus: NSImage] = Octicons.svg.compactMapValues { svg in
+        guard let image = NSImage(data: Data(svg.utf8)) else { return nil }
+        image.size = NSSize(width: Metrics.tabGlyph, height: Metrics.tabGlyph)
+        return image
+    }
 
     private var colour: Color {
         let dark = scheme == .dark

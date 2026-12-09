@@ -257,8 +257,7 @@ final class PullRequestStatusTests: XCTestCase {
             (.merged, "git-merge"), (.closed, "git-pull-request-closed"),
         ]
         for (state, name) in icons {
-            let file = try XCTUnwrap(Bundle.module.url(forResource: name + "-16", withExtension: "svg", subdirectory: "Octicons"))
-            let svg = try String(contentsOf: file, encoding: .utf8)
+            let svg = try XCTUnwrap(Octicons.svg[state], name)
             for scale in [1, 2] {
                 let pixels = 12 * scale
                 let renderer = ImageRenderer(content: PullRequestSign(state: state))
