@@ -568,6 +568,10 @@ final class AgentControl: ObservableObject {
     static let most = 64 << 20
     /// After Don't Allow or Stop, no new connection for this long.
     static let quiet: TimeInterval = 10
+    /// At most this many connections at once, asking, waiting or allowed:
+    /// each holds a socket, and anyone running as you could otherwise open
+    /// them until Search runs out.
+    static let mostAgents = 16
     /// Asked nothing for this long, an allowed agent is shown as idle, and
     /// its tab's dot goes…
     static let idle: TimeInterval = 8
@@ -698,6 +702,14 @@ final class AgentControl: ObservableObject {
             Self.write(refusal.said, to: fd)
             close(fd)
             Self.log.notice("refused a connection: too soon")
+            return
+        }
+        if sessions.count >= Self.mostAgents {
+            let refusal = AgentRefusal(code: "busy", message: "Too many agents are using Search",
+                                       hint: "Wait for one to finish.")
+            Self.write(refusal.said, to: fd)
+            close(fd)
+            Self.log.notice("refused a connection: \(Self.mostAgents, privacy: .public) already")
             return
         }
         let session = AgentSession(fd: fd, program: Self.program(of: fd))
