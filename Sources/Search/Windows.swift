@@ -181,11 +181,42 @@ class WindowSlot: NSView {
         // A layer of its own, for the leaving column's picture over the views
         // as it slides out (ColumnCarry).
         wantsLayer = true
-        put(BrowserView(rootView: ContentView(browser: browser)))
+        if WindowSlot.viewsAtOnce || !(self is SceneSlot) {
+            put(BrowserView(rootView: ContentView(browser: browser)))
+        }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Whether a slot makes its browser's live view as it is made. Not the
+    /// scene's on macOS 14: SwiftUI makes SceneSlot.shared while it builds
+    /// the App's scenes (the Window's content, the menus' `browser`), before
+    /// NSApplication is up, and an NSHostingView made in the middle of that
+    /// left SwiftUI 14 with no subgraph to add the scene's next attribute
+    /// to: "attempting to create attribute with no subgraph", SIGTRAP at
+    /// launch on every macOS 14 Mac since 1.0.25, where BrowserView came in
+    /// (crash reports, 1.0.26 on 14.8.9). There the view is made as the slot
+    /// goes into its window, below.
+    static var viewsAtOnce: Bool {
+        if #available(macOS 15, *) { return true }
+        return false
+    }
+
+    /// Whether the scene's first live view was made (see `viewWillMove`).
+    private var madeOnce = false
+
+    /// The scene's live view, made as the slot joins its window if it
+    /// wasn't made with it (`viewsAtOnce`); a browser still leaving another
+    /// window (see `shown`) gets its own when it comes.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        guard !WindowSlot.viewsAtOnce, self is SceneSlot, newWindow != nil, !madeOnce else { return }
+        madeOnce = true
+        if shown.isEmpty, move == nil, browser.window == nil || browser.window === newWindow {
+            put(BrowserView(rootView: ContentView(browser: browser)))
+        }
+    }
 
     /// The trade's move still to come here, if one is, done at once: its
     /// leaving view where it was going.

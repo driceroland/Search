@@ -21,6 +21,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- Search opens again on macOS 14 Sonoma (1.0.25 to 1.0.27 stopped at launch).
 - Tab and space shortcut numbers hide while ⇧⌘ is held for a macOS screenshot, so pinned tabs keep their icons. `swift test --filter 'TabShortcutHintTests|SpaceShortcutHintTests'` Thanks [@Shreyasdbz](https://github.com/Shreyasdbz) ([#2321](https://github.com/driceroland/Search/pull/2321))
 - ⇧⌘B (Bookmarks › Add This Page) with ⌘T's floating field up and an address typed into it bookmarks that address, not the page under the field. `swift test --filter BookmarkFolderMemoryTests` ([#2210](https://github.com/driceroland/Search/issues/2210))
 
