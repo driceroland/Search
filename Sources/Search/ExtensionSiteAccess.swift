@@ -148,14 +148,14 @@ struct SiteAccess: Equatable {
     /// The patterns that let an extension onto `host` as far as it asked,
     /// as few as reach the same (see `Extensions.fewest`).
     @available(macOS 15.4, *)
-    static func patterns(_ asked: Set<WKWebExtension.MatchPattern>, on host: String, subdomains: Bool) -> [WKWebExtension.MatchPattern] {
+    @MainActor static func patterns(_ asked: Set<WKWebExtension.MatchPattern>, on host: String, subdomains: Bool) -> [WKWebExtension.MatchPattern] {
         Extensions.fewest(narrowed(asked, on: host, subdomains: subdomains))
     }
 
     /// Every asked-for pattern narrowed to `host`, one each, overlaps and
     /// all: what "Some sites" granted before #2066.
     @available(macOS 15.4, *)
-    static func narrowed(_ asked: Set<WKWebExtension.MatchPattern>, on host: String, subdomains: Bool) -> [WKWebExtension.MatchPattern] {
+    @MainActor static func narrowed(_ asked: Set<WKWebExtension.MatchPattern>, on host: String, subdomains: Bool) -> [WKWebExtension.MatchPattern] {
         var texts = Set<String>()
         for pattern in asked where !Extensions.withheld(pattern) {
             let text: String?

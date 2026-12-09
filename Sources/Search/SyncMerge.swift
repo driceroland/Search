@@ -187,7 +187,8 @@ enum SyncMerge {
 
 /// The parts of a space that sync: what it is called and looks like, and
 /// whether it has sign-ins of its own. Never its cookies, sign-ins, tabs
-/// or downloads folder.
+/// or downloads folder. A Mac's own sign-ins stay its own: only the state
+/// a space was first synced with goes, as a store can't move with the tabs.
 struct SyncedSpace: Codable, Equatable {
     var name: String
     var colour: Int
@@ -239,8 +240,8 @@ enum SyncItems {
     static func strengthKey(_ id: UUID) -> String { "strength:" + id.uuidString }
 
     /// One profile's spaces, as items. Whether a space has sign-ins of its
-    /// own is what was agreed when it was first synced (`base`), never
-    /// changed after: a store can't change under a space's open tabs.
+    /// own goes with it when it is first synced; after that each Mac keeps
+    /// its own, as a store can't change under another Mac's open tabs.
     static func spaces(_ list: [Space], base: [String: String] = [:]) -> [String: String] {
         var out: [String: String] = [:]
         for space in list {
@@ -257,8 +258,9 @@ enum SyncItems {
 
     /// The spaces the merged items say there are: names, colours and icons
     /// as merged, in the merged order; what is only this Mac's — the
-    /// downloads folder — kept; whether one has its own sign-ins is never
-    /// changed once it is made. `home` is never taken away.
+    /// downloads folder — kept; whether one has its own sign-ins is kept
+    /// from this Mac too, changed only from its menu here. `home` is never
+    /// taken away.
     static func applySpaces(_ live: [String: String], to local: [Space], profile: UUID, home: UUID) -> [Space] {
         var found: [String: SyncedSpace] = [:]
         for (key, text) in live where key.hasPrefix("space:") {

@@ -154,6 +154,21 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         }
     }
 
+    /// A space's sign-ins changed: a small window whose page loaded in it
+    /// opens again with the space's other store, as its tabs in the windows
+    /// do (see Browser.setSpaceSignIns).
+    static func rehome(in space: UUID) {
+        for little in open where little.loadedSpace == space {
+            // An extension's page has its own configuration, as Move to
+            // Space leaves it: not a site whose sign-ins the space holds.
+            guard little.tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil else { continue }
+            little.tab.rehome(in: space, includingBench: true)
+            // Its page is drawn here, not by the row: build the new view
+            // now, rather than leave the window blank until something asks.
+            _ = little.tab.wake()
+        }
+    }
+
     /// The small windows' tabs as the Mac stacks their windows, the one in
     /// front first; any never shown after them, newest first. The browser's
     /// switcher shows them in this order, beside its tabs.

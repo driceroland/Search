@@ -26,4 +26,13 @@ final class SpaceButtonsDragTests: XCTestCase {
         XCTAssertEqual(SpaceButtons.target(from: 0, travel: 23, sizes: sizes), 1)
         XCTAssertEqual(SpaceButtons.target(from: 2, travel: -17, sizes: sizes), 1)
     }
+
+    /// The foot makes room for a button per space and the + after them
+    /// (#2305), and for none of them with the buttons off or no space.
+    func testRoomForThePlusAfterTheSpaces() {
+        XCTAssertEqual(SpaceButtons.slots(shown: true, spaces: 1), 2)
+        XCTAssertEqual(SpaceButtons.slots(shown: true, spaces: 4), 5)
+        XCTAssertEqual(SpaceButtons.slots(shown: false, spaces: 4), 0)
+        XCTAssertEqual(SpaceButtons.slots(shown: true, spaces: 0), 0)
+    }
 }

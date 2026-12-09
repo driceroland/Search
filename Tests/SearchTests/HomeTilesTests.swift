@@ -243,6 +243,31 @@ final class HomeTilesTests: XCTestCase {
         XCTAssertFalse(browser.offersTile(browser.active!))
     }
 
+    /// #2289: a name-only edit keeps the address exactly as the bookmark
+    /// was filed, the root's trailing slash included, though the editor's
+    /// field shows it without one.
+    func testRenamingKeepsTheExactAddress() {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        let saved = browser.bookmarks.roots
+        let was = browser.prefs.homeTiles
+        defer { browser.prefs.homeTiles = was; browser.bookmarks.adopt(saved); browser.closeAll() }
+        browser.prefs.homeTiles = true
+        browser.bookmarks.adopt([.folder("Home", [
+            .site("Root", url("http://127.0.0.1:8000/")),
+            .site("Inbox", url("http://127.0.0.1:8000/inbox")),
+        ])])
+        let root = browser.bookmarks.tiles[0]
+        let typed = TileAddress.editable(root.address!)
+        XCTAssertFalse(typed.hasSuffix("/"), "the field shows the root without its slash")
+        XCTAssertNil(browser.editTile(root.id, name: "Home server", typed: typed))
+        XCTAssertEqual(browser.bookmarks.tiles[0].title, "Home server")
+        XCTAssertEqual(browser.bookmarks.tiles[0].url, "http://127.0.0.1:8000/", "the exact address is kept")
+        XCTAssertEqual(browser.bookmarks.tiles[1].url, "http://127.0.0.1:8000/inbox")
+        XCTAssertNil(browser.editTile(root.id, name: "Other", typed: "127.0.0.1:8000/other"))
+        XCTAssertEqual(browser.bookmarks.tiles[0].url, "http://127.0.0.1:8000/other", "a typed address still changes it")
+    }
+
     func testHeightFollowsRowsAndWidth() {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())

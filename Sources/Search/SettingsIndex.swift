@@ -193,8 +193,12 @@ enum SettingsIndex {
               title: "Ask where to save each file", detail: "A save sheet for every download",
               keys: ["downloads.ask"]),
         .init(id: "downloads.extras", group: "downloads", icon: "arrow.down.to.line",
-              title: "Downloads button and screenshots", detail: "Keep the button in sight, and list new screenshots with your files",
+              title: "Downloads and local files", detail: "Downloads button, screenshots and Markdown previews",
               kind: .wide, advanced: true),
+        .init(id: "markdown.local", group: "downloads", icon: "doc.plaintext",
+              title: "Preview and edit Markdown files", detail: "Open local .md and .markdown files in a document tab",
+              more: "Edits stay in the tab until you save. Turning this off applies to the next file you open or reload.",
+              keys: ["markdown.local"], words: ["markdown", "editor", "local files", "preview"], advanced: true, within: "downloads.extras"),
         .init(id: "downloads.button", group: "downloads", icon: "arrow.down.to.line",
               title: "Always show the downloads button", detail: "Off, it shows only while a file comes in",
               keys: ["downloads.button"], advanced: true, within: "downloads.extras"),
@@ -311,6 +315,20 @@ enum SettingsIndex {
               title: "⌘L opens the floating address field", detail: "Click the address bar to type in it",
               keys: ["address.floatingOnCommand"], words: ["command l", "address bar", "floating address", "center", "centre", "address field"],
               parent: "address.shown", within: "address.shown"),
+        .init(id: "address.floatingOnClick", group: "window", icon: "macwindow",
+              title: "A click on the address bar opens the floating field", detail: "The whole address over the page to type in, as Arc's",
+              keys: ["address.floatingOnClick"], words: ["click", "address bar", "floating address", "center", "centre", "address field", "arc", "command bar"],
+              parent: "address.shown", within: "address.shown"),
+        .init(id: "address.siteOnly", group: "window", icon: "link",
+              title: "Show only the site in the address bar", detail: "searchbrowser.app, with a link before it that copies the whole address",
+              more: "As Arc does with Show Full URLs off. A click on the address bar still gives you the whole address to type in.",
+              keys: ["address.siteOnly"], words: ["address bar", "url", "domain", "host", "site", "full url", "short", "minimal", "copy link", "arc"],
+              parent: "address.shown", within: "address.shown"),
+        .init(id: "address.paneToolbars", group: "window", icon: "rectangle.split.2x1",
+              title: "A toolbar on each page in Split View", detail: "With the address bar above the page: back, forward, reload and the address over each page",
+              more: "As in Arc: each page of a split has its own row, its own address and a button to close it, rather than one row for the page you clicked last.",
+              keys: ["address.paneToolbars"], words: ["split", "split view", "toolbar", "address bar", "pane", "arc", "each page"],
+              parent: "address.shown", within: "address.shown"),
         .init(id: "address.width", group: "window", icon: "arrow.left.and.right",
               title: "Address width", detail: "Before the tabs across the top",
               keys: ["address.width"], words: ["address bar", "url", "width", "wide"], parent: "address.shown", advanced: true),
@@ -372,7 +390,7 @@ enum SettingsIndex {
               words: ["toolbar", "buttons", "footer", "bottom", "hide", "new tab", "plus", "extensions", "puzzle", "bookmarks", "profile", "customise", "customize", "minimal", "clean"], kind: .wide, advanced: true, within: "buttons.shown"),
         .init(id: "sidebar.foldButton", group: "tablook", icon: "sidebar.left",
               title: "Sidebar button", detail: "Beside the window's buttons, to hide the sidebar as ⌘S does",
-              more: "With the sidebar hidden, ⌘S or the pointer at the window's edge brings it back; the button then keeps it out.",
+              more: "With the sidebar hidden, ⌘S or the pointer at the window's edge brings it back; the button then keeps it out. With the address bar above the page, the button stays at the bar's start while the sidebar is hidden, as Arc's does, and brings it back.",
               keys: ["sidebar.foldButton"], words: ["hide sidebar", "collapse", "toggle", "fold", "traffic lights", "safari", "arc"], advanced: true, within: "window.column"),
         .init(id: "sidebar.narrowIcons", group: "tablook", icon: "rectangle.leftthird.inset.filled",
               title: "Narrow to icons", detail: "Pull the sidebar past its narrowest and it turns into a strip of site icons",
@@ -417,12 +435,16 @@ enum SettingsIndex {
               more: "In Low Power Mode, or while the Mac runs hot. Pages are left as they are.",
               keys: [Motion.lightKey], words: ["battery", "animations", "motion"], kind: .note, findOnly: true),
         .init(id: "motion.extras", group: "motion", icon: "wind",
-              title: "Motion", detail: "Fewer animations, or one more for downloads",
+              title: "Motion", detail: "Fewer animations, download arcs, or snappier space switches",
               kind: .wide, advanced: true),
         .init(id: "motion.downloads", group: "motion", icon: "arrow.down.circle",
               title: "Animate downloads", detail: "A new download arcs into the downloads button, and a check shows when it's in",
               more: "From where you clicked. Skipped with Reduce Motion; the Saved line still says when a file is in.",
               keys: ["motion.downloads"], words: ["downloads", "animation", "arc", "fly", "checkmark", "motion"], advanced: true, within: "motion.extras"),
+        .init(id: "motion.snappySpaces", group: "motion", icon: "hare",
+              title: "Snappier space switches", detail: "Quicker spring when changing spaces by click or key; swipes stay as they are",
+              more: "Uses a tighter spring and a brief press on the space button when switching by click or shortcut, closer to Arc. Trackpad swipes are unchanged, and Reduce animations still skips the slide.",
+              keys: [SwipeGlide.snappyKey], words: ["spaces", "spring", "snappy", "faster", "animation", "motion", "arc", "switch", "click", "shortcut"], advanced: true, within: "motion.extras"),
         .init(id: "motion.instant", group: "motion", icon: "bolt",
               title: "Reduce animations", detail: "Switching tabs, spaces and panels happens at once, without sliding or fading",
               more: "For Search alone, whatever Reduce Motion in System Settings says. The tab ⌘1–⌘9 picks is lit at once, and the page shows at once.",
@@ -521,7 +543,7 @@ enum SettingsIndex {
               keys: ["tabs.sleep.selfSaving"], words: ["google docs", "sheets", "slides", "autosave", "typed", "sleep", "awake"],
               within: "tabs.sleep"),
         .init(id: "tabs.marks", group: "tabbar", icon: "number",
-              title: "Sleeping tabs, numbers and memory", detail: "Sleeping tabs dimmed, numbers while ⌘ is held, a tab's memory on hover, and tidy titles",
+              title: "Tab titles and indicators", detail: "Sleeping tabs, shortcut numbers, memory on hover, tidy titles and GitHub pull requests",
               kind: .wide, advanced: true),
         .init(id: "tabs.sleep.dim", group: "memory", icon: "moon",
               title: "Dim sleeping tabs", detail: "A resting tab's title and icon fade until you go to it",
@@ -548,6 +570,10 @@ enum SettingsIndex {
         .init(id: "tabs.shortcuts", group: "tabbar", icon: "command",
               title: "Show tab numbers while ⌘ is held", detail: "Which tab each ⌘1–9 selects; with a button per space, ⌃ numbers the spaces",
               keys: ["tabs.shortcuts"], words: ["numbers", "shortcut", "space numbers", "control"], advanced: true, within: "tabs.marks"),
+        .init(id: "tabs.pullRequestStatus", group: "tabbar", icon: "arrow.triangle.branch",
+              title: "Show GitHub pull request status on tabs", detail: "An icon beside the title for open, draft, merged or closed pull requests",
+              more: "Read from the PR header on github.com. If the page doesn't identify the pull request and its state, no icon appears.",
+              keys: ["tabs.pullRequestStatus"], words: ["github", "PR", "merged", "draft", "closed"], advanced: true, within: "tabs.marks"),
         .init(id: "tabs.address", group: "tabbar", icon: "lock",
               title: "Show the address on the tab you're on", detail: "Its site in place of its title; the title comes back under the pointer",
               more: "Look-alike names in other alphabets show as they really are, and plain http says Not secure. Off, the tab you're on still says so for those two.",
@@ -695,7 +721,7 @@ enum SettingsIndex {
               words: ["arc", "import"]),
         .init(id: "spaces", group: "spaces", icon: "square.stack.3d.up",
               title: "Spaces", detail: "Separate sets of tabs, switched with ⌃1–⌃9 or a swipe",
-              more: "Each space can be signed in where the others are or start afresh. Mission Control's own Control-1 to Control-9, if you turned them on, take those keys first.",
+              more: "Each space can be signed in where the others are or start afresh, changed later from its menu. Mission Control's own Control-1 to Control-9, if you turned them on, take those keys first.",
               keys: ["spaces"], words: ["workspaces", "profiles", "reorder", "order", "arrange"]),
         .init(id: "spaces.extras", group: "spaces", icon: "rectangle.3.group",
               title: "More for spaces", detail: "⌘1–⌘9, a button per space, asking where links go, and the same tab across spaces",
@@ -707,7 +733,7 @@ enum SettingsIndex {
               words: ["arc", "cmd", "command", "control", "ctrl", "spaces", "numbers", "digits", "shortcut", "keys", "⌘1", "⌃1", "switch spaces", "swap"], advanced: true, within: "spaces.extras"),
         .init(id: "spaces.buttons", group: "spaces", icon: "square.grid.3x1.below.line.grid.1x2",
               title: "One button per space", detail: "Every space beside the bookmarks, one click away",
-              more: "In place of the space's single icon and its menu. A click on the space you are in opens that menu. At the foot of the column the buttons are centred.",
+              more: "In place of the space's single icon and its menu. A click on the space you are in opens that menu, and the + after the last makes a new space. At the foot of the column the buttons are centred.",
               keys: [Preferences.spaceButtonsKey],
               words: ["arc", "spaces", "buttons", "icons", "switcher", "dot", "footer", "bottom"], advanced: true, within: "spaces.extras"),
         .init(id: "spaces.dots", group: "spaces", icon: "circle.grid.2x1",
@@ -720,6 +746,11 @@ enum SettingsIndex {
               more: "A quiet line under the pinned squares, in the space's colour for its icon, so you see which space you are in without looking at the foot of the column. Not shown in the column of icons.",
               keys: [Preferences.spaceHeadingKey],
               words: ["arc", "spaces", "name", "title", "heading", "header", "label"], advanced: true, within: "spaces.extras"),
+        .init(id: "spaces.wrap", group: "spaces", icon: "arrow.triangle.2.circlepath",
+              title: "Wrap spaces at the ends", detail: "Past the last space comes the first, and before the first the last",
+              more: "A swipe, the mouse wheel over the tabs, Next Space and Previous Space, and the mouse's back and forward buttons go round rather than stopping for the New Space card. New Space… in the menu still makes one. With only one space, past it still opens that card. Off unless turned on.",
+              keys: [Preferences.wrapSpacesKey],
+              words: ["spaces", "wrap", "loop", "cycle", "round", "ends", "circular", "ring"], advanced: true, within: "spaces.extras"),
         .init(id: "spaces.spread", group: "spaces", icon: "rectangle.split.3x1",
               title: "Every space side by side", detail: "A button at the foot that lays every space's tabs out at once",
               more: "Click it again, or a tab in any space, to put them away. A click on a space's name goes to that space.",
@@ -912,7 +943,9 @@ enum SettingsIndex {
               title: "Camera, microphone, location and notifications", detail: "What each site was allowed or refused",
               words: ["permissions", "camera", "microphone", "location", "reset"]),
         .init(id: "clear.history", group: "clear", icon: "clock.arrow.circlepath",
-              title: "History", detail: "Every address you have been to", words: ["clear history"]),
+              title: "History", detail: "Every address you have been to",
+              more: "Export… saves every page, its title and when you last saw it, as a history file (.json) — the shape Safari's export holds, which Bring Things Over › File… reads back. One file per profile. Clear… chooses how far back to forget. Also in File › Export History….",
+              words: ["clear history", "export", "save", "backup", "json", "download", "archive"]),
         .init(id: "clear.cookies", group: "clear", icon: "person.crop.circle.badge.xmark",
               title: "Cookies and sign-ins", detail: "Signs you out of every site", words: ["cookies", "sign out"]),
         .init(id: "clear.cache", group: "clear", icon: "internaldrive",
@@ -1070,7 +1103,7 @@ enum SettingsIndex {
               title: "Split View", detail: "Always there: ⌥-click a tab, drag a tab onto a page, or press ⌥⌘N",
               keys: ["splitView"], words: ["split", "side by side"], kind: .note, findOnly: true),
         .init(id: "note.groups", group: "newtabs", icon: "folder",
-              title: "Tab groups", detail: "Always there: right-click a tab › Add to New Group",
+              title: "Tab groups", detail: "Always there: right-click a tab › Move to Group › New Group",
               keys: ["tabs.groups"], words: ["groups", "folders"], kind: .note, findOnly: true),
         .init(id: "note.panel", group: "links", icon: "sidebar.right",
               title: "Websites in the side panel", detail: "Always there: View › Side Panel, or right-click a tab",
@@ -1205,7 +1238,7 @@ enum SettingsIndex {
         case "sidebar.icons.crossMiddle": return prefs.sidebar && (prefs.sideIcons || prefs.narrowsToIcons)
         case "address.width": return prefs.addressLine && !prefs.sidebar
         case "address.place": return prefs.addressLine && prefs.sidebar
-        case "address.floatingOnCommand": return prefs.addressLine
+        case "address.floatingOnCommand", "address.floatingOnClick": return prefs.addressLine
         case "tabs.livePages": return prefs.mirrorsTabs
         case "tabs.clickKeepsName": return prefs.addressLine && !prefs.iconColumn && !prefs.tabClickRenames
         // A click that edits nothing, or edits the name, has no card to leave out.
@@ -1226,8 +1259,9 @@ enum SettingsIndex {
         case "passwords.fill.prove": return prefs.fillsPasswords
         case "passwords.apple.keep": return prefs.applePasswords
         case "toolbar.left", "tabs.compact": return !prefs.sidebar
+        case "address.paneToolbars": return prefs.toolbar && prefs.splitView
         case "profiles.oneWindow": return Profiles.shared.several
-        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "pins.sameTab": return prefs.usesSpaces
+        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab": return prefs.usesSpaces
         case "spaces.dots": return prefs.showsSpaceButtons
         case "spaces.spreadPages": return prefs.usesSpaces && prefs.spreadDoor
         case "tabs.frontBeside", "tabs.newAfterCurrent": return prefs.newTabPlace == .next
@@ -1265,8 +1299,9 @@ enum SettingsIndex {
         case "sidebar.roomy", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons": return "Only with titles in the column"
         case "sidebar.roomy.squares": return "Only with Roomier tabs on and titles in the column"
         case "extensions.atAddress": return "Only with the address in the column"
-        case "address.floatingOnCommand": return "Only with Always show the address bar on"
+        case "address.floatingOnCommand", "address.floatingOnClick": return "Only with Always show the address bar on"
         case "tabs.livePages": return "Only with Same tabs in every window on"
+        case "address.paneToolbars": return "Only with Split View on and the address bar above the page"
         case "tabs.liquid": return LiquidTab.available ? "Only with titles in the column, or the tabs across the top" : "Liquid Glass needs macOS 26"
         case "window.glass.style": return GlassStyle.liquidAvailable ? "Only with Glass on" : "Liquid Glass needs macOS 26"
         case "window.glass.clear", "window.glass.grain": return "With spaces on, in the space's menu › Colour…"
@@ -1277,7 +1312,7 @@ enum SettingsIndex {
         case "tabs.clickKeepsName": return "Only with the address bar always shown, titles in the column or tabs across the top, and Double click to rename off"
         case "tabs.clickRenames": return "Only with titles in the column or tabs across the top"
         case "profiles.oneWindow": return "Only with more than one profile"
-        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "pins.sameTab": return "Only with Spaces on"
+        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab": return "Only with Spaces on"
         case "spaces.dots": return "Only with One button per space on"
         case "spaces.spreadPages": return "Only with Every space side by side on"
         case "sidebar.player": return "Only with titles in the sidebar"
@@ -1539,6 +1574,7 @@ extension SettingsIndex {
             "keys.tabLinks": prefs.tabHighlightsLinks,
             "keys.escapeStops": prefs.escapeStopsLoading,
             "media.keepKeys": prefs.keepsMediaKeys,
+            "motion.snappySpaces": prefs.snappySpaces,
             "swipe.taps": prefs.swipeTaps,
             "sites.scripts": prefs.userScripts,
             "tabs.newEveryTime": prefs.newTabEveryTime,
@@ -1548,6 +1584,7 @@ extension SettingsIndex {
             "pages.120": prefs.fastPages.rawValue,
             "swipe.history": prefs.holdsHistory,
             "tabs.address": prefs.showsAddress,
+            "tabs.pullRequestStatus": prefs.showsPullRequestStatus,
             "links.show": prefs.showsLinks,
             "float.flicks": prefs.floatFlicks,
             "arc": prefs.looksLikeArc,
@@ -1574,6 +1611,9 @@ extension SettingsIndex {
         case "tabs.layout":
             guard let layout = (value as? String).flatMap(TabsLayout.init) else { return false }
             prefs.tabsLayout = layout
+        case "tabs.pullRequestStatus":
+            guard let on = value as? Bool else { return false }
+            prefs.showsPullRequestStatus = on
         case "tabs.sleep":
             guard let choice = (value as? String).flatMap(SleepChoice.init) else { return false }
             prefs.sleepChoice = choice
@@ -1619,6 +1659,9 @@ extension SettingsIndex {
         case "media.keepKeys":
             guard let on = value as? Bool else { return false }
             prefs.keepsMediaKeys = on
+        case "motion.snappySpaces":
+            guard let on = value as? Bool else { return false }
+            prefs.snappySpaces = on
         case "swipe.taps":
             guard let on = value as? Bool else { return false }
             prefs.swipeTaps = on

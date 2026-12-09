@@ -5800,10 +5800,13 @@ enum ExtensionShims {
         // another extension would hear the numbered wrapper, not the message,
         // and a content script's port reaches the worker with the website as
         // sender, so the worker leaves it plain; numbering one end only hides
-        // its messages from the extension.
+        // its messages from the extension. An empty id is the extension's
+        // own, as Chrome takes it: LastPass's popup opens its state port
+        // with connect("", {name}), and left plain it was handed the
+        // worker's wrapper, threw, and fell back to its sign-in.
         put(runtime, "connect", (...args) => {
           const port = connect.apply(runtime, args);
-          const kept = inContent || (typeof args[0] === "string" && args[0] !== runtime.id) ? port : number(port);
+          const kept = inContent || (typeof args[0] === "string" && args[0] && args[0] !== runtime.id) ? port : number(port);
           pin(kept, kept);
           return kept;
         });
@@ -7300,7 +7303,7 @@ enum ExtensionShims {
                 if context.deniedPermissionMatchPatterns.keys.contains(where: { !$0.matchesAllHosts && $0.matches(pattern) }) { return true }
                 // WebKit can report a named pattern as requested even when a wildcard grants it.
                 return !context.currentPermissionMatchPatterns.contains { granted in
-                    granted.scheme == pattern.scheme && granted.path == pattern.path && granted.matches(pattern)
+                    Extensions.covers(granted, pattern)
                 }
             }
             guard !missing.isEmpty || !unreached.isEmpty else { return true }

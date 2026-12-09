@@ -55,6 +55,36 @@ struct Installed: Codable, Identifiable, Equatable {
     }
 }
 
+/// installed.json: the list of installed extensions, read at launch and
+/// written on every change. One that is there but doesn't read is set aside
+/// as installed.unreadable-<stamp>.json (Store.quarantine, as bookmarks do)
+/// before anything is saved: read as empty and written over at the next
+/// change, it took every extension with it, and nothing on the disk said
+/// which they had been. If it can't be set aside, it isn't written over.
+enum InstalledList {
+    /// The extensions the file lists, and whether it may be written over.
+    /// No file (the first launch): none, and it may.
+    static func read(_ file: URL) -> (items: [Installed], writable: Bool) {
+        let files = FileManager.default
+        guard files.fileExists(atPath: file.path) else { return ([], true) }
+        if let data = try? Data(contentsOf: file), let items = try? JSONDecoder().decode([Installed].self, from: data) {
+            return (items, true)
+        }
+        NSLog("Extensions: installed.json didn't read; set aside")
+        Store.quarantine(file)
+        return ([], !files.fileExists(atPath: file.path))
+    }
+
+    static func write(_ items: [Installed], to file: URL, writable: Bool) {
+        guard writable else {
+            NSLog("Extensions: installed.json didn't read and couldn't be set aside; not written over")
+            return
+        }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(items).write(to: file, options: .atomic)
+    }
+}
+
 @available(macOS 15.4, *)
 @MainActor
 final class Extensions: NSObject, ObservableObject {
@@ -233,8 +263,14 @@ final class Extensions: NSObject, ObservableObject {
         controllerMade = Date()
         super.init()
         controller.delegate = self
-        installed = (try? JSONDecoder().decode([Installed].self, from: Data(contentsOf: Extensions.list))) ?? []
+        let read = InstalledList.read(Extensions.list)
+        installed = read.items
+        listWritable = read.writable
     }
+
+    /// False when installed.json was there but didn't read and couldn't be
+    /// set aside: nothing is written over it then (see InstalledList).
+    private var listWritable = true
 
     // MARK: - starting
 
@@ -973,8 +1009,7 @@ final class Extensions: NSObject, ObservableObject {
     }
 
     private func save() {
-        try? FileManager.default.createDirectory(at: Extensions.folder, withIntermediateDirectories: true)
-        try? JSONEncoder().encode(installed).write(to: Extensions.list, options: .atomic)
+        InstalledList.write(installed, to: Extensions.list, writable: listWritable)
     }
 
     // MARK: - installing
@@ -1876,32 +1911,53 @@ final class Extensions: NSObject, ObservableObject {
     /// The same sites in as few patterns as it takes. WebKit builds a copy
     /// of an extension's content scripts for every granted pattern (every
     /// one whose host meets a script's, paths aside), and hands each copy to
-    /// every page: a wildcard already covers its named hosts, and a site's
-    /// /* its narrower paths (Enhancer for YouTube's /embed/*, /live_chat*,
-    /// /shorts/* had its scripts run four times on every YouTube page,
-    /// #1465; Augmented Steam's hundreds of Steam paths on "Some sites" made
-    /// gigabytes, #2066). Only a pattern another one fully covers is left
-    /// out, so nothing is reached that wasn't; schemes are kept as written.
-    nonisolated static func fewest(_ patterns: [WKWebExtension.MatchPattern]) -> [WKWebExtension.MatchPattern] {
+    /// every page: a wildcard already covers its named hosts, a site's /*
+    /// its narrower paths, *:// its http:// and https:// counterparts, and
+    /// <all_urls> every web pattern (Enhancer for YouTube's /embed/*,
+    /// /live_chat*, /shorts/* had its scripts run four times on every
+    /// YouTube page, #1465; Augmented Steam's and AliPrice's overlapping
+    /// patterns on "Some sites" and "All sites" made gigabytes, #2066). Only
+    /// a pattern already fully covered by surviving ones is left out, so
+    /// nothing is reached that wasn't.
+    static func fewest(_ patterns: [WKWebExtension.MatchPattern]) -> [WKWebExtension.MatchPattern] {
         var seen = Set<String>()
         let unique = patterns.filter { seen.insert($0.string).inserted }
-        return unique.filter { pattern in
+        let kept = unique.filter { pattern in
             !unique.contains { other in
                 other.string != pattern.string && covers(other, pattern)
                     && (!covers(pattern, other) || other.string < pattern.string)
             }
         }
+        // A *:// pattern is also redundant when both its http:// and https://
+        // halves are already covered by surviving http/https patterns (e.g.,
+        // http://*/* + https://*/* beside *://shop.example/*).
+        return kept.filter { pattern in
+            guard !pattern.matchesAllURLs, pattern.scheme?.lowercased() == "*",
+                  let host = pattern.host, let path = pattern.path,
+                  let http = try? WKWebExtension.MatchPattern(scheme: "http", host: host, path: path),
+                  let https = try? WKWebExtension.MatchPattern(scheme: "https", host: host, path: path)
+            else { return true }
+            let httpCovered = kept.contains { $0.scheme?.lowercased() == "http" && covers($0, http) }
+            let httpsCovered = kept.contains { $0.scheme?.lowercased() == "https" && covers($0, https) }
+            return !(httpCovered && httpsCovered)
+        }
     }
 
-    /// Whether every address `inner` reaches, `outer` reaches too, with the
-    /// same scheme as written. WebKit's own `matches` is used for the path
-    /// (a glob where only * is a wildcard) but not the host: it compares
-    /// hosts without their "*.", so to it https://example.com/* covers
+    /// Whether every address `inner` reaches, `outer` reaches too.
+    /// `<all_urls>` covers any web pattern (`http`, `https`, `*` — never
+    /// `file:`, `ftp:` or extension schemes), and `*://` covers `http://`
+    /// and `https://`. WebKit's own `matches` is used for the path (a glob
+    /// where only * is a wildcard) but not the host: it compares hosts
+    /// without their "*.", so to it https://example.com/* covers
     /// https://*.example.com/news/*, which reaches news.example.com.
-    nonisolated static func covers(_ outer: WKWebExtension.MatchPattern, _ inner: WKWebExtension.MatchPattern) -> Bool {
+    static func covers(_ outer: WKWebExtension.MatchPattern, _ inner: WKWebExtension.MatchPattern) -> Bool {
         if outer.string == inner.string { return true }
-        guard !outer.matchesAllURLs, !inner.matchesAllURLs,
-              let scheme = outer.scheme?.lowercased(), scheme == inner.scheme?.lowercased(),
+        guard !inner.matchesAllURLs, let innerScheme = inner.scheme?.lowercased() else { return false }
+        if outer.matchesAllURLs {
+            return innerScheme == "http" || innerScheme == "https" || innerScheme == "*"
+        }
+        guard let scheme = outer.scheme?.lowercased(),
+              scheme == innerScheme || (scheme == "*" && (innerScheme == "http" || innerScheme == "https")),
               let host = outer.host?.lowercased(), let other = inner.host?.lowercased()
         else { return false }
         let hostCovered: Bool

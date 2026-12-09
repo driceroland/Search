@@ -3628,6 +3628,9 @@ final class Browser: NSObject, ObservableObject {
         }
     }
     @Published var makingSpace = false
+    /// New Space… sliding the card in (SpaceSwipe.slide): the spaces stop
+    /// going round (spacesWrap) until it is up, so the card comes in alone.
+    var cardComing = false
     /// The blank tab each space with nothing in front opens on, made when
     /// a swipe first draws it (blankAhead) and taken as it lands (frontBlank).
     var blanksAhead: [UUID: Tab] = [:]
@@ -6261,7 +6264,7 @@ final class Browser: NSObject, ObservableObject {
         guard !privateWindow else { return }
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         let url = Browser.page(url)
-        let page = Tab(configuration: Browser.extensionConfiguration(for: url))
+        let page = Tab(configuration: Browser.extensionConfiguration(for: url) ?? Web.configuration(space: spaceID))
         prepare(page)
         page.groupID = tab.groupID
         replaceSplitMember(tab.id, with: page.id)
@@ -6392,6 +6395,16 @@ final class Browser: NSObject, ObservableObject {
         if putsAway(tab) { putAway(tab) } else { close(tab) }
     }
 
+    /// The window or space that held an unsaved file was removed indirectly.
+    func keepMarkdown(_ document: MarkdownDocument, editor: MarkdownEditor?, shy: Bool) {
+        let tab = Tab(shy: shy, configuration: Web.configuration(shy: shy, space: spaceID))
+        prepare(tab)
+        tab.takeMarkdown(document, editor: editor)
+        tabs.append(tab)
+        select(tab)
+        announce("Kept \(document.url.lastPathComponent) open — it has unsaved changes")
+    }
+
     /// ⌘T or ⇧⌘N with every window closed: the menus act on the window
     /// closed last, kept with the app running (#327), and its new tab sat
     /// there unseen until a click on the Dock icon brought the window back.
@@ -6434,6 +6447,7 @@ final class Browser: NSObject, ObservableObject {
     /// pin does, so this is where it was, not where it was when grouped.
     func putAway(_ tab: Tab) {
         guard tabs.contains(where: { $0.id == tab.id }) else { return }
+        guard tab.reviewMarkdownChanges() else { return }
         // Its page goes, and its peek, hidden or not, with it.
         if peekFrom == tab.id { closePeek() }
         leaveSplit(tab)
@@ -6523,6 +6537,7 @@ final class Browser: NSObject, ObservableObject {
     /// `goingBack`: lands on the tab viewed before this one whatever Settings
     /// says, as a swipe back that closes a link's tab means to.
     func close(_ tab: Tab, goingBack: Bool = false) {
+        guard tab.reviewMarkdownChanges() else { return }
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         if privateWindow && tabs.count == 1 { window?.close(); return }
         // Its peek, hidden or not, goes with it.
@@ -7313,9 +7328,10 @@ final class Browser: NSObject, ObservableObject {
             guard let tab = tabs.first(where: { $0.id == id }), tab.pin == nil else { return }
             return close(tab)
         }
-        guard var row = parked[space], let index = row.tabs.firstIndex(where: { $0.id == id }),
-              row.tabs[index].pin == nil else { return }
-        let tab = row.tabs.remove(at: index)
+        guard let tab = parked[space]?.tabs.first(where: { $0.id == id }), tab.pin == nil,
+              tab.reviewMarkdownChanges(), var row = parked[space],
+              let index = row.tabs.firstIndex(where: { $0 === tab }) else { return }
+        row.tabs.remove(at: index)
         let pair = row.splits.first { $0.contains(id) }
         row.splits.removeAll { $0.contains(id) }
         if row.active == id {
@@ -7846,9 +7862,11 @@ final class Browser: NSObject, ObservableObject {
     /// the group back whole (see closedGroups, reopen(batch:)). The page on screen goes last, as
     /// with Clear, so no neighbour wakes only to be closed.
     func closeTabGroup(_ id: UUID) {
-        guard let at = tabGroups.firstIndex(where: { $0.id == id }) else { return }
-        closedGroups[id] = (tabGroups[at], at)
         let going = tabs.filter { $0.groupID == id }
+        guard tabGroups.contains(where: { $0.id == id }),
+              Tab.reviewMarkdownChanges(in: going),
+              let at = tabGroups.firstIndex(where: { $0.id == id }) else { return }
+        closedGroups[id] = (tabGroups[at], at)
         closingTogether(.group) { _ in
             for tab in going where !visibleTabIDs.contains(tab.id) { close(tab) }
             for tab in going where visibleTabIDs.contains(tab.id) { close(tab) }
@@ -8530,7 +8548,11 @@ final class Browser: NSObject, ObservableObject {
         // Every tab of the private window is private, a script's too.
         let shy = shy || privateWindow
         let url = Browser.page(url)
-        let tab = Tab(shy: shy, bench: true, configuration: shy ? nil : Browser.extensionConfiguration(for: url))
+        // Its own window's store, as every tab made for a window: left to
+        // Tab, it would be the space last in front's, and the bench opens
+        // into a window without bringing it forward (another profile's).
+        let tab = Tab(shy: shy, bench: true,
+                      configuration: shy ? nil : Browser.extensionConfiguration(for: url) ?? Web.configuration(space: spaceID))
         tab.agent = agent
         prepare(tab)
         tabs.append(tab)
@@ -10450,8 +10472,8 @@ final class Browser: NSObject, ObservableObject {
     /// ⌘L selects the current address. With the bar on screen it gets
     /// the keys unless the floating field was chosen in Settings (#2200).
     /// A click in the bar edits there, including when it is over the page.
-    func edit(inAddressLine: Bool = false) {
-        inlineEdit = inAddressLine || (addressLineInSight && !prefs.floatingAddressOnCommand)
+    func edit(inAddressLine: Bool = false, floating: Bool = false) {
+        inlineEdit = !floating && (inAddressLine || (addressLineInSight && !prefs.floatingAddressOnCommand))
         // Again while it is up over the page: put away, as Escape would.
         if editing, !summoning, !launching, active?.isBlank == false {
             putAway()
@@ -10745,8 +10767,18 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
-    // A peek has the page in front; the tab underneath stays where it was.
-    func reload(fromOrigin: Bool = false) { ((peekInFront ? peekTab : nil) ?? active)?.reload(fromOrigin: fromOrigin) }
+    func reloadTargets(fromOrigin: Bool = false) -> [Tab] {
+        if peekInFront, let peekTab { return [peekTab] }
+        if !fromOrigin, !selectedTabIDs.isEmpty {
+            let picked = pickedTabs
+            if !picked.isEmpty { return picked }
+        }
+        return active.map { [$0] } ?? []
+    }
+
+    func reload(fromOrigin: Bool = false) {
+        for tab in reloadTargets(fromOrigin: fromOrigin) { tab.reload(fromOrigin: fromOrigin) }
+    }
 
     private var siteDataReloadTab: Tab? {
         LittleWindow.owning(NSApp.keyWindow)?.tab ?? (peekInFront ? peekTab : active)
@@ -11106,9 +11138,9 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         cancelDisplay(for: webView)
         // What the page behind asked and is still waiting to ask goes with
         // the page: shown later, it would pass for the next page's question.
-        if let tab = anyTab(for: webView) ?? (peekTab?.built === webView ? peekTab : nil),
-           let held = heldDialogs.removeValue(forKey: tab.id) {
-            held.forEach { $0.dismiss() }
+        if let tab = anyTab(for: webView) ?? (peekTab?.built === webView ? peekTab : nil) {
+            tab.clearPullRequestStatus()
+            heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
         }
         guard let navigation else { return }
         tab(for: webView)?.extensionReturn.started(navigation, at: webView.url)
@@ -11563,6 +11595,14 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
            let disposition = http.value(forHTTPHeaderField: "Content-Disposition"),
            disposition.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("attachment") {
             decisionHandler(.download)
+            return
+        }
+        // Navigation inside a page: wait for WebKit to grant the file load.
+        // A URL merely requested by a frame isn't permission to read a file.
+        if response.isForMainFrame, let url = response.response.url, url.isFileURL,
+           let tab = tab(for: webView), tab.canOpenMarkdown(url) {
+            decisionHandler(.cancel)
+            tab.go(to: url)
             return
         }
         // A text file already on this Mac that WebKit has no type for — a
@@ -12306,6 +12346,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         (webView as? PageView)?.showFirstFrame()
         SessionCookies.pageFinished(in: webView.configuration.websiteDataStore)
         guard let tab = anyTab(for: webView), let url = tab.address else { return }
+        tab.readPullRequestStatus(enabled: prefs.showsPullRequestStatus)
         if ownBoxWatch?.tab == tab.id { watchOwnBox(tab) }
         let typed = typedTo.removeValue(forKey: tab.id)
         tab.uncover()

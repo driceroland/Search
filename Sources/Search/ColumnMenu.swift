@@ -5,27 +5,47 @@ import AppKit
 /// the band at the top, the foot round its buttons — as Arc's sidebar
 /// answers one: a new tab, a new folder, what is on the clipboard, and the
 /// column's own settings. Right-clicks on a tab, a pin, a group or a
-/// folder keep their own menus.
+/// folder keep their own menus. With the tabs across the top, the empty
+/// run after them answers with the same menu, less what only the column
+/// has (#2293).
 @MainActor
 enum ColumnMenu {
     /// Where Paste and Go reads from: the Mac's clipboard, or on a test run
     /// a pasteboard of the bench's own (`columnmenu`).
     static var board: NSPasteboard = .general
 
-    static func make(for browser: Browser) -> NSMenu {
+    /// `strip`: the tabs across the top, where there are no pin folders and
+    /// no column to hide.
+    static func make(for browser: Browser, strip: Bool = false) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        func add(_ title: String, _ run: @escaping () -> Void) {
+        @discardableResult
+        func add(_ title: String, _ run: @escaping () -> Void) -> NSMenuItem {
             let item = NSMenuItem(title: title, action: #selector(Do.go), keyEquivalent: "")
             let does = Do(run)
             item.target = does
             // The target is weak: the item keeps it.
             item.representedObject = does
             menu.addItem(item)
+            return item
         }
         add("New Tab") { [weak browser] in browser?.launch() }
+        // As File › Reopen Closed Tab says it, a bulk close's count and the
+        // key it has included: where there is no tab to right-click, this
+        // is where a closed one is looked for (#2293).
+        let reopen = add(browser.reopenTitle) { [weak browser] in browser?.reopen() }
+        reopen.isEnabled = !browser.ghosts.isEmpty || Browsers.lastClosedAt != nil
+        if let key = ShortcutStore.shared.key(for: "file.reopen"), key.key.count == 1 {
+            reopen.keyEquivalent = key.key
+            var mask: NSEvent.ModifierFlags = []
+            if key.command { mask.insert(.command) }
+            if key.shift { mask.insert(.shift) }
+            if key.option { mask.insert(.option) }
+            if key.control { mask.insert(.control) }
+            reopen.keyEquivalentModifierMask = mask
+        }
         // Pins are a regular window's: the private window keeps none.
-        if browser.prefs.showsPinFolders, browser.regularWindow {
+        if !strip, browser.prefs.showsPinFolders, browser.regularWindow {
             add("New Folder") { [weak browser] in _ = browser?.newPinFolder() }
             add("New Live Folder…") { [weak browser] in
                 guard let browser else { return }
@@ -39,8 +59,8 @@ enum ColumnMenu {
         menu.addItem(.separator())
         // As View says it: a hidden column, out over the page because the
         // pointer brought it, is right-clicked only then, and ⌘S keeps it.
-        add(browser.foldTitle) { [weak browser] in browser?.toggleFold() }
-        add("Sidebar Settings…") { [weak browser] in
+        if !strip { add(browser.foldTitle) { [weak browser] in browser?.toggleFold() } }
+        add(strip ? "Tab Settings…" : "Sidebar Settings…") { [weak browser] in
             browser?.settingsPage = .tabs
             browser?.tuning = true
         }

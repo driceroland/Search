@@ -26,6 +26,7 @@ private final class TestWindow: NSWindow {
 final class StageFullScreenTests: XCTestCase {
     private var ended = 0
     private var chromeBack = 0
+    private var fronted: [WKWebView] = []
     /// The pages of this test's tabs, as Browsers.all's are to the app.
     private var tabs: [LentPage] = []
 
@@ -45,11 +46,13 @@ final class StageFullScreenTests: XCTestCase {
         tabs.removeAll { $0 === page }
     }
 
-    private func stage() -> (StageView, TestWindow) {
+    private func stage(keepsWindow: Bool = false) -> (StageView, TestWindow) {
         _ = NSApplication.shared
         let stage = StageView(frame: CGRect(x: 0, y: 0, width: 1000, height: 500))
         stage.endFullScreen = { [weak self] _ in self?.ended += 1 }
         stage.chromeBack = { [weak self] _ in self?.chromeBack += 1 }
+        stage.keepsWindow = { keepsWindow }
+        stage.bringFront = { [weak self] in self?.fronted.append($0) }
         stage.anyPageAway = { [weak self] in
             self?.tabs.contains { $0.fullscreenState != .notInFullscreen } ?? false
         }
@@ -265,12 +268,41 @@ final class StageFullScreenTests: XCTestCase {
         XCTAssertTrue(host.firstResponder === video, "came home without the keys")
     }
 
-    /// The same with Settings › Keep the window in use during full screen.
-    func testAVideoStillFullScreenChosenAgainComesHomeKeepingTheWindow() async {
-        let was = Shared.prefs.keepsWindow
-        Shared.prefs.keepsWindow = true
-        defer { Shared.prefs.keepsWindow = was }
-        await testAVideoStillFullScreenChosenAgainComesHome()
+    func testChoosingTheVideoTabWithKeepsWindowOnFrontsTheVideo() async {
+        let (stage, host) = stage(keepsWindow: true)
+        defer { host.close() }
+        let (video, placeholder, elsewhere) = fullScreen(on: stage)
+        stage.show(page())
+        stage.layoutSubtreeIfNeeded()
+
+        stage.show(video)
+        await turn()
+        XCTAssertEqual(fronted.count, 1)
+        XCTAssertTrue(fronted.first === video)
+        XCTAssertEqual(ended, 0)
+        XCTAssertEqual(chromeBack, 0)
+        XCTAssertTrue(video.superview === elsewhere)
+
+        host.makeFirstResponder(nil)
+        comeOut(video, placeholder: placeholder)
+        XCTAssertTrue(video.superview === stage)
+        XCTAssertEqual(video.frame, stage.bounds)
+        XCTAssertTrue(host.firstResponder === video)
+    }
+
+    func testChoosingTheVideoTabWithKeepsWindowOffAsksItToComeHome() async {
+        let (stage, host) = stage(keepsWindow: false)
+        defer { host.close() }
+        let (video, _, elsewhere) = fullScreen(on: stage)
+        stage.show(page())
+        stage.layoutSubtreeIfNeeded()
+
+        stage.show(video)
+        await turn()
+        XCTAssertTrue(fronted.isEmpty)
+        XCTAssertEqual(ended, 1)
+        XCTAssertEqual(chromeBack, 1)
+        XCTAssertTrue(video.superview === elsewhere)
     }
 
     /// Chosen again from the video's own Space, by a link it opened: the

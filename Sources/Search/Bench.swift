@@ -670,7 +670,7 @@ final class Bench {
             guard Store.testing else { answer(["error": "tiles only works on a --test run"]); return }
             let marks = browser.bookmarks
             func list() -> [[String: Any]] {
-                marks.tiles.map { ["id": $0.id.uuidString, "name": $0.title, "url": $0.url ?? "",
+                marks.tiles.map { ["id": $0.id.uuidString, "name": $0.title, "label": HomeTiles.label($0), "url": $0.url ?? "",
                                    "shown": $0.address.map(TileAddress.shown) ?? "",
                                    "icon": Favicons.shared.cached(for: $0.address) != nil] }
             }
@@ -904,10 +904,11 @@ final class Bench {
             case "idle":
                 agents.idleForTest = request["after"] as? Double
                 agents.letGoForTest = request["letGo"] as? Double
-            case "deny": agents.answerForTest(allow: false, seesTabs: false)
+            // "all": Don't Allow All.
+            case "deny": agents.answerForTest(allow: false, seesTabs: false, all: request["all"] as? Bool ?? false)
             // The question's Allow pressed with no click behind it, as
             // Accessibility would press it: ignored.
-            case "press": agents.answer(allow: true, event: nil)
+            case "press": if let session = agents.asking { agents.answer(session, allow: true, event: nil) }
             // A click made on one of the question's controls ("allow",
             // "deny", "tabs"), or beside it, now or stamped from before the
             // question was up: only a fresh one on the control counts.
@@ -918,13 +919,23 @@ final class Bench {
                 let which = request["on"] as? String ?? "allow"
                 let made = agents.madeClick(on: which, inside: request["outside"] as? Bool != true,
                                             stale: request["stale"] as? Bool == true)
-                guard let made else { answer(["error": "the question isn't drawn"]); return }
+                guard let made, let session = agents.asking else { answer(["error": "the question isn't drawn"]); return }
                 switch which {
                 case "tabs": agents.toggleTabs(event: made)
                 case "always": agents.toggleAlways(event: made)
-                default: agents.answer(allow: which == "allow", event: made)
+                default: agents.answer(session, allow: which == "allow", all: which == "denyAll", event: made)
                 }
-            case "stop": agents.stopSession()
+            // Every agent's Stop, as File › Stop Agent; with "client", that
+            // one's alone, as its card's.
+            case "stop":
+                if let client = request["client"] as? String {
+                    guard let one = agents.sessions.first(where: { $0.client == client }) else {
+                        answer(["error": "no agent \(client)"]); return
+                    }
+                    agents.stopSession(one)
+                } else {
+                    agents.stopSession()
+                }
             // The switch in Settings turned off, as its click would.
             case "off": browser.prefs.agents = false
             default: break
@@ -1806,11 +1817,16 @@ final class Bench {
                     ?? (browser.window ?? Links.window)?.windowNumber ?? 0
             // "letgo": the modifiers let go of, as a flags change with
             // none left, after the press.
-            let types: [NSEvent.EventType] = request["letgo"] as? Bool == true
-                ? [.keyDown, .keyUp, .flagsChanged] : [.keyDown, .keyUp]
+            // A modifier pressed or released on its own (e.g. the numbers on
+            // tabs): AppKit sends flagsChanged, not a character keyDown.
+            let flagsOnly = request["flagsOnly"] as? Bool == true
+            let types: [NSEvent.EventType]
+            if flagsOnly { types = [.flagsChanged] }
+            else if request["letgo"] as? Bool == true { types = [.keyDown, .keyUp, .flagsChanged] }
+            else { types = [.keyDown, .keyUp] }
             for type in types {
                 guard let event = NSEvent.keyEvent(
-                    with: type, location: .zero, modifierFlags: type == .flagsChanged ? [] : flags,
+                    with: type, location: .zero, modifierFlags: type == .flagsChanged && !flagsOnly ? [] : flags,
                     timestamp: ProcessInfo.processInfo.systemUptime,
                     windowNumber: number, context: nil,
                     characters: chars, charactersIgnoringModifiers: chars,
@@ -3214,6 +3230,20 @@ final class Bench {
             // button's list, row by row — each with what it reads and
             // whether it wears the site's icon or a letter in its place.
             guard Store.testing else { answer(["error": "marks only works on a --test run"]); return }
+            // Exercise the row's Rename… sheet. A hidden sheet doesn't get
+            // the keyboard, so fill its name field and return its answer.
+            if let id = (request["askRename"] as? String).flatMap(UUID.init), let name = request["name"] as? String {
+                guard let node = browser.bookmarks.bookmark(id), let window = browser.window, Links.window === window
+                else { answer(["error": "no bookmark or window for Rename"]); return }
+                browser.bookmarks.askRename(node)
+                guard let sheet = window.attachedSheet, let field = sheet.initialFirstResponder as? NSTextField
+                else { answer(["error": "no Rename field"]); return }
+                let initial = field.stringValue
+                field.stringValue = name
+                window.endSheet(sheet, returnCode: request["cancel"] as? Bool == true ? .alertSecondButtonReturn : .alertFirstButtonReturn)
+                answer(["initial": initial])
+                return
+            }
             // "rename": [url, name] — typed into the ⇧⌘B card's Name field.
             if let pair = request["rename"] as? [String], pair.count == 2,
                let url = URL(string: pair[0]), let kept = browser.bookmarks.bookmark(for: url) {
@@ -6751,6 +6781,10 @@ final class Bench {
                 SpaceSwipe.shared.ended()
             case "move":
                 if let index = request["index"] as? Int { browser.moveSpace(browser.spaceID, to: index - 1) }
+            case "signins":
+                // Sign-ins › Signed In with Your Other Spaces / Signed Out,
+                // with Its Own Cookies, as the space's menu chooses them.
+                if let shared = request["shared"] as? Bool { browser.setSpaceSignIns(browser.spaceID, to: shared) }
             case "colour":
                 // The space on screen's colour, by index into Spaces.colours.
                 browser.setSpaceColour(browser.spaceID, to: request["colour"] as? Int ?? 0)
@@ -6796,7 +6830,8 @@ final class Bench {
                 // The space's menu as it would open: section headers and spaces,
                 // with their ⌃ keys and the one ticked.
                 "menu": SpaceMenu.menu(for: browser).items.map { item -> [String: Any] in
-                    ["title": item.title, "header": item.isSectionHeader, "key": item.keyEquivalent, "on": item.state == .on]
+                    ["title": item.title, "header": item.isSectionHeader, "key": item.keyEquivalent, "on": item.state == .on,
+                     "enabled": item.isEnabled, "submenu": item.submenu?.items.map(\.title) ?? []]
                 },
                 "every": browser.everySpace.map(\.name),
                 "on": browser.prefs.usesSpaces,
@@ -6927,6 +6962,11 @@ final class Bench {
 
         case "split":
             splitCommand(request, browser: browser, answer)
+
+        #if DEBUG
+        case "local-markdown":
+            MarkdownProbe.run(request, in: browser, answer)
+        #endif
 
         case "ui":
             // Open or close the app's own panels, to reproduce what a person
@@ -7445,7 +7485,8 @@ final class Bench {
             guard let url = (request["url"] as? String).flatMap(URL.init(string:)),
                   let index = request["index"] as? Int
             else { answer(["error": "split insert needs URL and index"]); return }
-            let page = Tab()
+            // Its window's store, not the space last in front's (#2276).
+            let page = browser.privateWindow ? Tab(shy: true) : Tab(configuration: Web.configuration(space: browser.spaceID))
             browser.prepare(page)
             browser.insert(page, at: index)
             page.go(to: url)
@@ -7613,6 +7654,26 @@ final class Bench {
         case "openIn":
             guard let page = tab() else { answer(["error": "split openIn needs id"]); return }
             browser.openInSplit(page)
+            reply()
+        case "shiftPick":
+            guard let page = tab() else { answer(["error": "split shiftPick needs id"]); return }
+            browser.extendTabSelection(to: page, modifiers: .shift)
+            reply()
+        case "pressReload":
+            // Press the rendered button through accessibility. A hidden
+            // window doesn't deliver pointer events to SwiftUI buttons.
+            let help = request["stop"] as? Bool == true ? "Stop   ⌘." : ShortcutStore.shared.tip("Reload", "view.reload")
+            AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+            func press(_ element: AnyObject) -> Bool {
+                if element is WKWebView { return false }
+                if element.accessibilityHelp?() == help {
+                    return element.isAccessibilityEnabled?() == true && element.accessibilityPerformPress?() == true
+                }
+                return (element.accessibilityChildren?() ?? []).contains { press($0 as AnyObject) }
+            }
+            guard let window = browser.window, press(window) else {
+                answer(["error": "could not press \(help)"]); return
+            }
             reply()
         case "pick":
             // ⌘-clicks in the column on exactly these tabs, from no selection.
