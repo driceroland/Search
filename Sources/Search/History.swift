@@ -951,6 +951,13 @@ final class History: ObservableObject {
         write(now: true)
     }
 
+    /// Whatever the file holds, read in now if it is still being read: for
+    /// an export, which must not save a space's history half-loaded (or
+    /// empty, the first time it is asked for).
+    func settleLoad() {
+        if let loading { loaded(loading) }
+    }
+
     private func write(now: Bool) {
         guard loading == nil else { return }
         guard owed else { return }

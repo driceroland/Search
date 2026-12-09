@@ -110,5 +110,18 @@ final class HistoryExportTests: XCTestCase {
         let work = Profile(id: UUID(), name: "Work", home: UUID())
         XCTAssertEqual(Browser.historyFileName(work, several: false), "Search History.json")
         XCTAssertEqual(Browser.historyFileName(work, several: true), "Search History (Work).json")
+        let odd = Profile(id: UUID(), name: "a/b:c", home: UUID())
+        XCTAssertEqual(Browser.historyFileName(odd, several: true), "Search History (a-b-c).json",
+                       "a slash or colon in the name never reads as a folder")
+    }
+
+    func testANameAndPasswordInAnAddressNeverGoOut() throws {
+        let history = fresh()
+        defer { history.retire() }
+        history.record(URL(string: "https://user:secret@example.com/in")!, title: "In", at: Date(timeIntervalSince1970: 1_700_000_000))
+        let text = try XCTUnwrap(String(data: HistoryExport.data([history]), encoding: .utf8))
+        XCTAssertFalse(text.contains("secret"))
+        XCTAssertFalse(text.contains("user@"))
+        XCTAssertTrue(text.contains("https://example.com/in"))
     }
 }

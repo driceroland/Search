@@ -59,6 +59,7 @@ enum HistoryExport {
     static func entries(_ histories: [History]) -> [Entry] {
         var byKey: [String: Entry] = [:]
         for history in histories {
+            history.settleLoad()
             for trace in history.everything() {
                 let entry = Entry(url: trace.url.absoluteString, title: trace.title,
                                   visitsCount: trace.count, timeUsec: microseconds(trace.last))
@@ -137,7 +138,13 @@ extension Browser {
     /// The file's name: the profile's in it once there are several, so each
     /// profile's history can sit beside the others'.
     static func historyFileName(_ profile: Profile, several: Bool) -> String {
-        several ? "Search History (\(profile.name)).json" : "Search History.json"
+        several ? "Search History (\(safeName(profile.name))).json" : "Search History.json"
+    }
+
+    /// A profile's name as a file's: a "/" or ":" in it would read as a
+    /// folder, so each becomes a dash.
+    static func safeName(_ name: String) -> String {
+        String(name.map { $0 == "/" || $0 == ":" ? "-" : $0 })
     }
 
     /// Writes the profile's history to the file. Says what it wrote.
