@@ -3452,9 +3452,8 @@ final class Browser: NSObject, ObservableObject {
         reopen()
     }
 
-    /// Groups closed with Close Group, kept while a tab they held can still
-    /// come back with ⌘⇧T: the first one back brings its group back too,
-    /// named as it was and where it was among the others.
+    /// Groups that lost their last tab, kept while a tab they held can still
+    /// come back with ⌘⇧T: the first one back brings its group back too.
     private var closedGroups: [UUID: (group: TabGroup, at: Int)] = [:]
 
     enum CloseKind {
@@ -7020,10 +7019,15 @@ final class Browser: NSObject, ObservableObject {
             return
         }
         ghosts.removeAll { $0.id == ghost.id }
-        // One of Search's own pages: through show(_:), as ⌘, or ⌘Y opens it,
-        // which keeps it one tab of its kind and readies what it lists.
+        // Keep one tab of each kind of Search page. If the page is already
+        // open, reopening still goes there without moving the open tab.
         if let own = InternalPage(url: ghost.url) {
-            show(own)
+            if ghost.groupID != nil, pageTab(own.kind) == nil {
+                let tab = show(own, restoring: ghost)
+                restoreSplit(of: tab, from: ghost)
+            } else {
+                show(own)
+            }
             return
         }
         let tab = Tab(configuration: Web.configuration(space: spaceID))
@@ -7047,15 +7051,18 @@ final class Browser: NSObject, ObservableObject {
         } else {
             tab.go(to: ghost.url)
         }
-        // Back into its split beside the page it was beside, while that page
-        // is alone or its split has room. Paired while it still sleeps: the
-        // pair wakes it with its history, where a tab already woken was
-        // revived from its bare address, Back gone.
+        // Pair it while it still sleeps, so it wakes with its history.
+        restoreSplit(of: tab, from: ghost)
+        _ = tab.wake()
+    }
+
+    /// Back into its split beside the page it was beside, while that page
+    /// is alone or its split has room.
+    private func restoreSplit(of tab: Tab, from ghost: Ghost) {
         if let id = ghost.partner, let partner = tabs.first(where: { $0.id == id }),
            canJoin(tab, beside: partner) {
             pair(tab, with: partner, onLeft: ghost.onLeft)
         }
-        _ = tab.wake()
     }
 
     /// The group a tab coming back goes into: its own, while groups are on
@@ -12896,9 +12903,10 @@ extension Browser {
     /// open, made otherwise. An empty tab in front becomes the page rather
     /// than being left behind it; a private one doesn't — these pages are
     /// never private, as Chrome's settings never open in an incognito
-    /// window — and the page opens beside it.
+    /// window — and the page opens beside it. A grouped page reopened with
+    /// ⇧⌘T returns to its old place instead of taking an empty tab's.
     @discardableResult
-    func show(_ page: InternalPage) -> Tab {
+    func show(_ page: InternalPage, restoring ghost: Ghost? = nil) -> Tab {
         // A pop-up window holds its one page: Search's own open beside it.
         // Nor does the private window: Search's pages are in a regular one.
         if privateWindow { return Browsers.regularWindow(profile: profileID, foreground: true).show(page) }
@@ -12918,13 +12926,21 @@ extension Browser {
                 objectWillChange.send()
             }
         } else {
-            if let blank = active, blank.isBlank, !blank.shy, !blank.bench, blank.pin == nil,
+            if ghost == nil, let blank = active, blank.isBlank, !blank.shy, !blank.bench, blank.pin == nil,
                blank.draft.isEmpty, typed.isEmpty {
                 tab = blank
             } else {
                 tab = Tab(configuration: Web.configuration(space: spaceID))
                 prepare(tab)
-                tabs.insert(tab, at: placeForNew())
+                if let ghost {
+                    let group = regroup(ghost)
+                    tab.groupID = group.id
+                    tab.name = ghost.name
+                    tabs.insert(tab, at: safeInsertionIndex(ghost.index))
+                    if group.back { arrangeGroupedTabs() }
+                } else {
+                    tabs.insert(tab, at: placeForNew())
+                }
             }
             tab.show(page)
         }
