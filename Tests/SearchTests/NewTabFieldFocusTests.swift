@@ -220,6 +220,127 @@ final class NewTabFieldFocusTests: XCTestCase {
         withExtendedLifetime(pane) {}
     }
 
+    func testBlankTabFocusAcrossNewTabAndTabSwitches() async throws {
+        _ = NSApplication.shared
+        activationPolicy = NSApp.activationPolicy()
+        NSApp.setActivationPolicy(.prohibited)
+
+        let browser = Browser(record: WindowRecord())
+        browser.welcoming = false
+        browser.newsShowing = false
+        Browsers.register(browser)
+        browsers.append(browser)
+
+        let prefs = browser.prefs
+        let saved = (prefs.floatingNewTab, prefs.splitView, prefs.fieldOnWindow, prefs.newTabEveryTime, prefs.addressLine)
+        restorePrefs = {
+            (prefs.floatingNewTab, prefs.splitView, prefs.fieldOnWindow, prefs.newTabEveryTime, prefs.addressLine) = saved
+        }
+
+        prefs.splitView = true
+        prefs.fieldOnWindow = false
+        prefs.newTabEveryTime = true
+        prefs.addressLine = false
+
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let content = NSHostingView(rootView: ContentView(browser: browser))
+        content.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
+        content.autoresizingMask = [.width, .height]
+        let otherControl = FocusableView(frame: NSRect(x: 0, y: 0, width: 40, height: 20))
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
+        container.addSubview(otherControl)
+        container.addSubview(content)
+        window.contentView = container
+        window.orderFrontRegardless()
+        defer {
+            ContentView.forget(browser)
+            window.contentView = nil
+            window.close()
+        }
+
+        func assertFieldFocused(_ label: String, file: StaticString = #filePath, line: UInt = #line) throws {
+            let field = findField(in: content)
+            XCTAssertNotNil(field, "\(label): expected AddressField in contentView", file: file, line: line)
+            let editor = field?.currentEditor() as? NSTextView
+            XCTAssertNotNil(editor, "\(label): field has no editor; firstResponder=\(String(describing: window.firstResponder))", file: file, line: line)
+            XCTAssertTrue(window.firstResponder === editor,
+                          "\(label): expected editor firstResponder, got \(String(describing: window.firstResponder))",
+                          file: file, line: line)
+        }
+
+        // Start with a web tab loaded.
+        let webTab = try XCTUnwrap(browser.active)
+        webTab.go(to: URL(string: "about:blank")!)
+        webTab.web.showFirstFrame()
+        try await Task.sleep(for: .milliseconds(250))
+
+        for splitView in [true, false] {
+            for fieldOnWindow in [false, true] {
+                prefs.splitView = splitView
+                prefs.fieldOnWindow = fieldOnWindow
+                prefs.addressLine = false
+                let tag = "split=\(splitView) window=\(fieldOnWindow)"
+
+                // 1. Floating New Tab OFF: newTab() from web tab must focus address field.
+                browser.select(webTab)
+                try await Task.sleep(for: .milliseconds(200))
+                prefs.floatingNewTab = false
+                let blank1 = browser.newTab()
+                try await Task.sleep(for: .milliseconds(300))
+                try assertFieldFocused("[\(tag)] newTab (floatingNewTab=false)")
+
+                // 2. Switch from web tab while floating field (⌘T) is open directly to existing blank tab.
+                prefs.floatingNewTab = true
+                browser.select(webTab)
+                try await Task.sleep(for: .milliseconds(200))
+                browser.launch()
+                try await Task.sleep(for: .milliseconds(250))
+                XCTAssertTrue(browser.launching && browser.fieldShowing)
+                // Hand focus off to another control before selecting the blank tab,
+                // as clicking a tab row or invoking a menu/shortcut can leave the
+                // previous field unfocused while fieldShowing remains true -> true.
+                if let current = findField(in: content) { current.handedOff = true }
+                window.makeFirstResponder(otherControl)
+                browser.select(blank1)
+                try await Task.sleep(for: .milliseconds(300))
+                try assertFieldFocused("[\(tag)] select existing blank while fieldShowing stayed true")
+
+                // 3. Switch from unfocused blank tab (focus handed off to another view) to another blank tab.
+                prefs.floatingNewTab = false
+                let blank2 = browser.newTab()
+                try await Task.sleep(for: .milliseconds(300))
+                if let current = findField(in: content) { current.handedOff = true }
+                window.makeFirstResponder(otherControl)
+                try await Task.sleep(for: .milliseconds(50))
+                XCTAssertTrue(window.firstResponder === otherControl)
+                browser.select(blank1)
+                try await Task.sleep(for: .milliseconds(300))
+                try assertFieldFocused("[\(tag)] select blank1 from unfocused blank2")
+
+                // 4. Dismiss inline address-bar editing back to a blank tab's own field.
+                prefs.addressLine = true
+                browser.edit(inAddressLine: true)
+                try await Task.sleep(for: .milliseconds(250))
+                if let current = findField(in: content) { current.handedOff = true }
+                window.makeFirstResponder(otherControl)
+                browser.dismiss()
+                try await Task.sleep(for: .milliseconds(300))
+                try assertFieldFocused("[\(tag)] dismiss inline address edit back to blank tab")
+                prefs.addressLine = false
+
+                // Clean up created blank tabs before next combo.
+                browser.close(blank2)
+                browser.close(blank1)
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private func makePlainNewTabBrowser() -> Browser {
