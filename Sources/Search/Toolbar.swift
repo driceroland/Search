@@ -26,6 +26,9 @@ struct Toolbar: View {
     /// The air at its ends: none over a card it stands beside, whose edges
     /// the row lines up with; inside a card or edge to edge, some.
     var air: CGFloat = 10
+    /// At the column's side, the band a column hidden for good keeps free
+    /// for the pointer: the buttons stay out of it, the ground goes under it.
+    var lead: CGFloat = 0
 
     /// The column's top row's height (Metrics.strip).
     static let height: CGFloat = Metrics.strip
@@ -48,6 +51,7 @@ struct Toolbar: View {
             ExtensionSlot(browser: browser, edge: .bottom, puzzle: !prefs.hidesExtensionsDoor)
         }
         .padding(.horizontal, air)
+        .padding(prefs.sidePosition == .right ? .trailing : .leading, lead)
         .frame(height: ground == .card ? Toolbar.inCard : Toolbar.height)
         .frame(maxWidth: .infinity)
         // With Show only the site, the page's own colour under the row, as
