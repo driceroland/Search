@@ -74,6 +74,10 @@ final class Links: NSObject, NSApplicationDelegate {
     /// Quitting closes every window on the way out; that isn't a window
     /// closed for good, whose tabs would go (see Browsers.closing).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard MainActor.assumeIsolated({ Tab.reviewMarkdownChanges(in: Browsers.all.flatMap(\.tabsWithMarkdownDrafts)) }) else {
+            MainActor.assumeIsolated { Updater.shared.cancelRelaunch() }
+            return .terminateCancel
+        }
         let waiting = MainActor.assumeIsolated { Browser.cancelAllFileImports() }
         guard waiting else {
             terminationPending = false
@@ -130,6 +134,7 @@ final class Links: NSObject, NSApplicationDelegate {
         // No app an extension started stays running once Search has gone,
         // as with Chrome (idea 1549).
         if #available(macOS 15.4, *) { ExtensionNative.stopAll() }
+        MainActor.assumeIsolated { Updater.shared.relaunchAfterQuit() }
     }
 
     /// The nearest thing to a crash reporter a browser with no server can
@@ -560,9 +565,11 @@ final class Links: NSObject, NSApplicationDelegate {
     @MainActor
     private static func little(_ url: URL, sender: String?, pid: pid_t?) -> Bool {
         let prefs = Shared.prefs
+        let markdown = LocalMarkdown.accepts(url, enabled: prefs.localMarkdown)
         // A site sent to a space opens there, with that space's sign-ins.
         if SpaceRoutes.space(for: url) != nil { return false }
-        if prefs.linksFindTabs, goToOpen(url, includingSmallWindows: prefs.littleLinks) { return true }
+        if prefs.linksFindTabs, goToOpen(url, includingSmallWindows: !markdown && prefs.littleLinks, markdown: markdown) { return true }
+        if markdown { return false }
         if asksSpace(for: url) {
             keepWindowsAway()
             LinkChooserPanel.shared.ask(url, sender: sender, pid: pid)
@@ -613,7 +620,7 @@ final class Links: NSObject, NSApplicationDelegate {
     /// Then look for the page in each browser window's current space,
     /// starting with the window in front. False when none has it.
     @MainActor
-    private static func goToOpen(_ url: URL, includingSmallWindows: Bool) -> Bool {
+    private static func goToOpen(_ url: URL, includingSmallWindows: Bool, markdown: Bool) -> Bool {
         if includingSmallWindows, let little = LittleWindow.all.last(where: { Browser.samePage(url, $0.tab.address) }) {
             if !Store.testing { StayBehind.smallWindowComing() }
             little.front()
@@ -621,7 +628,11 @@ final class Links: NSObject, NSApplicationDelegate {
         }
         let windows = [Browsers.front].compactMap { $0 } + Browsers.all.reversed()
         for browser in windows where browser.isOpen && !browser.isPopup {
-            guard let tab = browser.tabs.first(where: { Browser.samePage(url, $0.address) }) else { continue }
+            guard let tab = browser.tabs.first(where: { tab in
+                // File URLs delivered by Finder and WebKit can escape the same path differently.
+                if markdown { return tab.showsMarkdown && tab.address?.standardizedFileURL.path == url.standardizedFileURL.path }
+                return !tab.showsMarkdown && Browser.samePage(url, tab.address)
+            }) else { continue }
             // Windows a small window's launch kept off screen come back
             // first, all of them, as Open in Search brings them.
             Browsers.bringBack()

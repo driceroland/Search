@@ -402,6 +402,12 @@ extension Browser {
         }
         guard let to = URL(string: def.url) else { return changed }
         let here = (tab.pending ?? tab.address ?? tab.page?.url)?.absoluteString
+        if tab.showsMarkdown {
+            // The native document is awake even though it has no web view.
+            guard here != def.url, !visible.contains(tab.id), tab.markdown?.isDirty != true else { return changed }
+            tab.restore(url: to, title: def.title, name: tab.name)
+            return true
+        }
         if tab.built == nil {
             if here != def.url {
                 tab.restore(url: to, title: def.title, name: tab.name)
@@ -535,7 +541,7 @@ extension Browser {
         guard mirrors, prefs.movesLivePages, twinsJoined else { return }
         for live in tabs where live.built != nil {
             guard let found = peers(of: live).first(where: { pair in
-                      pair.tab.built == nil && pair.tab.store === live.store && pair.browser.tabs.contains { $0.id == pair.tab.id }
+                      pair.tab.built == nil && !pair.tab.showsMarkdown && pair.tab.store === live.store && pair.browser.tabs.contains { $0.id == pair.tab.id }
                   })
             else { continue }
             // What it was waiting to ask goes too, not answered no as this

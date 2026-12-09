@@ -350,6 +350,17 @@ final class Updater: ObservableObject {
     /// Quitting goes through NSApp so everything that is written on the way
     /// out is written, the same as ⌘Q.
     func relaunch() {
+        relaunchRequested = true
+        NSApp.terminate(nil)
+    }
+
+    private var relaunchRequested = false
+
+    func cancelRelaunch() { relaunchRequested = false }
+
+    func relaunchAfterQuit() {
+        guard relaunchRequested else { return }
+        relaunchRequested = false
         let waiter = Process()
         waiter.executableURL = URL(fileURLWithPath: "/bin/sh")
         waiter.arguments = Relaunch.arguments(
@@ -358,7 +369,6 @@ final class Updater: ObservableObject {
             open: Relaunch.open(bundle: Bundle.main.bundleURL.path, environment: ProcessInfo.processInfo.environment)
         )
         try? waiter.run()
-        NSApp.terminate(nil)
     }
 
     private static func fetch() async -> Release? {

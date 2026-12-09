@@ -16,7 +16,7 @@ final class SettingsIndexTests: XCTestCase {
                            "swipe.history", "tabs.address", "links.show", "float.flicks", "spaces", "pins.list",
                            "newtab.floating", "search.shift", "search.shiftCustom", "tabs.swipeBackCloses",
                            "tabs.memory", "tabs.pullRequestStatus", "fold.loadingLine", "pins.colours", "pins.sameTab",
-                           "passwords.apple", "passwords.apple.keep", "window.glass", "layout.cards"]
+                           "passwords.apple", "passwords.apple.keep", "window.glass", "layout.cards", "markdown.local"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -31,6 +31,17 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertNotNil(SettingsIndex.group(item.group), item.id)
             XCTAssertLessThanOrEqual(item.detail.count, 90, item.id)
             if let parent = item.parent { XCTAssertNotNil(SettingsIndex.item(parent), item.id) }
+        }
+    }
+
+    func testLocalMarkdownIsFindableAndOptIn() {
+        fresh {
+            let prefs = Preferences()
+            XCTAssertFalse(prefs.localMarkdown)
+            XCTAssertNil(Store.settings.object(forKey: "markdown.local"))
+            XCTAssertTrue(SettingsIndex.find("markdown").contains { $0.id == "markdown.local" })
+            prefs.localMarkdown = true
+            XCTAssertTrue(Preferences().localMarkdown)
         }
     }
 

@@ -250,6 +250,47 @@ final class CloseTabsBelowTests: XCTestCase {
         }
     }
 
+    func testCancellingDocumentReviewKeepsGroupAndItsMembers() throws {
+        try withBrowser { browser, tabs in
+            browser.prefs.usesTabGroups = true
+            let group = browser.addTabGroup(containing: tabs[0])
+            browser.move(tabs[1], toGroup: group)
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let documents = try tabs.prefix(2).enumerated().map { index, tab in
+                let url = folder.appendingPathComponent("note-\(index).md")
+                try Data("saved".utf8).write(to: url)
+                let document = try MarkdownDocument(url: url)
+                tab.takeMarkdown(document, editor: nil)
+                document.text = "pending \(index)"
+                return document
+            }
+            defer { documents.forEach { $0.discardChanges() } }
+            browser.select(tabs[2])
+
+            let cancel: @convention(block) (NSAlert) -> Int = { alert in
+                if alert.informativeText.contains(documents[0].url.path) {
+                    XCTAssertEqual(browser.activeID, tabs[0].id)
+                    return NSApplication.ModalResponse.alertThirdButtonReturn.rawValue
+                }
+                XCTAssertTrue(alert.informativeText.contains(documents[1].url.path))
+                XCTAssertEqual(browser.activeID, tabs[1].id)
+                return NSApplication.ModalResponse.alertSecondButtonReturn.rawValue
+            }
+            let method = try XCTUnwrap(class_getInstanceMethod(NSAlert.self, #selector(NSAlert.runModal)))
+            let reply = imp_implementationWithBlock(cancel)
+            let original = method_setImplementation(method, reply)
+            defer { method_setImplementation(method, original); imp_removeBlock(reply) }
+
+            browser.closeTabGroup(group)
+            XCTAssertEqual(browser.tabs(in: group).map(\.id), tabs.prefix(2).map(\.id))
+            XCTAssertEqual(documents.map(\.text), ["pending 0", "pending 1"])
+            XCTAssertTrue(documents.allSatisfy(\.isDirty))
+            XCTAssertTrue(browser.recentlyClosed.isEmpty)
+        }
+    }
+
     func testClearTakesEveryLooseTabUnlessTurnedOn() {
         TestWorld.enter()
         let key = "tabs.clearKeepsFront", was = Store.settings.object(forKey: key)
