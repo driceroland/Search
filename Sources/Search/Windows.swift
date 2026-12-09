@@ -1191,17 +1191,22 @@ enum Browsers {
             }
             filtered.append(record)
         }
-        if settings.bool(forKey: "profiles.oneWindow") {
-            // A tucked profile with a group still belongs behind the profile
-            // you left in front, even if that profile will show a blank tab.
-            let merges = Set(filtered.filter { kept.contains($0.id) }.compactMap(\.merge))
-            for record in filtered where record.merge.map(merges.contains) == true { kept.insert(record.id) }
-        }
-        // Keep the original file owner if a later window of its profile
-        // comes back, so the later window cannot take over its session.
-        for record in filtered where kept.contains(record.id) {
-            let profile = profiles[record.space] ?? Profile.personalID
-            if let owner = owners[profile] { kept.insert(owner) }
+        let merging = settings.bool(forKey: "profiles.oneWindow")
+        var previousCount = 0
+        while kept.count > previousCount {
+            previousCount = kept.count
+            let retained = filtered.filter { kept.contains($0.id) }
+            // Keep the original file owner so a later window cannot take
+            // over its session. That owner can be tucked inside a different
+            // merged window, which needs to keep its visible profile too.
+            for record in retained {
+                let profile = profiles[record.space] ?? Profile.personalID
+                if let owner = owners[profile] { kept.insert(owner) }
+            }
+            if merging {
+                let merges = Set(retained.compactMap(\.merge))
+                for record in filtered where record.merge.map(merges.contains) == true { kept.insert(record.id) }
+            }
         }
         kept.insert(first.id)
         let snapshot = filtered.filter { kept.contains($0.id) }

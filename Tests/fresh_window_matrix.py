@@ -308,6 +308,29 @@ def missing_profile_file(t):
          len(live) == 2 and groups(2) == expected and url("loose-in-frame") not in live[1]["tabs"], live)
 
 
+def merged_owner_chain(t):
+    sv.setup(spaces=True, **{"profiles.oneWindow": True})
+    sv.launch()
+    windows(action="new")
+    member = open_tab(2, "independent-personal-group")
+    expected = make_group(2, "Independent", member)
+    action("profile", action="new", name="Office")
+    action("space", action="go", index=2)
+    open_tab(3, "office-loose")
+    before = windows()
+    t.ok("the file owner is tucked behind Office, outside the window with the group",
+         len(before) == 3 and before[0]["files"] and before[0]["tucked"]
+         and before[0]["merge"] == before[2]["merge"] and before[2]["profile"] == "Office"
+         and not before[1]["merge"], before)
+    restart(True)
+    live = windows()
+    t.ok("the retained group keeps its file owner and that owner's visible merged profile",
+         len(live) == 3 and live[0]["tucked"] and live[0]["files"]
+         and live[0]["merge"] == live[2]["merge"] and live[2]["profile"] == "Office"
+         and not live[2]["tucked"] and on_blank(3), live)
+    t.ok("the independent Personal window keeps its own group", len(live) >= 2 and groups(2) == expected)
+
+
 if __name__ == "__main__":
     cases = {
         "fresh-sidebar": lambda t: independent(t, True, True),
@@ -326,6 +349,7 @@ if __name__ == "__main__":
         "stale-mirror-off": lambda t: stale_mirrored_record(t, False),
         "profile-file-owner": profile_file_owner,
         "missing-profile-file": missing_profile_file,
+        "merged-owner-chain": merged_owner_chain,
     }
     test = sv.T()
     for name in sys.argv[1:] or cases:
