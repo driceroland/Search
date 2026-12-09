@@ -366,23 +366,34 @@ extension Browser {
     }
 }
 
-/// The peek over the page: the page dimmed around it, and the panel.
+/// The peek over the page: the page dimmed around it, and the panels. A
+/// peek opened from another sits over it, the one under moving down and
+/// left as it goes back (see showPeek).
 struct PeekLayer: View {
     @ObservedObject var browser: Browser
 
     var body: some View {
+        let pages = browser.peekPages
         ZStack {
-            // The dimming only fades. Grown and shrunk with the panel, its
-            // edges travelled across the window as it came (Drice, 24 Sep 2026).
             if browser.peekInFront {
+                // The dimming only fades. Grown and shrunk with the panel, its
+                // edges travelled across the window as it came (Drice, 24 Sep 2026).
                 Color.black.opacity(0.22)
                     .contentShape(Rectangle())
-                    .onTapGesture { browser.closePeek() }
+                    .onTapGesture { browser.dismissPeek() }
                     .transition(.opacity)
-            }
-            if browser.peekInFront, let tab = browser.peekTab {
-                PeekPanel(browser: browser, tab: tab)
-                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                ForEach(Array(pages.enumerated()), id: \.element.id) { index, tab in
+                    let depth = pages.count - 1 - index
+                    PeekPanel(browser: browser, tab: tab, depth: depth)
+                        .id(tab.id)
+                        .zIndex(Double(index))
+                        // Only the one in front takes a click: the edges of
+                        // the ones under are a way to put it away, as the
+                        // dimmed page is.
+                        .allowsHitTesting(depth == 0)
+                        .accessibilityHidden(depth != 0)
+                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                }
             }
         }
     }
@@ -392,12 +403,17 @@ struct PeekLayer: View {
 struct PeekPanel: View {
     @ObservedObject var browser: Browser
     @ObservedObject var tab: Tab
+    /// How far under the one in front it is: 0 in front, 1 the one just
+    /// under it, and so on. Each goes a step down and left, a little
+    /// smaller, so the stack reads as pages on top of each other.
+    var depth: Int = 0
 
     /// Grown to the page it is about to become (Browser.peekFill), it wears
     /// the page's corners, so nothing changes when it becomes the tab.
     private var corner: CGFloat { browser.peekFill ? (browser.asCards ? Metrics.cardRadius : 0) : 12 }
 
     var body: some View {
+        let step = CGFloat(min(depth, 4))
         GeometryReader { geo in
             ZStack {
                 HStack(alignment: .top, spacing: 10) {
@@ -417,21 +433,31 @@ struct PeekPanel: View {
                                 .strokeBorder(Palette.hairline, lineWidth: 1)
                         )
                         .shadow(color: .black.opacity(0.25), radius: 30, y: 10)
-                    if !browser.peekFill { VStack(spacing: 8) {
-                        Knob("xmark", help: "Close (esc)") { browser.closePeek() }
-                        // ⌥ on it keeps the page beside this one, with Split
-                        // View on, as the button under it does.
-                        Knob("arrow.up.left.and.arrow.down.right", help: "Open as a tab (⌘O or ⌘↩)") {
-                            browser.keepPeek(beside: NSEvent.modifierFlags.contains(.option))
+                    if !browser.peekFill {
+                        VStack(spacing: 8) {
+                            Knob("xmark", help: "Close (esc)") { browser.dismissPeek() }
+                            // ⌥ on it keeps the page beside this one, with Split
+                            // View on, as the button under it does.
+                            Knob("arrow.up.left.and.arrow.down.right", help: "Open as a tab (⌘O or ⌘↩)") {
+                                browser.keepPeek(beside: NSEvent.modifierFlags.contains(.option))
+                            }
+                            if browser.prefs.splitView {
+                                Knob("rectangle.split.2x1", help: "Keep beside this page (⌥⌘↩)") { browser.keepPeek(beside: true) }
+                            }
                         }
-                        if browser.prefs.splitView {
-                            Knob("rectangle.split.2x1", help: "Keep beside this page (⌥⌘↩)") { browser.keepPeek(beside: true) }
-                        }
-                    } }
+                        // The ones under keep the room for the buttons, so
+                        // their page is the same size as the one in front,
+                        // but show none of them: they are not the page being
+                        // read.
+                        .opacity(depth == 0 ? 1 : 0)
+                        .accessibilityHidden(depth != 0)
+                    }
                 }
                 .frame(width: geo.size.width * (browser.peekFill ? 1 : 0.82), height: geo.size.height * (browser.peekFill ? 1 : 0.86))
-                .offset(x: browser.peekFill ? 0 : 21)
-                .scaleEffect(browser.peekFill ? 1 : 1 + 0.04 * browser.peekPinch)
+                .offset(x: browser.peekFill ? 0 : 21 - step * 15,
+                        y: browser.peekFill ? 0 : step * 15)
+                .scaleEffect(browser.peekFill ? 1 : (1 + 0.04 * browser.peekPinch) * (1 - step * 0.02))
+                .brightness(-0.02 * Double(step))
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
