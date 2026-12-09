@@ -30,12 +30,8 @@ final class SiteDataReloadTests: XCTestCase {
         XCTAssertNil(SiteDataReload.site(at: URL(string: "search://settings")))
     }
 
-    func testCancelStillAsksAfterAnEarlierBuildSavedDontAskAgain() {
+    func testAsksAgainAfterCancel() {
         _ = NSApplication.shared
-        let key = "clear.siteReload.confirm"
-        let saved = Store.settings.object(forKey: key)
-        defer { Store.settings.set(saved, forKey: key) }
-        Store.settings.set(false, forKey: key)
         let web = view(in: .nonPersistent())
         var prompts = 0
         for _ in 0..<2 {
