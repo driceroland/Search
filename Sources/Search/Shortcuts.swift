@@ -145,19 +145,22 @@ struct KeyCombo: Codable, Hashable {
     /// What is held with the top row to pick a tab: ⌘, or ⌃ with spaces on ⌘.
     static var tabNumberModifier: NSEvent.ModifierFlags { spacesOnCommand ? .control : .command }
 
-    /// Whether the tabs' numbers should show: their modifier held, alone
-    /// or with others, as ⌘ always was.
+    /// Whether the tabs' numbers should show while their modifier is held.
     static func holdsTabNumbers(_ flags: NSEvent.ModifierFlags) -> Bool {
-        flags.contains(tabNumberModifier)
+        holdsNumbers(tabNumberModifier, in: flags)
     }
 
     /// What is held with the top row to go to a space: ⌃, or ⌘ with spaces on ⌘.
     static var spaceNumberModifier: NSEvent.ModifierFlags { spacesOnCommand ? .command : .control }
 
-    /// Whether the spaces' numbers should show (idea 1451): their modifier
-    /// held, alone or with others, as the tabs' is.
+    /// Whether the spaces' numbers should show while their modifier is held (idea 1451).
     static func holdsSpaceNumbers(_ flags: NSEvent.ModifierFlags) -> Bool {
-        flags.contains(spaceNumberModifier)
+        holdsNumbers(spaceNumberModifier, in: flags)
+    }
+
+    private static func holdsNumbers(_ modifier: NSEvent.ModifierFlags, in flags: NSEvent.ModifierFlags) -> Bool {
+        // Clear the hints before macOS takes the screenshot key, including ⌃ for copying to the clipboard.
+        flags.contains(modifier) && !flags.contains([.command, .shift])
     }
 
     /// The tab numbers as menus write them: "⌘1–⌘9", or "⌃1–⌃9".

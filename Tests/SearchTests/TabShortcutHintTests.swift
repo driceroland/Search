@@ -149,6 +149,12 @@ final class TabShortcutHintTests: XCTestCase {
         let tabs = browser.tabs
         browser.pin(tabs[4])
         defer { browser.unpin(tabs[4]) }
+        let numbered = browser.tabShortcutNumbers
+        XCTAssertEqual(numbered[tabs[4].id], 1)
+        try await flags([.command, .shift], in: window, keyCode: 56)
+        XCTAssertTrue(browser.tabShortcutNumbers.isEmpty, "Adding Shift clears the numbers before a screenshot")
+        try await flags(.command, in: window, keyCode: 56)
+        XCTAssertEqual(browser.tabShortcutNumbers, numbered, "Letting go of Shift restores the hints while Command is held")
         browser.pair(tabs[1], with: tabs[0], onLeft: false)
         prefs.usesTabGroups = true
         let splitGroup = browser.addTabGroup(containing: tabs[0])
@@ -242,11 +248,11 @@ final class TabShortcutHintTests: XCTestCase {
         XCTAssertNil(ContentView.keyHooks[ObjectIdentifier(browser)]?(event))
     }
 
-    private func flags(_ flags: NSEvent.ModifierFlags, in window: NSWindow) async throws {
+    private func flags(_ flags: NSEvent.ModifierFlags, in window: NSWindow, keyCode: UInt16 = 55) async throws {
         let event = try XCTUnwrap(NSEvent.keyEvent(with: .flagsChanged, location: .zero,
             modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
-            isARepeat: false, keyCode: 55))
+            isARepeat: false, keyCode: keyCode))
         NSApp.postEvent(event, atStart: false)
         if let queued = NSApp.nextEvent(matching: .flagsChanged, until: Date(timeIntervalSinceNow: 1), inMode: .default, dequeue: true) {
             NSApp.sendEvent(queued)
