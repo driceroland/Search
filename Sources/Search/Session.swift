@@ -81,6 +81,14 @@ enum Session {
         Store.file(space == Space.firstID ? "session.json" : "session-\(space.uuidString).json")
     }
 
+    /// What a readable session file says after a fresh start. Its window's
+    /// copy in windows.json may be older, even when this file is now empty.
+    struct FreshRow {
+        let hasUnpinnedTabs: Bool
+        /// An older mirrored row must not publish these loose tabs back after launch.
+        let discardedTwins: Set<UUID>
+    }
+
     /// Settings › General › Start with a fresh window, at launch, before any
     /// window reads its row: each space's file keeps what you said to keep,
     /// as tabs that close themselves count it (see Closing.swift) — its
@@ -90,24 +98,30 @@ enum Session {
     /// A Split View pair stays only when both its pages do. No tab is marked
     /// as in front, so the window opens on an empty tab beside the pins (see
     /// Browser.restoreSession).
-    static func startFresh(spaces: [UUID]) {
+    static func startFresh(spaces: [UUID], mirroring: Bool) -> [UUID: FreshRow] {
+        var rows: [UUID: FreshRow] = [:]
         for space in spaces {
-            let shape = read(space: space)
+            guard let shape = readIfPresent(space: space) else { continue }
             let left = fresh(shape)
-            guard left.tabs.count != shape.tabs.count || shape.active >= 0 else { continue }
-            write(now: true, space: space, left)
+            let discardedTwins = mirroring
+                ? Set(shape.tabs.compactMap(\.twinID)).subtracting(left.tabs.compactMap(\.twinID)) : []
+            rows[space] = FreshRow(hasUnpinnedTabs: left.tabs.contains { $0.pin == nil }, discardedTwins: discardedTwins)
+            if left.tabs.count != shape.tabs.count || shape.active >= 0 {
+                write(now: true, space: space, left)
+            }
         }
+        return rows
     }
 
     /// A row as a fresh start leaves it (see startFresh).
-    static func fresh(_ shape: Shape) -> Shape {
+    static func fresh(_ shape: Shape, discardingTwins: Set<UUID> = []) -> Shape {
         let groups = shape.groups ?? []
         let grouped = Set(groups.map(\.id))
         var places: [Int: Int] = [:]
         var tabs: [Entry] = []
         for (index, entry) in shape.tabs.enumerated() {
             let kept = entry.pin != nil || entry.name != nil || entry.groupID.map(grouped.contains) == true
-            guard kept else { continue }
+            guard kept, entry.twinID.map(discardingTwins.contains) != true else { continue }
             places[index] = tabs.count
             tabs.append(entry)
         }
@@ -131,8 +145,12 @@ enum Session {
     }
 
     static func read(space: UUID = Space.firstID) -> Shape {
+        readIfPresent(space: space) ?? Shape(tabs: [], active: 0)
+    }
+
+    private static func readIfPresent(space: UUID) -> Shape? {
         let file = file(space)
-        guard let data = try? Data(contentsOf: file) else { return Shape(tabs: [], active: 0) }
+        guard let data = try? Data(contentsOf: file) else { return nil }
         guard let shape = try? JSONDecoder().decode(Shape.self, from: data) else {
             // A file that's there but won't decode is not the same as no
             // file: something wrote it, and overwriting it on the next save
@@ -140,7 +158,7 @@ enum Session {
             // Set aside, and the newest copy kept that reads (Backups)
             // brought back in its place.
             let kept = Store.recover(file) { (try? JSONDecoder().decode(Shape.self, from: $0)) != nil }
-            return kept.flatMap { try? JSONDecoder().decode(Shape.self, from: $0) } ?? Shape(tabs: [], active: 0)
+            return kept.flatMap { try? JSONDecoder().decode(Shape.self, from: $0) }
         }
         return shape
     }
