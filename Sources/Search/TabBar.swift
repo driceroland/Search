@@ -84,7 +84,7 @@ struct TabBar: View {
                     .frame(width: lights)
                     // Search's own buttons there in full screen, when
                     // Settings asks (FullScreenLights, idea 1679).
-                    .overlay { if browser.ownLights { FullScreenLights(vertical: false) } }
+                    .overlay { if browser.ownLightsShown { FullScreenLights(vertical: false) } }
 
                 HStack(spacing: Metrics.tabGap) {
                     // Back, forward and reload by the lights, when asked.

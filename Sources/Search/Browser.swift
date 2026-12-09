@@ -3722,6 +3722,9 @@ final class Browser: NSObject, ObservableObject {
     var lightsAway: Bool { fullScreen && !prefs.lightsInFullScreen }
     /// The window's buttons are Search's own, in the room macOS's leave.
     var ownLights: Bool { fullScreen && prefs.lightsInFullScreen }
+    /// Search's buttons on screen: not while macOS has brought its own down
+    /// with the menu bar, two rows of the same three otherwise (#2135).
+    var ownLightsShown: Bool { ownLights && revealInset == 0 }
     /// Native macOS always-on-top mode for this window (#1974): raises
     /// `window.level` to `.floating` so it stays above ordinary windows of
     /// other apps while remaining interactive.
@@ -9012,10 +9015,15 @@ final class Browser: NSObject, ObservableObject {
     /// one: a page's own print() in a frame prints that frame, as in Safari.
     /// The frame's printing is outside the public framework, so it is asked
     /// for first, and a WebKit without it prints the whole page.
+    ///
+    /// The job is left to WebKit as WebKit's own browser leaves it: a copy of
+    /// the shared settings, nothing forced on it. WebKit lays the pages out,
+    /// sizes its printing view and places each page itself; the fit-to-width
+    /// pagination, left alignment and window-sized view this used to force
+    /// on top of that were in reports of the left side cut off and Scale
+    /// doing nothing (idea 1670), and the shared settings stay untouched.
     static func printing(_ web: WKWebView, frame: AnyObject? = nil) -> NSPrintOperation {
-        let info = NSPrintInfo.shared
-        info.horizontalPagination = .fit
-        info.isHorizontallyCentered = false
+        let info = NSPrintInfo.shared.copy() as! NSPrintInfo
         let forFrame = NSSelectorFromString("_printOperationWithPrintInfo:forFrame:")
         let job: NSPrintOperation
         if let frame, web.responds(to: forFrame) {
@@ -9024,7 +9032,6 @@ final class Browser: NSObject, ObservableObject {
         } else {
             job = web.printOperation(with: info)
         }
-        job.view?.frame = web.bounds
         return job
     }
 

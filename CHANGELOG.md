@@ -13,6 +13,8 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- Printing on macOS 27 no longer cuts off the left side of the page: Print… (⌘P, or a page's own Print button) hands the page to WebKit with your print settings as they are, as Safari does, rather than forcing the page's width to fit the paper, the pages to the left and the printing view to the window's size, and no longer changes the app's saved print settings each time. `swift test --filter PrintJobTests` (idea 1670, reported by email)
+- With Settings › Appearance › Advanced › The column › Window buttons beside the tabs in full screen on, the menu bar coming down no longer pushes the tabs, the bars and the page down about 208 points, over an empty band (1.0.25): what came down was measured from Search's own three buttons, which the push moves, so each pass added to the last. It is now measured from macOS's title bar, as with the setting off, Search's own three stand as far apart as macOS's, and they step aside while macOS's are down with the menu bar instead of showing twice. `swift test --filter TopEdgeTests`, `python3 Tests/fullscreen_lights.py`. Thanks [@mitchelony](https://github.com/mitchelony) ([#2170](https://github.com/driceroland/Search/pull/2170), fixes [#2135](https://github.com/driceroland/Search/issues/2135))
 - When Search opens on a New Tab page, tab groups and named tabs in other windows come back too. Their loose, unnamed tabs are left behind. `python3 Tests/fresh_window.py`, `python3 Tests/fresh_window_matrix.py` ([#2323](https://github.com/driceroland/Search/issues/2323))
 
 ### Held back
