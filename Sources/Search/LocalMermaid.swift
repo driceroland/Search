@@ -149,7 +149,12 @@ final class LocalMermaidWorker: NSObject, WKNavigationDelegate {
             out.replaceChildren();
             mermaid.initialize({startOnLoad:false, securityLevel:"strict", suppressErrorRendering:true,
                 htmlLabels:false, maxEdges:64, maxTextSize:8192});
-            const {svg} = await mermaid.render("diagram", source);
+            let svg;
+            try {
+                ({svg} = await mermaid.render("diagram", source));
+            } catch {
+                return null;
+            }
             if (svg.length > 524288) return null;
             const root = new DOMParser().parseFromString(svg,"image/svg+xml").documentElement;
             if (root.localName !== "svg" || root.querySelector("parsererror,script,foreignObject,image,a,iframe,animate,set")
@@ -161,11 +166,14 @@ final class LocalMermaidWorker: NSObject, WKNavigationDelegate {
             picture.style.maxWidth = "none";
             picture.style.width = Math.ceil(scale*box.width)+"px";
             picture.style.height = Math.ceil(scale*box.height)+"px";
-            const rect = out.getBoundingClientRect();
+        const rect = out.getBoundingClientRect();
             return [Math.ceil(rect.width),Math.ceil(rect.height)];
             """, arguments: ["source": source], in: nil, in: world) { [weak self] result in
             guard let self, let view = self.view else { return }
-            guard let size = (try? result.get()) as? [Int], size.count == 2,
+            // A lost WebKit evaluation isn't a verdict on this fence's text.
+            // Leave it uncached so the next preview update can retry it.
+            guard case .success(let value) = result else { self.drawNext(); return }
+            guard let size = value as? [Int], size.count == 2,
                   (1...1024).contains(size[0]), (1...768).contains(size[1]) else {
                 self.outputs[source] = .invalid
                 self.drawNext()
