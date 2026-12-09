@@ -175,6 +175,12 @@ enum ExtensionShims {
                     while source.hasPrefix(first) { source.removeFirst(first.count) }
                     let module = (background["type"] as? String) == "module"
                     try (module ? first + source : marker + "\n" + script + "\n" + ender + "\n" + source).write(to: path, atomically: true, encoding: .utf8)
+                    if manifest["manifest_version"] as? Int == 3,
+                       background["scripts"] == nil, background["page"] == nil, background["preferred_environment"] == nil,
+                       !worker.hasPrefix("//"), worker.wholeMatch(of: #/[A-Za-z0-9_.\/-]+/#) != nil,
+                       needsKeyStorage(source) {
+                        background["scripts"] = [worker]
+                    }
                 }
             }
             // Scripts, alone or beside a worker — WebKit runs them as a page
@@ -327,6 +333,19 @@ enum ExtensionShims {
             guard written != bytes else { continue }
             try? written.write(to: url, options: .atomic)
         }
+    }
+
+    /// WebKit gives `scripts` precedence over `service_worker` and runs them
+    /// in a non-persistent background document. That document uses the same
+    /// origin and native IndexedDB, without the worker's synchronous hop to
+    /// its own thread when WebKit wraps or unwraps a CryptoKey. Only switch
+    /// backgrounds whose entry point names both APIs and no worker-only
+    /// facilities; leave other workers on the guard below.
+    nonisolated private static func needsKeyStorage(_ source: String) -> Bool {
+        let database = #/\bindexedDB\b/#.wordBoundaryKind(.simple)
+        let key = #/\bsubtle\s*\.\s*(generateKey|importKey|deriveKey|unwrapKey)\s*\(/#.wordBoundaryKind(.simple)
+        let workerAPI = #/\b(importScripts|ServiceWorkerGlobalScope|skipWaiting|clients|registration|oninstall|onactivate|onfetch|onpush)\b|\baddEventListener\s*\(\s*['"](install|activate|fetch|push|sync|message|notificationclick)['"]/#.wordBoundaryKind(.simple)
+        return source.contains(database) && source.contains(key) && !source.contains(workerAPI)
     }
 
     /// An extension page with the shim's tag as the first thing in its head,
@@ -726,6 +745,13 @@ enum ExtensionShims {
       const { URL, FileReader, Response, Blob, File, DOMException, HTMLImageElement, HTMLAnchorElement, Element,
               HTMLIFrameElement, ReadableStream, atob, btoa, CryptoKey, WeakRef } = root;
       const chrome = root.chrome || root.browser;
+      const isBackgroundPage = () => {
+        try { return chrome?.extension?.getBackgroundPage() === root; } catch (e) { return false; }
+      };
+      // Even if a package gives a site access to all of its resources, only
+      // WebKit's background view should run its generated background page.
+      if (root.location?.protocol === "chrome-extension:" && decodeURIComponent(root.location.pathname) === "/_generated_background_page.html"
+          && !isBackgroundPage()) throw new Error("The background page can only run in its own view.");
       // A page's own world, where an extension's MAIN-world script runs with
       // this before it, has no extension APIs. Nothing to mend there, and
       // nothing may be left there for a page to see: Safari leaves nothing.
@@ -1167,10 +1193,7 @@ enum ExtensionShims {
       }
       // The extension's background, whichever WebKit runs: the worker, or a
       // page — it picks the page when a manifest names scripts as well.
-      const background = worker || (!inContent && typeof document !== "undefined" && (() => {
-        try { return chrome.extension && typeof chrome.extension.getBackgroundPage === "function" && chrome.extension.getBackgroundPage() === root; }
-        catch (e) { return false; }
-      })());
+      const background = worker || (!inContent && typeof document !== "undefined" && isBackgroundPage());
       const manifest = (() => { try { return runtime.getManifest(); } catch (e) { return {}; } })();
       const backgroundPage = manifest.background || {};
       const hasWorker = !!(backgroundPage.service_worker || backgroundPage.scripts || backgroundPage.page);
@@ -1519,8 +1542,7 @@ enum ExtensionShims {
         } catch (e) {}
         // What may wait unread in a response's stream before it fails.
         const unreadLimit = 64 * 1024 * 1024;
-        const fetch = function fetch(input, init) {
-          const self = this, args = arguments;
+        const throughBrowser = (input, init, fallback, forXHR = false) => {
           // Read cheaply first: only credentials "include" is the browser's,
           // and "same-origin", the default, too: Chrome counts a granted
           // host as the extension's own origin, so its cookies go with a
@@ -1536,7 +1558,7 @@ enum ExtensionShims {
           try {
             credentials = init && init.credentials !== undefined ? String(init.credentials)
               : (input instanceof Request ? input.credentials : "same-origin");
-          } catch (e) { return original.apply(self, args); }
+          } catch (e) { return fallback(); }
           // From the worker, also any fetch to an app on this Mac (localhost,
           // 127.0.0.1, [::1]): WebKit holds a worker's fetch to CORS even for
           // a host the extension declares, and an app's local server
@@ -1551,19 +1573,19 @@ enum ExtensionShims {
               return /^https?:$/.test(u.protocol) && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
             } catch (e) { return false; }
           };
-          if (credentials !== "include" && credentials !== "same-origin" && !(worker && loopback())) {
-            return original.apply(self, args);
+          if (!forXHR && credentials !== "include" && credentials !== "same-origin" && !(worker && loopback())) {
+            return fallback();
           }
           // A copy to read, so the page's own Request keeps its body for
           // WebKit's fetch if the browser passes.
           let request, url;
           try { request = new Request(input instanceof Request ? input.clone() : input, init); url = new URL(request.url); }
-          catch (e) { return original.apply(self, args); }
-          if (!/^https?:$/.test(url.protocol) || url.origin === root.location.origin) return original.apply(self, args);
+          catch (e) { return fallback(); }
+          if (!/^https?:$/.test(url.protocol) || url.origin === root.location.origin) return fallback();
           return (async () => {
             let body = null;
             if (request.method !== "GET" && request.method !== "HEAD") {
-              try { body = encode(new Uint8Array(await request.arrayBuffer())); } catch (e) { return original.apply(self, args); }
+              try { body = encode(new Uint8Array(await request.arrayBuffer())); } catch (e) { return fallback(); }
             }
             await staticHeadersRead;
             const number = ++sequence, id = number + "-" + Math.random().toString(36).slice(2);
@@ -1572,17 +1594,17 @@ enum ExtensionShims {
                             headerRules: headerRules.size ? [...headerRules.values()] : undefined, tell: ownTell() };
             return await new Promise((resolve, reject) => {
               let port;
-              try { port = connect("search.fetch"); } catch (e) { resolve(original.apply(self, args)); return; }
+              try { port = connect("search.fetch"); } catch (e) { resolve(fallback()); return; }
               let accepted = false, tries = 0, bounced = 0, controller = null, done = false;
               const close = () => { try { port.disconnect(); } catch (e) {} };
               // The browser never took it: WebKit's fetch, as without it. Not
               // for a request that changes something, which may already have
               // gone out unanswered: sent twice, a POST would be done twice.
               const safe = ["GET", "HEAD", "OPTIONS"].includes(request.method);
-              const fallback = () => {
+              const notTaken = () => {
                 if (done) return;
                 if (!safe) return fail(false);
-                done = true; close(); resolve(original.apply(self, args));
+                done = true; close(); resolve(fallback());
               };
               const fail = (abort) => {
                 if (done) return; done = true; close();
@@ -1593,7 +1615,7 @@ enum ExtensionShims {
               if (signal) { if (signal.aborted) return fail(true); signal.addEventListener("abort", () => fail(true)); }
               const again = () => {
                 if (accepted || done) return;
-                if (tries++ >= 20) return fallback();
+                if (tries++ >= 20) return notTaken();
                 try { port.postMessage(hello); } catch (e) {}
                 setTimeout(again, 100 * Math.min(tries, 5));
               };
@@ -1608,7 +1630,7 @@ enum ExtensionShims {
                 // Gone out, and again at each redirect followed: for this
                 // page's or worker's own webRequest listeners (ownRequests).
                 if (m.sent) { accepted = true; tellOwn(number, m.sent); return; }
-                if (m.pass) { done = true; close(); resolve(original.apply(self, args)); return; }
+                if (m.pass) { done = true; close(); resolve(fallback()); return; }
                 if (m.head && m.head.opaqueRedirect) {
                   // redirect: "manual", as Chrome answers it: a response of
                   // type opaqueredirect, status 0, nothing readable.
@@ -1638,12 +1660,156 @@ enum ExtensionShims {
                 else if (m.end) { done = true; if (controller) { try { controller.close(); } catch (e) {} } close(); }
                 else if (m.failed) fail(false);
               });
-              port.onDisconnect.addListener(() => { if (done) return; if (accepted) fail(false); else fallback(); });
+              port.onDisconnect.addListener(() => { if (done) return; if (accepted) fail(false); else notTaken(); });
               again();
             });
           })();
         };
-        Object.defineProperty(root, "fetch", { value: fetch, configurable: true, writable: true });
+        Object.defineProperty(root, "fetch", { configurable: true, writable: true, value: function fetch(input, init) {
+          return throughBrowser(input, init, () => original.apply(this, arguments));
+        } });
+        // A website's WebKit process applies the website's CORS restriction
+        // even to an extension-origin frame. An API request with an
+        // Authorization header can fail there while the same request from
+        // the extension's top-level page succeeds. Use the same
+        // host-permission checked transport as fetch. Other XHRs retain
+        // WebKit's behavior, and credentials are never added by default.
+        if (embedded && typeof root.XMLHttpRequest === "function") {
+          const NativeXHR = root.XMLHttpRequest;
+          const supported = new Set(["", "text", "json", "arraybuffer", "blob"]);
+          class XMLHttpRequest extends NativeXHR {
+            #request = null;
+            #exchange = null;
+            #usesUpload = false;
+            open(method, address, async = true, ...auth) {
+              if (this.#exchange) {
+                this.#discard(this.#exchange);
+                super.abort();
+              }
+              this.#request = null;
+              super.open(method, address, async, ...auth);
+              if (!async || auth.length) return;
+              const url = new URL(address, location.href);
+              if (/^https?:$/.test(url.protocol) && url.origin !== location.origin) {
+                this.#request = { method: String(method).toUpperCase(), url: url.href, headers: new Headers() };
+              }
+            }
+            setRequestHeader(name, value) {
+              if (this.#exchange) throw new DOMException("The request has already been sent.", "InvalidStateError");
+              super.setRequestHeader(name, value);
+              this.#request?.headers.append(name, value);
+            }
+            overrideMimeType(type) {
+              super.overrideMimeType(type);
+              if (this.#request) this.#request.mime = String(type);
+            }
+            send(body = null) {
+              const request = this.#request, type = this.responseType;
+              if (this.#exchange) throw new DOMException("The request has already been sent.", "InvalidStateError");
+              // Keep upload events and document serialization with WebKit.
+              if (!request || !request.headers.has("authorization") || !supported.has(type)
+                  || this.#usesUpload || body instanceof Document) return super.send(body);
+              if (super.readyState !== 1) throw new DOMException("The request is not open.", "InvalidStateError");
+              const signal = new AbortController();
+              const exchange = this.#exchange = { signal, state: 1, type, response: null, text: "", value: null, loaded: 0, timer: null };
+              if (this.timeout) exchange.timer = setTimeout(() => this.#finish(exchange, "timeout"), this.timeout);
+              const { url, method, headers } = request;
+              const init = { method, headers, signal: signal.signal, credentials: this.withCredentials ? "include" : "omit" };
+              if (method !== "GET" && method !== "HEAD") init.body = body;
+              Promise.resolve(throughBrowser(url, init, () => null, true)).then(async (response) => {
+                if (!this.#current(exchange)) return;
+                if (!response) {
+                  this.#discard(exchange);
+                  try { super.send(body); }
+                  catch (e) { this.#exchange = exchange; this.#finish(exchange, "error"); }
+                  return;
+                }
+                this.dispatchEvent(new ProgressEvent("loadstart"));
+                if (!this.#current(exchange)) return;
+                exchange.response = response;
+                this.#advance(exchange, 2);
+                if (!this.#current(exchange)) return;
+                const data = await response.arrayBuffer();
+                if (!this.#current(exchange)) return;
+                const mime = request.mime || response.headers.get("content-type") || "";
+                exchange.loaded = data.byteLength;
+                if (type === "arraybuffer") exchange.value = data;
+                else if (type === "blob") exchange.value = new Blob([data], { type: mime });
+                else {
+                  const charset = /;\s*charset\s*=\s*["']?([^"';\s]+)/i.exec(mime)?.[1];
+                  let decoder;
+                  try { decoder = new TextDecoder(type === "json" ? "utf-8" : charset); }
+                  catch (e) { decoder = new TextDecoder(); }
+                  exchange.text = decoder.decode(data);
+                  if (type === "json") { try { exchange.value = JSON.parse(exchange.text); } catch (e) {} }
+                  else exchange.value = exchange.text;
+                }
+                this.#advance(exchange, 3);
+                if (!this.#current(exchange)) return;
+                this.dispatchEvent(new ProgressEvent("progress", { loaded: exchange.loaded }));
+                this.#finish(exchange, "load");
+              }).catch(() => this.#finish(exchange, "error"));
+            }
+            abort() {
+              const exchange = this.#exchange;
+              if (!exchange) return super.abort();
+              if (exchange.state !== 4) this.#finish(exchange, "abort");
+              if (this.#exchange === exchange) {
+                exchange.state = 0;
+                exchange.response = null;
+                exchange.value = null;
+                exchange.text = "";
+              }
+            }
+            #current(exchange) { return this.#exchange === exchange && exchange.state > 0 && exchange.state < 4; }
+            #discard(exchange) {
+              clearTimeout(exchange.timer);
+              this.#exchange = null;
+              exchange.signal?.abort();
+            }
+            #advance(exchange, state) {
+              exchange.state = state;
+              this.dispatchEvent(new Event("readystatechange"));
+            }
+            #finish(exchange, event) {
+              if (!this.#current(exchange)) return;
+              clearTimeout(exchange.timer);
+              if (event !== "load") {
+                exchange.signal?.abort();
+                exchange.response = null;
+                exchange.text = "";
+                exchange.value = null;
+                exchange.loaded = 0;
+              }
+              exchange.signal = null;
+              this.#advance(exchange, 4);
+              if (this.#exchange !== exchange) return;
+              this.dispatchEvent(new ProgressEvent(event, { loaded: exchange.loaded }));
+              if (this.#exchange === exchange) this.dispatchEvent(new ProgressEvent("loadend", { loaded: exchange.loaded }));
+            }
+            get upload() { this.#usesUpload = true; return super.upload; }
+            get readyState() { return this.#exchange?.state ?? super.readyState; }
+            get status() { return this.#exchange ? this.#exchange.response?.status ?? 0 : super.status; }
+            get statusText() { return this.#exchange ? this.#exchange.response?.statusText ?? "" : super.statusText; }
+            get responseURL() { return this.#exchange ? this.#exchange.response?.url ?? "" : super.responseURL; }
+            get response() { return this.#exchange ? this.#exchange.value : super.response; }
+            get responseXML() { return this.#exchange ? null : super.responseXML; }
+            get responseText() {
+              if (!this.#exchange) return super.responseText;
+              if (!["", "text"].includes(this.#exchange.type)) throw new DOMException("The response is not text.", "InvalidStateError");
+              return this.#exchange.text;
+            }
+            getResponseHeader(name) {
+              return this.#exchange ? this.#exchange.response?.headers.get(name) ?? null : super.getResponseHeader(name);
+            }
+            getAllResponseHeaders() {
+              if (!this.#exchange) return super.getAllResponseHeaders();
+              if (!this.#exchange.response) return "";
+              return [...this.#exchange.response.headers].map(([k, v]) => k + ": " + v + "\r\n").join("");
+            }
+          }
+          Object.defineProperty(root, "XMLHttpRequest", { value: XMLHttpRequest, configurable: true, writable: true });
+        }
       }
       // The same loss meets a worker's port to an app on the Mac: what it
       // posts in its first moments never reaches the app, and comes back to
@@ -7569,7 +7735,10 @@ enum ExtensionShims {
                                                        abortOnLoad: spec["abortOnLoadForNonInteractive"] as? Bool ?? true,
                                                        timeout: wait).absoluteString
             }
-            return try await ExtensionAuth.run(url, extension: id, browser: browser).absoluteString
+            return try await ExtensionAuth.run(url, extension: id, browser: browser) { [weak context] in
+                guard let context, context.isLoaded, context.webExtension.hasBackgroundContent else { return }
+                context.loadBackgroundContent { _ in }
+            }.absoluteString
         case "identity.getProfileUserInfo":
             return ["email": "", "id": ""]
         case "identity.removeCachedAuthToken", "identity.clearAllCachedAuthTokens":
@@ -7864,7 +8033,7 @@ enum ExtensionAuth {
         var errorDescription: String? { "The user did not approve access." }
     }
 
-    static func run(_ url: URL, extension id: String, browser: Browser) async throws -> URL {
+    static func run(_ url: URL, extension id: String, browser: Browser, keepBackground: @escaping () -> Void) async throws -> URL {
         if #available(macOS 15.4, *) { try Extensions.mayOpen(url) }
         return try await withCheckedThrowingContinuation { continuation in
             waiting[id]?.finish(.failure(Declined()))
@@ -7874,6 +8043,7 @@ enum ExtensionAuth {
             // a space not on screen, it is still there.
             watches[id]?.invalidate()
             let started = Date()
+            var lastWake = started
             watches[id] = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
                 MainActor.assumeIsolated {
                     guard let entry = waiting[id], entry.tab == tab.id else {
@@ -7882,10 +8052,18 @@ enum ExtensionAuth {
                     }
                     // So is ten minutes with nobody finishing: its address is
                     // no longer watched for.
-                    guard !exists(entry.tab) || Date().timeIntervalSince(started) > 600 else { return }
-                    waiting[id] = nil
-                    watches.removeValue(forKey: id)?.invalidate()
-                    entry.finish(.failure(Declined()))
+                    let now = Date()
+                    if !exists(entry.tab) || now.timeIntervalSince(started) > 600 {
+                        waiting[id] = nil
+                        watches.removeValue(forKey: id)?.invalidate()
+                        entry.finish(.failure(Declined()))
+                    } else if now.timeIntervalSince(lastWake) >= 20 {
+                        // WebKit can unload an idle background after 30 s,
+                        // even while its native authorization call is pending.
+                        // Reset the idle timer while the user is signing in.
+                        lastWake = now
+                        keepBackground()
+                    }
                 }
             }
         }
