@@ -1328,7 +1328,6 @@ struct SettingsPanel: View {
         case "clear.history": Pill("Clear…") { browser.clearBrowsingData() }
         case "clear.cookies": Pill("Sign out of everything") { browser.clearSites() }
         case "clear.cache": Pill("Clear") { browser.clearCache() }
-        case "clear.siteReload.confirm": Switch(on: $prefs.confirmsSiteDataReload)
         default: EmptyView()
         }
     }

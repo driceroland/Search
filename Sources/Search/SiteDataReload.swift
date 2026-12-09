@@ -39,36 +39,28 @@ enum SiteDataReload {
     }
 
     static func run(site: String, in store: WKWebsiteDataStore, over web: WKWebView,
-                    prefs: Preferences, stillThere: @escaping @MainActor () -> Bool,
+                    stillThere: @escaping @MainActor () -> Bool,
                     reload: @escaping @MainActor () -> Void,
                     present: @MainActor (NSAlert, WKWebView, @escaping (NSApplication.ModalResponse) -> Void) -> Void = {
                         Dialogs.show($0, over: $1, then: $2)
                     }) {
         let key: StoreKey = store.isPersistent ? .persistent(store.identifier) : .ephemeral(ObjectIdentifier(store))
         guard web.window?.attachedSheet == nil, clearing.insert(key).inserted else { return }
-        let go: (Bool) -> Void = { skipNext in
-            guard stillThere() else { clearing.remove(key); return }
-            if skipNext { prefs.confirmsSiteDataReload = false }
+        let alert = NSAlert()
+        alert.messageText = "Clear data for \(site) and reload?"
+        alert.informativeText = "This clears cookies, storage and cached files. You may lose unsaved work or have to sign in again, even in other tabs."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Clear and Reload").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        alert.buttons.first?.keyEquivalent = ""
+        present(alert, web) { answer in
+            guard answer == .alertFirstButtonReturn else { clearing.remove(key); return }
             Task { @MainActor in
                 defer { clearing.remove(key) }
                 guard stillThere() else { return }
                 await clear(site, in: store)
                 if stillThere() { reload() }
             }
-        }
-        guard prefs.confirmsSiteDataReload else { return go(false) }
-        let alert = NSAlert()
-        alert.messageText = "Clear site data for \(site) and reload?"
-        alert.informativeText = "This removes cookies, storage and cached files for this site. It may sign you out in other tabs that share these sign-ins, and unsaved work may be lost."
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "Clear and Reload").hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
-        alert.buttons.first?.keyEquivalent = ""
-        alert.showsSuppressionButton = true
-        alert.suppressionButton?.title = "Don’t ask again"
-        present(alert, web) { answer in
-            guard answer == .alertFirstButtonReturn else { clearing.remove(key); return }
-            go(alert.suppressionButton?.state == .on)
         }
     }
 }

@@ -365,7 +365,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             // An arrow the text system uses moves the caret in this page.
             if combo.movesCaret, tab.typing || tab.built?.inputContext != nil { return false }
             if combo == keys.key(for: SiteDataReload.command) {
-                if !event.isARepeat { tab.clearSiteAndReload(prefs: Shared.prefs) }
+                if !event.isARepeat { tab.clearSiteAndReload() }
                 return true
             }
             if combo == keys.key(for: "tabs.back") { tab.back(); return true }

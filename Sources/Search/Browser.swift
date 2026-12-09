@@ -10753,7 +10753,7 @@ final class Browser: NSObject, ObservableObject {
     }
 
     var canClearSiteAndReload: Bool { SiteDataReload.site(at: siteDataReloadTab?.siteDataReloadAddress) != nil }
-    func clearSiteAndReload() { siteDataReloadTab?.clearSiteAndReload(prefs: prefs) }
+    func clearSiteAndReload() { siteDataReloadTab?.clearSiteAndReload() }
 
     func back() { active?.back() }
     func forward() { active?.forward() }

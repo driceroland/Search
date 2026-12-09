@@ -13,7 +13,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Added
 
-- View › Clear Site Data and Reload… clears the current site's cookies, storage and cache in its space's data store, then reloads the page. Search asks first because it can sign you out; Don’t ask again is saved if you go ahead, and Settings › Privacy › Advanced can turn the question back on. Give the command a key in Settings › Keyboard & Mouse › Shortcuts. ([#2269](https://github.com/driceroland/Search/issues/2269))
+- View › Clear Site Data and Reload… asks before clearing the current site's cookies, storage and cache. To give it a shortcut, go to Settings › Keyboard & Mouse › Shortcuts. ([#2269](https://github.com/driceroland/Search/issues/2269))
 
 - Settings › Browsing › Links names both places a link from another app can open: Small window or Tab in last-used space (Browser tab with Spaces off). Your choice carries over from the old switch, and a new install still starts on Small window. `swift test --filter SettingsIndexTests`, `python3 Tests/space_links.py` ([#2258](https://github.com/driceroland/Search/issues/2258)) Thanks [@Shreyasdbz](https://github.com/Shreyasdbz) ([#2259](https://github.com/driceroland/Search/pull/2259))
 - With two displays, the floating video goes over to the other one as you drag it there, the part on the display it isn't on shown faintly, and lands on the one the pointer is on when you let go. It used to wait at the edge until the pointer crossed, then jump. `swift test --filter FloatDisplaysTests` Thanks [@pongteakon-dev](https://github.com/pongteakon-dev) ([#2247](https://github.com/driceroland/Search/pull/2247))

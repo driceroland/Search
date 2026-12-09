@@ -930,11 +930,6 @@ final class Preferences: ObservableObject {
         didSet { store.set(confirmsQuit, forKey: Preferences.confirmQuitKey) }
     }
     nonisolated static let confirmQuitKey = "quit.confirm"
-    /// Clearing one site's data can sign you out. Ask unless told otherwise.
-    @Published var confirmsSiteDataReload: Bool {
-        didSet { store.set(confirmsSiteDataReload, forKey: Preferences.confirmSiteDataReloadKey) }
-    }
-    nonisolated static let confirmSiteDataReloadKey = "clear.siteReload.confirm"
     /// Search a site from the address field: the start of its name, then
     /// Tab (see SiteSearch.swift).
     /// Always on since the Settings rework (Drice, 24 Oct 2026): it only
@@ -2121,7 +2116,6 @@ final class Preferences: ObservableObject {
         newTabPlace = store.string(forKey: "tabs.newPlace").flatMap(NewTabPlace.init(rawValue:)) ?? .next
         startsFresh = store.bool(forKey: Preferences.freshKey)
         confirmsQuit = store.bool(forKey: Preferences.confirmQuitKey)
-        confirmsSiteDataReload = store.object(forKey: Preferences.confirmSiteDataReloadKey) as? Bool ?? true
         engineSuggests = store.bool(forKey: "search.suggest")
         siteNotifications = store.object(forKey: "notifications.ask") as? Bool ?? true
         showsTabShortcuts = store.bool(forKey: "tabs.shortcuts")

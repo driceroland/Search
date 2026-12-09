@@ -20,7 +20,6 @@ final class SiteDataReloadTests: XCTestCase {
         let shortcut = KeyCombo("r", shift: true, option: true, control: true)
         ShortcutStore().assign(shortcut, to: command.id)
         XCTAssertEqual(ShortcutStore().customCommand(on: shortcut)?.id, command.id)
-        XCTAssertTrue(SettingsIndex.find("hard refresh").contains { $0.id == Preferences.confirmSiteDataReloadKey })
         XCTAssertEqual(SiteDataReload.site(at: URL(string: "https://app.example.co.uk:8080/login")), "example.co.uk")
         XCTAssertTrue(SiteDataReload.includes(".accounts.example.co.uk", in: "example.co.uk"))
         XCTAssertFalse(SiteDataReload.includes("notexample.co.uk", in: "example.co.uk"))
@@ -31,26 +30,25 @@ final class SiteDataReloadTests: XCTestCase {
         XCTAssertNil(SiteDataReload.site(at: URL(string: "search://settings")))
     }
 
-    func testConfirmationCancelsAndOptOutPersists() throws {
+    func testCancelStillAsksAfterAnEarlierBuildSavedDontAskAgain() {
         _ = NSApplication.shared
-        let key = Preferences.confirmSiteDataReloadKey
+        let key = "clear.siteReload.confirm"
         let saved = Store.settings.object(forKey: key)
         defer { Store.settings.set(saved, forKey: key) }
-        Store.settings.removeObject(forKey: key)
-        let prefs = Preferences()
-        XCTAssertTrue(prefs.confirmsSiteDataReload)
+        Store.settings.set(false, forKey: key)
         let web = view(in: .nonPersistent())
-        SiteDataReload.run(site: "example.com", in: web.configuration.websiteDataStore, over: web, prefs: prefs,
-                           stillThere: { true }, reload: { XCTFail("A cancelled reset reloaded the page") },
-                           present: { alert, _, reply in
-            XCTAssertEqual(alert.messageText, "Clear site data for example.com and reload?")
-            XCTAssertTrue(alert.showsSuppressionButton)
-            alert.suppressionButton?.state = .on
-            reply(.alertSecondButtonReturn)
-        })
-        XCTAssertTrue(Preferences().confirmsSiteDataReload)
-        prefs.confirmsSiteDataReload = false
-        XCTAssertFalse(Preferences().confirmsSiteDataReload)
+        var prompts = 0
+        for _ in 0..<2 {
+            SiteDataReload.run(site: "example.com", in: web.configuration.websiteDataStore, over: web,
+                               stillThere: { true }, reload: { XCTFail("A cancelled reset reloaded the page") },
+                               present: { alert, _, reply in
+                prompts += 1
+                XCTAssertEqual(alert.messageText, "Clear data for example.com and reload?")
+                XCTAssertFalse(alert.showsSuppressionButton)
+                reply(.alertSecondButtonReturn)
+            })
+        }
+        XCTAssertEqual(prompts, 2)
     }
 
     func testClearsBeforeReloadAndKeepsOtherSitesAndStores() async throws {
@@ -76,22 +74,14 @@ final class SiteDataReloadTests: XCTestCase {
             let hasData = try await data(in: web)
             XCTAssertEqual(hasData, "yes|yes|searchTest=kept")
         }
-        let key = Preferences.confirmSiteDataReloadKey
-        let saved = Store.settings.object(forKey: key)
-        defer { Store.settings.set(saved, forKey: key) }
-        let prefs = Preferences()
-        prefs.confirmsSiteDataReload = true
-
         let loaded = expectation(description: "reloaded after clearing")
         let delegate = Navigation { loaded.fulfill() }
         target.navigationDelegate = delegate
         let site = try XCTUnwrap(SiteDataReload.site(at: address))
-        SiteDataReload.run(site: site, in: store, over: target, prefs: prefs, stillThere: { true },
-                           reload: { target.reloadFromOrigin() }, present: { alert, _, reply in
-            alert.suppressionButton?.state = .on
+        SiteDataReload.run(site: site, in: store, over: target, stillThere: { true },
+                           reload: { target.reloadFromOrigin() }, present: { _, _, reply in
             reply(.alertFirstButtonReturn)
         })
-        XCTAssertFalse(Preferences().confirmsSiteDataReload)
         await fulfillment(of: [loaded], timeout: 10)
         withExtendedLifetime(delegate) {}
         let reset = try await data(in: target)
