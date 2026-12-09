@@ -956,6 +956,7 @@ struct SettingsPanel: View {
                 Pill("Change…") { chooseFolder(from: prefs.downloads).map { prefs.downloads = $0 } }
             }
         case "downloads.ask": Switch(on: $prefs.asksWhereToSave)
+        case "downloads.twice": Switch(on: $prefs.warnsDownloadingTwice)
         case "downloads.button": Switch(on: $prefs.alwaysShowsDownloads)
         case "downloads.icons": Switch(on: $prefs.downloadIcons)
         case "downloads.screenshots": ScreenshotsSwitch(prefs: prefs)

@@ -1138,6 +1138,11 @@ final class Preferences: ObservableObject {
     @Published var asksWhereToSave: Bool {
         didSet { store.set(asksWhereToSave, forKey: "downloads.ask") }
     }
+    /// Ask before downloading a file again (idea 512): one still coming
+    /// in is shown in Downloads instead, one already here is asked about.
+    @Published var warnsDownloadingTwice: Bool {
+        didSet { store.set(warnsDownloadingTwice, forKey: "downloads.twice") }
+    }
     /// Offer to keep a password the first time a site sees it.
     @Published var savesPasswords: Bool {
         didSet { store.set(savesPasswords, forKey: "passwords.save") }
@@ -2251,6 +2256,7 @@ final class Preferences: ObservableObject {
             : (store.string(forKey: "downloads")).map { URL(fileURLWithPath: $0) }
                 ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
         asksWhereToSave = store.bool(forKey: "downloads.ask")
+        warnsDownloadingTwice = store.object(forKey: "downloads.twice") as? Bool ?? true
         savesPasswords = store.object(forKey: "passwords.save") as? Bool ?? true
         fillsPasswords = store.object(forKey: "passwords.fill") as? Bool ?? true
         asksBeforeFilling = store.bool(forKey: "passwords.fill.prove")

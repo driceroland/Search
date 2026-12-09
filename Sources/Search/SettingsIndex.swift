@@ -210,6 +210,11 @@ enum SettingsIndex {
         .init(id: "downloads.icons", group: "downloads", icon: "folder",
               title: "Icons for a download's buttons", detail: "Show in Finder, Resume and Remove as a folder, ▶ and a red ✕",
               keys: ["downloads.icons"], words: ["show in finder", "resume", "play", "remove", "icon", "icons", "x", "cross", "delete", "buttons", "symbols"], advanced: true, within: "downloads.extras"),
+        .init(id: "downloads.twice", group: "downloads", icon: "doc.on.doc",
+              title: "Warn before downloading a file again", detail: "Ask first when a file is already in Downloads",
+              more: "A file still downloading is shown in Downloads instead of starting again. Not with Ask where to save on, whose sheet already asks, nor in private windows.",
+              keys: ["downloads.twice"], words: ["duplicate", "twice", "again", "already downloaded", "copy"],
+              advanced: true, within: "downloads.extras"),
         .init(id: "downloads.open", group: "downloads", icon: "tray.and.arrow.down",
               title: "Open Downloads", detail: "From its button, ⇧⌘J and History › Downloads",
               more: "In a tab, as the side panel's card floating by the downloads button, or in the side panel beside the page.",
@@ -1243,6 +1248,7 @@ enum SettingsIndex {
         case "sidebar.roomy", "sidebar.player", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons": return prefs.sidebar && !prefs.sideIcons
         case "sidebar.roomy.squares": return prefs.sidebar && !prefs.sideIcons && prefs.roomyTabs
         case "tabs.sleep.selfSaving": return prefs.sleepsTabs
+        case "downloads.twice": return !prefs.asksWhereToSave
         case "sidebar.hides", "sidebar.slides", "layout.cards", "pins.list": return prefs.sidebar
         case "extensions.atAddress": return prefs.sidebar && !prefs.iconColumn && prefs.addressLine && !prefs.toolbar
         case "layout.cardsFullScreen": return prefs.sidebar && prefs.cards

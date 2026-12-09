@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Warn before downloading a file again ([idea 512](https://officecommun.com/search/roadmap#idea-512)). Clicking the link of a file that is still downloading no longer starts a second copy: Downloads opens with that row lit. One already downloaded, and still where it was saved, asks first: Download Again, Show in Finder or Cancel. Matched on the address the Completed list keeps, for plain links only (a form may answer with another file); never in private windows, nor with Ask where to save on, whose sheet already asks. On by default; Settings › Downloads › Advanced › Warn before downloading a file again turns it off. `swift test --filter DownloadTwiceTests`, `python3 Tests/download_twice.py`. Thanks [@bhargavdwadasi](https://github.com/bhargavdwadasi) (closes [#829](https://github.com/driceroland/Search/issues/829))
+
 ### Fixed
 
 - Printing on macOS 27 no longer cuts off the left side of the page: Print… (⌘P, or a page's own Print button) hands the page to WebKit with your print settings as they are, as Safari does, rather than forcing the page's width to fit the paper, the pages to the left and the printing view to the window's size, and no longer changes the app's saved print settings each time. `swift test --filter PrintJobTests` (idea 1670, reported by email)
