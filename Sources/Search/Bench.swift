@@ -4285,6 +4285,17 @@ final class Bench {
             var out: [String: Any] = ["shown": true, "rows": rows, "nameOnly": list.nameOnly, "wide": list.wide, "offer": offer, "kept": users.count,
                                       "users": users, "spot": [list.spot.minX, list.spot.minY, list.spot.width, list.spot.height]]
             out.merge(proofs) { a, _ in a }
+            // What the name box said it holds, and the rows that leaves drawn
+            // (none: the list stepped aside), Search's own and Apple's by
+            // name, for the narrowing as you type.
+            out["typed"] = list.typed
+            out["drawn"] = (browser.suggestionShown?.choices ?? []).compactMap { choice -> String? in
+                switch choice {
+                case .login(let login): login.user
+                case .apple(let login): login.user
+                default: nil
+                }
+            }
             // With Split View's stage, the card as drawn, in the window from
             // its top-left, and the page-sized box it hangs in.
             if let drawn = PaneStage.accountCard() {
