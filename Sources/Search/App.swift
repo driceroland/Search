@@ -134,6 +134,10 @@ struct SearchApp: App {
                 // imports (BookmarksExport.swift).
                 Button("Export Bookmarks…") { browser.exportBookmarks() }
                     .shortcut("file.exportBookmarks")
+                // The profile's history, as Safari's history file, which
+                // Bring Things Over reads back (HistoryExport.swift).
+                Button("Export History…") { browser.exportHistory() }
+                    .shortcut("file.exportHistory")
                 Divider()
                 Button("Close Tab") { browser.closeFront() }
                     .shortcut("file.closeTab")
