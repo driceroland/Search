@@ -26,7 +26,7 @@ enum LocalMermaid {
     static func admits(_ text: String) -> Bool {
         guard (1...8192).contains(text.utf8.count) else { return false }
         let spaces = CharacterSet(charactersIn: " ")
-        let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: spaces) }
+        let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: spaces) }.filter { !$0.isEmpty }
         guard (2...65).contains(lines.count) else { return false }
         let grammar: NSRegularExpression
         switch lines[0] {

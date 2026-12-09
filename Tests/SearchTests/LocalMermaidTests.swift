@@ -35,6 +35,7 @@ final class LocalMermaidTests: XCTestCase {
         XCTAssertTrue(LocalMermaid.admits("graph LR\nA[Café] --> B"))
         XCTAssertTrue(LocalMermaid.admits("flowchart TD\nA --> B --> C;"))
         XCTAssertTrue(LocalMermaid.admits("sequenceDiagram\nparticipant A as Alice\nA->>Bob: Ready"))
+        XCTAssertTrue(LocalMermaid.admits("flowchart LR\n   \n  A --> B\n   "))
         XCTAssertEqual(LocalPreviewDocument.render(text: Array(repeating: fence(flow), count: 12).joined(separator: "\n"),
                                                    url: url, fullWidth: false).diagrams.count, 8)
     }
@@ -61,7 +62,7 @@ final class LocalMermaidTests: XCTestCase {
         view.frame.size = CGSize(width: 600, height: 900)
         defer { LocalMarkdownPreview.dismantleNSView(view, coordinator: coordinator) }
         let disallowed = flow + "\nclick A \"https://example.invalid\""
-        let blocks = [flow, malformed, sequence, disallowed, pie]
+        let blocks = [flow.replacingOccurrences(of: "\nsubgraph", with: "\n   \nsubgraph"), malformed, sequence, disallowed, pie]
         var preview = LocalMarkdownPreview(draft: .init(blocks.map(fence).joined(separator: "\n\n") +
             "\n\nAfter diagrams.\n\n<script>document.body.dataset.ran='yes'</script>"),
             url: URL(fileURLWithPath: "/Notes.md"), fullWidth: false) { _ in XCTFail("Unexpected navigation") }
