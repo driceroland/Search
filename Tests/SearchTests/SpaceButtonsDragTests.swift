@@ -34,5 +34,8 @@ final class SpaceButtonsDragTests: XCTestCase {
         XCTAssertEqual(SpaceButtons.slots(shown: true, spaces: 4), 5)
         XCTAssertEqual(SpaceButtons.slots(shown: false, spaces: 4), 0)
         XCTAssertEqual(SpaceButtons.slots(shown: true, spaces: 0), 0)
+        // The + turned off (#2319): only the spaces' own buttons.
+        XCTAssertEqual(SpaceButtons.slots(shown: true, spaces: 4, plus: false), 4)
+        XCTAssertEqual(SpaceButtons.slots(shown: true, spaces: 1, plus: false), 1)
     }
 }

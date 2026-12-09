@@ -1474,12 +1474,13 @@ struct SpaceButtons: View {
     /// one per space and the + after the last (#2305). One space still has
     /// its button: it is the way to the menu, now that the dot is gone.
     @MainActor static func count(_ prefs: Preferences, _ spaces: [Space]) -> Int {
-        slots(shown: prefs.showsSpaceButtons, spaces: spaces.count)
+        slots(shown: prefs.showsSpaceButtons, spaces: spaces.count, plus: prefs.spacePlus)
     }
 
-    /// A button per space and the + that makes a new one, or none at all.
-    nonisolated static func slots(shown: Bool, spaces: Int) -> Int {
-        shown && spaces > 0 ? spaces + 1 : 0
+    /// A button per space and the + that makes a new one (unless turned
+    /// off, #2319), or none at all.
+    nonisolated static func slots(shown: Bool, spaces: Int, plus: Bool = true) -> Int {
+        shown && spaces > 0 ? spaces + (plus ? 1 : 0) : 0
     }
 
     /// The buttons a window draws: none in the private window.
@@ -1523,7 +1524,7 @@ struct SpaceButtons: View {
                 }
                 // After the last space, or under it in the column of icons:
                 // New Space…, as in the space's menu, its card coming in (#2305).
-                NewSpaceButton(browser: browser, squeezes: squeezes)
+                if browser.prefs.spacePlus { NewSpaceButton(browser: browser, squeezes: squeezes) }
             }
             .coordinateSpace(name: Self.row)
         }
