@@ -15,10 +15,12 @@ in [ROADMAP.md](ROADMAP.md).
 
 - Settings › Tabs › Advanced › What ⌘W closes › **⌘W closes grouped tabs in one press**, off unless turned on. It works with several tabs picked, too. ⇧⌘T brings a closed tab back into its group, even if it was the last tab there. A grouped tab's right-click menu still offers Put Away to keep its row. `swift test --filter 'CloseKeysTests|SettingsIndexTests'`, `python3 Tests/close_grouped_tabs_setting.py`. Thanks [@Shreyasdbz](https://github.com/Shreyasdbz) ([#2315](https://github.com/driceroland/Search/pull/2315), [#2314](https://github.com/driceroland/Search/issues/2314))
 - The empty floating ⌘T menu starts with **↩ Open Blank Tab** selected. Press Return or click it to open a blank tab, or start typing to see your usual suggestions. `python3 Tests/newtab_recent.py` ([#2287](https://github.com/driceroland/Search/issues/2287))
+- ⌘Return in ⌘T's floating field opens exactly what is in the field in a new tab: an address as typed (or finished with Tab), anything else searched for, never the open tab or suggestion row on top. Return is unchanged. `swift test --filter AddressLineLaunchTests` ([#2308](https://github.com/driceroland/Search/issues/2308))
 
 ### Fixed
 
 - Tab and space shortcut numbers hide while ⇧⌘ is held for a macOS screenshot, so pinned tabs keep their icons. `swift test --filter 'TabShortcutHintTests|SpaceShortcutHintTests'` Thanks [@Shreyasdbz](https://github.com/Shreyasdbz) ([#2321](https://github.com/driceroland/Search/pull/2321))
+- ⇧⌘B (Bookmarks › Add This Page) with ⌘T's floating field up and an address typed into it bookmarks that address, not the page under the field. `swift test --filter BookmarkFolderMemoryTests` ([#2210](https://github.com/driceroland/Search/issues/2210))
 
 ### Held back
 
