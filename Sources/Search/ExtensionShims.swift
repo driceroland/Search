@@ -7303,7 +7303,7 @@ enum ExtensionShims {
                 if context.deniedPermissionMatchPatterns.keys.contains(where: { !$0.matchesAllHosts && $0.matches(pattern) }) { return true }
                 // WebKit can report a named pattern as requested even when a wildcard grants it.
                 return !context.currentPermissionMatchPatterns.contains { granted in
-                    granted.scheme == pattern.scheme && granted.path == pattern.path && granted.matches(pattern)
+                    Extensions.covers(granted, pattern)
                 }
             }
             guard !missing.isEmpty || !unreached.isEmpty else { return true }

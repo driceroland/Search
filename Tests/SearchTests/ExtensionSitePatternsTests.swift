@@ -128,7 +128,15 @@ final class ExtensionSitePatternsTests: XCTestCase {
         XCTAssertFalse(Extensions.covers(try pattern("https://example.com/*"), try pattern("https://*.example.com/news/*")),
                        "WebKit's own matches says yes, but it reaches news.example.com")
         XCTAssertFalse(Extensions.covers(try pattern("https://*.example.com/*"), try pattern("https://notexample.com/*")))
-        XCTAssertFalse(Extensions.covers(try pattern("*://*.example.com/*"), try pattern("https://example.com/*")), "schemes as written")
+        XCTAssertTrue(Extensions.covers(try pattern("*://*.example.com/*"), try pattern("https://example.com/*")))
+        XCTAssertTrue(Extensions.covers(try pattern("*://*.example.com/*"), try pattern("http://news.example.com/a/*")))
+        XCTAssertTrue(Extensions.covers(try pattern("<all_urls>"), try pattern("https://example.com/a/*")))
+        XCTAssertTrue(Extensions.covers(try pattern("<all_urls>"), try pattern("*://*/*")))
+        XCTAssertFalse(Extensions.covers(try pattern("<all_urls>"), try pattern("file:///*")))
+        XCTAssertFalse(Extensions.covers(try pattern("<all_urls>"), try pattern("ftp://example.com/*")))
+        XCTAssertFalse(Extensions.covers(try pattern("*://*/*"), try pattern("file:///*")))
+        XCTAssertFalse(Extensions.covers(try pattern("*://*/*"), try pattern("ftp://example.com/*")))
+        XCTAssertFalse(Extensions.covers(try pattern("*://*/*"), try pattern("<all_urls>")))
         XCTAssertFalse(Extensions.covers(try pattern("https://example.com/a/*"), try pattern("https://example.com/*")))
         XCTAssertFalse(Extensions.covers(try pattern("https://*/*"), try pattern("<all_urls>")))
     }
@@ -164,6 +172,160 @@ final class ExtensionSitePatternsTests: XCTestCase {
                 }
             }
         }
+    }
+
+    // MARK: security review (#2303)
+
+    /// Soundness with every scheme WebKit knows for web content and then
+    /// some: ws/wss/ftp/file patterns and addresses beside *:// and
+    /// <all_urls>. `covers` saying yes must never mean an address only the
+    /// covered pattern reaches.
+    func testCoversIsSoundAcrossOtherSchemes() {
+        var patterns = ["<all_urls>", "file:///*", "file://*/*", "ftp://*/*", "ftp://a.com/*", "ws://*/*", "wss://*/*",
+                        "ws://a.com/*", "wss://*.a.com/*"].compactMap { try? WKWebExtension.MatchPattern(string: $0) }
+        for scheme in ["*", "http", "https"] {
+            for host in ["*", "a.com", "*.a.com"] {
+                for path in ["/*", "/a/*"] {
+                    if let pattern = try? WKWebExtension.MatchPattern(string: "\(scheme)://\(host)\(path)") { patterns.append(pattern) }
+                }
+            }
+        }
+        var urls: [URL] = []
+        for scheme in ["http", "https", "ws", "wss", "ftp"] {
+            for host in ["a.com", "b.a.com", "evil.test"] {
+                for path in ["/", "/a/b"] { urls.append(URL(string: "\(scheme)://\(host)\(path)")!) }
+            }
+        }
+        urls += ["file:///a/b", "file://a.com/a/b"].map { URL(string: $0)! }
+        for outer in patterns {
+            for inner in patterns where Extensions.covers(outer, inner) {
+                for url in urls where inner.matches(url) && !outer.matches(url) {
+                    XCTFail("\(outer.string) said to cover \(inner.string), but \(url) is only in the second")
+                }
+            }
+        }
+        // Never the other way: nothing narrower than <all_urls> covers it.
+        for outer in patterns where outer.string != "<all_urls>" {
+            XCTAssertFalse(Extensions.covers(outer, try! WKWebExtension.MatchPattern(string: "<all_urls>")), outer.string)
+        }
+    }
+
+    /// `fewest` only ever leaves patterns out: what it returns was given to
+    /// it, word for word, so <all_urls> (or *://) comes out only when it
+    /// went in, and no scheme it wasn't asked for appears.
+    func testFewestOnlyLeavesOut() {
+        let vocabulary = ["<all_urls>", "*://*/*", "http://*/*", "https://*/*", "*://a.com/*", "http://a.com/*", "https://a.com/*",
+                          "https://a.com/x/*", "*://*.a.com/*", "ws://a.com/*", "wss://*/*", "ftp://a.com/*", "http://a.com/x/*"]
+        for round in 0..<600 {
+            // Only those WebKit takes as patterns at all (it refuses ws:, wss:).
+            let picked = vocabulary.filter { _ in Int.random(in: 0..<3) == 0 }
+                .filter { (try? WKWebExtension.MatchPattern(string: $0)) != nil }
+            let patterns = picked.compactMap { try? WKWebExtension.MatchPattern(string: $0) }
+            let out = Extensions.fewest(patterns).map(\.string)
+            XCTAssertTrue(Set(out).isSubset(of: Set(picked)), "round \(round): \(picked) → \(out)")
+            XCTAssertEqual(out.isEmpty, picked.isEmpty, "round \(round): \(picked) → \(out)")
+            // ws/wss/ftp are never covered by web patterns: always kept.
+            for kept in picked where ["ws", "wss", "ftp"].contains(where: { kept.hasPrefix($0 + "://") }) {
+                XCTAssertTrue(out.contains(kept), "round \(round): \(kept) dropped from \(picked)")
+            }
+            assertSameReach(patterns, Extensions.fewest(patterns), "round \(round): \(picked)")
+        }
+    }
+
+    /// "Some sites" and a click never hold <all_urls> or every host, however
+    /// the manifest mixes it with *:// and named sites.
+    func testSomeSitesNeverHoldsEveryWebsite() {
+        let asked = set(["<all_urls>", "*://*/*", "http://*/*", "https://*/*", "*://*.a.com/*", "https://b.test/*"])
+        for host in ["a.com", "news.a.com", "b.test", "localhost"] {
+            for subdomains in [true, false] {
+                for pattern in SiteAccess.patterns(asked, on: host, subdomains: subdomains) {
+                    XCTAssertFalse(pattern.matchesAllURLs, "\(host): \(pattern.string)")
+                    XCTAssertFalse(pattern.matchesAllHosts, "\(host): \(pattern.string)")
+                }
+            }
+        }
+        let some = Extensions.fewest(["a.com", "b.test"].flatMap { SiteAccess.narrowed(asked, on: $0, subdomains: true) })
+        XCTAssertFalse(some.contains { $0.matchesAllURLs || $0.matchesAllHosts }, "\(some.map(\.string))")
+        XCTAssertFalse(some.contains { $0.matches(URL(string: "https://evil.test/")!) }, "\(some.map(\.string))")
+    }
+
+    /// "All sites" with <all_urls> beside *://*/* and named sites: what
+    /// WebKit ends up holding after `fence` reaches no file and no other
+    /// extension's pages, and every website it did before.
+    func testAllSitesWithAllURLsStillFencesFilesAndExtensions() async throws {
+        let asked = ["<all_urls>", "*://*/*", "https://a.com/*", "http://*/*", "file:///*"]
+        let (folder, ext) = try await fixture(hosts: asked, content: [["<all_urls>"]])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let context = WKWebExtensionContext(for: ext)
+        Extensions.grantSites(context)
+        Extensions.fence(context)
+        let held = Set(context.grantedPermissionMatchPatterns.keys.map(\.string))
+        XCTAssertTrue(held.isSubset(of: ["<all_urls>", "*://*/*"]), "\(held)")
+        XCTAssertFalse(context.hasAccess(to: URL(string: "file:///etc/hosts")!), "\(held)")
+        XCTAssertFalse(context.hasAccess(to: URL(string: "\(Extensions.scheme)://abcdef/page.html")!), "\(held)")
+        XCTAssertTrue(context.hasAccess(to: URL(string: "https://a.com/x")!))
+        XCTAssertTrue(context.hasAccess(to: URL(string: "http://other.test/x")!))
+    }
+
+    /// permissions.request after a click: a grant through *:// (or
+    /// <all_urls>) answers yes without asking only where WebKit itself
+    /// already lets it in; a refused site, another scheme or another host
+    /// is still asked.
+    func testRequestCoveredByAWildcardSchemeAsksOnlyWhenNotReached() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("site-request-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let manifest: [String: Any] = [
+            "manifest_version": 3, "name": "Site request", "version": "1",
+            "optional_host_permissions": ["*://*/*"],
+        ]
+        try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appendingPathComponent("manifest.json"))
+        let ext = try await WKWebExtension(resourceBaseURL: folder)
+        let browser = Browser(record: WindowRecord())
+        Browsers.register(browser)
+        defer { browser.closeAll() }
+        let owner = Extensions.shared
+        let was = owner.answerForTests
+        owner.answerForTests = false
+        defer { owner.answerForTests = was }
+
+        func ask(_ grants: [String], denied: [String] = [], _ origin: String) async throws -> (answer: Bool?, asked: Bool, reached: Bool, elsewhere: Bool) {
+            let context = WKWebExtensionContext(for: ext)
+            context.uniqueIdentifier = "siterequest\(UUID().uuidString.prefix(8).lowercased())"
+            for grant in grants { context.setPermissionStatus(.grantedExplicitly, for: try WKWebExtension.MatchPattern(string: grant)) }
+            for deny in denied { context.setPermissionStatus(.deniedExplicitly, for: try WKWebExtension.MatchPattern(string: deny)) }
+            let reached = context.hasAccess(to: URL(string: origin.replacingOccurrences(of: "*", with: "x"))!)
+            Extensions.clicked[context.uniqueIdentifier] = Date()
+            defer { Extensions.clicked[context.uniqueIdentifier] = nil }
+            let before = owner.asked.count
+            let reply = try await ExtensionShims.answer(["api": "permissions.afterClick", "args": [[String](), [origin]]],
+                                                        from: context, owner: owner) as? [String: Any]
+            // Whatever the answer, nothing is granted without a yes.
+            let elsewhere = context.hasAccess(to: URL(string: "https://evil.test/")!)
+            return (reply?["value"] as? Bool, owner.asked.count > before, reached, elsewhere)
+        }
+
+        // Reached through *://: yes, nothing asked.
+        var r = try await ask(["*://a.com/*"], "https://a.com/*")
+        XCTAssertEqual(r.answer, true); XCTAssertFalse(r.asked); XCTAssertTrue(r.reached)
+        r = try await ask(["*://*.a.com/*"], "http://b.a.com/*")
+        XCTAssertEqual(r.answer, true); XCTAssertFalse(r.asked); XCTAssertTrue(r.reached)
+        // Refused outright, though *:// is held: asked (and the test says no).
+        r = try await ask(["*://a.com/*"], denied: ["https://a.com/*"], "https://a.com/*")
+        XCTAssertTrue(r.asked); XCTAssertEqual(r.answer, false)
+        // Another scheme, host or a wider path: asked.
+        r = try await ask(["http://a.com/*"], "https://a.com/*")
+        XCTAssertTrue(r.asked); XCTAssertEqual(r.answer, false)
+        r = try await ask(["*://a.com/*"], "https://b.a.com/*")
+        XCTAssertTrue(r.asked); XCTAssertEqual(r.answer, false)
+        r = try await ask(["*://a.com/x/*"], "https://a.com/*")
+        XCTAssertTrue(r.asked); XCTAssertEqual(r.answer, false)
+        // Every website, holding one: WebKit's own permissionStatus calls
+        // *://*/* "granted implicitly" here (before #2303 too), so the
+        // shim says yes without asking, but grants nothing: still no
+        // other site.
+        r = try await ask(["*://a.com/*"], "*://*/*")
+        XCTAssertFalse(r.elsewhere)
     }
 
     // MARK: in WebKit
@@ -315,5 +477,77 @@ final class ExtensionSitePatternsTests: XCTestCase {
         print("site patterns (#2066): before \(oldCount) patterns, script ran \(oldRuns)x; after \(newCount) patterns, ran \(newRuns)x")
         XCTAssertEqual(newRuns, 1, "one copy, run once")
         XCTAssertGreaterThan(oldRuns, newRuns, "granted the old way it ran \(oldRuns) times")
+    }
+
+    /// On "All sites", `<all_urls>`, `*://*/*`, `*://host/*` and paired
+    /// `http://` + `https://` grants collapse redundant narrower patterns so
+    /// WebKit does not duplicate content scripts per pattern (#2066).
+    func testAllSitesCollapsesWebPatternsUnderAllURLsAndWildcardSchemes() async throws {
+        let shops = (1...30).map { "https://shop\($0).example/*" } + (1...10).map { "http://shop\($0).example/*" }
+        let starShops = (1...30).map { "*://shop\($0).example/*" }
+        let steamPaths = (1...30).map { "https://store.steampowered.com/app\($0)/*" }
+
+        let cases: [(String, [String], [[String]], Int)] = [
+            ("<all_urls> with 40 shop patterns", ["<all_urls>"], [shops], 1),
+            ("*://*/* with 40 shop patterns", ["*://*/*"], [shops], 1),
+            ("http://*/* + https://*/* with 30 *:// shop patterns", ["http://*/*", "https://*/*"], [starShops], 2),
+            ("*://*.steampowered.com/* with 30 https:// store paths", ["*://*.steampowered.com/*"], [steamPaths], 1),
+        ]
+
+        for (label, hosts, content, expectedCount) in cases {
+            let (folder, ext) = try await fixture(hosts: hosts, content: content)
+            defer { try? FileManager.default.removeItem(at: folder) }
+
+            let raw = WKWebExtensionContext(for: ext)
+            for pattern in ext.allRequestedMatchPatterns where !Extensions.withheld(pattern) {
+                raw.setPermissionStatus(.grantedExplicitly, for: pattern)
+            }
+            Extensions.fence(raw)
+
+            let compact = WKWebExtensionContext(for: ext)
+            Extensions.grantSites(compact)
+            Extensions.fence(compact)
+
+            XCTAssertEqual(compact.grantedPermissionMatchPatterns.count, expectedCount,
+                           "\(label): got \(compact.grantedPermissionMatchPatterns.keys.map(\.string).sorted())")
+            for url in Self.urls {
+                XCTAssertEqual(compact.hasAccess(to: url), raw.hasAccess(to: url), "\(label): \(url)")
+            }
+        }
+
+        // Keeping `*://` when both `http://` and `https://` halves are also present must not cycle to empty.
+        let triple = ["*://example.com/*", "http://example.com/*", "https://example.com/*"]
+            .compactMap { try? WKWebExtension.MatchPattern(string: $0) }
+        XCTAssertEqual(Extensions.fewest(triple).map(\.string), ["*://example.com/*"])
+    }
+
+    /// Mixed `*://` host permission with `https://` subpath content scripts on
+    /// "All sites" previously granted every subpath and ran the script once per
+    /// pattern; now it grants one pattern and runs once.
+    func testAllSitesMixedSchemeWildcardRunsScriptOnce() async throws {
+        _ = NSApplication.shared
+        let paths = (1...15).map { ["https://store.steampowered.com/p\($0)/*"] }
+            + [["https://store.steampowered.com/*"]]
+        let (folder, ext) = try await fixture(hosts: ["*://*.steampowered.com/*"], content: paths)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let controller = WKWebExtensionController(configuration: .nonPersistent())
+        let context = WKWebExtensionContext(for: ext)
+        context.uniqueIdentifier = "allsites-mixed-\(UUID().uuidString.prefix(8))"
+        Extensions.grantSites(context)
+        Extensions.fence(context)
+        context.hasAccessToPrivateData = true
+        try controller.load(context)
+        defer { try? controller.unload(context) }
+
+        XCTAssertEqual(context.grantedPermissionMatchPatterns.keys.map(\.string), ["*://*.steampowered.com/*"])
+
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.webExtensionController = controller
+        let web = WKWebView(frame: .zero, configuration: config)
+        try await load(web, URL(string: "https://store.steampowered.com/app/10/")!)
+        let runs = try await web.evaluateJavaScript("document.documentElement.dataset.injected || '0'") as? String ?? "0"
+        XCTAssertEqual(runs, "1")
     }
 }
