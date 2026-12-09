@@ -505,7 +505,7 @@ extension Browser {
         if activeID == tab.id { activeID = nil }
         swap(tab, for: live)
         takeQuestions(held, for: live.id)
-        if let peek { takePeek(peek.page, held: peek.held, over: live) }
+        if let peek { takePeek(peek, over: live) }
         return live
     }
 
