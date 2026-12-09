@@ -128,7 +128,15 @@ final class ExtensionSitePatternsTests: XCTestCase {
         XCTAssertFalse(Extensions.covers(try pattern("https://example.com/*"), try pattern("https://*.example.com/news/*")),
                        "WebKit's own matches says yes, but it reaches news.example.com")
         XCTAssertFalse(Extensions.covers(try pattern("https://*.example.com/*"), try pattern("https://notexample.com/*")))
-        XCTAssertFalse(Extensions.covers(try pattern("*://*.example.com/*"), try pattern("https://example.com/*")), "schemes as written")
+        XCTAssertTrue(Extensions.covers(try pattern("*://*.example.com/*"), try pattern("https://example.com/*")))
+        XCTAssertTrue(Extensions.covers(try pattern("*://*.example.com/*"), try pattern("http://news.example.com/a/*")))
+        XCTAssertTrue(Extensions.covers(try pattern("<all_urls>"), try pattern("https://example.com/a/*")))
+        XCTAssertTrue(Extensions.covers(try pattern("<all_urls>"), try pattern("*://*/*")))
+        XCTAssertFalse(Extensions.covers(try pattern("<all_urls>"), try pattern("file:///*")))
+        XCTAssertFalse(Extensions.covers(try pattern("<all_urls>"), try pattern("ftp://example.com/*")))
+        XCTAssertFalse(Extensions.covers(try pattern("*://*/*"), try pattern("file:///*")))
+        XCTAssertFalse(Extensions.covers(try pattern("*://*/*"), try pattern("ftp://example.com/*")))
+        XCTAssertFalse(Extensions.covers(try pattern("*://*/*"), try pattern("<all_urls>")))
         XCTAssertFalse(Extensions.covers(try pattern("https://example.com/a/*"), try pattern("https://example.com/*")))
         XCTAssertFalse(Extensions.covers(try pattern("https://*/*"), try pattern("<all_urls>")))
     }
@@ -315,5 +323,77 @@ final class ExtensionSitePatternsTests: XCTestCase {
         print("site patterns (#2066): before \(oldCount) patterns, script ran \(oldRuns)x; after \(newCount) patterns, ran \(newRuns)x")
         XCTAssertEqual(newRuns, 1, "one copy, run once")
         XCTAssertGreaterThan(oldRuns, newRuns, "granted the old way it ran \(oldRuns) times")
+    }
+
+    /// On "All sites", `<all_urls>`, `*://*/*`, `*://host/*` and paired
+    /// `http://` + `https://` grants collapse redundant narrower patterns so
+    /// WebKit does not duplicate content scripts per pattern (#2066).
+    func testAllSitesCollapsesWebPatternsUnderAllURLsAndWildcardSchemes() async throws {
+        let shops = (1...30).map { "https://shop\($0).example/*" } + (1...10).map { "http://shop\($0).example/*" }
+        let starShops = (1...30).map { "*://shop\($0).example/*" }
+        let steamPaths = (1...30).map { "https://store.steampowered.com/app\($0)/*" }
+
+        let cases: [(String, [String], [[String]], Int)] = [
+            ("<all_urls> with 40 shop patterns", ["<all_urls>"], [shops], 1),
+            ("*://*/* with 40 shop patterns", ["*://*/*"], [shops], 1),
+            ("http://*/* + https://*/* with 30 *:// shop patterns", ["http://*/*", "https://*/*"], [starShops], 2),
+            ("*://*.steampowered.com/* with 30 https:// store paths", ["*://*.steampowered.com/*"], [steamPaths], 1),
+        ]
+
+        for (label, hosts, content, expectedCount) in cases {
+            let (folder, ext) = try await fixture(hosts: hosts, content: content)
+            defer { try? FileManager.default.removeItem(at: folder) }
+
+            let raw = WKWebExtensionContext(for: ext)
+            for pattern in ext.allRequestedMatchPatterns where !Extensions.withheld(pattern) {
+                raw.setPermissionStatus(.grantedExplicitly, for: pattern)
+            }
+            Extensions.fence(raw)
+
+            let compact = WKWebExtensionContext(for: ext)
+            Extensions.grantSites(compact)
+            Extensions.fence(compact)
+
+            XCTAssertEqual(compact.grantedPermissionMatchPatterns.count, expectedCount,
+                           "\(label): got \(compact.grantedPermissionMatchPatterns.keys.map(\.string).sorted())")
+            for url in Self.urls {
+                XCTAssertEqual(compact.hasAccess(to: url), raw.hasAccess(to: url), "\(label): \(url)")
+            }
+        }
+
+        // Keeping `*://` when both `http://` and `https://` halves are also present must not cycle to empty.
+        let triple = ["*://example.com/*", "http://example.com/*", "https://example.com/*"]
+            .compactMap { try? WKWebExtension.MatchPattern(string: $0) }
+        XCTAssertEqual(Extensions.fewest(triple).map(\.string), ["*://example.com/*"])
+    }
+
+    /// Mixed `*://` host permission with `https://` subpath content scripts on
+    /// "All sites" previously granted every subpath and ran the script once per
+    /// pattern; now it grants one pattern and runs once.
+    func testAllSitesMixedSchemeWildcardRunsScriptOnce() async throws {
+        _ = NSApplication.shared
+        let paths = (1...15).map { ["https://store.steampowered.com/p\($0)/*"] }
+            + [["https://store.steampowered.com/*"]]
+        let (folder, ext) = try await fixture(hosts: ["*://*.steampowered.com/*"], content: paths)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let controller = WKWebExtensionController(configuration: .nonPersistent())
+        let context = WKWebExtensionContext(for: ext)
+        context.uniqueIdentifier = "allsites-mixed-\(UUID().uuidString.prefix(8))"
+        Extensions.grantSites(context)
+        Extensions.fence(context)
+        context.hasAccessToPrivateData = true
+        try controller.load(context)
+        defer { try? controller.unload(context) }
+
+        XCTAssertEqual(context.grantedPermissionMatchPatterns.keys.map(\.string), ["*://*.steampowered.com/*"])
+
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.webExtensionController = controller
+        let web = WKWebView(frame: .zero, configuration: config)
+        try await load(web, URL(string: "https://store.steampowered.com/app/10/")!)
+        let runs = try await web.evaluateJavaScript("document.documentElement.dataset.injected || '0'") as? String ?? "0"
+        XCTAssertEqual(runs, "1")
     }
 }
