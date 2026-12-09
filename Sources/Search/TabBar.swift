@@ -906,6 +906,9 @@ struct Helm: View {
                         if !nav.loading && tab.isWeb {
                             Button("Reload Page From Origin") { front(); browser.reload(fromOrigin: true) }
                                 .shortcut("view.reloadOrigin")
+                            Button(SiteDataReload.title) { browser.clearSiteAndReload() }
+                                .shortcut(SiteDataReload.command)
+                                .disabled(!browser.canClearSiteAndReload)
                         }
                     }
                 }

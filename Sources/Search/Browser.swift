@@ -10828,6 +10828,14 @@ final class Browser: NSObject, ObservableObject {
     func reload(fromOrigin: Bool = false) {
         for tab in reloadTargets(fromOrigin: fromOrigin) { tab.reload(fromOrigin: fromOrigin) }
     }
+
+    private var siteDataReloadTab: Tab? {
+        LittleWindow.owning(NSApp.keyWindow)?.tab ?? (peekInFront ? peekTab : active)
+    }
+
+    var canClearSiteAndReload: Bool { SiteDataReload.site(at: siteDataReloadTab?.siteDataReloadAddress) != nil }
+    func clearSiteAndReload() { siteDataReloadTab?.clearSiteAndReload() }
+
     func back() { active?.back() }
     func forward() { active?.forward() }
 

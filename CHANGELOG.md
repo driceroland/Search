@@ -17,6 +17,7 @@ in [ROADMAP.md](ROADMAP.md).
 - The empty floating ⌘T menu starts with **↩ Open Blank Tab** selected. Press Return or click it to open a blank tab, or start typing to see your usual suggestions. `python3 Tests/newtab_recent.py` ([#2287](https://github.com/driceroland/Search/issues/2287)) Thanks [@Shreyasdbz](https://github.com/Shreyasdbz) ([#2288](https://github.com/driceroland/Search/pull/2288))
 - ⌘Return in ⌘T's floating field opens exactly what is in the field in a new tab: an address as typed (or finished with Tab), anything else searched for, never the open tab or suggestion row on top. Return is unchanged. `swift test --filter AddressLineLaunchTests` ([#2308](https://github.com/driceroland/Search/issues/2308))
 - Settings › Spaces & Pins › Advanced › More for spaces › A + after the last space: on as before; turned off, the row of space buttons holds only the spaces, New Space… staying in the space's menu. `swift test --filter 'SpaceButtonsDragTests|SettingsIndexTests'` ([#2318](https://github.com/driceroland/Search/issues/2318), [#2319](https://github.com/driceroland/Search/issues/2319))
+- View › Clear Site Data and Reload… asks before clearing the current site's cookies, storage and cache. To give it a shortcut, go to Settings › Keyboard & Mouse › Shortcuts. `swift test --filter 'SiteDataReloadTests|SettingsIndexTests'` ([#2269](https://github.com/driceroland/Search/issues/2269)) Thanks [@Shreyasdbz](https://github.com/Shreyasdbz) ([#2270](https://github.com/driceroland/Search/pull/2270))
 
 ### Fixed
 
