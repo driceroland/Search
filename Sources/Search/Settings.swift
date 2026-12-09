@@ -949,6 +949,7 @@ struct SettingsPanel: View {
                 if alert.runModal() == .alertFirstButtonReturn { icloud.erase() }
             }
         case "quit.confirm": Switch(on: $prefs.confirmsQuit)
+        case "markdown.local": Switch(on: $prefs.localMarkdown)
         case "downloads.folder":
             // With several profiles, each has its own line under the row.
             if !profiles.several {
@@ -1004,7 +1005,10 @@ struct SettingsPanel: View {
         case "window.menuBarOver": Switch(on: $prefs.menuBarOverPage)
         case "window.squareFolded": Switch(on: $prefs.squareFolded)
         case "address.shown": Switch(on: $prefs.addressLine)
+        case "address.siteOnly": Switch(on: $prefs.siteOnlyAddress)
+        case "address.paneToolbars": Switch(on: $prefs.paneToolbars)
         case "address.floatingOnCommand": Switch(on: $prefs.floatingAddressOnCommand)
+        case "address.floatingOnClick": Switch(on: $prefs.floatingAddressOnClick)
         case "fold.loadingLine": Switch(on: $prefs.showsLoadingLine)
         case "scrollbars.fade": Switch(on: $prefs.scrollbarsFade)
         case "address.width": Segmented(options: AddressWidth.allCases.map { ($0, $0.title) }, selection: $prefs.addressWidth)
@@ -1073,6 +1077,7 @@ struct SettingsPanel: View {
             ))
         case "motion.instant": Switch(on: $prefs.instantMotion)
         case "motion.downloads": Switch(on: $prefs.animatesDownloads)
+        case "motion.snappySpaces": Switch(on: $prefs.snappySpaces)
         case "note.split": Always()
         default: EmptyView()
         }
@@ -1126,6 +1131,7 @@ struct SettingsPanel: View {
         case "tabs.sleep.selfSaving": Switch(on: $prefs.sleepsSelfSaving)
         case "pins.colours": Switch(on: $prefs.pinColours)
         case "tabs.memory": Switch(on: $prefs.showsTabMemory)
+        case "tabs.pullRequestStatus": Switch(on: $prefs.showsPullRequestStatus)
         case "tabs.close.after":
             Picker("", selection: $prefs.tabLife) {
                 ForEach(TabLife.allCases) { life in
@@ -1248,6 +1254,7 @@ struct SettingsPanel: View {
         case "spaces.buttons": Switch(on: $prefs.spaceButtons)
         case "spaces.dots": Switch(on: $prefs.spaceDots)
         case "spaces.heading": Switch(on: $prefs.spaceHeading)
+        case "spaces.wrap": Switch(on: $prefs.wrapSpaces)
         case "spaces.spread": Switch(on: $prefs.spreadDoor)
         case "spaces.spreadPages": Switch(on: $prefs.spreadPages)
         case "links.ask": Switch(on: $prefs.asksSpaceForLinks)
@@ -1325,7 +1332,11 @@ struct SettingsPanel: View {
             }
         case "notifications.ask": Switch(on: $prefs.siteNotifications)
         case "privacy.forget": Pill("Forget choices") { browser.forgetCaptureChoices() }
-        case "clear.history": Pill("Clear…") { browser.clearBrowsingData() }
+        case "clear.history":
+            HStack(spacing: 8) {
+                Pill("Export…") { browser.exportHistory() }
+                Pill("Clear…") { browser.clearBrowsingData() }
+            }
         case "clear.cookies": Pill("Sign out of everything") { browser.clearSites() }
         case "clear.cache": Pill("Clear") { browser.clearCache() }
         default: EmptyView()

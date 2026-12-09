@@ -50,6 +50,14 @@ final class FloatingAddressCommandTests: XCTestCase {
             XCTAssertTrue(browser.editingInline)
             XCTAssertEqual(browser.typed, url.absoluteString)
             browser.dismiss()
+
+            // With A click on the address bar opens the floating
+            // field: over the page, the whole address in it, as Arc's.
+            browser.edit(inAddressLine: false, floating: true)
+            XCTAssertTrue(browser.editing)
+            XCTAssertFalse(browser.editingInline)
+            XCTAssertEqual(browser.typed, url.absoluteString)
+            browser.dismiss()
         }
     }
 

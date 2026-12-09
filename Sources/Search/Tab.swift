@@ -433,7 +433,39 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     @Published private(set) var title = "" {
         didSet { if title != oldValue { TidyTitles.saw(self) } }
     }
-    @Published private(set) var address: URL?
+    @Published private(set) var address: URL? {
+        didSet { if address != oldValue { clearPullRequestStatus() } }
+    }
+    @Published private(set) var pullRequestStatus: PullRequestStatus?
+    private var pullRequestRead: UUID?
+    private var pullRequestPreference: AnyCancellable?
+
+    func clearPullRequestStatus() {
+        if pullRequestRead != nil {
+            pullRequestRead = nil
+            built?.evaluateInSearch("window.__searchCancelPRRead?.()")
+        }
+        if pullRequestStatus != nil { pullRequestStatus = nil }
+    }
+
+    func readPullRequestStatus(enabled: Bool) {
+        guard enabled, failure == nil, let view = built, let url = view.url,
+              address == url, committed == url, let path = PullRequestStatus.path(for: url) else { return }
+        clearPullRequestStatus()
+        let read = UUID()
+        pullRequestRead = read
+        view.callInSearch(PullRequestStatus.inspect, arguments: [
+            "address": url.absoluteString, "path": path,
+        ]) { [weak self, weak view] value in
+            // The URL alone isn't enough: Back, reload or off/on can bring
+            // the very same address back while a result is on its way.
+            guard let self, pullRequestRead == read else { return }
+            pullRequestRead = nil
+            guard let view, built === view, view.url == url, address == url, failure == nil,
+                  let name = value as? String, let state = PullRequestStatus(rawValue: name) else { return }
+            pullRequestStatus = state
+        }
+    }
     /// The address of the page that is actually on screen. `address` moves
     /// to where the tab is going as soon as a load starts, while the page
     /// and its certificate are still the old one's: what is said about the
@@ -478,6 +510,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     func didCommit() {
         documentGeneration &+= 1
+        clearPullRequestStatus()
         if let page = built, page.navigationRevision != 0 { page.navigationMode = nil }
         lastHeard = nil
         built?.draftFrames.removeAll()
@@ -561,6 +594,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 if failedAt != nil { failedAt = nil }
                 // A page came, or the tab went elsewhere: no more tries.
                 if dnsRetryMade { dnsRetry.stop() }
+            } else {
+                clearPullRequestStatus()
             }
         }
     }
@@ -660,6 +695,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// The site's icon, for tabs set to wear one. From the cache the moment
     /// the tab has an address, and from the page a moment after it loads.
     @Published var icon: NSImage?
+    /// The page's own colour: its background, else its theme-color. The
+    /// address row takes it with Show only the site, as Arc's does
+    /// (PageTint, Toolbar.swift).
+    @Published private(set) var pageColor: NSColor?
 
     /// The letter a pinned tab is reduced to, and what a tab shows in place of
     /// an icon it doesn't have yet.
@@ -1269,12 +1308,152 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     private var watch: [NSKeyValueObservation] = []
 
+    /// The page's background, then, once it has drawn, the colour along its
+    /// top edge, which is what the row above meets: a site's header is
+    /// often darker or brighter than the page under it (GitHub's).
+    private func takeColor() {
+        guard let web = built else { return }
+        let color: NSColor? = web.underPageBackgroundColor ?? web.themeColor
+        if pageColor == nil, color != pageColor { pageColor = color }
+        sampleTop()
+    }
+
+    private func sampleTop() {
+        // Only for the row that wears it (Show only the site): a snapshot of
+        // every page as it loads costs, for a colour nobody would see.
+        guard Shared.prefs.siteOnlyAddress, Shared.prefs.toolbar else { return }
+        guard let web = built, web.bounds.width > 8, web.window != nil else { return }
+        let config = WKSnapshotConfiguration()
+        config.rect = CGRect(x: 0, y: web.isFlipped ? 0 : web.bounds.height - 2, width: web.bounds.width, height: 2)
+        config.snapshotWidth = 96
+        config.afterScreenUpdates = false
+        web.takeSnapshot(with: config) { [weak self] image, _ in
+            MainActor.assumeIsolated {
+                guard let self, let image, let color = Tab.commonColor(in: image) else { return }
+                if color != self.pageColor { self.pageColor = color }
+            }
+        }
+    }
+
+    /// The colour most of a strip is, its logos and links aside.
+    nonisolated static func commonColor(in image: NSImage) -> NSColor? {
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let w = cg.width, h = cg.height
+        guard w > 0, h > 0, let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let data = ctx.data else { return nil }
+        let px = data.bindMemory(to: UInt8.self, capacity: w * h * 4)
+        var counts: [UInt32: Int] = [:]
+        for i in 0..<(w * h) where px[i * 4 + 3] > 250 {
+            let key = UInt32(px[i * 4]) << 16 | UInt32(px[i * 4 + 1]) << 8 | UInt32(px[i * 4 + 2])
+            counts[key, default: 0] += 1
+        }
+        guard let (key, n) = counts.max(by: { $0.value < $1.value }), n * 3 >= w * h else { return nil }
+        return NSColor(srgbRed: CGFloat(key >> 16 & 255) / 255, green: CGFloat(key >> 8 & 255) / 255,
+                       blue: CGFloat(key & 255) / 255, alpha: 1)
+    }
+
     /// A tab that has never been anywhere shows the address field instead of a
     /// page. It still owns a web view — built now, warm by the time it's needed.
     var isBlank: Bool { address == nil && page == nil }
     /// A tab with a web page — loaded, on its way or asleep — as opposed to
     /// an empty one or one of Search's own pages.
-    var isWeb: Bool { address != nil }
+    var isWeb: Bool { address != nil && !showsMarkdown }
+
+    @Published private(set) var markdown: MarkdownDocument?
+    private(set) var showsMarkdown = false
+    // Retain native selection and undo when SwiftUI takes the editor off stage.
+    var markdownEditor: MarkdownEditor?
+    // Entries beyond the live WebKit list, when a native document splits it.
+    // Keep URLs rather than the old web view or a local file's read access.
+    private var markdownBack: [URL] = []
+    private var markdownForward: [URL] = []
+
+    private func clearMarkdownHistory() {
+        guard !markdownBack.isEmpty || !markdownForward.isEmpty else { return }
+        markdownBack = []
+        markdownForward = []
+        steps()
+    }
+
+    private func historyEndingHere(back: Bool) -> [URL] {
+        let list = built?.backForwardList
+        let items = back ? (list?.backList ?? []) : Array((list?.forwardList ?? []).reversed())
+        // Between two quick steps the destination may not have committed yet.
+        let urls = items.map(\.url) + [list?.currentItem?.url ?? address].compactMap { $0 }
+        return urls.filter { ["file", "http", "https"].contains($0.scheme?.lowercased() ?? "") }
+    }
+
+    func canOpenMarkdown(_ url: URL) -> Bool {
+        guard url.isFileURL, !agent, let browser = delegate as? Browser,
+              LocalMarkdown.accepts(url, enabled: browser.prefs.localMarkdown) else { return false }
+        return browser.tabs.contains(where: { $0 === self })
+    }
+
+    /// A document owns its surface, never the web view configured for sites.
+    private func openMarkdown(_ url: URL) -> Bool {
+        guard canOpenMarkdown(url) else { return false }
+        if built != nil {
+            var visited = historyEndingHere(back: true)
+            if visited.last == url {
+                // Reloading a raw file with the setting just enabled.
+                visited.removeLast()
+                markdownForward += historyEndingHere(back: false).dropLast()
+            }
+            markdownBack += visited
+        }
+        discard()
+        committed = nil
+        showsMarkdown = true
+        loading = true
+        title = url.lastPathComponent
+        steps()
+        let token = loadGeneration
+        let read = Task.detached(priority: .userInitiated) { Result { try MarkdownDocument.preload(url: url) } }
+        Task { [weak self] in
+            let result = await read.value
+            guard let self, loadGeneration == token, showsMarkdown else { return }
+            loading = false
+            switch result {
+            case .success(let loaded):
+                markdown = MarkdownDocument(loaded: loaded)
+            case .failure(let error):
+                failure = error.localizedDescription
+            }
+            (delegate as? Browser)?.objectWillChange.send()
+        }
+        return true
+    }
+
+    func saveMarkdownCopy(_ document: MarkdownDocument, to destination: URL) throws {
+        try document.saveAs(to: destination)
+        // The panel belongs to the document that opened it.
+        if markdown === document {
+            address = document.url
+            title = document.url.lastPathComponent
+        }
+    }
+
+    func takeMarkdown(_ document: MarkdownDocument, editor: MarkdownEditor?) {
+        showsMarkdown = true
+        markdown = document
+        markdownEditor = editor
+        address = document.url
+        title = document.url.lastPathComponent
+    }
+
+    func leaveMarkdown() -> Bool {
+        guard showsMarkdown else { return true }
+        guard reviewMarkdownChanges() else { return false }
+        markdownEditor = nil
+        markdown = nil
+        showsMarkdown = false
+        loading = false
+        (delegate as? Browser)?.objectWillChange.send()
+        return true
+    }
 
     // MARK: - Search's own pages (see InternalPages.swift)
 
@@ -1295,6 +1474,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// leaves is one Back comes back to — not for another section of the
     /// same page, which only moves the address.
     func show(_ next: InternalPage, stepping: Bool = true) {
+        guard leaveMarkdown() else { return }
+        clearMarkdownHistory()
         if let page, page != next, stepping, page.kind != next.kind {
             trail.append(page)
             ahead = []
@@ -1326,8 +1507,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     /// Back and Forward as this tab has them now.
     private func steps() {
-        let back = page != nil ? !trail.isEmpty : (built?.canGoBack ?? false) || behind != nil || (failedAt != nil && committed != nil)
-        let forward = page != nil ? !ahead.isEmpty : built?.canGoForward ?? false
+        let webBack = built?.canGoBack == true || !markdownBack.isEmpty
+        let back = page != nil ? !trail.isEmpty : webBack || behind != nil || (failedAt != nil && committed != nil)
+        let forward = page != nil ? !ahead.isEmpty : (built?.canGoForward ?? false) || !markdownForward.isEmpty
         if canGoBack != back { canGoBack = back }
         if canGoForward != forward { canGoForward = forward }
     }
@@ -1499,6 +1681,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         PopupGestureRelay.install(on: controller)
         Shield.shared.protect(controller)
         built = web
+        pullRequestPreference = Shared.prefs.$showsPullRequestStatus.dropFirst().sink { [weak self] on in
+            if on {
+                self?.readPullRequestStatus(enabled: true)
+            } else {
+                self?.clearPullRequestStatus()
+            }
+        }
         // Set before loadAndVerify gives this view a page: a tab restored or
         // woken muted must not make its first sound while that page boots.
         if muted { Muter.set(true, on: web) }
@@ -1545,16 +1734,36 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                         self.committed = fresh
                     }
                     if moved { self.adoptIcon() }
+                    if Shared.prefs.showsPullRequestStatus, self.built?.isLoading == false {
+                        self.readPullRequestStatus(enabled: true)
+                    }
                     // A darkened page that moved to another address of its
                     // own is watched again for a while (see Dusk.swift).
                     if self.dusked, !moved { self.built?.evaluateInSearch("window.__officeDusk && window.__officeDusk.again()") }
                 }
             },
-            web.observe(\.isLoading, options: [.new]) { [weak self] _, _ in
-                MainActor.assumeIsolated { self?.loading = self?.built?.isLoading ?? false }
+            web.observe(\.underPageBackgroundColor, options: [.new]) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.takeColor() }
             },
-            web.observe(\.canGoBack, options: [.new]) { [weak self] _, _ in
-                MainActor.assumeIsolated { self?.steps() }
+            web.observe(\.themeColor, options: [.new]) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.takeColor() }
+            },
+            web.observe(\.isLoading, options: [.new]) { [weak self] _, _ in
+                MainActor.assumeIsolated {
+                    self?.loading = self?.built?.isLoading ?? false
+                    // Drawn: the colour along its top (takeColor).
+                    if self?.loading == false {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.takeColor() }
+                    }
+                }
+            },
+            web.observe(\.canGoBack, options: [.new]) { [weak self] web, _ in
+                MainActor.assumeIsolated {
+                    // Returning from Markdown starts this web view at one page.
+                    // Following a different link replaces the old forward path.
+                    if web.canGoBack { self?.markdownForward.removeAll() }
+                    self?.steps()
+                }
             },
             web.observe(\.canGoForward, options: [.new]) { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.steps() }
@@ -1570,7 +1779,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             web.observe(\.fullscreenState, options: [.new]) { [weak self] _, _ in
                 MainActor.assumeIsolated {
                     guard let self, let state = self.built?.fullscreenState else { return }
-                    let on = state == .enteringFullscreen || state == .inFullscreen
+                    // Not at .enteringFullscreen: the chrome going then moved the
+                    // page under WebKit as it measured where to zoom from.
+                    let on = state == .inFullscreen
                     if self.immersed != on { self.immersed = on }
                     // WebKit's full-screen window named, for screen-share pickers.
                     if state == .inFullscreen, let page = self.built { FullScreenTitle.follow(page) }
@@ -2215,6 +2426,16 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
 
     func go(to url: URL) {
+        navigate(to: url, recording: true)
+    }
+
+    private func navigate(to url: URL, recording: Bool) {
+        let previous = showsMarkdown ? address : nil
+        guard leaveMarkdown() else { return }
+        if recording {
+            markdownForward = []
+            if let previous, previous != url { markdownBack.append(previous) }
+        }
         // You going somewhere: a certificate cancelled on the page before
         // may be asked for again (ClientCertificates.swift). Not the page
         // going somewhere by itself, which could ask on and on.
@@ -2264,6 +2485,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         cover = nil
         adoptIcon()
         loadGeneration &+= 1
+        if openMarkdown(url) { return }
         // Not before Shield's list is ready, at launch (see Shield.whenReady).
         let token = loadGeneration
         whenExternalReady(for: url, token: token) { tab in
@@ -2314,6 +2536,14 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Given `state`, a closed tab's keepsake, the view built to wake it
     /// opens with that history, as a tab that slept does.
     func restore(url: URL, title: String, name: String? = nil, state: Any? = nil) {
+        // Mirroring another window can restore a tab whose WebKit view is
+        // nil. A native draft is still a live document.
+        guard markdown?.isDirty != true else { return }
+        clearMarkdownHistory()
+        if showsMarkdown {
+            _ = leaveMarkdown()
+            loadGeneration &+= 1
+        }
         if let own = InternalPage(url: url) {
             self.name = name
             show(own)
@@ -2359,6 +2589,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// `home` is a website (see there).
     func rest(at home: URL? = nil, websiteConfiguration: WKWebViewConfiguration? = nil) {
         guard let url = home ?? address else { return }
+        guard leaveMarkdown() else { return }
+        clearMarkdownHistory()
         // The title was the page it is leaving; the host stands in until the
         // pinned page is woken and names itself.
         if let home, address != home {
@@ -2389,6 +2621,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Back still going back. What was typed and not sent is the one thing
     /// that can't come back, which is why the browser asks `unsaved` first.
     func sleep(picture: Data?, showingConfirmation: Bool = false) {
+        guard markdown == nil else { return }
         guard let url = address, let built else { return }
         memory = built.interactionState
         // A private tab's stays in memory: nothing of one is written down.
@@ -2410,9 +2643,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     /// A page moved to another space must use that space's cookies. WebKit
     /// binds the store when the view is made, so keep its restorable state
-    /// and build the view again with the destination's store.
-    func rehome(in space: UUID) {
-        guard !shy, !bench, store !== Spaces.store(for: space) else { return }
+    /// and build the view again with the destination's store. `includingBench`:
+    /// a page a test or agent opened follows too, for a space's sign-ins
+    /// changing; every other move leaves it where it is.
+    func rehome(in space: UUID, includingBench: Bool = false) {
+        guard !shy, includingBench || !bench, store !== Spaces.store(for: space) else { return }
         // Pictures of the page under the sign-ins it leaves, and a word that
         // its page is in another window (Twins.takeLivePage): neither is so
         // here, whether it had a view or was asleep.
@@ -2437,7 +2672,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
 
     /// A document without hand-edited fields (including a PDF or image) has nothing to ask.
-    func unsaved(_ done: @escaping (Bool) -> Void) { PageDrafts.unsaved(in: built, done) }
+    func unsaved(_ done: @escaping (Bool) -> Void) {
+        if let markdown { done(markdown.isDirty) } else { PageDrafts.unsaved(in: built, done) }
+    }
 
     /// The page as it looks right now, compressed. Drawn by the page's own
     /// process, so a view that is off screen — every tab but the one you are
@@ -2677,6 +2914,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Asked anything at all, the page answers with one particular error, and
     /// the answer to that is to load it again.
     func revive() {
+        guard !showsMarkdown else { return }
         guard waitingForExternal != loadGeneration else { return }
         if stale {
             stale = false
@@ -2741,6 +2979,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     @discardableResult
     func wake() -> Bool {
         guard let url = pending else { return false }
+        if markdown != nil {
+            pending = nil
+            return true
+        }
         useExtensionConfiguration(for: url)
         pending = nil
         away = false
@@ -2757,6 +2999,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             uncover(after: 4)
         }
         picture = nil
+        if openMarkdown(url) { return true }
         loadAndVerify(url, state: state, waking: true)
         return true
     }
@@ -2788,6 +3031,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// True when the web view holds nothing — never loaded, or emptied —
     /// while the tab still names a page. The white page, in other words.
     var hollow: Bool {
+        if showsMarkdown { return false }
         guard let built else { return address != nil }
         guard let there = built.url else { return address != nil }
         return there.absoluteString == "about:blank" && pending == nil && address != nil
@@ -2796,6 +3040,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// A view that has lost its document is given the address back instead:
     /// there is nothing else for it to reload.
     func reload(fromOrigin: Bool = false) {
+        if let address, showsMarkdown || canOpenMarkdown(address) {
+            navigate(to: address, recording: false)
+            return
+        }
         // Developer Mode's cache turned off for the site (DevMode.swift).
         let fromOrigin = fromOrigin || DevMode.shared.skipsCache(pageAddress)
         (delegate as? Browser)?.certificateDeclined.remove(id)
@@ -2837,7 +3085,31 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
     func stop() {
         loadGeneration &+= 1
+        if showsMarkdown {
+            if loading { loading = false; failure = "Opening the document was cancelled." }
+            return
+        }
         web.stopLoading()
+    }
+
+    /// WebKit has no entry on this side. Reopen the page across a native
+    /// boundary, keeping the other direction available only after a confirmed move.
+    private func stepMarkdownHistory(back: Bool) -> Bool {
+        guard let next = back ? markdownBack.last : markdownForward.last else { return false }
+        let visited = historyEndingHere(back: !back)
+        guard leaveMarkdown() else { return true }
+        if back {
+            markdownBack.removeLast()
+            markdownForward += visited
+        } else {
+            markdownForward.removeLast()
+            markdownBack += visited
+        }
+        discard()
+        committed = nil
+        navigate(to: next, recording: false)
+        steps()
+        return true
     }
     /// Straight through, every time. A page that has to be fetched again is
     /// fetched again — nothing is kept behind to make that look otherwise.
@@ -2858,15 +3130,19 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             address = there
             return
         }
+        if built?.canGoBack != true, stepMarkdownHistory(back: true) { return }
         // At the first web page after one of Search's own: back to it.
         if let behind, built?.canGoBack != true {
             show(behind, stepping: false)
             return
         }
+        guard !showsMarkdown else { return }
         loadGeneration &+= 1
         web.goBack()
     }
     func forward() {
+        if built?.canGoForward != true, stepMarkdownHistory(back: false) { return }
+        guard !showsMarkdown else { return }
         if let page {
             guard let next = ahead.popLast() else { return }
             trail.append(page)
@@ -2892,7 +3168,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     func stepURL(back: Bool) -> URL? {
         guard page == nil else { return nil }
         if back, failedAt != nil, failure != nil, let committed { return committed }
-        return back ? built?.backForwardList.backItem?.url : built?.backForwardList.forwardItem?.url
+        return back ? built?.backForwardList.backItem?.url ?? markdownBack.last
+                    : built?.backForwardList.forwardItem?.url ?? markdownForward.last
     }
     /// Straight to a page several steps away, as one step.
     func go(to item: WKBackForwardListItem) {
@@ -2904,6 +3181,18 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Called when the tab is thrown away. Without it the view keeps running
     /// whatever the page left behind — timers, video, sockets.
     func close() {
+        // Background operations (removing a space, retiring a window) can
+        // reach teardown without going through Close Tab or windowShouldClose.
+        // Move the actual draft, even if its file no longer exists.
+        if let markdown, markdown.isDirty, let owner = delegate as? Browser {
+            let editor = markdownEditor, wasPrivate = shy
+            DispatchQueue.main.async {
+                let browser = owner.retired ? Browsers.regularWindow(profile: owner.profileID, foreground: true) : owner
+                browser.keepMarkdown(markdown, editor: editor, shy: wasPrivate)
+            }
+        }
+        if showsMarkdown { showsMarkdown = false; markdown = nil; markdownEditor = nil }
+        clearMarkdownHistory()
         TidyTitles.closed(self)
         onZoom = nil
         onLink = nil
@@ -3134,6 +3423,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// `closing`: the tab is closed or put down for good, nothing of its
     /// page wanted any more, and the page is closed at once (see the end).
     private func discard(closing: Bool = false) {
+        clearPullRequestStatus()
+        pullRequestPreference = nil
         loadGeneration &+= 1
         seekingTwin = false
         sent = nil

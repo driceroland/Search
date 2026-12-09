@@ -247,6 +247,7 @@ struct Command: Identifiable {
         Command("file.import", "Bring Things Over…", .file, nil) { $0.bringingIn = "" },
         Command("file.exportSpaces", "Export Spaces…", .file, nil) { $0.exportSpaces() },
         Command("file.exportBookmarks", "Export Bookmarks…", .file, nil) { $0.exportBookmarks() },
+        Command("file.exportHistory", "Export History…", .file, nil) { $0.exportHistory() },
         Command("file.share", "Share…", .file, nil) { $0.share() },
         Command("file.savePage", "Save Page As…", .file, nil) { $0.savePage() },
         Command("file.exportPDF", "Export as PDF…", .file, nil) { $0.exportPDF() },
@@ -266,6 +267,8 @@ struct Command: Identifiable {
 
         Command("view.sidebar", "Show Tabs in Sidebar", .view, KeyCombo("s", shift: true)) { $0.toggleSidebar() },
         Command("view.fold", "Hide Sidebar or Tab Bar", .view, KeyCombo("s")) { $0.toggleFold() },
+        // As Arc's View › Show Toolbar: the address row above the page, on or off.
+        Command("view.toolbar", "Show Toolbar", .view, nil) { $0.prefs.toggleToolbar() },
         Command(Command.floatingSidebar, "Toggle Floating Sidebar", .view, nil) { $0.toggleFloatingSidebar() },
         // Every tab group of the space at once, as Arc's folders (⌥⌘[ and ⌥⌘],
         // beside ⌘[ and ⌘], which go back and forward).

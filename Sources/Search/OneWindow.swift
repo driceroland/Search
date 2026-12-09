@@ -428,7 +428,7 @@ extension Browser {
     /// its own, or past the last the card for a new one — unless another
     /// profile's spaces come next.
     func drawsPage(after at: Int) -> Bool {
-        at < spaces.count && (at + 1 < spaces.count || makingSpace || profileBeyond(1) == nil)
+        at < spaces.count && (at + 1 < spaces.count || makingSpace || (profileBeyond(1) == nil && !spacesWrap))
     }
 }
 

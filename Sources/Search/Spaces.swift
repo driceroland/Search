@@ -28,8 +28,8 @@ struct Space: Codable, Identifiable, Equatable {
     var icon: String?
     /// Signed in wherever the first space is — the same cookies and
     /// sign-ins, only the tabs its own — rather than a store of its own.
-    /// Chosen when it is made; nil, for a space from before the choice, is
-    /// a store of its own.
+    /// Chosen when it is made, and changed from its menu; nil, for a space
+    /// from before the choice, is a store of its own.
     var sharesSignIns: Bool?
     /// Where this space's downloads go; nil for the folder in Settings.
     var downloads: String?
@@ -236,12 +236,33 @@ enum Spaces {
     /// space made signed in with the others; a store of its own otherwise.
     @MainActor static func store(for id: UUID) -> WKWebsiteDataStore {
         guard ownsStore(id) else { return Profiles.store(profile(of: id)) }
+        return storeOfItsOwn(id)
+    }
+
+    /// The store a signed-out space keeps, made once: the same one comes
+    /// back if the space is signed out again after being signed in.
+    @MainActor static func storeOfItsOwn(_ id: UUID) -> WKWebsiteDataStore {
         if let made = stores[id] { return made }
         let made = WKWebsiteDataStore(forIdentifier: id)
         if Store.keepsSignIns { Store.followSignIns(made) } else { Store.followCookies(made) }
         BrowserProxy.shared.attach(made)
         stores[id] = made
         return made
+    }
+
+    /// A space signed back in with the others: what it kept alone is gone,
+    /// its cookies, sign-ins, storage and caches emptied, and the store kept
+    /// for a later sign-out rather than removed — WebKit won't remove one
+    /// this run may still hold. Downloads that used it go, as Delete's do.
+    @MainActor static func wipeStoreOfItsOwn(_ id: UUID) {
+        let store = storeOfItsOwn(id)
+        SessionCookies.forget(identifier: id)
+        Browsers.all.first?.forgetDownloads(of: store)
+        let everything = WKWebsiteDataStore.allWebsiteDataTypes()
+        store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
+        }
     }
 
     /// Whether a space is signed out of the others, with a store of its own:
@@ -332,7 +353,18 @@ enum Spaces {
         stores[id] = nil
         eraseStore(store, id: id)
         // Its history goes with its cookies, opened this run or not.
-        if let history = histories.removeValue(forKey: id) { history.retire() } else { Disk.remove(Store.file(historyFile(id))) }
+        forgetHistoryOfItsOwn(id)
+    }
+
+    /// A space signed back in with the others, or deleted: the history it
+    /// kept alone is emptied and its file removed, so what was visited
+    /// signed out never comes up again.
+    @MainActor static func forgetHistoryOfItsOwn(_ id: UUID) {
+        if let history = histories.removeValue(forKey: id) {
+            history.retire()
+        } else {
+            Disk.remove(Store.file(historyFile(id)))
+        }
     }
 
     /// A store made by identifier, emptied now and removed once WebKit lets
@@ -717,13 +749,18 @@ extension Browser {
     /// Next Space and Previous Space (Settings › Shortcuts): the space
     /// after or before the one on screen, in the menu's order, every
     /// profile's with profiles in one window. Stops at the ends, as the
-    /// swipe does (idea 761).
+    /// swipe does (idea 761), or past the last the first when Wrap spaces
+    /// at the ends is on (spacesWrap).
     func stepSpace(_ step: Int) {
         guard showsSpaces else { return }
         let list = everySpace
         let shown = spaceComing ?? spaceID
         guard let here = list.firstIndex(where: { $0.id == shown }) else { return }
-        switchSpace(index: here + step)
+        if spacesWrap, list.count > 1 {
+            goToSpace(list[(here + step % list.count + list.count) % list.count].id, step: step)
+        } else {
+            switchSpace(index: here + step)
+        }
     }
 
     /// ⌃1–⌃9 and the space's menu: the space's page in front at once, its
@@ -735,7 +772,9 @@ extension Browser {
     /// profile's space, with profiles in one window: its window in this
     /// one's place at once, and its rows gliding in as a swipe's do
     /// (SpaceSwipe.arrive).
-    func goToSpace(_ id: UUID) {
+    /// `step`: the way it comes in, when not the way the spaces' order says
+    /// (Next Space from the last to the first).
+    func goToSpace(_ id: UUID, step forced: Int? = nil) {
         // A switch to another profile one turn away (ColumnCarry): nothing
         // else this turn, this profile's spaces included.
         guard ColumnCarry.pending == nil else { return }
@@ -749,7 +788,7 @@ extension Browser {
             SpaceSwipe.shared.land(self)
             let list = glides ? everySpace : []
             let from = list.firstIndex { $0.id == shown }, target = list.firstIndex { $0.id == id }
-            let step = from.flatMap { from in target.map { $0 > from ? 1 : -1 } }
+            let step = forced ?? from.flatMap { from in target.map { $0 > from ? 1 : -1 } }
             // Another profile's, in full screen: this column slides out on
             // Core Animation, and the switch comes a turn later, under it.
             // Only where switchSpace joins it: never rows parked for no switch.
@@ -763,7 +802,7 @@ extension Browser {
         }
         // Its colour from the click, while its rows are still on their way.
         withAnimation(Motion.quick) { spaceHeading = id }
-        SpaceSwipe.shared.bring(self, id, step: to > here ? 1 : -1)
+        SpaceSwipe.shared.bring(self, id, step: forced ?? (to > here ? 1 : -1))
     }
 
     private typealias SharedPinSources = [UUID: (space: UUID, tab: Tab)]
@@ -966,10 +1005,49 @@ extension Browser {
     /// further along (⌃1–⌃9), drawn where comingSlot says, and the one that
     /// lies there out of the way.
     func mapSlot(_ index: Int, from at: Int) -> Int {
+        let gap = mapGap(index, from: at)
         guard let coming = spaceComing, let from = spaces.firstIndex(where: { $0.id == coming }),
-              comingSlot != from - at else { return index - at }
+              !naturalSlot(comingSlot, of: from, from: at) else { return gap }
         if index == from { return comingSlot }
-        return index - at == comingSlot ? 1000 : index - at
+        return gap == comingSlot ? 1000 : gap
+    }
+
+    /// The spaces go round: past the last the first, before the first the
+    /// last — only with Wrap spaces at the ends on. Not past another
+    /// profile's spaces, with profiles in one window, nor while the card
+    /// for a new space is up or on its way.
+    var spacesWrap: Bool {
+        prefs.wrapSpaces && spaces.count > 1 && !makingSpace && !cardComing
+            && profileBeyond(-1) == nil && profileBeyond(1) == nil
+    }
+
+    /// Pages from `at` to space `index` in the map: in the spaces' order,
+    /// or going round the short way while they wrap.
+    func mapGap(_ index: Int, from at: Int) -> Int {
+        Self.ringGap(index - at, count: spaces.count, wraps: spacesWrap)
+    }
+
+    /// `gap` pages along `count` spaces, the short way round when they
+    /// wrap: between -count/2 and count/2, the far side of an even count
+    /// counted forward (with two spaces, the other is the next one).
+    nonisolated static func ringGap(_ gap: Int, count: Int, wraps: Bool) -> Int {
+        guard wraps, count > 1 else { return gap }
+        let ahead = (gap % count + count) % count
+        return ahead > count / 2 ? ahead - count : ahead
+    }
+
+    /// Space `index` drawn `slot` pages from `at` is where the map puts it
+    /// anyway: with two spaces going round, the other is on both sides
+    /// (SideBar.others draws it twice).
+    func naturalSlot(_ slot: Int, of index: Int, from at: Int) -> Bool {
+        let gap = mapGap(index, from: at)
+        return slot == gap || (spaces.count == 2 && spacesWrap && slot == -gap)
+    }
+
+    /// The space a step from `at`, going round while the spaces wrap.
+    func spaceIndex(_ at: Int, step: Int) -> Int {
+        guard spacesWrap else { return at + step }
+        return ((at + step) % spaces.count + spaces.count) % spaces.count
     }
 
     /// The icon a new space gets unless told: the first no space wears yet.
@@ -1083,6 +1161,72 @@ extension Browser {
         guard let at = spaces.firstIndex(where: { $0.id == id }) else { return }
         spaces[at].downloads = folder?.path
         Spaces.write(spaces, profile: profileID)
+    }
+
+    /// The space's sign-ins, changed from its menu. A store is bound to a
+    /// page when its view is made, so every tab the space has open, in this
+    /// window, another one or a small window, is made again with the other
+    /// store and opens the same page there. The first space keeps the store
+    /// Search had before spaces: it is never changed.
+    func setSpaceSignIns(_ id: UUID, to shared: Bool) {
+        guard id != Space.firstID,
+              let at = spaces.firstIndex(where: { $0.id == id }),
+              Spaces.ownsStore(id) != !shared
+        else { return }
+        spaces[at].sharesSignIns = shared
+        Spaces.write(spaces, profile: profileID)
+        for window in Browsers.all where window.profileID == profileID {
+            if window.spaceID == id {
+                // The tabs on screen come back at once; the others wait,
+                // as a sleeping tab does, with the page to open kept.
+                if window.peekTab != nil { window.closePeek() }
+                if let floating = window.floating, window.tabs.contains(where: { $0.id == floating }) { window.land() }
+                let visible = window.visibleTabIDs
+                for tab in window.tabs where tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil {
+                    tab.rehome(in: id, includingBench: true)
+                    if visible.contains(tab.id), !tab.wake() { tab.revive() }
+                }
+                if window.activeSplit == nil, let active = window.active, let nsWindow = window.window {
+                    PaneStage.stages.object(forKey: nsWindow)?.show(now: active)
+                }
+                window.reloadSitePanel()
+            }
+            if let row = window.parked[id] {
+                for tab in row.tabs where tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil {
+                    tab.rehome(in: id, includingBench: true)
+                }
+            }
+        }
+        LittleWindow.rehome(in: id)
+        guard shared else { return }
+        // Signed in where the others are, nothing of its own is left behind:
+        // its cookies and sign-ins go, and the history it kept alone.
+        Spaces.wipeStoreOfItsOwn(id)
+        Spaces.forgetHistoryOfItsOwn(id)
+    }
+
+    /// Sign-ins chosen from the space's menu, after saying what follows:
+    /// its tabs reopen, and what it kept alone goes when it joins the
+    /// others. The first space stays signed in, with the store Search had
+    /// before spaces.
+    func askSpaceSignIns(_ id: UUID, to shared: Bool) {
+        guard let space = spaces.first(where: { $0.id == id }) else { return }
+        if id == Space.firstID, !shared {
+            Ask.tell("“\(space.name)” Stays Signed In",
+                     detail: "It is the first space, where Search keeps the sign-ins it had before spaces. Make a space of its own to start signed out, with its own cookies.")
+            return
+        }
+        guard Spaces.ownsStore(id) != !shared else { return }
+        Ask.sure(
+            shared ? "Sign “\(space.name)” In?" : "Sign “\(space.name)” Out?",
+            detail: shared
+                ? "Its tabs reopen signed in where your other spaces are. The cookies, sign-ins and history it kept alone are erased from this Mac, and pages with text typed and not sent may lose it."
+                : "Its tabs reopen signed out, with no cookies or sign-ins of their own and a history of its own. Your other spaces keep their sign-ins, and pages with text typed and not sent may lose it.",
+            confirm: shared ? "Sign In" : "Sign Out",
+            returnCancels: shared
+        ) {
+            self.setSpaceSignIns(id, to: shared)
+        }
     }
 
     /// The profile's first space: the one a window shows with spaces off.
@@ -1326,11 +1470,16 @@ struct SpaceButtons: View {
     /// that: the column's foot, narrowed (idea 1010).
     var squeezes = false
 
-    /// How many buttons are drawn, for the foot to make room for them.
-    /// One space still has its button: it is the way to the menu, and to
-    /// New Space…, now that the dot is gone.
+    /// How many buttons are drawn, for the foot to make room for them:
+    /// one per space and the + after the last (#2305). One space still has
+    /// its button: it is the way to the menu, now that the dot is gone.
     @MainActor static func count(_ prefs: Preferences, _ spaces: [Space]) -> Int {
-        prefs.showsSpaceButtons ? spaces.count : 0
+        slots(shown: prefs.showsSpaceButtons, spaces: spaces.count)
+    }
+
+    /// A button per space and the + that makes a new one, or none at all.
+    nonisolated static func slots(shown: Bool, spaces: Int) -> Int {
+        shown && spaces > 0 ? spaces + 1 : 0
     }
 
     /// The buttons a window draws: none in the private window.
@@ -1372,6 +1521,9 @@ struct SpaceButtons: View {
                         .zIndex(space.id == held ? 1 : 0)
                         .simultaneousGesture(drag(space, index: index, sizes: sizes))
                 }
+                // After the last space, or under it in the column of icons:
+                // New Space…, as in the space's menu, its card coming in (#2305).
+                NewSpaceButton(browser: browser, squeezes: squeezes)
             }
             .coordinateSpace(name: Self.row)
         }
@@ -1465,6 +1617,59 @@ struct SpaceButtons: View {
     }
 }
 
+/// The + after the spaces' buttons: a new space, as New Space… in a
+/// space's menu does, the same size as the buttons beside it (#2305).
+private struct NewSpaceButton: View {
+    @Environment(\.greys) private var greys
+    let browser: Browser
+    var squeezes = false
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            // The click that lets go of a space's drag isn't a click here.
+            guard Date().timeIntervalSince(SpaceButtons.dropped) > 0.3 else { return }
+            browser.askForSpace()
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(hovering ? Palette.ink.opacity(0.7) : greys.muted)
+                .opacity(hovering ? 1 : 0.75)
+                .frame(minWidth: squeezes ? 20 : 26, idealWidth: 26, maxWidth: 26, minHeight: 26, maxHeight: 26)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(hovering ? greys.hover : .clear)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .modifier(SpaceButtonPress(snappy: browser.prefs.snappySpaces && !Motion.reduced))
+        .help("New Space")
+        .accessibilityLabel("New Space")
+        .onHover { hovering = $0 }
+        .animation(Motion.quick, value: hovering)
+    }
+}
+
+/// Snappier space switches on: the press scale; off, the plain style the
+/// space button always had.
+private struct SpaceButtonPress: ViewModifier {
+    let snappy: Bool
+
+    func body(content: Content) -> some View {
+        if snappy { content.buttonStyle(SpaceButtonPressStyle(snappy: true)) } else { content.buttonStyle(.plain) }
+    }
+}
+
+private struct SpaceButtonPressStyle: ButtonStyle {
+    let snappy: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(snappy && configuration.isPressed ? 0.88 : 1)
+            .animation(snappy ? .spring(response: 0.22, dampingFraction: 0.72) : nil, value: configuration.isPressed)
+    }
+}
+
 private struct SpaceButton: View {
     @Environment(\.greys) private var greys
     let browser: Browser
@@ -1541,7 +1746,7 @@ private struct SpaceButton: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .modifier(SpaceButtonPress(snappy: browser.prefs.snappySpaces && !Motion.reduced))
         .background(AnchorView(anchor: anchor))
         .onHover { on in
             hovering = on
@@ -1978,6 +2183,18 @@ enum SpaceMenu {
             // Once the menu has gone: a popover shown while it tracks closes with it.
             DispatchQueue.main.async { SpaceLookPopover.show(for: browser) }
         })
+        // Whether its tabs share the other spaces' cookies or keep their
+        // own. Chosen when it is made; changed here, with the tabs reopened
+        // in the other store (see Browser.setSpaceSignIns).
+        let signIns = NSMenuItem(title: "Sign-ins", action: nil, keyEquivalent: "")
+        signIns.submenu = NSMenu()
+        signIns.submenu?.addItem(item("Signed In with Your Other Spaces", checked: !Spaces.ownsStore(here.id)) {
+            browser.askSpaceSignIns(here.id, to: true)
+        })
+        signIns.submenu?.addItem(item("Signed Out, with Its Own Cookies", checked: Spaces.ownsStore(here.id)) {
+            browser.askSpaceSignIns(here.id, to: false)
+        })
+        menu.addItem(signIns)
         // The order is the swipe's, and ⌃1–⌃9's. With profiles in one
         // window, past its profile's first or last space the move takes the
         // whole profile past the one beside it, so any profile can come first.

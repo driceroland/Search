@@ -372,8 +372,27 @@ enum ConsoleFormat {
     static func number(_ value: Double) -> String {
         if value.isNaN { return "NaN" }
         if value.isInfinite { return value < 0 ? "-Infinity" : "Infinity" }
-        if value == value.rounded(), abs(value) < 1e21 { return value == 0 && value.sign == .minus ? "-0" : String(Int64(value)) }
+        if value == value.rounded(), abs(value) < 1e21 {
+            if value == 0 && value.sign == .minus { return "-0" }
+            // Past Int64 (about 9.2e18) the conversion would trap; JavaScript
+            // still writes such a number out in full up to 1e21.
+            return Int64(exactly: value).map { String($0) } ?? whole(value)
+        }
         return String(value)
+    }
+
+    /// A whole number past Int64 as JavaScript writes it: its shortest digits,
+    /// then zeros (1.2345678901234567e20 is "123456789012345670000", not the
+    /// double's exact "123456789012345671680").
+    static func whole(_ value: Double) -> String {
+        let parts = String(value.magnitude).split(separator: "e")
+        guard parts.count == 2, let exponent = Int(parts[1]) else { return String(format: "%.0f", value) }
+        let mantissa = parts[0].split(separator: ".", omittingEmptySubsequences: false)
+        var digits = String(mantissa[0])
+        if mantissa.count > 1, mantissa[1] != "0" { digits += mantissa[1] }
+        let places = mantissa[0].count + exponent
+        guard places >= digits.count else { return String(format: "%.0f", value) }
+        return (value < 0 ? "-" : "") + digits + String(repeating: "0", count: places - digits.count)
     }
 
     static func location(_ url: String, line: Int?) -> String {

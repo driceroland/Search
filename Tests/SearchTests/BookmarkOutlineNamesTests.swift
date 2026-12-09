@@ -11,6 +11,11 @@ import XCTest
 /// into sight (#2184): the names kept here mean that pass no longer runs.
 @MainActor
 final class BookmarkOutlineNamesTests: XCTestCase {
+    override class func setUp() {
+        TestWorld.enter()
+        super.setUp()
+    }
+
     private func site(_ title: String) -> Bookmark { .site(title, URL(string: "https://\(title.lowercased()).example/")!) }
 
     private func show(_ list: Bookmarks, editable: Bool) {

@@ -238,12 +238,17 @@ extension Browser {
 
     func editTile(_ id: Bookmark.ID, name: String, typed: String) -> TileAddress.Problem? {
         guard tilesEditable else { return .notAddress }
+        let before = bookmarks.bookmark(id)?.address
+        // The field can omit the root's trailing slash. A name-only edit
+        // must keep the exact URL that the bookmark was filed under.
+        if let before, typed == TileAddress.editable(before) {
+            return bookmarks.editTile(id, name: name, url: before)
+        }
         switch TileAddress.read(typed) {
         case let .failure(problem): return problem
         case let .success(url):
-            let before = bookmarks.bookmark(id)?.url
             if let problem = bookmarks.editTile(id, name: name, url: url) { return problem }
-            if before != url.absoluteString { Favicons.shared.fetchOnce(for: url) }
+            if before?.absoluteString != url.absoluteString { Favicons.shared.fetchOnce(for: url) }
             return nil
         }
     }

@@ -37,6 +37,8 @@ struct PaneStageView: NSViewRepresentable {
     /// The top two square, under the rows above the page inside the card
     /// (Toolbar).
     var squareTop = false
+    /// Room at the top of each page for its own toolbar (PaneToolbar).
+    var paneHead: CGFloat = 0
     /// The page filling the screen, if one is (see SplitStage.immersed).
     var immersed: Tab.ID? = nil
     /// Leave the stage and its card ground clear so a full-window Home
@@ -48,6 +50,7 @@ struct PaneStageView: NSViewRepresentable {
     func updateNSView(_ stage: PaneStage, context: Context) {
         stage.corner = corner
         stage.squareTop = squareTop
+        stage.paneHead = paneHead
         stage.transparent = transparent
         stage.immersedID = immersed
         stage.onCommit = commit
@@ -77,6 +80,11 @@ final class PaneStage: NSView {
     /// The cards' top corners square, the rows above the page inside the
     /// card (Toolbar's CardHead) rounding the card's own above them; the
     /// page's edge along its top is the line between the rows and the page.
+    /// Room at the top of each page for its own toolbar, which SplitStage
+    /// draws there (PaneToolbar): the page starts under it, square-topped.
+    var paneHead: CGFloat = 0 {
+        didSet { if paneHead != oldValue { needsLayout = true } }
+    }
     var squareTop = false {
         didSet {
             guard squareTop != oldValue else { return }
@@ -135,7 +143,7 @@ final class PaneStage: NSView {
                 : CGSize(width: slot.frame.width - seen.width, height: slot.frame.height - seen.height)
             // Only the pages along the top sit under the rows inside the
             // card; one stacked below another has its own round corners.
-            slot.clip(short: short, corner: corner, squareTop: squareTop && slot.frame.minY < 0.5)
+            slot.clip(short: short, corner: corner, squareTop: paneHead > 0 || (squareTop && slot.frame.minY < 0.5))
             // The edge would be cut on the card's far sides: none while
             // the card is short of the page, on an unused slot holding a PiP
             // view, or while a full-window Home background paints through.
@@ -487,7 +495,17 @@ final class PaneStage: NSView {
     var immersedID: Tab.ID? = nil {
         didSet { if immersedID != oldValue { needsLayout = true } }
     }
-    fileprivate var immersed: Int? { immersedID.flatMap { id in tabs.firstIndex { $0.id == id } } }
+    fileprivate var immersed: Int? {
+        if let id = immersedID { return tabs.firstIndex { $0.id == id } }
+        // On its way out, the page keeps the stage until WebKit has it back:
+        // WebKit shrinks its window to the placeholder's frame, and with a
+        // pane's half of the window it was seen shrinking over the desktop.
+        return tabs.firstIndex { $0.built?.fullscreenState == .exitingFullscreen }
+    }
+
+    /// The page kept the stage on its way out (see immersed), watched so the
+    /// stage is laid out again once WebKit has given it back.
+    private var leaving: NSKeyValueObservation?
 
     /// Whether the page in this slot is on screen.
     private func shown(_ index: Int) -> Bool {
@@ -499,6 +517,15 @@ final class PaneStage: NSView {
 
     override func layout() {
         super.layout()
+        if immersedID == nil, leaving == nil, let index = immersed, let web = tabs[index].built {
+            leaving = web.observe(\.fullscreenState, options: [.new]) { [weak self] web, _ in
+                MainActor.assumeIsolated {
+                    guard let self, web.fullscreenState == .notInFullscreen else { return }
+                    self.leaving = nil
+                    self.needsLayout = true
+                }
+            }
+        }
         let area = bounds
         var frames: [CGRect] = Array(repeating: .zero, count: tabs.count)
         var grew = false // see backPages
@@ -517,6 +544,14 @@ final class PaneStage: NSView {
         } else {
             for index in tabs.indices where shown(index) { frames[index] = area }
             for line in lines { line.isHidden = true }
+        }
+        // Each page under its own toolbar: everything placed over a page
+        // (find, accounts, what SwiftUI draws) follows the page, not the bar.
+        if paneHead > 0 {
+            for index in frames.indices where frames[index].height > paneHead {
+                frames[index].origin.y += paneHead
+                frames[index].size.height -= paneHead
+            }
         }
         for (index, slot) in slots.enumerated() {
             let frame = index < frames.count ? frames[index] : .zero
@@ -538,7 +573,7 @@ final class PaneStage: NSView {
                 shadow.frame = frame
                 shadow.isHidden = transparent || corner == 0 || !visible
                 // A page stacked below another rounds its top too.
-                shadow.maskedCorners = squareTop && frame.minY < 0.5
+                shadow.maskedCorners = paneHead > 0 || (squareTop && frame.minY < 0.5)
                     ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
                     : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
             }
@@ -711,8 +746,9 @@ final class PaneStage: NSView {
         // stage tells, which waited for the button to come up, so it kept
         // its old width while the divider moved off and left the ground in
         // between. Told now, as the stage lays out, it follows the hand.
-        // Two web pages tell nothing, as before.
-        if held != told, tabs.indices.contains(where: { shown($0) && page(tabs[$0]) == nil }) {
+        // Two web pages tell nothing, as before, unless each has its own
+        // toolbar (paneHead), which follows the hand the same way.
+        if held != told, paneHead > 0 || tabs.indices.contains(where: { shown($0) && page(tabs[$0]) == nil }) {
             told = held
             onFrames?(held)
         }

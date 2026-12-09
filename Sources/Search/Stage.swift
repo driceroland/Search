@@ -62,6 +62,11 @@ struct Page: View {
             if let page = tab.page, let browser {
                 InternalPageView(browser: browser, tab: tab, page: page, corner: corner, squareTop: squareTop)
             }
+            if let document = tab.markdown {
+                LocalMarkdownView(tab: tab, document: document)
+                    .id(ObjectIdentifier(document))
+                    .clipShape(Metrics.cardOutline(corner, squareTop: squareTop))
+            }
 
             // In a stack of its own, so that going to another tab takes the
             // picture off at once: the stage is one Page from tab to tab
@@ -388,6 +393,14 @@ final class StageView: NSView {
         Browsers.all.lazy.flatMap(\.tabs).first { $0.built === web }?.immersed = false
     }
 
+    /// Settings › Keep the window in use during full screen. Its own property for the tests.
+    var keepsWindow: () -> Bool = { Shared.prefs.keepsWindow }
+
+    /// How macOS is asked to go to the video's Space. Its own property for the tests, which can't go full screen.
+    var bringFront: (WKWebView) -> Void = { web in
+        web.window?.makeKeyAndOrderFront(nil)
+    }
+
     /// Pages on a call — camera, microphone or screen in use — kept here
     /// unseen under the one on show when you go to another tab, as long as
     /// the call lasts. Taken out of the window, a page is one WebKit counts
@@ -631,6 +644,9 @@ final class StageView: NSView {
     /// show and, with the column gone, nothing left to click. So the column
     /// stays whatever becomes of the video, and the page is taken back here
     /// once WebKit has let go of it, whenever that is.
+    /// With Settings › Keep the window in use during full screen on, choosing
+    /// the tab brings the video to the front and the page still comes back
+    /// here whenever WebKit lets go of it.
     private func bringHome() {
         homecoming = nil
         guard let web = stranded else { return }
@@ -662,9 +678,17 @@ final class StageView: NSView {
     /// from this window that the tab was chosen: from the video's own Space,
     /// a link it opened or a popup closing itself lands on the same tab, with
     /// the video still being watched, and it stays until it is left.
+    /// With the window kept in use, making the video's window key takes
+    /// macOS to its Space while the video stays full screen.
     private func release(_ web: WKWebView) {
+        let keepsWindow = self.keepsWindow()
+        guard !keepsWindow || web.fullscreenState == .inFullscreen else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.stranded === web else { return }
+            if keepsWindow {
+                if web.fullscreenState == .inFullscreen { self.bringFront(web) }
+                return
+            }
             self.chromeBack(web)
             if self.window?.isKeyWindow == true { self.endFullScreen(web) }
         }

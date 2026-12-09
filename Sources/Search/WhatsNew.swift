@@ -309,6 +309,29 @@ enum WhatsNew {
 
     /// Newest first. A release fills in its counts, settings and lines.
     static let releases: [Release] = [
+        Release(version: "1.0.27", changes: 34, fixes: 47,
+                settings: ["address.siteOnly", "address.paneToolbars", "address.floatingOnCommand", "address.floatingOnClick",
+                           "tabs.newAfterCurrent", "tabs.livePages", "spaces.heading", "spaces.wrap", "motion.snappySpaces",
+                           "keys.singleNavigation", "tabs.pullRequestStatus", "markdown.local"],
+                lines: [
+                    "Split View stacks pages one above the other too, up to four in any mix, as in Arc.",
+                    "View › Show Toolbar puts the address above the page.",
+                    "A + after the last space's button makes a new space, and a space's sign-ins can change after it is made.",
+                    "Auto-play offers Safari's three choices, and pop-unders are refused with Block Ads and Trackers on.",
+                    "File › Export History…, and Clear History… for a time range.",
+                ],
+                highlights: [
+                    Highlight(symbol: "rectangle.split.2x2", title: "Split View as in Arc",
+                              text: "Drop a tab on a page's top or bottom edge to stack them, up to four pages in any mix."),
+                    Highlight(symbol: "menubar.rectangle", title: "An address bar above the page",
+                              text: "View › Show Toolbar, with only the site shown and a toolbar on each page of a split if you like."),
+                    Highlight(symbol: "play.rectangle", title: "Auto-play as in Safari",
+                              text: "Allow All, Stop Media with Sound or Never, in Settings › General."),
+                    Highlight(symbol: "hand.raised", title: "No more pop-unders",
+                              text: "With Block Ads and Trackers on, a first click no longer opens an ad in a new tab."),
+                    Highlight(symbol: "puzzlepiece.extension", title: "Extensions keep up",
+                              text: "LastPass and Proton Pass stay signed in, and All sites no longer runs scripts many times over."),
+                ]),
         Release(version: "1.0.26", changes: 8, fixes: 16,
                 settings: ["spaces.dots", "tabs.sleep.dimWaitingPins"],
                 lines: [
@@ -560,6 +583,33 @@ enum WhatsNew {
 
     /// Newest first.
     static let notes: [Notes] = [
+        Notes(
+            version: "1.0.27", date: "9 December 2026",
+            headline: "Split View laid out as in Arc, an address bar above the page, and your fixes.",
+            new: [
+                "Split View stacks pages one above the other too, up to four in any mix.",
+                "View › Show Toolbar puts the address above the page, with only the site and a toolbar on each page of a split if you like.",
+                "A + after the last space's button makes a new space, and a space's sign-ins can change after it is made.",
+                "Auto-play offers Safari's three choices, and pop-unders are refused with Block Ads and Trackers on.",
+                "File › Export History…, Clear History… for a time range, Bookmark All Tabs… and New Bookmark… for an address you type.",
+                "⌘T after the tab you're on, one live page across windows, wrapping spaces, single-key navigation and more, each off until you turn it on.",
+            ],
+            better: [
+                "Reload Page reloads every tab you picked, and Google Meet's mini window has Back to tab.",
+                "Several coding agents can use Search at once.",
+                "The window no longer lags as it zooms or goes full screen, and a swipe between spaces carries their colours with it.",
+            ],
+            fixed: [
+                "Bookmark names emptied by opening the bookmark list.",
+                "An extension set to All sites running its scripts many times over.",
+                "LastPass and Proton Pass losing their sign-in.",
+                "Developer Tools Full quitting Search on very large numbers, and an extension's shortcut stopping Search at launch.",
+                "YouTube staying black where an ad was taken out.",
+                "Google Sheets refusing edits with dark pages on.",
+                "iCloud sync deleting a space made on the other Mac.",
+                "A pinned Gmail showing another profile's unread count.",
+            ]
+        ),
         Notes(
             version: "1.0.26", date: "6 December 2026",
             headline: "No more quitting on macOS 15, and your fixes.",
