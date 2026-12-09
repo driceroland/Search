@@ -73,6 +73,27 @@ enum PullRequestStatus: String {
     """
 }
 
+extension View {
+    /// Fit inside the title's actual share, after numbers, buttons and other
+    /// signs have taken theirs. The fallback is the original title alone.
+    @ViewBuilder
+    func pullRequestSign(_ state: PullRequestStatus?, spacing: CGFloat, idealTitleWidth: CGFloat? = Metrics.tabTitleRoom,
+                         trailingClearance: CGFloat = 0) -> some View {
+        if let state {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: spacing) {
+                    self.frame(idealWidth: idealTitleWidth, alignment: .leading)
+                    PullRequestSign(state: state)
+                }
+                .padding(.trailing, trailingClearance)
+                self
+            }
+        } else {
+            self
+        }
+    }
+}
+
 /// Hollow endpoints on a branch, with a different right arm for each state.
 struct PullRequestSign: View {
     let state: PullRequestStatus

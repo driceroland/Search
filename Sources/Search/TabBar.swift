@@ -1057,14 +1057,6 @@ private struct TabPill: View, Equatable {
     /// A speaker to press at the end of the pill: the page plays sound, or
     /// was muted. The ring, while the page is still coming, goes first.
     private var speaker: Bool { !editing && !nav.loading && (tab.noisy || tab.muted) }
-    /// A lifecycle badge gives way before the title or a control does.
-    private var pullRequestSign: PullRequestStatus? {
-        guard let state = tab.pullRequestStatus else { return nil }
-        var room = titleRoom - Metrics.tabGlyph - Metrics.tabSpacing
-        if speaker { room -= Metrics.tabCloseSlot + 8 }
-        if shortcutNumbers[tab.id] != nil { room -= Metrics.tabSign + Metrics.tabSpacing }
-        return room >= Metrics.tabTitleRoom ? state : nil
-    }
     /// Where the page is, said on the tab you're on (Settings › Tabs › Show
     /// the address on the tab you're on).
     /// Where there is room for the site's name beside its lock and port:
@@ -1286,8 +1278,8 @@ private struct TabPill: View, Equatable {
                 // The page is translated (Translate.swift).
                 TranslateSign(tab: tab, colour: colour)
                 TitleAtRest(label: tab.label, rest: rest, shown: atRest, hovering: hovering,
-                            size: 12.5, colour: colour, roomy: false, dim: dim, record: tab.id, memory: memory, tidy: tab.glint)
-                if let state = pullRequestSign { PullRequestSign(state: state) }
+                            size: 12.5, colour: colour, roomy: false, dim: dim, record: tab.id, memory: memory,
+                            tidy: tab.glint, pullRequestStatus: tab.pullRequestStatus)
             }
 
             Spacer(minLength: Metrics.tabSpring)

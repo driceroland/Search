@@ -185,13 +185,11 @@ private struct IconColumnTitle: View {
     let size: CGFloat
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(tab.label.isEmpty ? "New Tab" : tab.label)
-                .font(.system(size: size))
-                .lineLimit(1)
-                .truncationMode(.tail)
-            if let state = tab.pullRequestStatus { PullRequestSign(state: state) }
-        }
+        Text(tab.label.isEmpty ? "New Tab" : tab.label)
+            .font(.system(size: size))
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .pullRequestSign(tab.pullRequestStatus, spacing: 8)
     }
 }
 

@@ -1,3 +1,4 @@
+import SwiftUI
 import WebKit
 import XCTest
 @testable import Search
@@ -142,5 +143,108 @@ final class PullRequestStatusTests: XCTestCase {
         let deadline = Date().addingTimeInterval(5)
         while !condition(), Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertTrue(condition(), file: file, line: line)
+    }
+
+    /// Render both sides of the fit boundary. At 200 pt the left split pane
+    /// can show a badge at rest, but not beside its number *and* its cross.
+    /// The pane width doesn't change when those controls appear.
+    func testSplitNumberAndHoverCrossTakePrecedenceOverBadge() async throws {
+        let browser = Browser(record: WindowRecord())
+        let prefs = browser.prefs
+        let saved = (prefs.showsPullRequestStatus, prefs.showsAddress)
+        let splitSettings = (prefs.splitView, prefs.splitsOnDrop, prefs.splitsSideBySide)
+        defer {
+            browser.closeAll()
+            (prefs.showsPullRequestStatus, prefs.showsAddress) = saved
+            (prefs.splitView, prefs.splitsOnDrop, prefs.splitsSideBySide) = splitSettings
+        }
+        prefs.showsPullRequestStatus = true
+        prefs.showsAddress = false
+        let tab = try XCTUnwrap(browser.active)
+        let url = try XCTUnwrap(URL(string: base))
+        tab.web.loadSimulatedRequest(URLRequest(url: url), responseHTML: "<title>A long PR title in the left pane</title>" + header("pullMerged"))
+        try await until { tab.pullRequestStatus == .merged }
+        browser.newTab()
+        var pages = [tab, try XCTUnwrap(browser.active)]
+
+        struct Pair: View {
+            @Namespace var pill
+            let browser: Browser
+            let pages: [Search.Tab]
+            let width: CGFloat
+            let held: Bool
+            let hover: Bool
+            let column: Bool
+
+            var body: some View {
+                SplitTabItem(browser: browser, prefs: browser.prefs, pages: pages, width: column ? nil : width, height: 36,
+                             live: true, focusedID: pages[0].id, interactive: true, pill: pill,
+                             hovered: hover ? pages[0].id : nil)
+                    .environment(\.tabShortcutNumbers, held ? [pages[0].id: 1] : [:])
+                    .frame(width: width)
+                    .background(Color.white)
+            }
+        }
+        // The purple ink is unique to the fixture's merge mark. Inspect the
+        // rendered left pane, not a reimplementation of the fit formula.
+        func badge(width: CGFloat, held: Bool = false, hover: Bool = false, column: Bool = false) throws -> Bool {
+            let pair = Pair(browser: browser, pages: pages, width: width, held: held, hover: hover, column: column)
+            return try hasMergeInk(pair, width: width)
+        }
+        XCTAssertTrue(try badge(width: 200))
+        XCTAssertFalse(try badge(width: 200, held: true, hover: true))
+        XCTAssertTrue(try badge(width: 340, held: true, hover: true))
+        tab.muted = true
+        tab.blockedPopups = [BlockedPopup(url: url)]
+        tab.translation = TranslationMark(from: "fr", to: "en", phase: .done)
+        XCTAssertFalse(try badge(width: 340, held: true, hover: true))
+        XCTAssertTrue(try badge(width: 480, held: true, hover: true))
+
+        // In a one-line sidebar split the item receives *no* width hint.
+        // Four panes share the column, even at its widest setting.
+        (prefs.splitView, prefs.splitsOnDrop, prefs.splitsSideBySide) = (true, true, true)
+        tab.muted = false
+        tab.blockedPopups = []
+        tab.translation = nil
+        XCTAssertTrue(try badge(width: Metrics.sideMax, held: true, column: true))
+        for _ in 0..<2 {
+            browser.newTab()
+            pages.append(try XCTUnwrap(browser.active))
+        }
+        XCTAssertFalse(try badge(width: Metrics.sideMax, held: true, column: true))
+    }
+
+    func testVisibleAddressMemoryAndSidebarCrossKeepTheirRoom() throws {
+        let rest = try XCTUnwrap(AtRest.of(URL(string: base)))
+        func badge(_ width: CGFloat, address: Bool = false, memory: String? = nil, clearance: CGFloat = 0) throws -> Bool {
+            let line = TitleAtRest(label: "A much longer underlying pull request title", rest: address ? rest : nil,
+                                   shown: address, hovering: !address, size: 13, colour: .black, roomy: true,
+                                   memory: memory, pullRequestStatus: .merged, badgeSpacing: 8, badgeClearance: clearance)
+            return try hasMergeInk(line.frame(width: width, alignment: .leading), width: width)
+        }
+        XCTAssertTrue(try badge(65))
+        XCTAssertFalse(try badge(65, address: true), "The whole domain comes before the badge")
+        XCTAssertTrue(try badge(110, address: true), "The hidden long title must not crowd out the badge")
+        XCTAssertFalse(try badge(65, memory: "1,250 MB"))
+        XCTAssertTrue(try badge(110, memory: "1,250 MB"))
+        XCTAssertFalse(try badge(75, clearance: 32), "Keep out of the sidebar close target and its fade")
+        XCTAssertTrue(try badge(110, clearance: 32))
+    }
+
+    private func hasMergeInk(_ view: some View, width: CGFloat) throws -> Bool {
+        let host = NSHostingView(rootView: view)
+        host.appearance = NSAppearance(named: .aqua)
+        host.frame = NSRect(x: 0, y: 0, width: width, height: 36)
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        for y in 0..<bitmap.pixelsHigh {
+            for x in 0..<bitmap.pixelsWide {
+                guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if c.alphaComponent > 0.5 && c.blueComponent - c.greenComponent > 0.25
+                    && c.blueComponent - c.redComponent > 0.15 { return true }
+            }
+        }
+        return false
     }
 }
