@@ -123,6 +123,15 @@ final class DevToolsFullTests: XCTestCase {
         let logged = try await perform("console.messages", ["contains": "hello from the page"], tab)
         XCTAssertTrue((logged["lines"] as? [[String: Any]] ?? []).contains { ($0["text"] as? String)?.contains("hello from the page") == true },
                       "\(logged)")
+        // A whole number past Int64's range, as any page may log one: written
+        // out in full, as Chrome does, where converting it stopped the app.
+        _ = try await tab.web.evaluateJavaScript("console.log(1e20, -1e20); true")
+        let large = try await perform("console.messages", ["contains": "100000000000000000000"], tab)
+        XCTAssertTrue((large["lines"] as? [[String: Any]] ?? []).contains {
+            $0["level"] as? String == "log" && ($0["text"] as? String)?.contains("100000000000000000000") == true
+        }, "\(large)")
+        let shown = try await perform("console.evaluate", ["expression": "1e20"], tab)
+        XCTAssertTrue((shown["lines"] as? [[String: Any]] ?? []).contains { $0["text"] as? String == "100000000000000000000" }, "\(shown)")
         let evaluated = try await perform("console.evaluate", ["expression": "6 * 7"], tab)
         XCTAssertTrue((evaluated["lines"] as? [[String: Any]] ?? []).contains { $0["text"] as? String == "42" }, "\(evaluated)")
         let awaited = try await perform("console.evaluate", ["expression": "await Promise.resolve(64)"], tab)
