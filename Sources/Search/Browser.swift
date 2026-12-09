@@ -10453,8 +10453,8 @@ final class Browser: NSObject, ObservableObject {
     /// ⌘L selects the current address. With the bar on screen it gets
     /// the keys unless the floating field was chosen in Settings (#2200).
     /// A click in the bar edits there, including when it is over the page.
-    func edit(inAddressLine: Bool = false) {
-        inlineEdit = inAddressLine || (addressLineInSight && !prefs.floatingAddressOnCommand)
+    func edit(inAddressLine: Bool = false, floating: Bool = false) {
+        inlineEdit = !floating && (inAddressLine || (addressLineInSight && !prefs.floatingAddressOnCommand))
         // Again while it is up over the page: put away, as Escape would.
         if editing, !summoning, !launching, active?.isBlank == false {
             putAway()

@@ -695,6 +695,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// The site's icon, for tabs set to wear one. From the cache the moment
     /// the tab has an address, and from the page a moment after it loads.
     @Published var icon: NSImage?
+    /// The page's own colour: its background, else its theme-color. The
+    /// address row takes it with Show only the site, as Arc's does
+    /// (PageTint, Toolbar.swift).
+    @Published private(set) var pageColor: NSColor?
 
     /// The letter a pinned tab is reduced to, and what a tab shows in place of
     /// an icon it doesn't have yet.
@@ -1304,6 +1308,50 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     private var watch: [NSKeyValueObservation] = []
 
+    /// The page's background, then, once it has drawn, the colour along its
+    /// top edge, which is what the row above meets: a site's header is
+    /// often darker or brighter than the page under it (GitHub's).
+    private func takeColor() {
+        guard let web = built else { return }
+        let color: NSColor? = web.underPageBackgroundColor ?? web.themeColor
+        if pageColor == nil, color != pageColor { pageColor = color }
+        sampleTop()
+    }
+
+    private func sampleTop() {
+        guard let web = built, web.bounds.width > 8, web.window != nil else { return }
+        let config = WKSnapshotConfiguration()
+        config.rect = CGRect(x: 0, y: web.isFlipped ? 0 : web.bounds.height - 2, width: web.bounds.width, height: 2)
+        config.snapshotWidth = 96
+        config.afterScreenUpdates = false
+        web.takeSnapshot(with: config) { [weak self] image, _ in
+            MainActor.assumeIsolated {
+                guard let self, let image, let color = Tab.commonColor(in: image) else { return }
+                if color != self.pageColor { self.pageColor = color }
+            }
+        }
+    }
+
+    /// The colour most of a strip is, its logos and links aside.
+    nonisolated static func commonColor(in image: NSImage) -> NSColor? {
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let w = cg.width, h = cg.height
+        guard w > 0, h > 0, let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let data = ctx.data else { return nil }
+        let px = data.bindMemory(to: UInt8.self, capacity: w * h * 4)
+        var counts: [UInt32: Int] = [:]
+        for i in 0..<(w * h) where px[i * 4 + 3] > 250 {
+            let key = UInt32(px[i * 4]) << 16 | UInt32(px[i * 4 + 1]) << 8 | UInt32(px[i * 4 + 2])
+            counts[key, default: 0] += 1
+        }
+        guard let (key, n) = counts.max(by: { $0.value < $1.value }), n * 3 >= w * h else { return nil }
+        return NSColor(srgbRed: CGFloat(key >> 16 & 255) / 255, green: CGFloat(key >> 8 & 255) / 255,
+                       blue: CGFloat(key & 255) / 255, alpha: 1)
+    }
+
     /// A tab that has never been anywhere shows the address field instead of a
     /// page. It still owns a web view — built now, warm by the time it's needed.
     var isBlank: Bool { address == nil && page == nil }
@@ -1595,8 +1643,20 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                     if self.dusked, !moved { self.built?.evaluateInSearch("window.__officeDusk && window.__officeDusk.again()") }
                 }
             },
+            web.observe(\.underPageBackgroundColor, options: [.new]) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.takeColor() }
+            },
+            web.observe(\.themeColor, options: [.new]) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.takeColor() }
+            },
             web.observe(\.isLoading, options: [.new]) { [weak self] _, _ in
-                MainActor.assumeIsolated { self?.loading = self?.built?.isLoading ?? false }
+                MainActor.assumeIsolated {
+                    self?.loading = self?.built?.isLoading ?? false
+                    // Drawn: the colour along its top (takeColor).
+                    if self?.loading == false {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.takeColor() }
+                    }
+                }
             },
             web.observe(\.canGoBack, options: [.new]) { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.steps() }
