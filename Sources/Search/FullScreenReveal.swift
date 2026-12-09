@@ -80,6 +80,7 @@ final class FullScreenReveal: NSObject {
     /// the title bar to say how far the reveal is out.
     func entering() {
         guard let window, accessory == nil else { return }
+        titlebar = window.standardWindowButton(.closeButton)?.superview?.superview
         let bar = Self.makeAccessory()
         window.addTitlebarAccessoryViewController(bar)
         accessory = bar
@@ -116,6 +117,9 @@ final class FullScreenReveal: NSObject {
             window.removeTitlebarAccessoryViewController(at: at)
         }
         accessory = nil
+        // The title bar goes back to the window: seen again there.
+        container?.isHidden = false
+        titlebar = nil
         follow(nil)
         browser?.revealInset = 0
     }
@@ -127,10 +131,13 @@ final class FullScreenReveal: NSObject {
     }
 
     /// The title bar's container: the buttons' bar's parent, which holds the
-    /// accessories too. In full screen it lives in a window of its own.
+    /// accessories too. In full screen it lives in a window of its own, and
+    /// is found on the way in: there the window's close button is Search's
+    /// own (FullScreenLights), with the content above it.
     private var container: NSView? {
-        window?.standardWindowButton(.closeButton)?.superview?.superview
+        titlebar ?? window?.standardWindowButton(.closeButton)?.superview?.superview
     }
+    private weak var titlebar: NSView?
 
     /// The window the title bar slides in, followed as it moves.
     private func follow(_ bar: NSWindow?) {
@@ -150,17 +157,22 @@ final class FullScreenReveal: NSObject {
         guard let window, let browser else { return }
         let full = window.styleMask.contains(.fullScreen)
         var inset: CGFloat = 0
+        // With Search's own buttons (FullScreenLights) only the menu bar
+        // comes down, not macOS's bar with its buttons.
+        let own = full && browser.ownLights
+        if let bar = container, bar.isHidden != own { bar.isHidden = own }
         if full, let content = window.contentView, let bar = container, let barWindow = bar.window {
             if barWindow !== window { follow(barWindow) }
             let contentTop = window.convertToScreen(content.convert(content.bounds, to: nil)).maxY
-            let barBottom = barWindow.convertToScreen(bar.convert(bar.bounds, to: nil)).minY
+            let barFrame = barWindow.convertToScreen(bar.convert(bar.bounds, to: nil))
             let amount = sliding ? (accessory?.value(forKey: Self.revealKey) as? NSNumber).map { CGFloat($0.doubleValue) } : nil
             inset = FullScreenReveal.inset(
                 fullScreen: true,
-                shown: barWindow.isVisible && barWindow.alphaValue > 0.01 && !bar.isHiddenOrHasHiddenAncestor,
+                shown: barWindow.isVisible && barWindow.alphaValue > 0.01 && (own || !bar.isHiddenOrHasHiddenAncestor),
                 revealAmount: amount,
                 contentTop: contentTop,
-                barBottom: barBottom)
+                // Hidden, the bar still slides just under the menu bar.
+                barBottom: own ? barFrame.maxY : barFrame.minY)
         }
         // Set only when it moves: each set redraws the whole window and
         // rebuilds its menus, and the layout rect changes at every step of
