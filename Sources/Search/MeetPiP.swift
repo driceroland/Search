@@ -399,7 +399,9 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
 
     let openerID: UUID
     let web: MeetPiPWebView
+    let container: MeetPiPContainerView
     let panel: NSPanel
+    var backButton: MeetPiPBackButton { container.backButton }
     /// Opened by Search on a tab switch, so closed when you come back.
     let auto: Bool
     let host: String
@@ -424,6 +426,7 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
         // Titled for the system's round corners, shadow and edges to size it
         // by; the bar itself see-through, empty and under the page.
         panel = NSPanel(contentRect: place, styleMask: Self.style, backing: .buffered, defer: true)
+        container = MeetPiPContainerView(frame: NSRect(origin: .zero, size: fitted), web: web)
         super.init()
         panel.title = host
         panel.titleVisibility = .hidden
@@ -444,9 +447,10 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
         panel.delegate = self
         web.navigationDelegate = self
         web.uiDelegate = self
-        web.autoresizingMask = [.width, .height]
-        web.frame = panel.contentView?.bounds ?? .zero
-        panel.contentView?.addSubview(web)
+        backButton.target = self
+        backButton.action = #selector(returnToTab)
+        panel.contentView = container
+        container.layoutSubtreeIfNeeded()
         Self.all.append(self)
         if Self.shows { panel.orderFront(nil) }
     }
@@ -460,7 +464,14 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
     /// back-to-tab does. Only for a click on the panel just now: the page
     /// can say "back" whenever it likes, and gets nothing for it otherwise.
     func back() {
-        guard ProcessInfo.processInfo.systemUptime - web.clicked < 1, let browser else { return }
+        guard ProcessInfo.processInfo.systemUptime - web.clicked < 1 else { return }
+        returnToTab()
+    }
+
+    /// Search's own back-to-tab button on the panel: closes the panel and
+    /// brings the call's tab forward directly.
+    @objc func returnToTab() {
+        guard let browser else { return }
         let id = openerID
         close()
         browser.showCall(id)
@@ -477,6 +488,7 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
         guard !closing else { return }
         closing = true
         Self.all.removeAll { $0 === self }
+        backButton.target = nil
         panel.delegate = nil
         panel.orderOut(nil)
         panel.close()
@@ -531,6 +543,7 @@ final class MeetPiPWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindo
          "style": panel.styleMask.rawValue, "titleShown": panel.titleVisibility == .visible || !panel.titlebarAppearsTransparent,
          "buttonsShown": [NSWindow.ButtonType.miniaturizeButton, .zoomButton].contains { panel.standardWindowButton($0)?.isHidden == false },
          "closeShown": panel.standardWindowButton(.closeButton)?.isHidden == false,
+         "backShown": !backButton.isHidden,
          "firstMouse": web.acceptsFirstMouse(for: nil), "keyOnClick": panel.canBecomeKey && !panel.becomesKeyOnlyIfNeeded,
          "level": panel.level.rawValue, "frame": [panel.frame.minX, panel.frame.minY, panel.frame.width, panel.frame.height],
          "url": web.url?.absoluteString ?? ""]
@@ -576,4 +589,95 @@ final class MeetPiPWebView: WKWebView {
         else { return super.mouseUp(with: event) }
         super.mouseUp(with: away)
     }
+}
+
+/// Content view of `MeetPiPWindow`: hosts Meet's page beneath Search's own
+/// hover-revealed "Back to tab" button in the top-right corner. Holding the
+/// tracking area on the parent keeps the button visible as the pointer moves
+/// from the page onto the button.
+final class MeetPiPContainerView: NSView {
+    let web: MeetPiPWebView
+    let backButton = MeetPiPBackButton()
+    private(set) var controlsVisible = false
+
+    private static let buttonSize: CGFloat = 28
+    private static let buttonInset: CGFloat = 8
+
+    init(frame: NSRect, web: MeetPiPWebView) {
+        self.web = web
+        super.init(frame: frame)
+        wantsLayer = true
+
+        web.autoresizingMask = [.width, .height]
+        web.frame = bounds
+        addSubview(web)
+
+        let symbol = NSImage(systemSymbolName: "pip.exit", accessibilityDescription: "Back to tab")
+        let look = NSImage.SymbolConfiguration(pointSize: 12, weight: .medium)
+            .applying(.init(paletteColors: [.white]))
+        backButton.image = symbol?.withSymbolConfiguration(look)
+        backButton.isBordered = false
+        backButton.bezelStyle = .regularSquare
+        backButton.imagePosition = .imageOnly
+        backButton.toolTip = "Back to tab"
+        backButton.setAccessibilityLabel("Back to tab")
+        backButton.wantsLayer = true
+        backButton.layer?.backgroundColor = NSColor(white: 0.1, alpha: 0.55).cgColor
+        backButton.layer?.cornerRadius = Self.buttonSize / 2
+        backButton.alphaValue = 0
+        addSubview(backButton)
+        positionControls()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func positionControls() {
+        web.frame = bounds
+        let size = Self.buttonSize, inset = Self.buttonInset
+        backButton.frame = NSRect(x: bounds.width - size - inset, y: bounds.height - size - inset,
+                                  width: size, height: size)
+    }
+
+    override func layout() {
+        super.layout()
+        positionControls()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self
+        ))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        setControlsVisible(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        setControlsVisible(false)
+    }
+
+    func setControlsVisible(_ visible: Bool) {
+        controlsVisible = visible
+        let alpha: CGFloat = visible ? 1 : 0
+        if Store.testing {
+            backButton.alphaValue = alpha
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Motion.seconds(0.16)
+            backButton.animator().alphaValue = alpha
+        }
+    }
+}
+
+/// First-click button so returning to the meeting tab works in one click even
+/// while another app is frontmost.
+final class MeetPiPBackButton: NSButton {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
