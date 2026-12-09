@@ -6770,6 +6770,10 @@ final class Bench {
                 SpaceSwipe.shared.ended()
             case "move":
                 if let index = request["index"] as? Int { browser.moveSpace(browser.spaceID, to: index - 1) }
+            case "signins":
+                // Sign-ins › Signed In with Your Other Spaces / Signed Out,
+                // with Its Own Cookies, as the space's menu chooses them.
+                if let shared = request["shared"] as? Bool { browser.setSpaceSignIns(browser.spaceID, to: shared) }
             case "colour":
                 // The space on screen's colour, by index into Spaces.colours.
                 browser.setSpaceColour(browser.spaceID, to: request["colour"] as? Int ?? 0)
@@ -6815,7 +6819,8 @@ final class Bench {
                 // The space's menu as it would open: section headers and spaces,
                 // with their ⌃ keys and the one ticked.
                 "menu": SpaceMenu.menu(for: browser).items.map { item -> [String: Any] in
-                    ["title": item.title, "header": item.isSectionHeader, "key": item.keyEquivalent, "on": item.state == .on]
+                    ["title": item.title, "header": item.isSectionHeader, "key": item.keyEquivalent, "on": item.state == .on,
+                     "enabled": item.isEnabled, "submenu": item.submenu?.items.map(\.title) ?? []]
                 },
                 "every": browser.everySpace.map(\.name),
                 "on": browser.prefs.usesSpaces,

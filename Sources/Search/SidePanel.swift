@@ -187,6 +187,15 @@ extension Browser {
         sidePanel = .site(url: url, space: spaceID)
     }
 
+    /// The space's sign-ins changed: the site in the panel loads again in
+    /// its other store, as its tabs do (Browser.setSpaceSignIns).
+    func reloadSitePanel() {
+        guard case .site(let first, let space) = sidePanel, space == spaceID else { return }
+        let url = SidePanelPages.shared.siteArrived(in: self) ?? first
+        SidePanelPages.shared.loadSite(url, space: spaceID, in: self)
+        sidePanel = .site(url: url, space: spaceID)
+    }
+
     /// Closed: an extension's page is let go, as Chrome does.
     func closeSidePanel() {
         if case .page(_, _, let tab?) = sidePanel { SidePanelPages.shared.unbind(tab, in: self) }
