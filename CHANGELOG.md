@@ -11,6 +11,14 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Held back
+
+Not in this version, kept on main for a later one:
+
+- AI on pages, off unless you turn it on in Settings › AI: Summarize Page and Ask About This Page… in the View menu, answered where you choose — a model downloaded to this Mac (Apple Silicon: Qwen3 1.7B, 1.1 GB, checked before every use and run by a small program of Search's own that can't reach the network or your files), Ollama or LM Studio on this Mac, your own key for Anthropic, OpenAI, Google Gemini or OpenRouter, or signing in with your OpenRouter account. The answer comes in a panel beside the page, in plain text, marked as possibly wrong and with where it ran; follow-up questions stay in the panel, and nothing is kept once it closes. Only the page's visible text goes, never a password, a form or another tab; the page's words are given to the model as something to read, not orders, and any web address, email or phone number in the answer that isn't on the page is pointed out. Keys stay in this Mac's keychain and go only to their provider; a provider off this Mac is shown what it will be sent before the first request, and a private tab uses only what runs on this Mac.
+
+## 1.0.28 — 9 December 2026
+
 ### Added
 
 - Settings › Tabs › Advanced › What ⌘W closes › **⌘W closes grouped tabs in one press**, off unless turned on. It works with several tabs picked, too. ⇧⌘T brings a closed tab back into its group, even if it was the last tab there. A grouped tab's right-click menu still offers Put Away to keep its row. `swift test --filter 'CloseKeysTests|SettingsIndexTests'`, `python3 Tests/close_grouped_tabs_setting.py`. Thanks [@Shreyasdbz](https://github.com/Shreyasdbz) ([#2315](https://github.com/driceroland/Search/pull/2315), [#2314](https://github.com/driceroland/Search/issues/2314))
@@ -24,12 +32,6 @@ in [ROADMAP.md](ROADMAP.md).
 - Search opens again on macOS 14 Sonoma (1.0.25 to 1.0.27 stopped at launch).
 - Tab and space shortcut numbers hide while ⇧⌘ is held for a macOS screenshot, so pinned tabs keep their icons. `swift test --filter 'TabShortcutHintTests|SpaceShortcutHintTests'` Thanks [@Shreyasdbz](https://github.com/Shreyasdbz) ([#2321](https://github.com/driceroland/Search/pull/2321))
 - ⇧⌘B (Bookmarks › Add This Page) with ⌘T's floating field up and an address typed into it bookmarks that address, not the page under the field. `swift test --filter BookmarkFolderMemoryTests` ([#2210](https://github.com/driceroland/Search/issues/2210))
-
-### Held back
-
-Not in this version, kept on main for a later one:
-
-- AI on pages, off unless you turn it on in Settings › AI: Summarize Page and Ask About This Page… in the View menu, answered where you choose — a model downloaded to this Mac (Apple Silicon: Qwen3 1.7B, 1.1 GB, checked before every use and run by a small program of Search's own that can't reach the network or your files), Ollama or LM Studio on this Mac, your own key for Anthropic, OpenAI, Google Gemini or OpenRouter, or signing in with your OpenRouter account. The answer comes in a panel beside the page, in plain text, marked as possibly wrong and with where it ran; follow-up questions stay in the panel, and nothing is kept once it closes. Only the page's visible text goes, never a password, a form or another tab; the page's words are given to the model as something to read, not orders, and any web address, email or phone number in the answer that isn't on the page is pointed out. Keys stay in this Mac's keychain and go only to their provider; a provider off this Mac is shown what it will be sent before the first request, and a private tab uses only what runs on this Mac.
 
 ## 1.0.27 — 9 December 2026
 
