@@ -74,7 +74,8 @@ final class Links: NSObject, NSApplicationDelegate {
     /// Quitting closes every window on the way out; that isn't a window
     /// closed for good, whose tabs would go (see Browsers.closing).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard MainActor.assumeIsolated({ Browsers.all.allSatisfy { $0.reviewMarkdownChanges() } }) else {
+        guard MainActor.assumeIsolated({ Tab.reviewMarkdownChanges(in: Browsers.all.flatMap(\.tabsWithMarkdownDrafts)) }) else {
+            MainActor.assumeIsolated { Updater.shared.cancelRelaunch() }
             return .terminateCancel
         }
         let waiting = MainActor.assumeIsolated { Browser.cancelAllFileImports() }
@@ -133,6 +134,7 @@ final class Links: NSObject, NSApplicationDelegate {
         // No app an extension started stays running once Search has gone,
         // as with Chrome (idea 1549).
         if #available(macOS 15.4, *) { ExtensionNative.stopAll() }
+        MainActor.assumeIsolated { Updater.shared.relaunchAfterQuit() }
     }
 
     /// The nearest thing to a crash reporter a browser with no server can
@@ -629,7 +631,7 @@ final class Links: NSObject, NSApplicationDelegate {
             guard let tab = browser.tabs.first(where: { tab in
                 // File URLs delivered by Finder and WebKit can escape the same path differently.
                 if markdown { return tab.showsMarkdown && tab.address?.standardizedFileURL.path == url.standardizedFileURL.path }
-                return Browser.samePage(url, tab.address)
+                return !tab.showsMarkdown && Browser.samePage(url, tab.address)
             }) else { continue }
             // Windows a small window's launch kept off screen come back
             // first, all of them, as Open in Search brings them.

@@ -255,17 +255,26 @@ final class CloseTabsBelowTests: XCTestCase {
             browser.prefs.usesTabGroups = true
             let group = browser.addTabGroup(containing: tabs[0])
             browser.move(tabs[1], toGroup: group)
-            let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).md")
-            try Data("saved".utf8).write(to: file)
-            defer { try? FileManager.default.removeItem(at: file) }
-            let document = try MarkdownDocument(url: file)
-            tabs[1].takeMarkdown(document, editor: nil)
-            document.text = "pending"
-            defer { document.discardChanges() }
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let documents = try tabs.prefix(2).enumerated().map { index, tab in
+                let url = folder.appendingPathComponent("note-\(index).md")
+                try Data("saved".utf8).write(to: url)
+                let document = try MarkdownDocument(url: url)
+                tab.takeMarkdown(document, editor: nil)
+                document.text = "pending \(index)"
+                return document
+            }
+            defer { documents.forEach { $0.discardChanges() } }
             browser.select(tabs[2])
 
             let cancel: @convention(block) (NSAlert) -> Int = { alert in
-                XCTAssertTrue(alert.informativeText.contains(file.path))
+                if alert.informativeText.contains(documents[0].url.path) {
+                    XCTAssertEqual(browser.activeID, tabs[0].id)
+                    return NSApplication.ModalResponse.alertThirdButtonReturn.rawValue
+                }
+                XCTAssertTrue(alert.informativeText.contains(documents[1].url.path))
                 XCTAssertEqual(browser.activeID, tabs[1].id)
                 return NSApplication.ModalResponse.alertSecondButtonReturn.rawValue
             }
@@ -276,8 +285,8 @@ final class CloseTabsBelowTests: XCTestCase {
 
             browser.closeTabGroup(group)
             XCTAssertEqual(browser.tabs(in: group).map(\.id), tabs.prefix(2).map(\.id))
-            XCTAssertEqual(document.text, "pending")
-            XCTAssertTrue(document.isDirty)
+            XCTAssertEqual(documents.map(\.text), ["pending 0", "pending 1"])
+            XCTAssertTrue(documents.allSatisfy(\.isDirty))
             XCTAssertTrue(browser.recentlyClosed.isEmpty)
         }
     }

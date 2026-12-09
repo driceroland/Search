@@ -38,6 +38,23 @@ extension Tab {
     }
 
     func reviewMarkdownChanges() -> Bool {
+        Self.reviewMarkdownChanges(in: [self])
+    }
+
+    static func reviewMarkdownChanges(in tabs: [Tab]) -> Bool {
+        // A later Cancel must not erase the draft in a tab that stays open.
+        var discard: [(Tab, MarkdownDocument)] = []
+        for tab in tabs {
+            guard tab.reviewMarkdownChanges(discarding: &discard) else { return false }
+        }
+        for (tab, document) in discard where tab.markdown === document {
+            document.discardChanges()
+            tab.markdownEditor?.reset()
+        }
+        return true
+    }
+
+    private func reviewMarkdownChanges(discarding discard: inout [(Tab, MarkdownDocument)]) -> Bool {
         guard let document = markdown, document.isDirty else { return true }
         if let browser = delegate as? Browser, browser.active !== self,
            browser.tabs.contains(where: { $0 === self }) {
@@ -52,8 +69,7 @@ extension Tab {
         switch alert.runModal() {
         case .alertFirstButtonReturn: return saveMarkdown()
         case .alertThirdButtonReturn:
-            document.discardChanges()
-            markdownEditor?.reset()
+            discard.append((self, document))
             return true
         default: return false
         }
@@ -61,8 +77,8 @@ extension Tab {
 }
 
 extension Browser {
-    func reviewMarkdownChanges() -> Bool {
-        (tabs + parkedTabs).allSatisfy { $0.reviewMarkdownChanges() }
+    var tabsWithMarkdownDrafts: [Tab] {
+        (tabs + parkedTabs).filter { $0.markdown?.isDirty == true }
     }
 }
 

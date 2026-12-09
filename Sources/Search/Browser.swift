@@ -7860,7 +7860,8 @@ final class Browser: NSObject, ObservableObject {
     /// with Clear, so no neighbour wakes only to be closed.
     func closeTabGroup(_ id: UUID) {
         let going = tabs.filter { $0.groupID == id }
-        guard going.allSatisfy({ $0.reviewMarkdownChanges() }),
+        guard tabGroups.contains(where: { $0.id == id }),
+              Tab.reviewMarkdownChanges(in: going),
               let at = tabGroups.firstIndex(where: { $0.id == id }) else { return }
         closedGroups[id] = (tabGroups[at], at)
         closingTogether(.group) { _ in

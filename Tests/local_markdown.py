@@ -246,6 +246,18 @@ def run(enabled):
           and state.get("editor") == state.get("text") == SOURCE + ADDITION and state["dirty"] and state["editing"]
           and len(delivered) == 1 and set(delivered[0]["ids"]) == set(prior_tabs),
           before=prior_tabs, after=[w["ids"] for w in delivered], active=state.get("tabID"))
+    probe("setting", enabled=False)
+    bench("windows", action="link", url=md.as_uri())
+    state = mounted("state", lambda r: at_file(r, md) and not r["document"])
+    plain = mounted("page", lambda r: "# " + TITLE in r.get("text", ""))
+    check("external delivery after disabling opens raw text instead of reusing the draft",
+          at_file(state, md) and not state["document"] and "# " + TITLE in plain.get("text", ""))
+    bench("split", action="close", id=bench("split", action="state")["activeID"])
+    probe("setting", enabled=True)
+    bench("windows", action="link", url=md.as_uri())
+    state = mounted("state", lambda r: r.get("editor") == SOURCE + ADDITION)
+    check("re-enabling returns to the same dirty draft", state.get("tabID") == original_id
+          and state.get("editor") == SOURCE + ADDITION and state["dirty"] and md.read_bytes() == original)
     edit_mode(False)
     page = mounted("page", lambda r: "Evening sample" in r.get("text", ""))
     check("Preview renders unsaved changes", "Evening sample" in page.get("text", "") and md.read_bytes() == original)
