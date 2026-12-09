@@ -908,6 +908,12 @@ enum SettingsIndex {
               keys: ["tabs.preview"],
               words: ["preview", "hover", "hover card", "glance", "thumbnail", "tab preview", "tab hover", "chrome"],
               advanced: true, within: "pins.folderPeek"),
+        .init(id: "pins.folderKeepsOpen", group: "pins", icon: "eye",
+              title: "Open pins stay under a folded folder", detail: "Its pages you have open stay listed under its heading, as in Arc, until ⌘W",
+              more: "A folded pin folder keeps listing, under its heading, its own pins that are open, and those Search put to sleep after a while or that you put to sleep. One closed with ⌘W, or not opened since Search started, goes back in, still in the folder. Pins in a folder inside it stay folded away, and live folders are left as they are. Off, only the page you are on shows under a folded folder.",
+              keys: ["pins.folderKeepsOpen"],
+              words: ["arc", "folder", "folded", "collapsed", "open", "opened", "loaded", "awake", "visible", "keep", "pinned folder", "tabs"],
+              advanced: true, within: "pins.folderPeek"),
         .init(id: "pins.slash", group: "pins", icon: "slash.circle",
               title: "A slash on a pinned row away from its page",
               detail: "Between its icon and its title, while the pin is somewhere else",
@@ -1368,7 +1374,7 @@ enum SettingsIndex {
         case "window.glass.style": return prefs.glass && GlassStyle.liquidAvailable
         // With spaces on they are in the space's Colour…, beside its colour.
         case "window.glass.clear", "window.glass.grain": return prefs.glass && !prefs.usesSpaces
-        case "pins.folders", "pins.slash", "pins.listedTiles": return prefs.sidebar && prefs.listsPins
+        case "pins.folders", "pins.slash", "pins.listedTiles", "pins.folderKeepsOpen": return prefs.sidebar && prefs.listsPins
         case "pins.folderPeek": return prefs.sidebar || prefs.usesTabGroups
         case "tabs.preview": return prefs.sidebar
         case "sidebar.foldIcons", "sidebar.foldStays": return prefs.sidebar && !prefs.sideHides
@@ -1458,7 +1464,7 @@ enum SettingsIndex {
         case "launcher.key", "launcher.inSearch": return "Only with the address field from any app on"
         case "bookmarks.side": return "Only with the bookmarks bar shown and the tabs down a side"
         case "pins.folderPeek": return "Only with the tabs down a side or tab groups on"
-        case "pins.slash", "pins.listedTiles": return "Only with Pinned rows on"
+        case "pins.slash", "pins.listedTiles", "pins.folderKeepsOpen": return "Only with Pinned rows on"
         default: return "Only with the tabs down a side"
         }
     }

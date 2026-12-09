@@ -208,14 +208,19 @@ enum PinTree {
     /// followed by what it holds unless it is folded, then that level's
     /// pins. A pin whose folder is gone is at the top. `pins` are the rows
     /// only, in their order; `showing`, a pin drawn even inside a folded
-    /// folder, as Arc keeps the page you are on in sight.
-    static func lines(pins: [(id: UUID, folder: UUID?)], folders: [PinFolder], showing: UUID? = nil) -> [Line] {
+    /// folder, as Arc keeps the page you are on in sight; `kept`, pins
+    /// drawn under their folder's heading while it is folded, as Arc keeps
+    /// the pages you have open (#1603): only a folded folder's own, not
+    /// those of a folder inside one.
+    static func lines(pins: [(id: UUID, folder: UUID?)], folders: [PinFolder], showing: UUID? = nil,
+                      kept: Set<UUID> = []) -> [Line] {
         let folders = sanitized(folders)
         // A pin can't be in a live folder: one that says it is, is at the top.
         let ids = Set(folders.filter { !$0.isLive }.map(\.id))
         let home = { (folder: UUID?) -> UUID? in folder.flatMap { ids.contains($0) ? $0 : nil } }
         var out: [Line] = []
-        func walk(_ parent: UUID?, depth: Int, folded: Bool) {
+        // `heading`: the folder whose level this is has its heading drawn.
+        func walk(_ parent: UUID?, depth: Int, folded: Bool, heading: Bool) {
             for folder in folders where folder.parent == parent {
                 if !folded { out.append(.folder(folder, depth: depth)) }
                 if folder.isLive {
@@ -224,13 +229,14 @@ enum PinTree {
                     }
                     continue
                 }
-                walk(folder.id, depth: depth + 1, folded: folded || folder.collapsed)
+                walk(folder.id, depth: depth + 1, folded: folded || folder.collapsed, heading: !folded)
             }
-            for pin in pins where home(pin.folder) == parent && (!folded || pin.id == showing) {
+            for pin in pins where home(pin.folder) == parent
+                && (!folded || pin.id == showing || (heading && kept.contains(pin.id))) {
                 out.append(.pin(pin.id, depth: depth))
             }
         }
-        walk(nil, depth: 0, folded: false)
+        walk(nil, depth: 0, folded: false, heading: true)
         return out
     }
 

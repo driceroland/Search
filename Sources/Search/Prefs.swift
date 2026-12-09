@@ -1972,6 +1972,12 @@ final class Preferences: ObservableObject {
     @Published var pinFolderPeek: Bool {
         didSet { store.set(pinFolderPeek, forKey: "pins.folderPeek") }
     }
+    /// A folded pin folder keeps its own pins that are open listed under
+    /// its heading, as Arc does, until ⌘W puts one away (Tab.keptInView,
+    /// #1603). Off unless turned on: off, only the page in front shows there.
+    @Published var folderKeepsOpen: Bool {
+        didSet { store.set(folderKeepsOpen, forKey: "pins.folderKeepsOpen") }
+    }
     /// The card pins show on hover (pinPreviews) on every tab too: a row in
     /// the column, a tile in the column of icons, a page in a peek list.
     /// Off unless turned on: a card under the pointer on every tab is a
@@ -2471,6 +2477,7 @@ final class Preferences: ObservableObject {
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         pinFolders = Retired.on("pins.folders", store)
         pinFolderPeek = store.bool(forKey: "pins.folderPeek")
+        folderKeepsOpen = store.bool(forKey: "pins.folderKeepsOpen")
         tabPreviews = store.bool(forKey: "tabs.preview")
         pinCommandOpensTab = store.bool(forKey: "pins.commandNewTab")
         pinLinksOpenTabs = store.bool(forKey: "pins.linksNewTab")
@@ -2769,6 +2776,7 @@ final class Preferences: ObservableObject {
         take(\.bookmarksInSidebar, store.bool(forKey: "bookmarks.side"))
         take(\.bookmarksIconsOnly, store.bool(forKey: "bookmarks.iconsOnly"))
         take(\.bookmarksNewTabOnly, store.bool(forKey: "bookmarks.newTabOnly"))
+        take(\.folderKeepsOpen, store.bool(forKey: "pins.folderKeepsOpen"))
         take(\.alwaysShowsDownloads, store.bool(forKey: "downloads.button"))
     }
 

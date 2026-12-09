@@ -1113,7 +1113,7 @@ struct SideBar: View {
         let grid = tileListed ? listed : []
         let pinLines = folders.isEmpty
             ? (tileListed ? [] : listed.map { PinRowLine.pin($0, depth: 0) })
-            : Browser.pinRowLines(listed, folders: folders, showing: row.active)
+            : Browser.pinRowLines(listed, folders: folders, showing: row.active, keepsOpen: prefs.folderKeepsOpen)
         let bands = folders.isEmpty ? [:] : PinFolderBand.pieces(pinLines)
         let (groups, rest) = row.drawn(groupsOn: prefs.usesTabGroups, splitView: prefs.splitView)
         let keeps = showsLine(kept: pins.count + listed.count + groups.count, listed: listed.count, loose: rest.filter { !$0.isBlank }.count)

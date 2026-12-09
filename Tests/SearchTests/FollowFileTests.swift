@@ -92,6 +92,8 @@ final class FollowFileTests: XCTestCase {
             "ringsKeptAwakeTabs",
             // The opened icons as one pill per tab (#2483).
             "openedIconPills",
+            // Open pins under a folded pin folder (#1603).
+            "folderKeepsOpen",
         ])
     }
 

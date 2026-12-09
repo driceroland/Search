@@ -47,14 +47,18 @@ extension Browser {
 
     /// The pinned rows as drawn, folders and all.
     func pinRowLines() -> [PinRowLine] {
-        Browser.pinRowLines(listedPins, folders: pinFolders, showing: activeID)
+        Browser.pinRowLines(listedPins, folders: pinFolders, showing: activeID, keepsOpen: prefs.folderKeepsOpen)
     }
 
     /// `showing`: the tab in front, drawn even inside a folded folder.
-    static func pinRowLines(_ rows: [Tab], folders: [PinFolder], showing: Tab.ID?) -> [PinRowLine] {
+    /// `keepsOpen`: Settings › Spaces & Pins › Open pins stay under a folded
+    /// folder; the pins open there (Tab.keptInView) are drawn under its
+    /// heading too. Off, nothing is worked out for it.
+    static func pinRowLines(_ rows: [Tab], folders: [PinFolder], showing: Tab.ID?, keepsOpen: Bool = false) -> [PinRowLine] {
         let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let kept: Set<UUID> = keepsOpen ? Set(rows.filter(\.keptInView).map(\.id)) : []
         return PinTree.lines(pins: rows.map { ($0.id, $0.everywhere ? nil : $0.pinFolder) },
-                             folders: folders, showing: showing)
+                             folders: folders, showing: showing, kept: kept)
             .compactMap { line -> PinRowLine? in
                 switch line {
                 case .folder(let folder, let depth): return .folder(folder, depth: depth)
