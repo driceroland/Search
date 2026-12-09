@@ -83,10 +83,13 @@ enum HistoryExport {
     /// order, so two exports of one history read the same.
     @MainActor
     static func data(_ histories: [History]) throws -> Data {
-        let document = Document(metadata: Metadata(), history: entries(histories))
+        try encoded(entries(histories))
+    }
+
+    private static func encoded(_ pages: [Entry]) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(document)
+        return try encoder.encode(Document(metadata: Metadata(), history: pages))
     }
 
     /// Writes the file, and says how many pages it holds.
@@ -94,16 +97,18 @@ enum HistoryExport {
     @discardableResult
     static func write(_ histories: [History], to file: URL) throws -> Int {
         let pages = entries(histories)
-        let document = Document(metadata: Metadata(), history: pages)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        try encoder.encode(document).write(to: file, options: .atomic)
+        try encoded(pages).write(to: file, options: .atomic)
         return pages.count
     }
 
     /// Safari's history file counts microseconds since 1970.
+    /// A date out of reach (an imported file's, say) is held at the
+    /// edge rather than trapping the conversion: Int64 of a Double out of
+    /// its range, or NaN, ends the app.
     nonisolated static func microseconds(_ date: Date) -> Int64 {
-        Int64((date.timeIntervalSince1970 * 1_000_000).rounded())
+        let micro = (date.timeIntervalSince1970 * 1_000_000).rounded()
+        guard micro.isFinite else { return 0 }
+        return Int64(max(-9.2e18, min(9.2e18, micro)))
     }
 }
 

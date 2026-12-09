@@ -99,6 +99,13 @@ final class HistoryExportTests: XCTestCase {
         XCTAssertTrue(try ImportFile.read(file).places.isEmpty)
     }
 
+    func testADateOutOfReachIsHeldAtTheEdgeNotATrap() {
+        XCTAssertEqual(HistoryExport.microseconds(Date(timeIntervalSince1970: 1e300)), Int64(9.2e18))
+        XCTAssertEqual(HistoryExport.microseconds(Date(timeIntervalSince1970: -1e300)), Int64(-9.2e18))
+        XCTAssertEqual(HistoryExport.microseconds(Date(timeIntervalSince1970: .nan)), 0)
+        XCTAssertEqual(HistoryExport.microseconds(Date(timeIntervalSince1970: 1)), 1_000_000)
+    }
+
     func testTheFileIsNamedForItsProfileOnlyWhenThereAreSeveral() {
         let work = Profile(id: UUID(), name: "Work", home: UUID())
         XCTAssertEqual(Browser.historyFileName(work, several: false), "Search History.json")
