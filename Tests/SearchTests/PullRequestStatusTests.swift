@@ -66,8 +66,12 @@ final class PullRequestStatusTests: XCTestCase {
     func testInPageNavigationAndSwitchInvalidatePendingReads() async throws {
         let prefs = Shared.prefs
         let saved = prefs.showsPullRequestStatus
+        let stored = Store.settings.object(forKey: "tabs.pullRequestStatus")
         prefs.showsPullRequestStatus = false
-        defer { prefs.showsPullRequestStatus = saved }
+        defer {
+            prefs.showsPullRequestStatus = saved
+            Store.settings.set(stored, forKey: "tabs.pullRequestStatus")
+        }
         let browser = Browser(record: WindowRecord())
         defer { browser.closeAll() }
         let tab = try XCTUnwrap(browser.active)
@@ -113,6 +117,25 @@ final class PullRequestStatusTests: XCTestCase {
         // Round-trip to the same process so the outstanding read has answered.
         _ = try await web.evaluateJavaScript("document.readyState")
         XCTAssertNil(tab.pullRequestStatus)
+
+        // Turning the feature off must stop the DOM observer as well as hide
+        // the badge. A headerless PR makes that work observable in WebKit.
+        _ = try await web.evaluateJavaScript("document.body.replaceChildren()")
+        func waitingForHeader() async throws -> Bool {
+            let value = try await web.callAsyncJavaScript("return typeof window.__searchCancelPRRead === 'function'",
+                                                          arguments: [:], in: nil, contentWorld: Web.world)
+            return try XCTUnwrap(value as? Bool)
+        }
+        prefs.showsPullRequestStatus = true
+        let waiting = try await waitingForHeader()
+        XCTAssertTrue(waiting)
+        prefs.showsPullRequestStatus = false
+        let afterSwitch = try await waitingForHeader()
+        XCTAssertFalse(afterSwitch)
+        _ = try await web.evaluateJavaScript("history.pushState({}, '', '44')")
+        try await until { tab.address?.path.hasSuffix("/pull/44") == true }
+        let afterNavigation = try await waitingForHeader()
+        XCTAssertFalse(afterNavigation)
     }
 
     private func until(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
