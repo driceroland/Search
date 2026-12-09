@@ -728,6 +728,11 @@ enum SettingsIndex {
               more: "A quiet line under the pinned squares, in the space's colour for its icon, so you see which space you are in without looking at the foot of the column. Not shown in the column of icons.",
               keys: [Preferences.spaceHeadingKey],
               words: ["arc", "spaces", "name", "title", "heading", "header", "label"], advanced: true, within: "spaces.extras"),
+        .init(id: "spaces.wrap", group: "spaces", icon: "arrow.triangle.2.circlepath",
+              title: "Wrap spaces at the ends", detail: "Past the last space comes the first, and before the first the last",
+              more: "A swipe, the mouse wheel over the tabs, Next Space and Previous Space, and the mouse's back and forward buttons go round rather than stopping for the New Space card. New Space… in the menu still makes one. With only one space, past it still opens that card. Off unless turned on.",
+              keys: [Preferences.wrapSpacesKey],
+              words: ["spaces", "wrap", "loop", "cycle", "round", "ends", "circular", "ring"], advanced: true, within: "spaces.extras"),
         .init(id: "spaces.spread", group: "spaces", icon: "rectangle.split.3x1",
               title: "Every space side by side", detail: "A button at the foot that lays every space's tabs out at once",
               more: "Click it again, or a tab in any space, to put them away. A click on a space's name goes to that space.",
@@ -1235,7 +1240,7 @@ enum SettingsIndex {
         case "passwords.apple.keep": return prefs.applePasswords
         case "toolbar.left", "tabs.compact": return !prefs.sidebar
         case "profiles.oneWindow": return Profiles.shared.several
-        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "pins.sameTab": return prefs.usesSpaces
+        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab": return prefs.usesSpaces
         case "spaces.dots": return prefs.showsSpaceButtons
         case "spaces.spreadPages": return prefs.usesSpaces && prefs.spreadDoor
         case "tabs.frontBeside", "tabs.newAfterCurrent": return prefs.newTabPlace == .next
@@ -1285,7 +1290,7 @@ enum SettingsIndex {
         case "tabs.clickKeepsName": return "Only with the address bar always shown, titles in the column or tabs across the top, and Double click to rename off"
         case "tabs.clickRenames": return "Only with titles in the column or tabs across the top"
         case "profiles.oneWindow": return "Only with more than one profile"
-        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "pins.sameTab": return "Only with Spaces on"
+        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab": return "Only with Spaces on"
         case "spaces.dots": return "Only with One button per space on"
         case "spaces.spreadPages": return "Only with Every space side by side on"
         case "sidebar.player": return "Only with titles in the sidebar"
