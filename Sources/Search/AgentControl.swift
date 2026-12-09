@@ -604,7 +604,7 @@ final class AgentControl: ObservableObject {
     // MARK: starting and stopping
 
     func start() {
-        guard !running, let fd = Self.listen() else { return }
+        guard !running, let fd = Self.listen(backlog: SOMAXCONN) else { return }
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
         source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.accept() } }
         source.resume()
@@ -620,7 +620,10 @@ final class AgentControl: ObservableObject {
     /// between the socket being made and its mode set, and the mode is set
     /// on the socket itself, never through a link.
     /// Also the Apple Passwords keeper's (AppleKeeper.swift), in its own folder.
-    nonisolated static func listen(folder: URL = AgentControl.folder, socket: URL = AgentControl.socket) -> Int32? {
+    /// `backlog`: the agents' is wide, for several starting at once; the
+    /// keeper's, which takes one Search at a time, stays narrow.
+    nonisolated static func listen(folder: URL = AgentControl.folder, socket: URL = AgentControl.socket,
+                                   backlog: Int32 = 4) -> Int32? {
         let dir = folder.path, name = socket.lastPathComponent, path = socket.path
         try? FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
         if mkdir(dir, 0o700) != 0, errno != EEXIST { return nil }
@@ -657,10 +660,10 @@ final class AgentControl: ObservableObject {
             pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, size) }
         }
         var there = stat()
-        // Room for several agents starting at once: past the backlog the
-        // kernel refuses a connection before Search can accept it.
+        // Past the backlog the kernel refuses a connection before Search can
+        // accept it: room for several agents starting at once (start).
         guard bound == 0, lstat(dir, &there) == 0, there.st_dev == info.st_dev, there.st_ino == info.st_ino,
-              fchmodat(folderFD, name, 0o600, AT_SYMLINK_NOFOLLOW) == 0, Darwin.listen(fd, SOMAXCONN) == 0 else {
+              fchmodat(folderFD, name, 0o600, AT_SYMLINK_NOFOLLOW) == 0, Darwin.listen(fd, backlog) == 0 else {
             close(fd)
             unlinkat(folderFD, name, 0)
             return nil
