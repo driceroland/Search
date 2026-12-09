@@ -302,7 +302,17 @@ final class Browser: NSObject, ObservableObject {
     /// or the button taken out in Settings › Buttons under the column)
     /// there is nothing to hang the card from, and a word says what
     /// happened instead (#1496).
+    ///
+    /// With ⌘T's field up over a page and an address typed into it, that
+    /// address is the one kept, not the page under the field (#2210).
     func bookmarkCurrent() {
+        if launching, let url = Address.url(from: typed),
+           ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host()?.isEmpty == false {
+            dismiss()
+            launchDraft = ""
+            bookmark(url, title: url.host() ?? url.absoluteString)
+            return
+        }
         active.map(bookmark)
     }
 
@@ -329,8 +339,12 @@ final class Browser: NSObject, ObservableObject {
     /// right-click menu on. The card names it and files it whichever tab it is.
     func bookmark(_ tab: Tab) {
         guard let url = tab.address else { return }
+        bookmark(url, title: tab.title)
+    }
+
+    private func bookmark(_ url: URL, title: String) {
         let kept = bookmarks.bookmark(for: url)
-        guard let id = (kept ?? bookmarks.add(url, title: tab.title))?.id else { return }
+        guard let id = (kept ?? bookmarks.add(url, title: title))?.id else { return }
         // A new one goes into the folder picked last on the card, not the
         // top level every time. One kept before stays where it is.
         let folder = kept == nil ? bookmarks.lastFolder : nil
@@ -593,6 +607,10 @@ final class Browser: NSObject, ObservableObject {
             if typing.picked != newValue { typing.picked = newValue }
         }
     }
+    var blankTabPickedByDefault: Bool {
+        launching && typing.pickedByTyping && picked == 0 && offers.first?.kind == .command(.openBlankTab)
+    }
+
     /// Bumped when what was typed isn't an address and can't be searched for.
     @Published private(set) var refusals = 0
     /// Bumped whenever the cursor should go back into the field.
@@ -6205,10 +6223,10 @@ final class Browser: NSObject, ObservableObject {
     /// the group's end, in front. With the floating field on, over a page,
     /// the field comes up instead and the tab Return makes goes there (see
     /// open's `loose`). Never private: a private tab is in no group.
-    func newTab(inGroup id: UUID) {
+    func newTab(inGroup id: UUID, allowFloating: Bool = true) {
         if privateWindow { newShyTab(); return }
         guard prefs.usesTabGroups, !websitePopup, let index = tabGroups.firstIndex(where: { $0.id == id }) else { return }
-        if let here = active, !here.shy, prefs.floatingNewTab, !here.isBlank, !peekInFront {
+        if allowFloating, let here = active, !here.shy, prefs.floatingNewTab, !here.isBlank, !peekInFront {
             var extensionPage = false
             if #available(macOS 15.4, *) {
                 extensionPage = Extensions.shared.newTabPage != nil || Extensions.shared.newTabUnaskedAsker != nil
@@ -10010,9 +10028,11 @@ final class Browser: NSObject, ObservableObject {
         }
 
         guard !typed.trimmingCharacters(in: .whitespaces).isEmpty else {
-            offers = launching && prefs.recentInNewTab ? recentPlaces() : []
+            offers = launching ? [.command(.openBlankTab)] : []
+            if launching, prefs.recentInNewTab { offers += recentPlaces() }
             ending = nil
-            picked = nil
+            picked = launching ? 0 : nil
+            if launching { typing.pickedByTyping = true }
             siteOffer = nil
             return
         }
@@ -10358,8 +10378,7 @@ final class Browser: NSObject, ObservableObject {
     /// you went that aren't open in this window (⌘K is for those), so the
     /// likeliest new tab is an arrow key away. Only from this Mac's history,
     /// nothing asked of anybody, and nothing from a private tab, which keeps
-    /// no history to offer. Nothing is chosen until an arrow key chooses it:
-    /// Return on an empty field still opens nothing.
+    /// no history to offer. They follow the selected Open Blank Tab command.
     private func recentPlaces() -> [Suggestion] {
         guard active?.shy != true else { return [] }
         let open = Set(tabs.compactMap { $0.address.map(History.identity(for:)) })
@@ -10458,6 +10477,14 @@ final class Browser: NSObject, ObservableObject {
     }
 
     // MARK: - the address field
+
+    func openBlankTabFromMenu() {
+        if let group = launchGroup {
+            newTab(inGroup: group, allowFloating: false)
+        } else {
+            newTab()
+        }
+    }
 
     /// The address bar kept in sight (Settings › Always show the address
     /// bar) is on screen: in the row above the page, which stays with the
@@ -10567,6 +10594,25 @@ final class Browser: NSObject, ObservableObject {
     /// tab you were on is left as it was, behind it unless `front` (⇧⌘Return)
     /// asks to go there.
     func submit(aside: Bool = false, front: Bool = false) {
+        // ⌘Return in ⌘T's floating field: exactly what is in the field, in a
+        // tab of its own as Return would, no row of the list and no grey
+        // ending taken (#2308). An ending accepted with Tab is in the field.
+        if aside, launching, !summoning, siteChip == nil {
+            let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty, let url = destination(for: text) else {
+                refusals += 1
+                return
+            }
+            picked = nil
+            if let page = InternalPage(url: url) {
+                show(page)
+                return
+            }
+            let address = Address.url(from: text) != nil
+            goFromField(to: url, fromSwitcher: false, aside: false, front: true, typedAddress: address,
+                        guessed: address && !text.contains("://"))
+            return
+        }
         // Words given to ⌘K over a page go to a new tab (see switcherFallback).
         let fromSwitcher = summoning && active?.isBlank == false
         // A page already open is switched to, not opened again.
@@ -10603,6 +10649,7 @@ final class Browser: NSObject, ObservableObject {
         // Return goes where it always went.
         let chosen = (picked.flatMap { offers.indices.contains($0) ? offers[$0] : nil }) ?? offers.first
         if case .command(let command) = chosen?.kind {
+            if command == .openBlankTab, aside { return }
             command.run(on: self)
             editing = false
             typed = ""
@@ -10781,6 +10828,14 @@ final class Browser: NSObject, ObservableObject {
     func reload(fromOrigin: Bool = false) {
         for tab in reloadTargets(fromOrigin: fromOrigin) { tab.reload(fromOrigin: fromOrigin) }
     }
+
+    private var siteDataReloadTab: Tab? {
+        LittleWindow.owning(NSApp.keyWindow)?.tab ?? (peekInFront ? peekTab : active)
+    }
+
+    var canClearSiteAndReload: Bool { SiteDataReload.site(at: siteDataReloadTab?.siteDataReloadAddress) != nil }
+    func clearSiteAndReload() { siteDataReloadTab?.clearSiteAndReload() }
+
     func back() { active?.back() }
     func forward() { active?.forward() }
 

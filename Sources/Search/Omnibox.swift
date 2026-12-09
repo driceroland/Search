@@ -290,6 +290,8 @@ struct Omnibox: View {
                         } else {
                             symbol("magnifyingglass")
                         }
+                    case .command(.openBlankTab):
+                        symbol("return")
                     case .command:
                         symbol("command")
                     case .searched:
@@ -999,6 +1001,7 @@ struct AddressField: NSViewRepresentable {
             textView: NSTextView,
             doCommandBy command: Selector
         ) -> Bool {
+            let defaultOrNoPick = browser.picked == nil || browser.blankTabPickedByDefault
             switch command {
             case #selector(NSResponder.insertNewline(_:)):
                 browser.submit()
@@ -1015,7 +1018,8 @@ struct AddressField: NSViewRepresentable {
                 return true
             case #selector(NSResponder.moveUp(_:)):
                 if HomeTiles.showing(browser), HomeTiles.count(browser) > 0,
-                   browser.picked == nil {
+                   defaultOrNoPick {
+                    browser.picked = nil
                     (control as? Field)?.handedOff = true
                     NotificationCenter.default.post(name: HomeTiles.focusLast, object: browser)
                 } else {
@@ -1023,12 +1027,14 @@ struct AddressField: NSViewRepresentable {
                 }
                 return true
             case #selector(NSResponder.moveRight(_:)) where textView.string.isEmpty && browser.typed.isEmpty
-                && browser.picked == nil && HomeTiles.showing(browser) && HomeTiles.count(browser) > 0:
+                && defaultOrNoPick && HomeTiles.showing(browser) && HomeTiles.count(browser) > 0:
+                browser.picked = nil
                 (control as? Field)?.handedOff = true
                 NotificationCenter.default.post(name: HomeTiles.focusFirst, object: browser)
                 return true
             case #selector(NSResponder.moveLeft(_:)) where textView.string.isEmpty && browser.typed.isEmpty
-                && browser.picked == nil && HomeTiles.showing(browser) && HomeTiles.count(browser) > 0:
+                && defaultOrNoPick && HomeTiles.showing(browser) && HomeTiles.count(browser) > 0:
+                browser.picked = nil
                 (control as? Field)?.handedOff = true
                 NotificationCenter.default.post(name: HomeTiles.focusLast, object: browser)
                 return true

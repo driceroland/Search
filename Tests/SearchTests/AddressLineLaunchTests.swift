@@ -73,6 +73,39 @@ final class AddressLineLaunchTests: XCTestCase {
         XCTAssertFalse(browser.editingInline, "⌘K's switcher floats over the page")
     }
 
+    /// ⌘Return in ⌘T's floating field opens exactly what is in the field,
+    /// in a tab of its own: not the open tab or the row picked for it (#2308).
+    func testCommandReturnInTheFloatingFieldTakesTheFieldAsItIs() throws {
+        let (browser, done) = try page()
+        defer { done() }
+        let host = "tube-\(UUID().uuidString.prefix(8).lowercased()).example.com"
+        let below = try XCTUnwrap(browser.active)
+        let open = browser.newTab()
+        open.restore(url: URL(string: "https://\(host)/watch?v=1")!, title: "a video")
+        browser.select(below)
+        let count = browser.tabs.count
+
+        browser.launch()
+        XCTAssertTrue(browser.launching)
+        browser.typed = host
+        if let row = browser.offers.firstIndex(where: { $0.tab == open.id }) { browser.picked = row }
+        browser.submit(aside: true)
+        XCTAssertEqual(browser.tabs.count, count + 1, "a tab of its own")
+        let made = try XCTUnwrap(browser.active)
+        XCTAssertNotEqual(made.id, open.id, "not the open tab")
+        XCTAssertNotEqual(made.id, below.id)
+        XCTAssertEqual(made.address?.host(), host)
+        XCTAssertFalse(browser.launching)
+
+        // Words that are no address: searched for as they are.
+        browser.select(below)
+        browser.launch()
+        browser.typed = "\(host) home page"
+        browser.submit(aside: true)
+        XCTAssertEqual(browser.tabs.count, count + 2)
+        XCTAssertEqual(browser.active?.address, browser.searchURL(for: "\(host) home page"))
+    }
+
     // MARK: - ⌘L goes to the bar on screen (idea 1435)
 
     /// A window with the bar in `place`, on a new tab's blank page.
