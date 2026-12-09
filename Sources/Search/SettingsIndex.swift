@@ -311,6 +311,20 @@ enum SettingsIndex {
               title: "⌘L opens the floating address field", detail: "Click the address bar to type in it",
               keys: ["address.floatingOnCommand"], words: ["command l", "address bar", "floating address", "center", "centre", "address field"],
               parent: "address.shown", within: "address.shown"),
+        .init(id: "address.floatingOnClick", group: "window", icon: "macwindow",
+              title: "A click on the address bar opens the floating field", detail: "The whole address over the page to type in, as Arc's",
+              keys: ["address.floatingOnClick"], words: ["click", "address bar", "floating address", "center", "centre", "address field", "arc", "command bar"],
+              parent: "address.shown", within: "address.shown"),
+        .init(id: "address.siteOnly", group: "window", icon: "link",
+              title: "Show only the site in the address bar", detail: "searchbrowser.app, with a link before it that copies the whole address",
+              more: "As Arc does with Show Full URLs off. A click on the address bar still gives you the whole address to type in.",
+              keys: ["address.siteOnly"], words: ["address bar", "url", "domain", "host", "site", "full url", "short", "minimal", "copy link", "arc"],
+              parent: "address.shown", within: "address.shown"),
+        .init(id: "address.paneToolbars", group: "window", icon: "rectangle.split.2x1",
+              title: "A toolbar on each page in Split View", detail: "With the address bar above the page: back, forward, reload and the address over each page",
+              more: "As in Arc: each page of a split has its own row, its own address and a button to close it, rather than one row for the page you clicked last.",
+              keys: ["address.paneToolbars"], words: ["split", "split view", "toolbar", "address bar", "pane", "arc", "each page"],
+              parent: "address.shown", within: "address.shown"),
         .init(id: "address.width", group: "window", icon: "arrow.left.and.right",
               title: "Address width", detail: "Before the tabs across the top",
               keys: ["address.width"], words: ["address bar", "url", "width", "wide"], parent: "address.shown", advanced: true),
@@ -1214,7 +1228,7 @@ enum SettingsIndex {
         case "sidebar.icons.crossMiddle": return prefs.sidebar && (prefs.sideIcons || prefs.narrowsToIcons)
         case "address.width": return prefs.addressLine && !prefs.sidebar
         case "address.place": return prefs.addressLine && prefs.sidebar
-        case "address.floatingOnCommand": return prefs.addressLine
+        case "address.floatingOnCommand", "address.floatingOnClick": return prefs.addressLine
         case "tabs.livePages": return prefs.mirrorsTabs
         case "tabs.clickKeepsName": return prefs.addressLine && !prefs.iconColumn && !prefs.tabClickRenames
         // A click that edits nothing, or edits the name, has no card to leave out.
@@ -1235,6 +1249,7 @@ enum SettingsIndex {
         case "passwords.fill.prove": return prefs.fillsPasswords
         case "passwords.apple.keep": return prefs.applePasswords
         case "toolbar.left", "tabs.compact": return !prefs.sidebar
+        case "address.paneToolbars": return prefs.toolbar && prefs.splitView
         case "profiles.oneWindow": return Profiles.shared.several
         case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab": return prefs.usesSpaces
         case "spaces.dots": return prefs.showsSpaceButtons
@@ -1274,8 +1289,9 @@ enum SettingsIndex {
         case "sidebar.roomy", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons": return "Only with titles in the column"
         case "sidebar.roomy.squares": return "Only with Roomier tabs on and titles in the column"
         case "extensions.atAddress": return "Only with the address in the column"
-        case "address.floatingOnCommand": return "Only with Always show the address bar on"
+        case "address.floatingOnCommand", "address.floatingOnClick": return "Only with Always show the address bar on"
         case "tabs.livePages": return "Only with Same tabs in every window on"
+        case "address.paneToolbars": return "Only with Split View on and the address bar above the page"
         case "tabs.liquid": return LiquidTab.available ? "Only with titles in the column, or the tabs across the top" : "Liquid Glass needs macOS 26"
         case "window.glass.style": return GlassStyle.liquidAvailable ? "Only with Glass on" : "Liquid Glass needs macOS 26"
         case "window.glass.clear", "window.glass.grain": return "With spaces on, in the space's menu › Colour…"

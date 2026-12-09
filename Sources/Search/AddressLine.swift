@@ -59,25 +59,34 @@ struct AddressLine: View {
     /// The site card under the button's end of the line rather than its
     /// start: across the top, where the line is a row's width (#1967).
     var cardAtEnd = false
+    /// One page of a split's own line (PaneToolbar); nil, the page in front.
+    var tab: Tab? = nil
 
     /// The room after it, before the tabs across the top.
     static let after: CGFloat = 8
 
     var body: some View {
         // The tab says when its address changes; the browser only which tab.
-        if let tab = browser.active {
-            Shown(browser: browser, tab: tab, height: height, trailing: trailing, cardAtEnd: cardAtEnd).id(tab.id)
+        if let tab = tab ?? browser.active {
+            Shown(browser: browser, prefs: browser.prefs, tab: tab, pane: self.tab != nil,
+                  height: height, trailing: trailing, cardAtEnd: cardAtEnd).id(tab.id)
         }
     }
 
     private struct Shown: View {
         @ObservedObject var browser: Browser
+        @ObservedObject var prefs: Preferences
         @ObservedObject var tab: Tab
+        /// A split page's own line: only the line of the page in front edits.
+        let pane: Bool
         let height: CGFloat
         let trailing: AnyView?
         let cardAtEnd: Bool
         @Environment(\.greys) private var greys
         @State private var frame: CGRect = .zero
+        @State private var hovered = false
+        /// Where the site's room is, for centring it on the window.
+        @State private var middle: CGRect = .zero
         @State private var clicks: Any?
         /// The line and its site button, for the site card to hang under.
         @State private var line = ViewAnchor.Box()
@@ -85,16 +94,59 @@ struct AddressLine: View {
 
         private var address: String { tab.page?.url.absoluteString ?? tab.address?.absoluteString ?? "" }
 
+        /// With Show only the site: the host without www., for a web page;
+        /// anything else as it is.
+        private var shown: String {
+            guard prefs.siteOnlyAddress, tab.isWeb, let host = URL(string: address)?.host(), !host.isEmpty else { return address }
+            return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        }
+
+        /// Arc's line: only the site, with no field around it at rest.
+        private var bare: Bool { prefs.siteOnlyAddress && tab.isWeb && !address.isEmpty }
+
+        private var label: some View {
+            Text(address.isEmpty ? "Search or enter address" : shown)
+                .font(.system(size: bare ? 13 : 12, weight: bare ? .medium : .regular))
+                .foregroundStyle(address.isEmpty ? Palette.faint : bare ? Palette.ink : Palette.muted)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+
+        /// How far the site moves to sit at the window's middle, no further
+        /// than a quarter of its room either way.
+        private var toCentre: CGFloat {
+            guard let width = line.view?.window?.contentView?.bounds.width, middle.width > 0 else { return 0 }
+            let shift = width / 2 - middle.midX
+            return min(max(shift, -middle.width / 4), middle.width / 4)
+        }
+
+        private var editing: Bool { browser.editingInline && (!pane || browser.activeID == tab.id) }
+
         var body: some View {
             HStack(spacing: 6) {
-                if browser.editingInline {
+                if editing {
                     AddressField(browser: browser, size: 12)
                 } else {
-                    Text(address.isEmpty ? "Search or enter address" : address)
-                        .foregroundStyle(address.isEmpty ? Palette.faint : Palette.muted)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer(minLength: 0)
+                    // Show only the site, as Arc with Show Full URLs off: the
+                    // site centred, a link before it that copies the whole
+                    // address. A click on the line still edits the full one.
+                    if prefs.siteOnlyAddress {
+                        // Centred on the window, not between the buttons, as
+                        // Arc's: in full screen, right under the notch. A
+                        // split page's own line, on its page.
+                        HStack(spacing: 2) {
+                            if tab.isWeb {
+                                button("link", help: "Copy Address") { browser.copyAddress(of: tab) }
+                            }
+                            label
+                        }
+                        .frame(maxWidth: .infinity)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { middle = $0 }
+                        .offset(x: pane ? 0 : toCentre)
+                    } else {
+                        label
+                        Spacer(minLength: 0)
+                    }
                     if let trailing { trailing }
                     // The site card (#1240), for a page on the web.
                     if tab.isWeb {
@@ -108,23 +160,36 @@ struct AddressLine: View {
             }
             .font(.system(size: 12))
             .padding(.leading, 10)
-            .padding(.trailing, browser.editingInline || !tab.isWeb ? 10 : 4)
+            .padding(.trailing, editing || !tab.isWeb ? 10 : 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: height)
-            .background(greys.hover, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            // With Show only the site, Arc's bare line: the site on the
+            // row's own ground, the field's grey only under the pointer
+            // and while it's typed in.
+            .background(bare && !editing && !hovered ? .clear : greys.hover,
+                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .onHover { hovered = $0 }
             .background(ViewAnchor(box: line))
             .contentShape(Rectangle())
-            .onTapGesture { if !browser.editing { browser.edit(inAddressLine: true) } }
+            .onTapGesture {
+                // A split page's line edits that page's address.
+                if pane, browser.activeID != tab.id { browser.focusPane(tab) }
+                // Or over the page, as Arc's (Preferences.floatingAddressOnClick).
+                if !browser.editing {
+                    let floating = prefs.floatingAddressOnClick
+                    browser.edit(inAddressLine: !floating, floating: floating)
+                }
+            }
             .shortcutHelp("Type an address or a search", "file.openAddress")
             // ⌘L's suggestions, hanging under the line at its width.
             .overlay(alignment: .topLeading) {
-                if browser.editingInline {
+                if editing {
                     Omnibox(browser: browser, over: false, listOnly: frame.width)
                         .offset(y: height + 4)
                 }
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
-            .onChange(of: browser.editingInline, initial: true) { _, on in watch(on) }
+            .onChange(of: editing, initial: true) { _, on in watch(on) }
             .onDisappear { watch(false) }
         }
 

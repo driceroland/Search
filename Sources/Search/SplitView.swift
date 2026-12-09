@@ -36,6 +36,8 @@ struct SplitStage: View {
         let shown: [Tab] = ahead.map { [$0] }
             ?? split.map { pair in pair.tabs.compactMap { id in browser.tabs.first { $0.id == id } } }
             ?? browser.active.map { [$0] } ?? []
+        // Each page under a toolbar of its own (PaneToolbar).
+        let head = browser.paneToolbarsShown && immersed == nil ? PaneToolbar.height : 0
         // The stage alone says how big it is; what is drawn over each page
         // follows the frames it reports and has no say. Laid out beside the
         // stage, a page's frame from a moment ago held the stage at that
@@ -62,6 +64,7 @@ struct SplitStage: View {
             pairing: browser.applePairing.map { (browser, $0) },
             corner: corner,
             squareTop: squareTop,
+            paneHead: head,
             immersed: immersed,
             transparent: browser.homeBehindChrome
         )
@@ -81,10 +84,22 @@ struct SplitStage: View {
                             .transaction { $0.animation = nil }
                     }
                 }
+                // Each page's own toolbar, in the room the stage left above it.
+                if head > 0 {
+                    ForEach(shown) { tab in
+                        if let frame = frames[tab.id] {
+                            PaneToolbar(browser: browser, tab: tab, corner: corner)
+                                .frame(width: frame.width, height: head)
+                                .offset(x: frame.minX, y: frame.minY - head)
+                                .transaction { $0.animation = nil }
+                        }
+                    }
+                }
                 // Move, take out or close the page under the pointer, with
                 // Settings › Keyboard & Mouse › Controls over a page in Split
-                // View on. Not while a tab is carried over the pages.
-                if browser.prefs.splitControls, split != nil, shown.count > 1, drag.preview == nil {
+                // View on. Not while a tab is carried over the pages, nor
+                // with a toolbar on each page, which has its own close.
+                if browser.prefs.splitControls, head == 0, split != nil, shown.count > 1, drag.preview == nil {
                     ZStack(alignment: .topLeading) {
                         ForEach(Array(shown.enumerated()), id: \.element.id) { index, tab in
                             if let frame = frames[tab.id], hovered == tab.id || onControls == tab.id {
