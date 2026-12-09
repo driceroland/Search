@@ -16,7 +16,8 @@ final class SettingsIndexTests: XCTestCase {
                            "swipe.history", "tabs.address", "links.show", "float.flicks", "spaces", "pins.list",
                            "newtab.floating", "search.shift", "search.shiftCustom", "tabs.swipeBackCloses",
                            "tabs.memory", "tabs.pullRequestStatus", "fold.loadingLine", "pins.colours", "pins.sameTab",
-                           "passwords.apple", "passwords.apple.keep", "window.glass", "layout.cards", "markdown.local"]
+                           "passwords.apple", "passwords.apple.keep", "window.glass", "layout.cards", "markdown.local",
+                           "tabs.closeGroupedTabs"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -42,6 +43,26 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(SettingsIndex.find("markdown").contains { $0.id == "markdown.local" })
             prefs.localMarkdown = true
             XCTAssertTrue(Preferences().localMarkdown)
+        }
+    }
+
+    func testClosingGroupedTabsIsFindableAndOptIn() throws {
+        let key = "tabs.closeGroupedTabs"
+        let row = try XCTUnwrap(SettingsIndex.item(key))
+        XCTAssertEqual(row.group, "closing")
+        XCTAssertTrue(row.advanced)
+        XCTAssertEqual(row.within, "tabs.closeShortcut")
+        for words in ["cmd w", "tab groups", "put away", "gray tab"] {
+            XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == key }, words)
+        }
+        fresh {
+            let prefs = Preferences()
+            XCTAssertFalse(prefs.closesGroupedTabs)
+            XCTAssertNil(Store.settings.object(forKey: key))
+            prefs.closesGroupedTabs = true
+            XCTAssertTrue(Preferences().closesGroupedTabs)
+            prefs.closesGroupedTabs = false
+            XCTAssertFalse(Preferences().closesGroupedTabs)
         }
     }
 
@@ -387,11 +408,9 @@ final class SettingsIndexTests: XCTestCase {
         let both = SettingsIndex.drawnOnce(SettingsIndex.find("new tab"), Shared.prefs)
         XCTAssertTrue(both.contains { $0.id == "tabs.newPlace" })
         XCTAssertFalse(both.contains { $0.within == "tabs.newPlace" }, both.map(\.id).description)
-        // "close" found Keep the window when its last tab closes, with Close
-        // the window with its last page under it, and that line again (#1942).
-        let closing = SettingsIndex.drawnOnce(SettingsIndex.find("close"), Shared.prefs)
-        XCTAssertTrue(closing.contains { $0.id == "tabs.keepWindow" })
-        XCTAssertFalse(closing.contains { $0.id == "tabs.closeWindowWithPage" }, closing.map(\.id).description)
+        let closing = SettingsIndex.drawnOnce(SettingsIndex.find("⌘W"), Shared.prefs)
+        XCTAssertTrue(closing.contains { $0.id == "tabs.closeShortcut" })
+        XCTAssertFalse(closing.contains { $0.within == "tabs.closeShortcut" }, closing.map(\.id).description)
         let alone = SettingsIndex.drawnOnce(SettingsIndex.find("incognito"), Shared.prefs)
         XCTAssertTrue(alone.contains { $0.id == "tabs.privateWindow" })
         // A line its row leaves out, as things are set, is still found.

@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Settings › Tabs › Advanced › What ⌘W closes › **⌘W closes grouped tabs in one press**, off unless turned on. It works with several tabs picked, too. ⇧⌘T brings a closed tab back into its group, even if it was the last tab there. A grouped tab's right-click menu still offers Put Away to keep its row. `swift test --filter 'CloseKeysTests|SettingsIndexTests'`, `python3 Tests/close_grouped_tabs_setting.py`. Thanks [@Shreyasdbz](https://github.com/Shreyasdbz) ([#2315](https://github.com/driceroland/Search/pull/2315), [#2314](https://github.com/driceroland/Search/issues/2314))
+
 ### Held back
 
 Not in this version, kept on main for a later one:

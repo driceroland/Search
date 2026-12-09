@@ -840,6 +840,11 @@ final class Preferences: ObservableObject {
     @Published var closeUnderField: Bool {
         didSet { store.set(closeUnderField, forKey: "tabs.closeUnderField") }
     }
+    /// Close Tab can remove a grouped tab on the first press, without
+    /// putting its page away first. Off unless asked for.
+    @Published var closesGroupedTabs: Bool {
+        didSet { store.set(closesGroupedTabs, forKey: "tabs.closeGroupedTabs") }
+    }
     /// Closing the tab on screen goes back to the one viewed before it
     /// rather than the neighbour (see Browser.close). Off unless asked for.
     @Published var closeGoesBack: Bool {
@@ -2140,6 +2145,7 @@ final class Preferences: ObservableObject {
         keepWindowAfterLast = store.bool(forKey: "tabs.keepWindow")
         closesWindowWithLastPage = store.bool(forKey: "tabs.closeWindowWithPage") && !store.bool(forKey: "tabs.keepWindow")
         closeUnderField = store.bool(forKey: "tabs.closeUnderField")
+        closesGroupedTabs = store.bool(forKey: "tabs.closeGroupedTabs")
         closeGoesBack = store.bool(forKey: "tabs.closeGoesBack")
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         undoReopensTab = Retired.on("tabs.undoReopens", store)
