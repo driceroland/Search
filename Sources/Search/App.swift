@@ -2300,7 +2300,7 @@ struct ContentView: View {
                     browser.dismiss()
                     return true
                 }
-                browser.closePeek()
+                browser.dismissPeek()
                 return true
             }
             if browser.makingSpace {
