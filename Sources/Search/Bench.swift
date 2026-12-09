@@ -670,7 +670,7 @@ final class Bench {
             guard Store.testing else { answer(["error": "tiles only works on a --test run"]); return }
             let marks = browser.bookmarks
             func list() -> [[String: Any]] {
-                marks.tiles.map { ["id": $0.id.uuidString, "name": $0.title, "url": $0.url ?? "",
+                marks.tiles.map { ["id": $0.id.uuidString, "name": $0.title, "label": HomeTiles.label($0), "url": $0.url ?? "",
                                    "shown": $0.address.map(TileAddress.shown) ?? "",
                                    "icon": Favicons.shared.cached(for: $0.address) != nil] }
             }
@@ -3214,6 +3214,20 @@ final class Bench {
             // button's list, row by row — each with what it reads and
             // whether it wears the site's icon or a letter in its place.
             guard Store.testing else { answer(["error": "marks only works on a --test run"]); return }
+            // Exercise the row's Rename… sheet. A hidden sheet doesn't get
+            // the keyboard, so fill its name field and return its answer.
+            if let id = (request["askRename"] as? String).flatMap(UUID.init), let name = request["name"] as? String {
+                guard let node = browser.bookmarks.bookmark(id), let window = browser.window, Links.window === window
+                else { answer(["error": "no bookmark or window for Rename"]); return }
+                browser.bookmarks.askRename(node)
+                guard let sheet = window.attachedSheet, let field = sheet.initialFirstResponder as? NSTextField
+                else { answer(["error": "no Rename field"]); return }
+                let initial = field.stringValue
+                field.stringValue = name
+                window.endSheet(sheet, returnCode: request["cancel"] as? Bool == true ? .alertSecondButtonReturn : .alertFirstButtonReturn)
+                answer(["initial": initial])
+                return
+            }
             // "rename": [url, name] — typed into the ⇧⌘B card's Name field.
             if let pair = request["rename"] as? [String], pair.count == 2,
                let url = URL(string: pair[0]), let kept = browser.bookmarks.bookmark(for: url) {
