@@ -164,6 +164,25 @@ final class LocalMarkdownPreviewTests: XCTestCase {
     }
 
     @MainActor
+    func testPreviewOfCodePreservesUnicodeSpellingWhenEdited() async throws {
+        let coordinator = LocalMarkdownPreview.Coordinator()
+        let view = coordinator.makeWebView()
+        defer { LocalMarkdownPreview.dismantleNSView(view, coordinator: coordinator) }
+        for spelling in ["\u{00e9}", "e\u{0301}"] {
+            let preview = LocalMarkdownPreview(text: "```\n\(spelling)\n```", url: URL(fileURLWithPath: "/note.md"),
+                                               fullWidth: false) { _ in }
+            coordinator.update(preview, view: view)
+            let deadline = Date().addingTimeInterval(3)
+            var actual: String?
+            repeat {
+                try await Task.sleep(for: .milliseconds(20))
+                actual = try? await view.evaluateJavaScript("document.querySelector('code')?.textContent") as? String
+            } while Date() < deadline && actual.map({ Array($0.utf8) }) != Array(spelling.utf8)
+            XCTAssertEqual(actual.map { Array($0.utf8) }, Array(spelling.utf8))
+        }
+    }
+
+    @MainActor
     func testIsolatedWebViewLoadsOnlyLatestRenderAndCancelsOnTeardown() async throws {
         let coordinator = LocalMarkdownPreview.Coordinator()
         let view = coordinator.makeWebView()

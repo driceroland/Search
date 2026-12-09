@@ -50,8 +50,8 @@ struct LocalMarkdownPreview: NSViewRepresentable {
 
         func update(_ preview: LocalMarkdownPreview, view: WKWebView) {
             let initial = previous == nil
-            let unchanged = previous?.text == preview.text && previous?.url == preview.url
-                && previous?.fullWidth == preview.fullWidth
+            let unchanged = previous?.url == preview.url && previous?.fullWidth == preview.fullWidth
+                && previous?.text.utf8.elementsEqual(preview.text.utf8) == true
             previous = preview
             guard !unchanged else { return }
             render?.cancel()

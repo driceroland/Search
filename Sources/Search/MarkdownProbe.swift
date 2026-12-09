@@ -30,6 +30,30 @@ enum MarkdownProbe {
             return [rect.minX, rect.width]
         }
         switch request["action"] as? String {
+        case "sample":
+            // Keep multi-megabyte documents out of the timing socket. Inspect
+            // the mounted page, including decoded images, without forcing layout.
+            var state: [String: Any] = ["file": tab.address?.lastPathComponent ?? "", "document": doc != nil,
+                                        "focused": editor != nil && window.firstResponder === editor]
+            state["failure"] = tab.failure
+            guard let page else { answer(state); return }
+            page.evaluateJavaScript("""
+                (() => {
+                  const body = document.body;
+                  if (!body) return {};
+                  const images = [...document.images].filter(i => i.complete && i.naturalWidth > 0);
+                  return {scheme: location.protocol, heading: body.querySelector('h1')?.textContent || '',
+                          tail: (body.textContent || '').slice(-128).trimEnd(),
+                          rows: body.querySelectorAll('table tr').length,
+                          blocks: body.querySelectorAll('pre code').length,
+                          figures: body.querySelectorAll('figure').length,
+                          images: images.length, disclosures: body.querySelectorAll('figure details').length,
+                          errors: [...body.querySelectorAll('figcaption')].filter(c => c.textContent.includes('Couldn’t render')).length};
+                })()
+                """) { result, _ in
+                state["dom"] = result as? [String: Any]
+                answer(state)
+            }
         case "file-menu":
             guard let menu = NSApp.mainMenu?.item(withTitle: "File")?.submenu else {
                 answer(["error": "no File menu"]); return
