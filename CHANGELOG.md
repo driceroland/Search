@@ -12,7 +12,7 @@ in [ROADMAP.md](ROADMAP.md).
 ## Unreleased
 
 ### Fixed
-- With the tabs across the top, the bookmarks bar is under them again, not drawn over them with only the tabs' lower edge showing beneath (1.0.27). The row above the page's change named the free band a hidden column keeps at the window's edge as the strip's own height was named, and the bar took that one, nought there. `swift test --filter BookmarksBarUnderStripTests`, `python3 Tests/bookmarks_bar_under_tabs.py`. Thanks [@bhargavdwadasi](https://github.com/bhargavdwadasi) (fixes [#2325](https://github.com/driceroland/Search/issues/2325))
+- With the tabs across the top, the bookmarks bar is under them again, not drawn over them with only the tabs' lower edge showing beneath (1.0.27). The row above the page's change named the free band a hidden column keeps at the window's edge as the strip's own height was named, and the bar took that one, nought there. `swift test --filter BookmarksBarUnderStripTests`, `python3 Tests/bookmarks_bar_under_tabs.py`. Thanks [@bhargavdwadasi](https://github.com/bhargavdwadasi) ([#2329](https://github.com/driceroland/Search/pull/2329), fixes [#2325](https://github.com/driceroland/Search/issues/2325))
 
 
 - Printing on macOS 27 no longer cuts off the left side of the page: Print… (⌘P, or a page's own Print button) hands the page to WebKit with your print settings as they are, as Safari does, rather than forcing the page's width to fit the paper, the pages to the left and the printing view to the window's size, and no longer changes the app's saved print settings each time. `swift test --filter PrintJobTests` (idea 1670, reported by email)
