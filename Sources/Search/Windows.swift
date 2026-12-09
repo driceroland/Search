@@ -1129,14 +1129,21 @@ enum Browsers {
         return kept.flatMap { try? JSONDecoder().decode([WindowRecord].self, from: $0) } ?? []
     }
 
-    /// Start with a fresh window (see Session.startFresh): one window, the
-    /// first, where it was; the others' tabs don't come back, and their
-    /// pins are every window's anyway (Pins.swift).
+    /// Start with a fresh window (see Session.startFresh). The first window's
+    /// rows are in the session files; filter the other windows' rows here
+    /// too, so their groups and named tabs aren't lost. Pins are shared, so
+    /// they don't need another window of their own.
     static func startFresh() {
         let records = read()
-        guard records.count > 1 else { return }
-        let first = [records[0]]
-        Disk.write(file, now: true) { try? JSONEncoder().encode(first) }
+        guard records.count > 1, let first = records.first else { return }
+        var kept = [first]
+        for var record in records.dropFirst() {
+            record.rows = record.rows.mapValues(Session.fresh)
+            guard record.rows.values.contains(where: { row in row.tabs.contains { $0.pin == nil } }) else { continue }
+            kept.append(record)
+        }
+        let snapshot = kept
+        Disk.write(file, now: true) { try? JSONEncoder().encode(snapshot) }
     }
 
     /// At launch, once the first window is up.

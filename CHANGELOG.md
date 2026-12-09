@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+
+- When Search opens on a New Tab page, tab groups and named tabs in other windows come back too. Their loose, unnamed tabs are left behind. `python3 Tests/fresh_window.py` ([#2323](https://github.com/driceroland/Search/issues/2323))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
