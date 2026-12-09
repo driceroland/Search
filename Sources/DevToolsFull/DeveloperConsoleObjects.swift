@@ -372,7 +372,12 @@ enum ConsoleFormat {
     static func number(_ value: Double) -> String {
         if value.isNaN { return "NaN" }
         if value.isInfinite { return value < 0 ? "-Infinity" : "Infinity" }
-        if value == value.rounded(), abs(value) < 1e21 { return value == 0 && value.sign == .minus ? "-0" : String(Int64(value)) }
+        if value == value.rounded(), abs(value) < 1e21 {
+            if value == 0 && value.sign == .minus { return "-0" }
+            // Past Int64 (about 9.2e18) the conversion would trap; JavaScript
+            // still writes such a number out in full up to 1e21.
+            return Int64(exactly: value).map { String($0) } ?? String(format: "%.0f", value)
+        }
         return String(value)
     }
 
