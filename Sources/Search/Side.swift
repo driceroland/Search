@@ -3023,6 +3023,15 @@ private struct SideRow: View, Equatable {
     /// A pin already put down has nothing left to put down: no minus (#1050).
     /// Its cross, which deletes it (idea 1453), still has something to do.
     private var closable: Bool { RowCross.shows(pinned: tab.pin != nil, asleep: tab.asleep, deletes: prefs.pinCrossDeletes) }
+    /// Keep the badge before the hover mask. A number has its own trailing
+    /// padding, and a loading ring or speaker disables the mask. A peek
+    /// reserves its 16 points, the 8-point gap and 7-point row inset.
+    private static let crossFade: CGFloat = 16
+    private static let crossEnd: CGFloat = 26
+    private var badgeClearance: CGFloat {
+        guard hovering, closable, !status, !(interactive && shortcutNumbers[tab.id] != nil) else { return 0 }
+        return Self.crossFade + Self.crossEnd - (peeking ? 8 + 16 + 7 : 10)
+    }
     /// A pinned row whose cross deletes the pin (Settings › Spaces & Pins ›
     /// A pinned row's cross deletes the pin).
     private var deletes: Bool { tab.pin != nil && prefs.pinCrossDeletes }
@@ -3118,7 +3127,9 @@ private struct SideRow: View, Equatable {
                     // The page is translated (Translate.swift).
                     TranslateSign(tab: tab, colour: colour)
                     TitleAtRest(label: tab.label, rest: rest, shown: atRest, hovering: hovering,
-                                size: prefs.sideTitle, colour: ink, roomy: true, dim: putAway || dim, memory: memory, tidy: tab.glint)
+                                size: prefs.sideTitle, colour: ink, roomy: true, dim: putAway || dim, memory: memory,
+                                tidy: tab.glint, pullRequestStatus: tab.pullRequestStatus, badgeSpacing: 8,
+                                badgeClearance: badgeClearance)
                 }
             }
             // Pushed to the leading edge by its frame, not a Spacer: the
@@ -3174,8 +3185,8 @@ private struct SideRow: View, Equatable {
                 HStack(spacing: 0) {
                     Rectangle()
                     LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: 16)
-                    Color.clear.frame(width: 26)
+                        .frame(width: Self.crossFade)
+                    Color.clear.frame(width: Self.crossEnd)
                 }
             }
         }

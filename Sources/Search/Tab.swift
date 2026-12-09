@@ -433,7 +433,39 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     @Published private(set) var title = "" {
         didSet { if title != oldValue { TidyTitles.saw(self) } }
     }
-    @Published private(set) var address: URL?
+    @Published private(set) var address: URL? {
+        didSet { if address != oldValue { clearPullRequestStatus() } }
+    }
+    @Published private(set) var pullRequestStatus: PullRequestStatus?
+    private var pullRequestRead: UUID?
+    private var pullRequestPreference: AnyCancellable?
+
+    func clearPullRequestStatus() {
+        if pullRequestRead != nil {
+            pullRequestRead = nil
+            built?.evaluateInSearch("window.__searchCancelPRRead?.()")
+        }
+        if pullRequestStatus != nil { pullRequestStatus = nil }
+    }
+
+    func readPullRequestStatus(enabled: Bool) {
+        guard enabled, failure == nil, let view = built, let url = view.url,
+              address == url, committed == url, let path = PullRequestStatus.path(for: url) else { return }
+        clearPullRequestStatus()
+        let read = UUID()
+        pullRequestRead = read
+        view.callInSearch(PullRequestStatus.inspect, arguments: [
+            "address": url.absoluteString, "path": path,
+        ]) { [weak self, weak view] value in
+            // The URL alone isn't enough: Back, reload or off/on can bring
+            // the very same address back while a result is on its way.
+            guard let self, pullRequestRead == read else { return }
+            pullRequestRead = nil
+            guard let view, built === view, view.url == url, address == url, failure == nil,
+                  let name = value as? String, let state = PullRequestStatus(rawValue: name) else { return }
+            pullRequestStatus = state
+        }
+    }
     /// The address of the page that is actually on screen. `address` moves
     /// to where the tab is going as soon as a load starts, while the page
     /// and its certificate are still the old one's: what is said about the
@@ -478,6 +510,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     func didCommit() {
         documentGeneration &+= 1
+        clearPullRequestStatus()
         if let page = built, page.navigationRevision != 0 { page.navigationMode = nil }
         lastHeard = nil
         built?.draftFrames.removeAll()
@@ -561,6 +594,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 if failedAt != nil { failedAt = nil }
                 // A page came, or the tab went elsewhere: no more tries.
                 if dnsRetryMade { dnsRetry.stop() }
+            } else {
+                clearPullRequestStatus()
             }
         }
     }
@@ -1499,6 +1534,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         PopupGestureRelay.install(on: controller)
         Shield.shared.protect(controller)
         built = web
+        pullRequestPreference = Shared.prefs.$showsPullRequestStatus.dropFirst().sink { [weak self] on in
+            if on {
+                self?.readPullRequestStatus(enabled: true)
+            } else {
+                self?.clearPullRequestStatus()
+            }
+        }
         // Set before loadAndVerify gives this view a page: a tab restored or
         // woken muted must not make its first sound while that page boots.
         if muted { Muter.set(true, on: web) }
@@ -1545,6 +1587,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                         self.committed = fresh
                     }
                     if moved { self.adoptIcon() }
+                    if Shared.prefs.showsPullRequestStatus, self.built?.isLoading == false {
+                        self.readPullRequestStatus(enabled: true)
+                    }
                     // A darkened page that moved to another address of its
                     // own is watched again for a while (see Dusk.swift).
                     if self.dusked, !moved { self.built?.evaluateInSearch("window.__officeDusk && window.__officeDusk.again()") }
@@ -3134,6 +3179,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// `closing`: the tab is closed or put down for good, nothing of its
     /// page wanted any more, and the page is closed at once (see the end).
     private func discard(closing: Bool = false) {
+        clearPullRequestStatus()
+        pullRequestPreference = nil
         loadGeneration &+= 1
         seekingTwin = false
         sent = nil

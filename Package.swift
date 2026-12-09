@@ -40,6 +40,7 @@ let package = Package(
             name: "Search",
             dependencies: ["SearchPluginAPI"],
             path: "Sources/Search",
+            resources: [.copy("Octicons")],
             // Same reasoning as the canvas app next door: the whole interface is
             // main-thread by nature, and Swift 6's strict isolation buys nothing
             // here but ceremony.

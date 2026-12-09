@@ -1806,11 +1806,16 @@ final class Bench {
                     ?? (browser.window ?? Links.window)?.windowNumber ?? 0
             // "letgo": the modifiers let go of, as a flags change with
             // none left, after the press.
-            let types: [NSEvent.EventType] = request["letgo"] as? Bool == true
-                ? [.keyDown, .keyUp, .flagsChanged] : [.keyDown, .keyUp]
+            // A modifier pressed or released on its own (e.g. the numbers on
+            // tabs): AppKit sends flagsChanged, not a character keyDown.
+            let flagsOnly = request["flagsOnly"] as? Bool == true
+            let types: [NSEvent.EventType]
+            if flagsOnly { types = [.flagsChanged] }
+            else if request["letgo"] as? Bool == true { types = [.keyDown, .keyUp, .flagsChanged] }
+            else { types = [.keyDown, .keyUp] }
             for type in types {
                 guard let event = NSEvent.keyEvent(
-                    with: type, location: .zero, modifierFlags: type == .flagsChanged ? [] : flags,
+                    with: type, location: .zero, modifierFlags: type == .flagsChanged && !flagsOnly ? [] : flags,
                     timestamp: ProcessInfo.processInfo.systemUptime,
                     windowNumber: number, context: nil,
                     characters: chars, charactersIgnoringModifiers: chars,
