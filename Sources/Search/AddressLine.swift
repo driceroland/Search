@@ -84,6 +84,7 @@ struct AddressLine: View {
         let cardAtEnd: Bool
         @Environment(\.greys) private var greys
         @State private var frame: CGRect = .zero
+        @State private var hovered = false
         @State private var clicks: Any?
         /// The line and its site button, for the site card to hang under.
         @State private var line = ViewAnchor.Box()
@@ -97,6 +98,9 @@ struct AddressLine: View {
             guard prefs.siteOnlyAddress, tab.isWeb, let host = URL(string: address)?.host(), !host.isEmpty else { return address }
             return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         }
+
+        /// Arc's line: only the site, with no field around it at rest.
+        private var bare: Bool { prefs.siteOnlyAddress && tab.isWeb && !address.isEmpty }
 
         private var editing: Bool { browser.editingInline && (!pane || browser.activeID == tab.id) }
 
@@ -116,7 +120,8 @@ struct AddressLine: View {
                         }
                     }
                     Text(address.isEmpty ? "Search or enter address" : shown)
-                        .foregroundStyle(address.isEmpty ? Palette.faint : Palette.muted)
+                        .font(.system(size: bare ? 13 : 12, weight: bare ? .medium : .regular))
+                        .foregroundStyle(address.isEmpty ? Palette.faint : bare ? Palette.ink : Palette.muted)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 0)
@@ -136,13 +141,22 @@ struct AddressLine: View {
             .padding(.trailing, editing || !tab.isWeb ? 10 : 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: height)
-            .background(greys.hover, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            // With Show only the site, Arc's bare line: the site on the
+            // row's own ground, the field's grey only under the pointer
+            // and while it's typed in.
+            .background(bare && !editing && !hovered ? .clear : greys.hover,
+                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .onHover { hovered = $0 }
             .background(ViewAnchor(box: line))
             .contentShape(Rectangle())
             .onTapGesture {
                 // A split page's line edits that page's address.
                 if pane, browser.activeID != tab.id { browser.focusPane(tab) }
-                if !browser.editing { browser.edit(inAddressLine: true) }
+                // Or over the page, as Arc's (Preferences.floatingAddressOnClick).
+                if !browser.editing {
+                    let floating = prefs.floatingAddressOnClick
+                    browser.edit(inAddressLine: !floating, floating: floating)
+                }
             }
             .shortcutHelp("Type an address or a search", "file.openAddress")
             // ⌘L's suggestions, hanging under the line at its width.

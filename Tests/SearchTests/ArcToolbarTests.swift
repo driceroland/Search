@@ -52,4 +52,19 @@ final class ArcToolbarTests: XCTestCase {
         XCTAssertFalse(prefs.addressLine)
         XCTAssertFalse(prefs.toolbar)
     }
+
+    func testPageTintInkFollowsTheColour() {
+        XCTAssertTrue(PageTint.dark(NSColor(srgbRed: 0.05, green: 0.07, blue: 0.09, alpha: 1)))
+        XCTAssertFalse(PageTint.dark(.white))
+    }
+
+    func testTheCommonColourIgnoresALogo() throws {
+        let image = NSImage(size: NSSize(width: 40, height: 2), flipped: false) { rect in
+            NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1).setFill(); rect.fill()
+            NSColor.white.setFill(); NSRect(x: 0, y: 0, width: 6, height: 2).fill()
+            return true
+        }
+        let color = try XCTUnwrap(Tab.commonColor(in: image)?.usingColorSpace(.sRGB))
+        XCTAssertLessThan(color.redComponent + color.greenComponent + color.blueComponent, 0.05)
+    }
 }

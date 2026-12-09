@@ -614,6 +614,11 @@ final class Preferences: ObservableObject {
     @Published var floatingAddressOnCommand: Bool {
         didSet { store.set(floatingAddressOnCommand, forKey: "address.floatingOnCommand") }
     }
+    /// A click on the bar brings up the floating field too, as Arc's does,
+    /// rather than typing in the bar itself.
+    @Published var floatingAddressOnClick: Bool {
+        didSet { store.set(floatingAddressOnClick, forKey: "address.floatingOnClick") }
+    }
     /// Scroll bars fade away when nothing is scrolling, whatever the Mac is
     /// set to (see Scrollbars.swift). Off unless asked for.
     @Published var scrollbarsFade: Bool {
@@ -2067,6 +2072,7 @@ final class Preferences: ObservableObject {
         siteOnlyAddress = store.bool(forKey: "address.siteOnly")
         paneToolbars = store.bool(forKey: "address.paneToolbars")
         floatingAddressOnCommand = store.bool(forKey: "address.floatingOnCommand")
+        floatingAddressOnClick = store.bool(forKey: "address.floatingOnClick")
         let fades = store.bool(forKey: "scrollbars.fade")
         scrollbarsFade = fades
         Scrollbars.fade = fades
@@ -2485,6 +2491,7 @@ final class Preferences: ObservableObject {
         take(\.siteOnlyAddress, store.bool(forKey: "address.siteOnly"))
         take(\.paneToolbars, store.bool(forKey: "address.paneToolbars"))
         take(\.floatingAddressOnCommand, store.bool(forKey: "address.floatingOnCommand"))
+        take(\.floatingAddressOnClick, store.bool(forKey: "address.floatingOnClick"))
         take(\.scrollbarsFade, store.bool(forKey: "scrollbars.fade"))
         take(\.addressWidth, "address.width", store.string(forKey: "address.width").flatMap(AddressWidth.init), or: .small)
         take(\.addressPlace, "address.place", store.string(forKey: "address.place").flatMap(AddressPlace.init), or: .side)

@@ -1007,6 +1007,7 @@ struct SettingsPanel: View {
         case "address.siteOnly": Switch(on: $prefs.siteOnlyAddress)
         case "address.paneToolbars": Switch(on: $prefs.paneToolbars)
         case "address.floatingOnCommand": Switch(on: $prefs.floatingAddressOnCommand)
+        case "address.floatingOnClick": Switch(on: $prefs.floatingAddressOnClick)
         case "fold.loadingLine": Switch(on: $prefs.showsLoadingLine)
         case "scrollbars.fade": Switch(on: $prefs.scrollbarsFade)
         case "address.width": Segmented(options: AddressWidth.allCases.map { ($0, $0.title) }, selection: $prefs.addressWidth)

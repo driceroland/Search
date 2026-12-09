@@ -60,11 +60,16 @@ struct PaneToolbar: View {
         }
         .padding(.horizontal, 8)
         .frame(height: PaneToolbar.height)
-        .background {
-            UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner, style: .continuous)
-                .fill(Palette.ground)
+        // With Show only the site, the page's own colour, over the ground
+        // and the hairline under it.
+        .modifier(PageTint(tab: browser.prefs.siteOnlyAddress ? tab : nil, corner: corner))
+        .background(alignment: .bottom) {
+            ZStack(alignment: .bottom) {
+                UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner, style: .continuous)
+                    .fill(Palette.ground)
+                Rectangle().fill(Palette.hairline).frame(height: 1)
+            }
         }
-        .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
         .environment(\.greys, .white)
     }
 }

@@ -77,7 +77,7 @@ final class FollowFileTests: XCTestCase {
             // Bigger pinned squares with Roomier tabs (idea 1484).
             "roomySquares",
             // Arc's address bar: only the site, and a row on each page of a split.
-            "siteOnlyAddress", "paneToolbars",
+            "siteOnlyAddress", "paneToolbars", "floatingAddressOnClick",
         ])
     }
 

@@ -50,6 +50,10 @@ struct Toolbar: View {
         .padding(.horizontal, air)
         .frame(height: ground == .card ? Toolbar.inCard : Toolbar.height)
         .frame(maxWidth: .infinity)
+        // With Show only the site, the page's own colour under the row, as
+        // Arc's: over the row's ground and its foot's hairline.
+        .modifier(PageTint(tab: prefs.siteOnlyAddress ? browser.active : nil,
+                           corner: ground == .card ? Metrics.cardRadius : 0))
         // Title bar above and below the row's controls, as the column's top
         // row is: a press there moves the window and a double-click does
         // what the title bar's does. The band the controls sit in is theirs.
@@ -105,5 +109,43 @@ struct CardHead: View {
                     .mask(alignment: .top) { Rectangle().padding(.bottom, line) }
             }
             .allowsHitTesting(false)
+    }
+}
+
+/// The page's own colour under a row above it (Tab.pageColor), with the
+/// row's ink light or dark to read on it, as Arc's toolbar is. Nothing
+/// without a tab, or for a page with no colour of its own yet.
+struct PageTint: ViewModifier {
+    let tab: Tab?
+    /// The top corners' radius, for a row at the top of a card.
+    var corner: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        if let tab { Tinted(tab: tab, corner: corner) { content } } else { content }
+    }
+
+    private struct Tinted<Row: View>: View {
+        @ObservedObject var tab: Tab
+        let corner: CGFloat
+        @ViewBuilder var row: Row
+
+        var body: some View {
+            if let color = tab.pageColor {
+                row
+                    .environment(\.colorScheme, PageTint.dark(color) ? .dark : .light)
+                    .background {
+                        UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner, style: .continuous)
+                            .fill(Color(nsColor: color))
+                    }
+            } else {
+                row
+            }
+        }
+    }
+
+    /// Dark enough for light ink: under half its luminance.
+    static func dark(_ color: NSColor) -> Bool {
+        guard let c = color.usingColorSpace(.sRGB) else { return false }
+        return 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent < 0.5
     }
 }
