@@ -733,7 +733,7 @@ enum SettingsIndex {
               words: ["arc", "cmd", "command", "control", "ctrl", "spaces", "numbers", "digits", "shortcut", "keys", "⌘1", "⌃1", "switch spaces", "swap"], advanced: true, within: "spaces.extras"),
         .init(id: "spaces.buttons", group: "spaces", icon: "square.grid.3x1.below.line.grid.1x2",
               title: "One button per space", detail: "Every space beside the bookmarks, one click away",
-              more: "In place of the space's single icon and its menu. A click on the space you are in opens that menu. At the foot of the column the buttons are centred.",
+              more: "In place of the space's single icon and its menu. A click on the space you are in opens that menu, and the + after the last makes a new space. At the foot of the column the buttons are centred.",
               keys: [Preferences.spaceButtonsKey],
               words: ["arc", "spaces", "buttons", "icons", "switcher", "dot", "footer", "bottom"], advanced: true, within: "spaces.extras"),
         .init(id: "spaces.dots", group: "spaces", icon: "circle.grid.2x1",

@@ -1470,11 +1470,16 @@ struct SpaceButtons: View {
     /// that: the column's foot, narrowed (idea 1010).
     var squeezes = false
 
-    /// How many buttons are drawn, for the foot to make room for them.
-    /// One space still has its button: it is the way to the menu, and to
-    /// New Space…, now that the dot is gone.
+    /// How many buttons are drawn, for the foot to make room for them:
+    /// one per space and the + after the last (#2305). One space still has
+    /// its button: it is the way to the menu, now that the dot is gone.
     @MainActor static func count(_ prefs: Preferences, _ spaces: [Space]) -> Int {
-        prefs.showsSpaceButtons ? spaces.count : 0
+        slots(shown: prefs.showsSpaceButtons, spaces: spaces.count)
+    }
+
+    /// A button per space and the + that makes a new one, or none at all.
+    nonisolated static func slots(shown: Bool, spaces: Int) -> Int {
+        shown && spaces > 0 ? spaces + 1 : 0
     }
 
     /// The buttons a window draws: none in the private window.
@@ -1516,6 +1521,9 @@ struct SpaceButtons: View {
                         .zIndex(space.id == held ? 1 : 0)
                         .simultaneousGesture(drag(space, index: index, sizes: sizes))
                 }
+                // After the last space, or under it in the column of icons:
+                // New Space…, as in the space's menu, its card coming in (#2305).
+                NewSpaceButton(browser: browser, squeezes: squeezes)
             }
             .coordinateSpace(name: Self.row)
         }
@@ -1606,6 +1614,39 @@ struct SpaceButtons: View {
     private func stopWatching() {
         if let escape { NSEvent.removeMonitor(escape) }
         escape = nil
+    }
+}
+
+/// The + after the spaces' buttons: a new space, as New Space… in a
+/// space's menu does, the same size as the buttons beside it (#2305).
+private struct NewSpaceButton: View {
+    @Environment(\.greys) private var greys
+    let browser: Browser
+    var squeezes = false
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            // The click that lets go of a space's drag isn't a click here.
+            guard Date().timeIntervalSince(SpaceButtons.dropped) > 0.3 else { return }
+            browser.askForSpace()
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(hovering ? Palette.ink.opacity(0.7) : greys.muted)
+                .opacity(hovering ? 1 : 0.75)
+                .frame(minWidth: squeezes ? 20 : 26, idealWidth: 26, maxWidth: 26, minHeight: 26, maxHeight: 26)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(hovering ? greys.hover : .clear)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .modifier(SpaceButtonPress(snappy: browser.prefs.snappySpaces && !Motion.reduced))
+        .help("New Space")
+        .accessibilityLabel("New Space")
+        .onHover { hovering = $0 }
+        .animation(Motion.quick, value: hovering)
     }
 }
 
