@@ -946,6 +946,9 @@ final class Preferences: ObservableObject {
     @Published var showsTabShortcuts: Bool {
         didSet { store.set(showsTabShortcuts, forKey: "tabs.shortcuts") }
     }
+    @Published var showsPullRequestStatus: Bool {
+        didSet { store.set(showsPullRequestStatus, forKey: "tabs.pullRequestStatus") }
+    }
     /// A tab's page process shown in place of its title once the pointer has
     /// rested on the tab (Settings › Tabs › Memory). Off unless turned on.
     @Published var showsTabMemory: Bool {
@@ -2119,6 +2122,7 @@ final class Preferences: ObservableObject {
         engineSuggests = store.bool(forKey: "search.suggest")
         siteNotifications = store.object(forKey: "notifications.ask") as? Bool ?? true
         showsTabShortcuts = store.bool(forKey: "tabs.shortcuts")
+        showsPullRequestStatus = store.bool(forKey: "tabs.pullRequestStatus")
         showsTabMemory = store.bool(forKey: "tabs.memory")
         showsReading = Retired.off("tabs.reading", store)
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
@@ -2483,6 +2487,7 @@ final class Preferences: ObservableObject {
         take(\.clearKeepsFront, store.bool(forKey: "tabs.clearKeepsFront"))
         take(\.instantMotion, store.bool(forKey: Motion.instantKey))
         take(\.showsTabShortcuts, store.bool(forKey: "tabs.shortcuts"))
+        take(\.showsPullRequestStatus, store.bool(forKey: "tabs.pullRequestStatus"))
         take(\.spacesOnCommand, store.bool(forKey: Preferences.spacesOnCommandKey))
         take(\.bookmarksBar, store.bool(forKey: "bookmarks.bar"))
         take(\.bookmarksInSidebar, store.bool(forKey: "bookmarks.side"))

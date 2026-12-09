@@ -123,11 +123,8 @@ struct IconTileRow<Content: View>: View {
         HStack(spacing: 8) {
             content
             if titled {
-                Text(tab.label.isEmpty ? "New Tab" : tab.label)
-                    .font(.system(size: prefs.sideTitle))
+                IconColumnTitle(tab: tab, size: prefs.sideTitle)
                     .foregroundStyle(prefs.highContrastText || hovering ? Palette.ink : Palette.ink.opacity(0.8))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
                     // Where it is drawn, for the bench (`icons` with
                     // "opened"). Test runs only.
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
@@ -164,11 +161,8 @@ struct PinSquareTitle: View {
     @State private var hovering = false
 
     var body: some View {
-        Text(tab.label.isEmpty ? "New Tab" : tab.label)
-            .font(.system(size: prefs.sideTitle))
+        IconColumnTitle(tab: tab, size: prefs.sideTitle)
             .foregroundStyle(prefs.highContrastText || hovering ? Palette.ink : Palette.ink.opacity(0.8))
-            .lineLimit(1)
-            .truncationMode(.tail)
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
                 if Store.testing { IconTitles.pins[tab.id] = $0 }
             }
@@ -183,6 +177,21 @@ struct PinSquareTitle: View {
             }
             .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
             .transition(.opacity)
+    }
+}
+
+private struct IconColumnTitle: View {
+    @ObservedObject var tab: Tab
+    let size: CGFloat
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(tab.label.isEmpty ? "New Tab" : tab.label)
+                .font(.system(size: size))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if let state = tab.pullRequestStatus { PullRequestSign(state: state) }
+        }
     }
 }
 

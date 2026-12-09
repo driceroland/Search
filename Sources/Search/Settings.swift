@@ -1126,6 +1126,7 @@ struct SettingsPanel: View {
         case "tabs.sleep.selfSaving": Switch(on: $prefs.sleepsSelfSaving)
         case "pins.colours": Switch(on: $prefs.pinColours)
         case "tabs.memory": Switch(on: $prefs.showsTabMemory)
+        case "tabs.pullRequestStatus": Switch(on: $prefs.showsPullRequestStatus)
         case "tabs.close.after":
             Picker("", selection: $prefs.tabLife) {
                 ForEach(TabLife.allCases) { life in

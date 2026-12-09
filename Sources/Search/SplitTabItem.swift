@@ -396,6 +396,10 @@ private struct SplitTabHalf: View {
                                 size: stacked ? prefs.sideTitle : 12,
                                 colour: focused ? Palette.ink : hovering ? Palette.ink.opacity(0.7) : Palette.muted,
                                 roomy: stacked, dim: dim, record: stacked ? nil : tab.id, memory: memory)
+                    if let state = tab.pullRequestStatus,
+                       titleRoom.map({ $0 >= Metrics.tabTitleRoom + Metrics.tabGlyph + 5 }) ?? true {
+                        PullRequestSign(state: state)
+                    }
                 }
             }
         }

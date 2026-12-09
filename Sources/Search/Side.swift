@@ -3119,6 +3119,7 @@ private struct SideRow: View, Equatable {
                     TranslateSign(tab: tab, colour: colour)
                     TitleAtRest(label: tab.label, rest: rest, shown: atRest, hovering: hovering,
                                 size: prefs.sideTitle, colour: ink, roomy: true, dim: putAway || dim, memory: memory, tidy: tab.glint)
+                    if let state = tab.pullRequestStatus { PullRequestSign(state: state) }
                 }
             }
             // Pushed to the leading edge by its frame, not a Spacer: the

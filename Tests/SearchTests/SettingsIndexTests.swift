@@ -15,7 +15,7 @@ final class SettingsIndexTests: XCTestCase {
                            "pins.home", "pins.peek", "links.peek", "links.peekClick", "pages.120", "pages.120.mode",
                            "swipe.history", "tabs.address", "links.show", "float.flicks", "spaces", "pins.list",
                            "newtab.floating", "search.shift", "search.shiftCustom", "tabs.swipeBackCloses",
-                           "tabs.memory", "fold.loadingLine", "pins.colours", "pins.sameTab",
+                           "tabs.memory", "tabs.pullRequestStatus", "fold.loadingLine", "pins.colours", "pins.sameTab",
                            "passwords.apple", "passwords.apple.keep", "window.glass", "layout.cards"]
 
     private func fresh(_ body: () -> Void) {
@@ -227,6 +227,18 @@ final class SettingsIndexTests: XCTestCase {
             for word in ["tab memory", "memory on hover", "ram"] {
                 XCTAssertTrue(SettingsIndex.find(word).contains { $0.id == "tabs.memory" }, word)
             }
+        }
+    }
+
+    func testPullRequestStatusIsOptInAndFindable() {
+        fresh {
+            let key = "tabs.pullRequestStatus"
+            let prefs = Preferences()
+            XCTAssertFalse(prefs.showsPullRequestStatus)
+            XCTAssertNil(Store.settings.object(forKey: key))
+            XCTAssertTrue(SettingsIndex.find("GitHub PR").contains { $0.id == key })
+            XCTAssertTrue(SettingsIndex.apply(key, true, to: prefs))
+            XCTAssertTrue(Preferences().showsPullRequestStatus)
         }
     }
 
