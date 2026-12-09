@@ -3452,9 +3452,8 @@ final class Browser: NSObject, ObservableObject {
         reopen()
     }
 
-    /// Groups closed with Close Group, kept while a tab they held can still
-    /// come back with ⌘⇧T: the first one back brings its group back too,
-    /// named as it was and where it was among the others.
+    /// Groups that lost their last tab, kept while a tab they held can still
+    /// come back with ⌘⇧T: the first one back brings its group back too.
     private var closedGroups: [UUID: (group: TabGroup, at: Int)] = [:]
 
     enum CloseKind {
@@ -6383,14 +6382,8 @@ final class Browser: NSObject, ObservableObject {
 
     /// Close Tab as the keys ask for it: ⌘W and the Tab menu's Close Tab. The
     /// cross, a middle click and the row's menu close for real (idea 1412).
-    /// A tab in a group is put away rather than
-    /// closed, as Arc keeps a folder's tabs (idea 398): its page is let go,
-    /// its row stays in the group, and a click opens it again at the page it
-    /// was on. Asked again of a row already put away, it goes for good,
-    /// remembered for ⇧⌘T, as Arc's cross on a folder tab that isn't open
-    /// deletes it. Everything that closes many at once (Close Other Tabs,
-    /// Close Tabs Below, Clear, Close Group) and every close the browser
-    /// makes on its own still closes with close(_:).
+    /// Unless asked to close grouped tabs in one press, this puts their
+    /// pages away as Arc keeps a folder's tabs (idea 398).
     func closeTab(_ tab: Tab) {
         if putsAway(tab) { putAway(tab) } else { close(tab) }
     }
@@ -6413,15 +6406,18 @@ final class Browser: NSObject, ObservableObject {
         if shut, !isPopup, !tucked { Browsers.show(self) }
     }
 
-    /// Whether Close Tab puts this tab away rather than closing it: a page
-    /// open in a group, with groups on. Not an empty tab, which has nothing
-    /// to come back to, nor one already put away or asleep: that one goes.
-    /// Nor one put away, gone back to, and still at that page: ⌘W reaches
-    /// only the tab on screen, so it put that tab away again each time, and
-    /// a grouped tab could be closed only out of its group (idea 1189).
-    func putsAway(_ tab: Tab) -> Bool {
+    /// Put Away is offered for a grouped tab with a page to come back to,
+    /// even when Close Tab removes the row.
+    func canPutAway(_ tab: Tab) -> Bool {
         prefs.usesTabGroups && group(of: tab) != nil && !tab.asleep && !tab.isBlank && !tab.bench
-            && tab.address != nil && !(tab.putAwayAt.map { Browser.samePage($0, tab.address) } ?? false)
+            && tab.address != nil
+    }
+
+    /// Going back to the page just put away and pressing ⌘W again closes it
+    /// even with the setting off (idea 1189).
+    private func putsAway(_ tab: Tab) -> Bool {
+        !prefs.closesGroupedTabs && canPutAway(tab)
+            && !(tab.putAwayAt.map { Browser.samePage($0, tab.address) } ?? false)
     }
 
     /// Whether Close Tab from a tab's menu would do anything. A loose or
@@ -6755,18 +6751,11 @@ final class Browser: NSObject, ObservableObject {
         closingTogether(.tabs) { _ in closeGoing(going) }
     }
 
-    /// The tabs of one bulk close, from the bottom: a group is remembered
-    /// just before its last tab leaves, so it comes back whole. Read before
-    /// closing: closing can add to the row, as closing the last tab beside
-    /// pins leaves a new empty one.
+    /// The tabs of one bulk close, from the bottom. Read before closing:
+    /// closing can add to the row, as the last tab beside pins leaves an
+    /// empty one.
     private func closeGoing(_ going: [Tab]) {
-        for tab in going.reversed() {
-            if let id = group(of: tab), tabs(in: id).count == 1,
-               let at = tabGroups.firstIndex(where: { $0.id == id }) {
-                closedGroups[id] = (tabGroups[at], at)
-            }
-            close(tab)
-        }
+        for tab in going.reversed() { close(tab) }
     }
 
     /// The row already follows the groups' order, including folded members.
@@ -6813,10 +6802,9 @@ final class Browser: NSObject, ObservableObject {
     }
 
     /// ⌘W, or the tab menu's Close Tabs, with tabs picked in the column (⌘-
-    /// or ⇧-click): each one closed as ⌘W closes it — a pin put down, a tab
-    /// in a group put away — and all remembered as one, so one ⇧⌘T brings
-    /// them back. The pages on screen go last: closed first, a neighbour
-    /// would wake only to be closed.
+    /// or ⇧-click): each one handled as ⌘W handles it, and everything closed
+    /// is remembered as one, so one ⇧⌘T brings it back. The pages on screen
+    /// go last: closed first, a neighbour would wake only to be closed.
     func closePickedTabs() {
         let going = pickedTabs, onScreen = visibleTabIDs
         guard !going.isEmpty else { return }
@@ -7031,10 +7019,15 @@ final class Browser: NSObject, ObservableObject {
             return
         }
         ghosts.removeAll { $0.id == ghost.id }
-        // One of Search's own pages: through show(_:), as ⌘, or ⌘Y opens it,
-        // which keeps it one tab of its kind and readies what it lists.
+        // Keep one tab of each kind of Search page. If the page is already
+        // open, reopening still goes there without moving the open tab.
         if let own = InternalPage(url: ghost.url) {
-            show(own)
+            if ghost.groupID != nil, pageTab(own.kind) == nil {
+                let tab = show(own, restoring: ghost)
+                restoreSplit(of: tab, from: ghost)
+            } else {
+                show(own)
+            }
             return
         }
         let tab = Tab(configuration: Web.configuration(space: spaceID))
@@ -7058,19 +7051,22 @@ final class Browser: NSObject, ObservableObject {
         } else {
             tab.go(to: ghost.url)
         }
-        // Back into its split beside the page it was beside, while that page
-        // is alone or its split has room. Paired while it still sleeps: the
-        // pair wakes it with its history, where a tab already woken was
-        // revived from its bare address, Back gone.
+        // Pair it while it still sleeps, so it wakes with its history.
+        restoreSplit(of: tab, from: ghost)
+        _ = tab.wake()
+    }
+
+    /// Back into its split beside the page it was beside, while that page
+    /// is alone or its split has room.
+    private func restoreSplit(of tab: Tab, from ghost: Ghost) {
         if let id = ghost.partner, let partner = tabs.first(where: { $0.id == id }),
            canJoin(tab, beside: partner) {
             pair(tab, with: partner, onLeft: ghost.onLeft)
         }
-        _ = tab.wake()
     }
 
     /// The group a tab coming back goes into: its own, while groups are on
-    /// and it is there to go into. A group Close Group took comes back first
+    /// and it is there to go into. A group that went away comes back first
     /// (closedGroups), named as it was and where it was, opened; `back` says
     /// so, for the row to be arranged around it.
     private func regroup(_ ghost: Ghost) -> (id: UUID?, back: Bool) {
@@ -7091,6 +7087,12 @@ final class Browser: NSObject, ObservableObject {
         // by that, so ⇧⌘T after closing History brings History back rather
         // than the tab closed before it.
         guard !tab.shy, let url = tab.address ?? tab.page?.url else { return }
+        // The last tab takes its group with it. Keep the group for ⇧⌘T,
+        // whether this is a single close or the last tab of a bulk close.
+        if let id = group(of: tab), tabs(in: id).count == 1,
+           let at = tabGroups.firstIndex(where: { $0.id == id }) {
+            closedGroups[id] = (tabGroups[at], at)
+        }
         ghosts.append(Ghost(url: url, title: tab.title, index: index, groupID: tab.groupID,
                             partner: partner, onLeft: onLeft, was: tab.id, batch: batching?.id,
                             kind: batching?.kind ?? .clear, muted: tab.muted,
@@ -8305,7 +8307,7 @@ final class Browser: NSObject, ObservableObject {
         case .close:
             // A pin not on screen is put down where it is and keeps its
             // card, as ⌘W puts one down, without taking you anywhere; a tab
-            // in a group is put away the same way (closeTab).
+            // in a group can be put away the same way (closeTab).
             if tab.pin != nil || putsAway(tab), id != activeID, partner == nil {
                 tab.rest()
                 writeSession(now: true)
@@ -12901,9 +12903,10 @@ extension Browser {
     /// open, made otherwise. An empty tab in front becomes the page rather
     /// than being left behind it; a private one doesn't — these pages are
     /// never private, as Chrome's settings never open in an incognito
-    /// window — and the page opens beside it.
+    /// window — and the page opens beside it. A grouped page reopened with
+    /// ⇧⌘T returns to its old place instead of taking an empty tab's.
     @discardableResult
-    func show(_ page: InternalPage) -> Tab {
+    func show(_ page: InternalPage, restoring ghost: Ghost? = nil) -> Tab {
         // A pop-up window holds its one page: Search's own open beside it.
         // Nor does the private window: Search's pages are in a regular one.
         if privateWindow { return Browsers.regularWindow(profile: profileID, foreground: true).show(page) }
@@ -12923,13 +12926,21 @@ extension Browser {
                 objectWillChange.send()
             }
         } else {
-            if let blank = active, blank.isBlank, !blank.shy, !blank.bench, blank.pin == nil,
+            if ghost == nil, let blank = active, blank.isBlank, !blank.shy, !blank.bench, blank.pin == nil,
                blank.draft.isEmpty, typed.isEmpty {
                 tab = blank
             } else {
                 tab = Tab(configuration: Web.configuration(space: spaceID))
                 prepare(tab)
-                tabs.insert(tab, at: placeForNew())
+                if let ghost {
+                    let group = regroup(ghost)
+                    tab.groupID = group.id
+                    tab.name = ghost.name
+                    tabs.insert(tab, at: safeInsertionIndex(ghost.index))
+                    if group.back { arrangeGroupedTabs() }
+                } else {
+                    tabs.insert(tab, at: placeForNew())
+                }
             }
             tab.show(page)
         }
