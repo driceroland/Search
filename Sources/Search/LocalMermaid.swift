@@ -12,6 +12,10 @@ enum LocalMermaid {
         case invalid
     }
 
+    // Swift String equality folds canonically equivalent Unicode spellings.
+    // Key the bounded fence bytes so the pixels always match the current source.
+    typealias Results = [Data: Output]
+
     private static let id = #"[A-Za-z][A-Za-z0-9_]{0,39}"#
     private static let label = #"[\p{L}\p{N}][\p{L}\p{M}\p{N} ?,._'-]{0,79}"#
     private static let node = "\(id)(?:\\[\(label)\\]|\\{\(label)\\}|\\(\(label)\\))?"
@@ -62,6 +66,8 @@ enum LocalMermaid {
 /// document-provided markup is installed. Only native snapshots leave it.
 @MainActor
 final class LocalMermaidWorker: NSObject, WKNavigationDelegate {
+    private let loadEngine: @Sendable () async throws -> String
+    private let timeLimit: Duration
     private let world = WKContentWorld.world(name: "Search.LocalMermaid")
     private var view: WKWebView?
     private var window: NSWindow?
@@ -70,22 +76,31 @@ final class LocalMermaidWorker: NSObject, WKNavigationDelegate {
     private var work: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
     private var pending: [String] = []
-    private var outputs: [String: LocalMermaid.Output] = [:]
-    private var completion: CheckedContinuation<[String: LocalMermaid.Output], Never>?
+    private var outputs: LocalMermaid.Results = [:]
+    private var completion: CheckedContinuation<LocalMermaid.Results, Never>?
 
-    func render(_ sources: [String]) async -> [String: LocalMermaid.Output] {
-        pending = sources.prefix(LocalMermaid.maxBlocks).filter(LocalMermaid.admits)
-        guard !Task.isCancelled, !pending.isEmpty else { return [:] }
-        return await withCheckedContinuation { continuation in
-            completion = continuation
-            deadline = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(5))
-                if !Task.isCancelled { self?.stop() }
+    init(timeLimit: Duration = .seconds(5), loadEngine: @escaping @Sendable () async throws -> String = { try await LocalMermaid.engine() }) {
+        self.timeLimit = timeLimit
+        self.loadEngine = loadEngine
+    }
+
+    func render(_ sources: [String]) async -> LocalMermaid.Results {
+        await withTaskCancellationHandler {
+            pending = sources.prefix(LocalMermaid.maxBlocks).filter(LocalMermaid.admits)
+            guard !Task.isCancelled, !pending.isEmpty else { return [:] }
+            return await withCheckedContinuation { continuation in
+                completion = continuation
+                deadline = Task { [weak self, timeLimit] in
+                    try? await Task.sleep(for: timeLimit)
+                    if !Task.isCancelled { self?.stop() }
+                }
+                work = Task {
+                    guard let script = try? await loadEngine(), !Task.isCancelled else { stop(); return }
+                    start(script)
+                }
             }
-            work = Task {
-                guard let script = try? await LocalMermaid.engine(), !Task.isCancelled else { stop(); return }
-                start(script)
-            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.stop() }
         }
     }
 
@@ -97,8 +112,10 @@ final class LocalMermaidWorker: NSObject, WKNavigationDelegate {
         window?.contentView = nil
         view = nil
         window = nil
+        pending.removeAll()
         completion?.resume(returning: outputs)
         completion = nil
+        outputs.removeAll()
     }
 
     private func start(_ script: String) {
@@ -142,6 +159,7 @@ final class LocalMermaidWorker: NSObject, WKNavigationDelegate {
     private func drawNext() {
         guard let view, !pending.isEmpty else { stop(); return }
         let source = pending.removeFirst()
+        let key = Data(source.utf8)
         // Never interpolate source into program text. The SVG is confined to
         // the worker; the receiving page gets neither SVG nor error HTML.
         view.callAsyncJavaScript("""
@@ -175,7 +193,7 @@ final class LocalMermaidWorker: NSObject, WKNavigationDelegate {
             guard case .success(let value) = result else { self.drawNext(); return }
             guard let size = value as? [Int], size.count == 2,
                   (1...1024).contains(size[0]), (1...768).contains(size[1]) else {
-                self.outputs[source] = .invalid
+                self.outputs[key] = .invalid
                 self.drawNext()
                 return
             }
@@ -187,7 +205,7 @@ final class LocalMermaidWorker: NSObject, WKNavigationDelegate {
                     self.work = Task {
                         let output = await Self.encode(cg, width: size[0])
                         guard !Task.isCancelled else { return }
-                        self.outputs[source] = output
+                        self.outputs[key] = output
                         self.drawNext()
                     }
                 } else { self.drawNext() }

@@ -33,7 +33,7 @@ struct LocalMarkdownPreview: NSViewRepresentable {
         private var render: Task<Void, Never>?
         private let renderer = LocalPreviewRenderer()
         private(set) var diagramWorker: LocalMermaidWorker?
-        private var diagrams: [String: LocalMermaid.Output] = [:]
+        private var diagrams: LocalMermaid.Results = [:]
         private var displayedFile: URL?
         private var restoreScroll: (navigation: WKNavigation, offset: Double)?
         private(set) var document: LocalPreviewDocument?
@@ -67,11 +67,12 @@ struct LocalMarkdownPreview: NSViewRepresentable {
                       !Task.isCancelled, let self, let view else { return }
                 await self.show(page, file: preview.url, in: view)
                 guard !Task.isCancelled else { return }
-                self.diagrams = diagrams.filter { page.diagrams.contains($0.key) }
-                var needed = [String]()
-                for source in page.diagrams where diagrams[source] == nil && !needed.contains(source) {
-                    needed.append(source)
+                var seen = Set<Data>()
+                let needed = page.diagrams.filter { source in
+                    let key = Data(source.utf8)
+                    return seen.insert(key).inserted && diagrams[key] == nil
                 }
+                self.diagrams = diagrams.filter { seen.contains($0.key) }
                 guard !needed.isEmpty else { return }
                 let worker = LocalMermaidWorker()
                 self.diagramWorker = worker
@@ -160,14 +161,14 @@ struct LocalMarkdownPreview: NSViewRepresentable {
 /// A parser that's inside an OS read or regex cannot always stop immediately.
 /// Keep at most one such parse running for this view, even while typing.
 private actor LocalPreviewRenderer {
-    func render(text: String, url: URL, fullWidth: Bool, cached: [String: LocalMermaid.Output]) -> LocalPreviewDocument? {
+    func render(text: String, url: URL, fullWidth: Bool, cached: LocalMermaid.Results) -> LocalPreviewDocument? {
         guard !Task.isCancelled else { return nil }
         var page = LocalPreviewDocument.render(text: text, url: url, fullWidth: fullWidth)
         page.apply(cached)
         return page
     }
 
-    func enhance(_ document: LocalPreviewDocument, with results: [String: LocalMermaid.Output]) -> LocalPreviewDocument? {
+    func enhance(_ document: LocalPreviewDocument, with results: LocalMermaid.Results) -> LocalPreviewDocument? {
         guard !Task.isCancelled else { return nil }
         var page = document
         page.apply(results)
@@ -259,10 +260,10 @@ struct LocalPreviewDocument {
 
     /// Replace only parser-authored figure slots. Raw source is already
     /// escaped; neither Mermaid output nor parse diagnostics become HTML.
-    fileprivate mutating func apply(_ results: [String: LocalMermaid.Output]) {
+    fileprivate mutating func apply(_ results: LocalMermaid.Results) {
         guard !results.isEmpty else { return }
         for (index, source) in diagrams.enumerated() {
-            guard !Task.isCancelled, let result = results[source],
+            guard !Task.isCancelled, let result = results[Data(source.utf8)],
                   let start = html.range(of: "<figure data-mermaid=\"\(index)\">"),
                   let end = html.range(of: "</figure>", range: start.upperBound..<html.endIndex) else { continue }
             let block = "<pre><code>\(Markdown.escape(source))</code></pre>"

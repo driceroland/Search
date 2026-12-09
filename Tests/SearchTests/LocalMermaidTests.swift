@@ -1,4 +1,5 @@
 import CryptoKit
+import ImageIO
 import Vision
 import WebKit
 import XCTest
@@ -38,6 +39,119 @@ final class LocalMermaidTests: XCTestCase {
         XCTAssertTrue(LocalMermaid.admits("flowchart LR\n   \n  A --> B\n   "))
         XCTAssertEqual(LocalPreviewDocument.render(text: Array(repeating: fence(flow), count: 12).joined(separator: "\n"),
                                                    url: url, fullWidth: false).diagrams.count, 8)
+    }
+
+    func testAdmissionAtExactByteLineAndStatementLimits() {
+        let edge = "A --> B"
+        let fullFence = "flowchart LR\n" + String(repeating: " ", count: 8192 - 13 - edge.utf8.count) + edge
+        XCTAssertEqual(fullFence.utf8.count, 8192)
+        XCTAssertTrue(LocalMermaid.admits(fullFence))
+        XCTAssertFalse(LocalMermaid.admits(fullFence + " "))
+        let fullLine = "A" + String(repeating: " ", count: 250) + "--> B"
+        XCTAssertEqual(fullLine.utf8.count, 256)
+        XCTAssertTrue(LocalMermaid.admits("flowchart LR\n" + fullLine))
+        XCTAssertFalse(LocalMermaid.admits("flowchart LR\nA " + fullLine.dropFirst()))
+        let fullDocument = "flowchart LR" + String(repeating: "\nA --> B", count: 64)
+        XCTAssertTrue(LocalMermaid.admits(fullDocument))
+        XCTAssertFalse(LocalMermaid.admits(fullDocument + "\nA --> C"))
+    }
+
+    @MainActor
+    func testRealWorkerReturnsBoundedPNGsForEightDistinctFences() async throws {
+        let sources = (0..<9).map { "flowchart LR\nA[Station \($0)] --> B[Review]" }
+        let worker = LocalMermaidWorker()
+        let result = await worker.render(sources)
+        XCTAssertEqual(result.count, 8)
+        XCTAssertNil(result[Data(sources[8].utf8)])
+        var images = Set<Data>()
+        for fence in sources.prefix(8) {
+            guard case let .picture(png, width, pixels) = try XCTUnwrap(result[Data(fence.utf8)]) else {
+                return XCTFail("Expected a PNG for \(fence)")
+            }
+            XCTAssertLessThanOrEqual(png.count, 1 << 20)
+            XCTAssertTrue((1...1024).contains(width))
+            let source = try XCTUnwrap(CGImageSourceCreateWithData(png as CFData, nil))
+            XCTAssertEqual(CGImageSourceGetType(source) as String?, "public.png")
+            XCTAssertEqual(CGImageSourceGetCount(source), 1)
+            let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            XCTAssertLessThanOrEqual(image.width, 2048)
+            XCTAssertLessThanOrEqual(image.height, 1536)
+            XCTAssertEqual(image.width * image.height, pixels)
+            images.insert(png)
+        }
+        XCTAssertEqual(images.count, 8, "Distinct sources must not share a stale snapshot")
+    }
+
+    @MainActor
+    func testDeadlineReturnsCompletedNeighborsWhileWebKitStillHasAnUnfinishedRender() async throws {
+        // The real first render finishes. The second reaches WebKit but settles
+        // after the deadline. A timer keeps the promise reachable in WebKit.
+        let script = try await LocalMermaid.engine()
+        let stuck = "flowchart LR\nA[Stall here] --> B"
+        let worker = LocalMermaidWorker(timeLimit: .seconds(2)) {
+            script + """
+
+            const realRender = mermaid.render.bind(mermaid);
+            Object.defineProperty(mermaid, 'render', {value: (id, source) =>
+                source.includes('Stall here') ? new Promise(resolve => setTimeout(() => resolve(null), 8000))
+                : realRender(id, source)});
+            """
+        }
+        let start = ContinuousClock.now
+        let result = await worker.render([flow, stuck, pie])
+        XCTAssertGreaterThanOrEqual(start.duration(to: .now), .seconds(2))
+        XCTAssertLessThan(start.duration(to: .now), .seconds(5))
+        XCTAssertEqual(result.count, 1)
+        guard case .picture? = result[Data(flow.utf8)] else { return XCTFail("The completed neighbor must survive") }
+        XCTAssertNil(result[Data(stuck.utf8)])
+        XCTAssertNil(result[Data(pie.utf8)])
+        worker.stop() // A second teardown must not resume the continuation again.
+    }
+
+    @MainActor
+    func testCancellationWhileLoadingEngineReturnsWithoutWaitingForDeadline() async throws {
+        let started = expectation(description: "Started loading the engine")
+        let stopped = expectation(description: "Engine load cancelled")
+        let worker = LocalMermaidWorker {
+            started.fulfill()
+            do {
+                try await Task.sleep(for: .seconds(30))
+            } catch {
+                stopped.fulfill()
+                throw error
+            }
+            return ""
+        }
+        let render = Task { await worker.render([flow]) }
+        await fulfillment(of: [started], timeout: 2)
+        let start = ContinuousClock.now
+        render.cancel()
+        let result = await render.value
+        XCTAssertTrue(result.isEmpty)
+        XCTAssertLessThan(start.duration(to: .now), .seconds(2))
+        await fulfillment(of: [stopped], timeout: 2)
+    }
+
+    @MainActor
+    func testCanonicallyEquivalentLabelsStillReplaceTheRaster() async throws {
+        let composed = "flowchart LR\nA[Caf\u{e9}] --> B"
+        let decomposed = "flowchart LR\nA[Cafe\u{301}] --> B"
+        XCTAssertEqual(composed, decomposed)
+        let coordinator = LocalMarkdownPreview.Coordinator()
+        let view = coordinator.makeWebView()
+        view.frame.size = CGSize(width: 650, height: 500)
+        defer { LocalMarkdownPreview.dismantleNSView(view, coordinator: coordinator) }
+        var preview = LocalMarkdownPreview(draft: .init(fence(composed)), url: URL(fileURLWithPath: "/Coffee.md"),
+                                           fullWidth: false) { _ in }
+        coordinator.update(preview, view: view)
+        try await wait { view.url == coordinator.document?.url && view.url?.lastPathComponent == "rendered" && !view.isLoading }
+        let first = view.url
+        preview.draft = .init(fence(decomposed))
+        coordinator.update(preview, view: view)
+        try await wait { view.url != first && view.url == coordinator.document?.url
+            && view.url?.lastPathComponent == "rendered" && !view.isLoading }
+        let spelling = try await view.evaluateJavaScript("document.querySelector('figure code').textContent") as? String
+        XCTAssertEqual(spelling.map { Array($0.utf8) }, Array(decomposed.utf8))
     }
 
     @MainActor
@@ -114,6 +228,13 @@ final class LocalMermaidTests: XCTestCase {
         let url = try XCTUnwrap(address.flatMap(URL.init(string:)))
         let resource = try XCTUnwrap(coordinator.document?.resource(at: url))
         XCTAssertTrue(try labels(in: resource.data).contains("Changed"), "A changed fence must not reuse stale pixels")
+
+        preview.url = URL(fileURLWithPath: "/Other.md")
+        preview.draft = .init("# Other")
+        coordinator.update(preview, view: view)
+        try await wait { coordinator.document?.html.contains(">Other</h1>") == true
+            && view.url == coordinator.document?.url && !view.isLoading }
+        XCTAssertNil(coordinator.document?.resource(at: url), "A diagram from the previous document must not remain addressable")
     }
 
     @MainActor
