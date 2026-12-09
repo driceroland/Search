@@ -6,9 +6,18 @@ import Foundation
 @MainActor
 final class MarkdownDocument: ObservableObject {
     @Published private(set) var url: URL
-    @Published var text: String {
-        didSet {
-            let dirty = !matchesSavedText(text)
+    // The preview observes a new immutable draft on each text edit. Comparing
+    // two drafts for a view update must not walk TextKit's entire NSString.
+    final class Draft: Sendable {
+        let text: String
+        init(_ text: String) { self.text = text }
+    }
+    @Published private(set) var draft: Draft
+    var text: String {
+        get { draft.text }
+        set {
+            draft = Draft(newValue)
+            let dirty = !matchesSavedText(newValue)
             if isDirty != dirty { isDirty = dirty }
         }
     }
@@ -69,7 +78,7 @@ final class MarkdownDocument: ObservableObject {
         url = loaded.url
         revision = loaded.revision
         bomLength = loaded.bomLength
-        text = loaded.text
+        draft = Draft(loaded.text)
         savedText = loaded.text
         returnEnding = loaded.returnEnding
     }

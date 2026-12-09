@@ -6,7 +6,7 @@ import WebKit
 /// A local preview has its own document origin, data store, and navigation
 /// policy. WebKit receives rendered bytes; it never receives a file URL.
 struct LocalMarkdownPreview: NSViewRepresentable {
-    var text: String
+    var draft: MarkdownDocument.Draft
     var url: URL
     var fullWidth: Bool
     var openLink: (URL) -> Void
@@ -51,14 +51,14 @@ struct LocalMarkdownPreview: NSViewRepresentable {
         func update(_ preview: LocalMarkdownPreview, view: WKWebView) {
             let initial = previous == nil
             let unchanged = previous?.url == preview.url && previous?.fullWidth == preview.fullWidth
-                && previous?.text.utf8.elementsEqual(preview.text.utf8) == true
+                && previous?.draft === preview.draft
             previous = preview
             guard !unchanged else { return }
             render?.cancel()
             render = Task { [renderer, weak self, weak view] in
                 if !initial { try? await Task.sleep(for: .milliseconds(140)) }
                 guard !Task.isCancelled,
-                      let page = await renderer.render(text: preview.text, url: preview.url, fullWidth: preview.fullWidth),
+                      let page = await renderer.render(text: preview.draft.text, url: preview.url, fullWidth: preview.fullWidth),
                       !Task.isCancelled, let self, let view else { return }
                 var offset = 0.0
                 if self.displayedFile == preview.url {
@@ -165,7 +165,11 @@ struct LocalPreviewDocument {
         let assets = LocalRasterAssets(document: url, origin: pageURL)
         let page: Markdown.Page
         if fitsPreview(text) {
-            page = Markdown.page(text, base: nil, local: .init(image: assets.image, code: code))
+            // TextKit drafts can be backed by a fragmented NSString. Convert
+            // once for the parser, after debounce, size checks and cancellation.
+            var source = text
+            source.makeContiguousUTF8()
+            page = Markdown.page(source, base: nil, local: .init(image: assets.image, code: code))
         } else {
             page = Markdown.Page(title: "Preview paused", html: "<p>The preview limit is 5 MiB or 50,000 lines. Your source is available in Edit.</p>")
         }

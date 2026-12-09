@@ -25,8 +25,11 @@ final class MarkdownDocumentTests: XCTestCase {
         let document = try MarkdownDocument(url: url)
         XCTAssertEqual(document.url, url)
         XCTAssertEqual(Array(document.text.utf8), Array(body.utf8))
+        let openedDraft = document.draft
         document.text = body.precomposedStringWithCanonicalMapping
         XCTAssertTrue(document.isDirty, "Canonically equivalent strings may have different bytes.")
+        XCTAssertFalse(document.draft === openedDraft)
+        XCTAssertEqual(Array(openedDraft.text.utf8), Array(body.utf8), "An in-flight preview keeps its original bytes.")
         document.text = body
         XCTAssertFalse(document.isDirty)
         document.text += "!"

@@ -169,7 +169,7 @@ final class LocalMarkdownPreviewTests: XCTestCase {
         let view = coordinator.makeWebView()
         defer { LocalMarkdownPreview.dismantleNSView(view, coordinator: coordinator) }
         for spelling in ["\u{00e9}", "e\u{0301}"] {
-            let preview = LocalMarkdownPreview(text: "```\n\(spelling)\n```", url: URL(fileURLWithPath: "/note.md"),
+            let preview = LocalMarkdownPreview(draft: .init("```\n\(spelling)\n```"), url: URL(fileURLWithPath: "/note.md"),
                                                fullWidth: false) { _ in }
             coordinator.update(preview, view: view)
             let deadline = Date().addingTimeInterval(3)
@@ -191,13 +191,13 @@ final class LocalMarkdownPreviewTests: XCTestCase {
         XCTAssertFalse(view.configuration.defaultWebpagePreferences.allowsContentJavaScript)
         XCTAssertTrue(view.configuration.userContentController.userScripts.isEmpty)
         let opened = expectation(description: "Explicit external link handed to host")
-        var preview = LocalMarkdownPreview(text: "# Old", url: URL(fileURLWithPath: "/Notes.md"), fullWidth: false) { url in
+        var preview = LocalMarkdownPreview(draft: .init("# Old"), url: URL(fileURLWithPath: "/Notes.md"), fullWidth: false) { url in
             XCTAssertEqual(url.absoluteString, "https://example.invalid/")
             opened.fulfill()
         }
         coordinator.update(preview, view: view)
-        preview.text = "# Latest\n\n[Jump](#latest) [Open](https://example.invalid/)\n\n"
-            + String(repeating: "Paragraph\n\n", count: 100)
+        preview.draft = .init("# Latest\n\n[Jump](#latest) [Open](https://example.invalid/)\n\n"
+            + String(repeating: "Paragraph\n\n", count: 100))
         coordinator.update(preview, view: view)
         let deadline = Date().addingTimeInterval(10)
         while view.url == nil || view.isLoading {
@@ -221,7 +221,7 @@ final class LocalMarkdownPreviewTests: XCTestCase {
         let offset = try await view.evaluateJavaScript("window.scrollTo(0, 400); window.scrollY") as? Double
         XCTAssertEqual(offset, 400)
         let first = coordinator.document?.url
-        preview.text += "One more line"
+        preview.draft = .init(preview.draft.text + "One more line")
         coordinator.update(preview, view: view)
         var restored = false
         while Date() < deadline, !restored {
@@ -232,7 +232,7 @@ final class LocalMarkdownPreviewTests: XCTestCase {
             }
         }
         XCTAssertTrue(restored, "Live edit lost the reading position")
-        preview.text = "# After teardown"
+        preview.draft = .init("# After teardown")
         coordinator.update(preview, view: view)
         LocalMarkdownPreview.dismantleNSView(view, coordinator: coordinator)
         try await Task.sleep(for: .milliseconds(200))

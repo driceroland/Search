@@ -138,7 +138,7 @@ struct LocalMarkdownView: View {
     }
 
     private var preview: some View {
-        LocalMarkdownPreview(text: document.text, url: document.url, fullWidth: document.fullWidth) { url in
+        LocalMarkdownPreview(draft: document.draft, url: document.url, fullWidth: document.fullWidth) { url in
             (tab.delegate as? Browser)?.open(url, foreground: true, from: tab)
         }
     }
