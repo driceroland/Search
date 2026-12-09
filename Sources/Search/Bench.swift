@@ -7469,7 +7469,8 @@ final class Bench {
             guard let url = (request["url"] as? String).flatMap(URL.init(string:)),
                   let index = request["index"] as? Int
             else { answer(["error": "split insert needs URL and index"]); return }
-            let page = Tab()
+            // Its window's store, not the space last in front's (#2276).
+            let page = browser.privateWindow ? Tab(shy: true) : Tab(configuration: Web.configuration(space: browser.spaceID))
             browser.prepare(page)
             browser.insert(page, at: index)
             page.go(to: url)

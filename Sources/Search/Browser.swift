@@ -6264,7 +6264,7 @@ final class Browser: NSObject, ObservableObject {
         guard !privateWindow else { return }
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         let url = Browser.page(url)
-        let page = Tab(configuration: Browser.extensionConfiguration(for: url))
+        let page = Tab(configuration: Browser.extensionConfiguration(for: url) ?? Web.configuration(space: spaceID))
         prepare(page)
         page.groupID = tab.groupID
         replaceSplitMember(tab.id, with: page.id)
@@ -8533,7 +8533,11 @@ final class Browser: NSObject, ObservableObject {
         // Every tab of the private window is private, a script's too.
         let shy = shy || privateWindow
         let url = Browser.page(url)
-        let tab = Tab(shy: shy, bench: true, configuration: shy ? nil : Browser.extensionConfiguration(for: url))
+        // Its own window's store, as every tab made for a window: left to
+        // Tab, it would be the space last in front's, and the bench opens
+        // into a window without bringing it forward (another profile's).
+        let tab = Tab(shy: shy, bench: true,
+                      configuration: shy ? nil : Browser.extensionConfiguration(for: url) ?? Web.configuration(space: spaceID))
         tab.agent = agent
         prepare(tab)
         tabs.append(tab)
