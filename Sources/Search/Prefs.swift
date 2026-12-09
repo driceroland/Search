@@ -1495,6 +1495,13 @@ final class Preferences: ObservableObject {
     }
     nonisolated static let spaceHeadingKey = "spaces.heading"
     var showsSpaceHeading: Bool { spaceHeading && usesSpaces }
+    /// Past the last space, go to the first instead of the New Space card
+    /// (and before the first, to the last). Off unless asked for: today a
+    /// swipe past the end still opens that card (idea 449, #2271).
+    @Published var wrapSpaces: Bool {
+        didSet { store.set(wrapSpaces, forKey: Preferences.wrapSpacesKey) }
+    }
+    nonisolated static let wrapSpacesKey = "spaces.wrap"
     /// Whether the space buttons stand in for the dot: asked for, with spaces on.
     var showsSpaceButtons: Bool { spaceButtons && usesSpaces }
     /// A button at the column's foot that lays every space's column out
@@ -2303,6 +2310,7 @@ final class Preferences: ObservableObject {
         spaceButtons = store.bool(forKey: Preferences.spaceButtonsKey)
         spaceDots = store.bool(forKey: Preferences.spaceDotsKey)
         spaceHeading = store.bool(forKey: Preferences.spaceHeadingKey)
+        wrapSpaces = store.bool(forKey: Preferences.wrapSpacesKey)
         spreadDoor = store.bool(forKey: Preferences.spreadDoorKey)
         spreadPages = store.bool(forKey: Preferences.spreadPagesKey)
         spaceRoutes = (store.array(forKey: SpaceRoutes.rulesKey) ?? []).compactMap(SpaceRoute.init(plist:))

@@ -754,14 +754,14 @@ struct SideBar: View {
             // every frame of a slide.
             let rows = browser.spaces.map { mapRow($0.id) }
             let shared = rows.map(sharedRows)
-            let slots = Dictionary(browser.spaces.indices.map { (browser.mapSlot($0, from: at), $0) }) { first, _ in first }
-            ForEach(Array(browser.spaces.enumerated()), id: \.element.id) { index, space in
-                let slot = browser.mapSlot(index, from: at)
+            let placed = mapPages(at: at)
+            let slots = Dictionary(placed.map { ($0.slot, $0.index) }) { first, _ in first }
+            ForEach(placed) { entry in
+                let index = entry.index, slot = entry.slot
                 let held = { (other: Int) in slots[other].map { SideBar.sameLead(shared[index], shared[$0]) } ?? 0 }
-                mapPage(space.id, row: rows[index],
+                mapPage(browser.spaces[index].id, row: rows[index],
                         held: SwipeHeld(by: CGFloat(slot) * width, before: held(slot - 1), after: held(slot + 1)))
-                    .modifier(SwipeShift(offset: offset, by: CGFloat(browser.mapSlot(index, from: at)) * width,
-                                         across: true, park: width))
+                    .modifier(SwipeShift(offset: offset, by: CGFloat(slot) * width, across: true, park: width))
                     .accessibilityHidden(true)
             }
             // Past the first space or the last, with profiles in one window:
@@ -781,6 +781,28 @@ struct SideBar: View {
                 }
             }
         }
+    }
+
+    struct MapPage: Identifiable, Equatable {
+        let id: String
+        let index: Int
+        let slot: Int
+    }
+
+    /// Each space's page in the map and where it lies. Two spaces going round
+    /// (Browser.spacesWrap): the other on both sides, ready whichever way the
+    /// fingers go, so nothing is drawn again as a swipe sets off.
+    private func mapPages(at: Int) -> [MapPage] {
+        SideBar.mapPages(browser.spaces.map(\.id), wraps: browser.spacesWrap, at: at) { browser.mapSlot($0, from: at) }
+    }
+
+    static func mapPages(_ spaces: [UUID], wraps: Bool, at: Int, slot: (Int) -> Int) -> [MapPage] {
+        var pages = spaces.indices.map { MapPage(id: spaces[$0].uuidString, index: $0, slot: slot($0)) }
+        if spaces.count == 2, wraps, spaces.indices.contains(at) {
+            let other = pages[1 - at]
+            pages.append(MapPage(id: other.id + "-round", index: other.index, slot: -other.slot))
+        }
+        return pages
     }
 
     /// A space's rows in the map (pages), as the swipe draws them: this

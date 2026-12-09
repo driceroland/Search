@@ -717,13 +717,18 @@ extension Browser {
     /// Next Space and Previous Space (Settings › Shortcuts): the space
     /// after or before the one on screen, in the menu's order, every
     /// profile's with profiles in one window. Stops at the ends, as the
-    /// swipe does (idea 761).
+    /// swipe does (idea 761), or past the last the first when Wrap spaces
+    /// at the ends is on (spacesWrap).
     func stepSpace(_ step: Int) {
         guard showsSpaces else { return }
         let list = everySpace
         let shown = spaceComing ?? spaceID
         guard let here = list.firstIndex(where: { $0.id == shown }) else { return }
-        switchSpace(index: here + step)
+        if spacesWrap, list.count > 1 {
+            goToSpace(list[(here + step % list.count + list.count) % list.count].id, step: step)
+        } else {
+            switchSpace(index: here + step)
+        }
     }
 
     /// ⌃1–⌃9 and the space's menu: the space's page in front at once, its
@@ -735,7 +740,9 @@ extension Browser {
     /// profile's space, with profiles in one window: its window in this
     /// one's place at once, and its rows gliding in as a swipe's do
     /// (SpaceSwipe.arrive).
-    func goToSpace(_ id: UUID) {
+    /// `step`: the way it comes in, when not the way the spaces' order says
+    /// (Next Space from the last to the first).
+    func goToSpace(_ id: UUID, step forced: Int? = nil) {
         // A switch to another profile one turn away (ColumnCarry): nothing
         // else this turn, this profile's spaces included.
         guard ColumnCarry.pending == nil else { return }
@@ -749,7 +756,7 @@ extension Browser {
             SpaceSwipe.shared.land(self)
             let list = glides ? everySpace : []
             let from = list.firstIndex { $0.id == shown }, target = list.firstIndex { $0.id == id }
-            let step = from.flatMap { from in target.map { $0 > from ? 1 : -1 } }
+            let step = forced ?? from.flatMap { from in target.map { $0 > from ? 1 : -1 } }
             // Another profile's, in full screen: this column slides out on
             // Core Animation, and the switch comes a turn later, under it.
             // Only where switchSpace joins it: never rows parked for no switch.
@@ -763,7 +770,7 @@ extension Browser {
         }
         // Its colour from the click, while its rows are still on their way.
         withAnimation(Motion.quick) { spaceHeading = id }
-        SpaceSwipe.shared.bring(self, id, step: to > here ? 1 : -1)
+        SpaceSwipe.shared.bring(self, id, step: forced ?? (to > here ? 1 : -1))
     }
 
     private typealias SharedPinSources = [UUID: (space: UUID, tab: Tab)]
@@ -966,10 +973,49 @@ extension Browser {
     /// further along (⌃1–⌃9), drawn where comingSlot says, and the one that
     /// lies there out of the way.
     func mapSlot(_ index: Int, from at: Int) -> Int {
+        let gap = mapGap(index, from: at)
         guard let coming = spaceComing, let from = spaces.firstIndex(where: { $0.id == coming }),
-              comingSlot != from - at else { return index - at }
+              !naturalSlot(comingSlot, of: from, from: at) else { return gap }
         if index == from { return comingSlot }
-        return index - at == comingSlot ? 1000 : index - at
+        return gap == comingSlot ? 1000 : gap
+    }
+
+    /// The spaces go round: past the last the first, before the first the
+    /// last — only with Wrap spaces at the ends on. Not past another
+    /// profile's spaces, with profiles in one window, nor while the card
+    /// for a new space is up or on its way.
+    var spacesWrap: Bool {
+        prefs.wrapSpaces && spaces.count > 1 && !makingSpace && !cardComing
+            && profileBeyond(-1) == nil && profileBeyond(1) == nil
+    }
+
+    /// Pages from `at` to space `index` in the map: in the spaces' order,
+    /// or going round the short way while they wrap.
+    func mapGap(_ index: Int, from at: Int) -> Int {
+        Self.ringGap(index - at, count: spaces.count, wraps: spacesWrap)
+    }
+
+    /// `gap` pages along `count` spaces, the short way round when they
+    /// wrap: between -count/2 and count/2, the far side of an even count
+    /// counted forward (with two spaces, the other is the next one).
+    nonisolated static func ringGap(_ gap: Int, count: Int, wraps: Bool) -> Int {
+        guard wraps, count > 1 else { return gap }
+        let ahead = (gap % count + count) % count
+        return ahead > count / 2 ? ahead - count : ahead
+    }
+
+    /// Space `index` drawn `slot` pages from `at` is where the map puts it
+    /// anyway: with two spaces going round, the other is on both sides
+    /// (SideBar.others draws it twice).
+    func naturalSlot(_ slot: Int, of index: Int, from at: Int) -> Bool {
+        let gap = mapGap(index, from: at)
+        return slot == gap || (spaces.count == 2 && spacesWrap && slot == -gap)
+    }
+
+    /// The space a step from `at`, going round while the spaces wrap.
+    func spaceIndex(_ at: Int, step: Int) -> Int {
+        guard spacesWrap else { return at + step }
+        return ((at + step) % spaces.count + spaces.count) % spaces.count
     }
 
     /// The icon a new space gets unless told: the first no space wears yet.
