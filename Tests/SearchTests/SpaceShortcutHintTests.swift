@@ -24,10 +24,15 @@ final class SpaceShortcutHintTests: XCTestCase {
         XCTAssertTrue(KeyCombo.holdsSpaceNumbers(.control))
         XCTAssertFalse(KeyCombo.holdsSpaceNumbers(.command))
         XCTAssertTrue(KeyCombo.holdsTabNumbers(.command))
+        let clipboardScreenshot: NSEvent.ModifierFlags = [.command, .shift, .control]
+        XCTAssertFalse(KeyCombo.holdsSpaceNumbers(clipboardScreenshot))
+        XCTAssertFalse(KeyCombo.holdsTabNumbers(clipboardScreenshot))
         Store.settings.set(true, forKey: Preferences.spacesOnCommandKey)
         XCTAssertTrue(KeyCombo.holdsSpaceNumbers(.command), "⌘1–⌘9 on the spaces: ⌘ numbers them")
         XCTAssertFalse(KeyCombo.holdsSpaceNumbers(.control))
         XCTAssertTrue(KeyCombo.holdsTabNumbers(.control))
+        XCTAssertFalse(KeyCombo.holdsSpaceNumbers([.command, .shift]))
+        XCTAssertFalse(KeyCombo.holdsTabNumbers(clipboardScreenshot))
     }
 
     func testNumbersFollowTheSpacesOrder() {

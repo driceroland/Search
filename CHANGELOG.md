@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+
+- Tab and space shortcut numbers hide while ⇧⌘ is held for a macOS screenshot, so pinned tabs keep their icons. `swift test --filter 'TabShortcutHintTests|SpaceShortcutHintTests'`
+
 ### Held back
 
 Not in this version, kept on main for a later one:
