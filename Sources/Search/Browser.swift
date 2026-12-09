@@ -3722,6 +3722,9 @@ final class Browser: NSObject, ObservableObject {
     var lightsAway: Bool { fullScreen && !prefs.lightsInFullScreen }
     /// The window's buttons are Search's own, in the room macOS's leave.
     var ownLights: Bool { fullScreen && prefs.lightsInFullScreen }
+    /// Search's buttons on screen: not while macOS has brought its own down
+    /// with the menu bar, two rows of the same three otherwise (#2135).
+    var ownLightsShown: Bool { ownLights && revealInset == 0 }
     /// Native macOS always-on-top mode for this window (#1974): raises
     /// `window.level` to `.floating` so it stays above ordinary windows of
     /// other apps while remaining interactive.

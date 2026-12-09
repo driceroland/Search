@@ -41,14 +41,14 @@ struct FullScreenLights: NSViewRepresentable {
 
         override var isFlipped: Bool { true }
 
-        /// AppKit's spacing between the three, read off the window's own,
-        /// as Lights does, along whichever way Lights has laid them; 20
-        /// where they can't be read.
+        /// AppKit's spacing between the three, as Lights read it off the
+        /// window's own at first layout. 20 if none. Not asked of the window
+        /// here: in full screen it answers with these three. They got their
+        /// own 20, not macOS's 23 (macOS 27.2.1, #2135). Order: see
+        /// Lights.spacing(in:).
         private var spacing: CGFloat {
-            guard let window, let close = window.standardWindowButton(.closeButton),
-                  let mini = window.standardWindowButton(.miniaturizeButton) else { return 20 }
-            let measured = max(abs(mini.frame.minX - close.frame.minX), abs(mini.frame.minY - close.frame.minY))
-            return (16...32).contains(measured) ? measured : 20
+            guard let window, let spacing = Lights.spacing(in: window) else { return 20 }
+            return spacing
         }
 
         override func viewDidMoveToWindow() {

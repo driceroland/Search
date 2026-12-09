@@ -53,6 +53,18 @@ final class Lights: NSObject {
         kept[ObjectIdentifier(window)] = Lights(window, centreX: centreX, vertical: vertical, drop: drop, moved: moved)
     }
 
+    /// The spacing AppKit gave `window`'s own three, read at its first
+    /// layout. Nil for a window not kept. Our own three in full screen
+    /// (FullScreenLights) use it: asking the window then finds ours (#2135).
+    /// So `keep` must run before any Row is in the window. Kept after, it
+    /// reads ours and keeps 20. ContentView.setUp (App.swift) does it right:
+    /// `dress` calls `keep` in the same turn it sets `browser.fullScreen`,
+    /// before SwiftUI can lay a Row.
+    static func spacing(in window: NSWindow) -> CGFloat? {
+        guard let lights = kept[ObjectIdentifier(window)], lights.window === window else { return nil }
+        return lights.spacing
+    }
+
     static func refresh(_ window: NSWindow?) {
         guard let window else { return }
         kept[ObjectIdentifier(window)]?.place()
