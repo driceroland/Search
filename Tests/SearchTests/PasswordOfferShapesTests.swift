@@ -355,6 +355,26 @@ final class PasswordOfferShapesTests: XCTestCase {
         XCTAssertEqual(said(heard), [], "\(heard)")
     }
 
+    /// The same, in the other languages a password box calls itself: never
+    /// said. And the same box asking for a name instead still says it, so
+    /// the page is taken for a sign-in and the words are what keep it back.
+    func testAPasswordBoxShownFromTheStartIsNeverSaidInAnyLanguage() async throws {
+        for label in ["Kullanıcı adı", "Şifre", "Mật khẩu", "كلمة المرور", "Passord", "Kennwort", "Parola", "Kata sandi"] {
+            let web = try await load("""
+                <!doctype html><meta charset=utf-8><title>sign in</title>
+                <form><input id=pw type=text name=login_2 placeholder="\(label)">
+                <button type=button>Sign in</button></form>
+                """)
+            try await page(web, "var pw = document.getElementById('pw'); pw.value = 'ana'; pw.focus();")
+            let heard = try await focuses()
+            if label == "Kullanıcı adı" {
+                XCTAssertEqual(heard.last { $0["rect"] is [String: Any] }?["typed"] as? String, "ana", "\(label): \(heard)")
+            } else {
+                XCTAssertEqual(said(heard), [], "\(label): \(heard)")
+            }
+        }
+    }
+
     /// A site that marks every box new-password to keep password managers
     /// away (blanket, Tests/FieldFixtures/blanket-new-password-name.html):
     /// its name box still says its name.
