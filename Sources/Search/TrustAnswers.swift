@@ -8,6 +8,10 @@ import Foundation
 /// others wait on its answer, and one given a moment ago is the answer for
 /// those that come just after it.
 ///
+/// Waiting is per tab: a page only ever waits on a question asked over
+/// its own tab. One held for a tab in the background (see Browser.ask)
+/// never leaves the page in front loading with nothing to answer.
+///
 /// Continue Anyway is only ever the answer for the exact certificate shown
 /// (the excuse: the site and its leaf's hash, see Dialogs.excuse). Go Back
 /// is the answer for the whole site for a moment: refusing more never lets
@@ -27,9 +31,19 @@ final class TrustAnswers {
         String(excuse.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
     }
 
+    /// A question waited on: the tab it is over, and the certificate.
+    private static func key(_ excuse: String, _ tab: UUID) -> String {
+        tab.uuidString + "#" + excuse
+    }
+
+    private static func parts(_ key: String) -> (tab: Substring, excuse: Substring) {
+        let split = key.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+        return (split.first ?? "", split.count > 1 ? split[1] : "")
+    }
+
     /// Whether the caller should ask. If not, `then` has its answer: now,
     /// from one just given, or later, when the question up already is answered.
-    func join(_ excuse: String, now: Date = Date(), then: @escaping (Bool) -> Void) -> Bool {
+    func join(_ excuse: String, tab: UUID, now: Date = Date(), then: @escaping (Bool) -> Void) -> Bool {
         if let at = refused[Self.host(of: excuse)], now.timeIntervalSince(at) < Self.lingers {
             then(false)
             return false
@@ -38,24 +52,29 @@ final class TrustAnswers {
             then(true)
             return false
         }
-        if waiting[excuse] != nil {
-            waiting[excuse]?.append(then)
+        let key = Self.key(excuse, tab)
+        if waiting[key] != nil {
+            waiting[key]?.append(then)
             return false
         }
-        waiting[excuse] = [then]
+        waiting[key] = [then]
         return true
     }
 
     /// The question for `excuse` was answered: everyone waiting on it has
-    /// the answer. A no answers the site's other certificates waiting too.
-    func answer(_ excuse: String, ok: Bool, now: Date = Date()) {
+    /// the answer. A no answers the site's other certificates waiting in
+    /// that tab too.
+    func answer(_ excuse: String, tab: UUID, ok: Bool, now: Date = Date()) {
         let host = Self.host(of: excuse)
-        var handlers = waiting.removeValue(forKey: excuse) ?? []
+        var handlers = waiting.removeValue(forKey: Self.key(excuse, tab)) ?? []
         if ok {
             accepted[excuse] = now
         } else {
             refused[host] = now
-            for key in waiting.keys where Self.host(of: key) == host {
+            let mine = Substring(tab.uuidString)
+            for key in Array(waiting.keys) {
+                let (owner, other) = Self.parts(key)
+                guard owner == mine, Self.host(of: String(other)) == host else { continue }
                 handlers += waiting.removeValue(forKey: key) ?? []
             }
         }

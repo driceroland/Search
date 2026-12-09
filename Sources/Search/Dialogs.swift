@@ -338,7 +338,8 @@ extension Browser {
         // One question for all the page's connections meeting this
         // certificate at once (TrustAnswers, #2054): this one waits on it if
         // it is up already, or takes the answer given a moment ago.
-        let asks = TrustAnswers.shared.join(excuse) { ok in
+        let asker = tab.id
+        let asks = TrustAnswers.shared.join(excuse, tab: asker) { ok in
             if ok {
                 completionHandler(.useCredential, URLCredential(trust: trust))
             } else {
@@ -360,13 +361,13 @@ extension Browser {
                 alert.addButton(withTitle: "Continue Anyway")
                 Dialogs.show(alert, over: webView) { answer in
                     guard answer == .alertSecondButtonReturn else {
-                        TrustAnswers.shared.answer(excuse, ok: false)
+                        TrustAnswers.shared.answer(excuse, tab: asker, ok: false)
                         return
                     }
                     Dialogs.excused.insert(excuse)
-                    TrustAnswers.shared.answer(excuse, ok: true)
+                    TrustAnswers.shared.answer(excuse, tab: asker, ok: true)
                 }
-            }, drop: { TrustAnswers.shared.answer(excuse, ok: false) })
+            }, drop: { TrustAnswers.shared.answer(excuse, tab: asker, ok: false) })
         }
         // Wi-Fi that wants a sign-in answers every https name with a
         // certificate of its own, and "can't prove who it is" over google.com
@@ -381,7 +382,7 @@ extension Browser {
         Task { @MainActor in
             if await CaptivePortal.shared.confirm() {
                 tab.failure = "This Wi-Fi needs you to sign in first."
-                TrustAnswers.shared.answer(excuse, ok: false)
+                TrustAnswers.shared.answer(excuse, tab: asker, ok: false)
             } else {
                 question()
             }
