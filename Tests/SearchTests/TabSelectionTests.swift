@@ -31,6 +31,46 @@ final class TabSelectionTests: XCTestCase {
         XCTAssertTrue(browser.selectedTabIDs.isEmpty)
     }
 
+    func testCopyAddressUsesMultipleSelectedTabsOnlyWhenEnabled() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let browser = makeBrowser()
+        let prefs = browser.prefs
+        let saved = prefs.copiesSelectedTabAddresses
+        let board = NSPasteboard.withUniqueName()
+        defer {
+            prefs.copiesSelectedTabAddresses = saved
+            board.releaseGlobally()
+        }
+        let tabs = browser.shownTabs
+        browser.extendTabSelection(to: tabs[2], modifiers: .command)
+        browser.extendTabSelection(to: tabs[3], modifiers: .command)
+        browser.extendTabSelection(to: tabs[0], modifiers: .command)
+
+        prefs.copiesSelectedTabAddresses = false
+        browser.copyAddress(to: board)
+        XCTAssertEqual(board.string(forType: .string), "https://four.example/")
+
+        prefs.copiesSelectedTabAddresses = true
+        browser.copyAddress(to: board)
+        XCTAssertEqual(board.string(forType: .string), "https://one.example/, https://three.example/")
+
+        browser.copyAddress(of: tabs[1], to: board)
+        XCTAssertEqual(board.string(forType: .string), "https://two.example/")
+        browser.copySelectedTabLinks(to: board)
+        XCTAssertEqual(board.string(forType: .string), "https://one.example/\nhttps://three.example/")
+
+        browser.clearTabSelection()
+        browser.extendTabSelection(to: tabs[1], modifiers: .shift)
+        browser.copyAddress(to: board)
+        XCTAssertEqual(board.string(forType: .string), "https://two.example/, https://three.example/, https://four.example/")
+
+        browser.extendTabSelection(to: tabs[2], modifiers: .command)
+        browser.extendTabSelection(to: tabs[3], modifiers: .command)
+        browser.copyAddress(to: board)
+        XCTAssertEqual(board.string(forType: .string), "https://four.example/")
+    }
+
     /// Tab › Pin Tab and Pin Tab as Row, with several picked, pin
     /// them all, as their right-click menu does; alone, the tab in front (#1692).
     func testPinTargetsAreThePickedTabsWithTheOneInFront() {
