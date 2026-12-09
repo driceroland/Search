@@ -247,4 +247,53 @@ final class PullRequestStatusTests: XCTestCase {
         }
         return false
     }
+
+    /// Compare coverage, not just tint: the old open mark had the right
+    /// colour but a stroked chevron where the Octicon has a solid arrowhead.
+    func testTabGlyphsMatchTheSmallOcticonsAtBothDisplayScales() async throws {
+        let web = WKWebView()
+        let icons: [(PullRequestStatus, String)] = [
+            (.open, "git-pull-request"), (.draft, "git-pull-request-draft"),
+            (.merged, "git-merge"), (.closed, "git-pull-request-closed"),
+        ]
+        for (state, name) in icons {
+            let file = try XCTUnwrap(Bundle.module.url(forResource: name + "-16", withExtension: "svg", subdirectory: "Octicons"))
+            let svg = try String(contentsOf: file, encoding: .utf8)
+            for scale in [1, 2] {
+                let pixels = 12 * scale
+                let renderer = ImageRenderer(content: PullRequestSign(state: state))
+                renderer.scale = CGFloat(scale)
+                let image = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+                XCTAssertEqual(image.pixelsWide, pixels)
+                XCTAssertEqual(image.pixelsHigh, pixels)
+                if let folder = ProcessInfo.processInfo.environment["SEARCH_RENDER_DIR"] {
+                    let path = URL(fileURLWithPath: folder).appendingPathComponent("\(name)-\(pixels).png")
+                    try XCTUnwrap(image.representation(using: .png, properties: [:])).write(to: path)
+                }
+
+                let value = try await web.callAsyncJavaScript("""
+                    const canvas = document.createElement('canvas');
+                    canvas.width = canvas.height = pixels;
+                    const img = new Image();
+                    img.src = 'data:image/svg+xml,' + encodeURIComponent(svg.replace(
+                      'width="16" height="16"', `width="${pixels}" height="${pixels}"`));
+                    await img.decode();
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0);
+                    return Array.from(ctx.getImageData(0, 0, pixels, pixels).data.filter((_, i) => i % 4 === 3));
+                    """, arguments: ["svg": svg, "pixels": pixels], in: nil, contentWorld: .page)
+                let expected = try XCTUnwrap(value as? [Int])
+                XCTAssertEqual(expected.count, pixels * pixels)
+                var common: CGFloat = 0, total: CGFloat = 0
+                for (index, alpha) in expected.enumerated() {
+                    let actual = try XCTUnwrap(image.colorAt(x: index % pixels, y: index / pixels)).alphaComponent
+                    let reference = CGFloat(alpha) / 255
+                    common += min(actual, reference)
+                    total += max(actual, reference)
+                }
+                // Allow for native and WebKit edge antialiasing.
+                XCTAssertGreaterThan(common / total, 0.90, "\(name) at \(scale)×")
+            }
+        }
+    }
 }

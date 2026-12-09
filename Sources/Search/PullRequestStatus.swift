@@ -94,62 +94,42 @@ extension View {
     }
 }
 
-/// Hollow endpoints on a branch, with a different right arm for each state.
+/// GitHub's small Octicons, tinted as template images in the tab's appearance.
 struct PullRequestSign: View {
     let state: PullRequestStatus
     @Environment(\.colorScheme) private var scheme
+
+    private static let images: [PullRequestStatus: NSImage] = {
+        let directory = Bundle.main.url(forResource: "Octicons", withExtension: nil)
+            ?? Bundle.module.url(forResource: "Octicons", withExtension: nil)
+        guard let directory else { return [:] }
+        let names: [PullRequestStatus: String] = [.open: "git-pull-request", .draft: "git-pull-request-draft",
+                                                  .merged: "git-merge", .closed: "git-pull-request-closed"]
+        return names.compactMapValues { name in
+            guard let image = NSImage(contentsOf: directory.appendingPathComponent(name + "-16.svg")) else { return nil }
+            image.size = NSSize(width: Metrics.tabGlyph, height: Metrics.tabGlyph)
+            return image
+        }
+    }()
 
     private var colour: Color {
         let dark = scheme == .dark
         switch state {
         case .open: return Color(hex: dark ? "#3fb950" : "#1a7f37")
         case .merged: return Color(hex: dark ? "#ab7df8" : "#8250df")
-        case .closed: return Color(hex: dark ? "#f85149" : "#cf222e")
+        case .closed: return Color(hex: dark ? "#f85149" : "#d1242f")
         case .draft: return Color(hex: dark ? "#9198a1" : "#59636e")
         }
     }
 
     var body: some View {
-        Canvas { context, size in
-            context.scaleBy(x: size.width / 16, y: size.height / 16)
-            var branch = Path()
-            func line(_ x: CGFloat, _ y: CGFloat, _ endX: CGFloat, _ endY: CGFloat) {
-                branch.move(to: CGPoint(x: x, y: y))
-                branch.addLine(to: CGPoint(x: endX, y: endY))
-            }
-            func node(_ x: CGFloat, _ y: CGFloat) {
-                branch.addEllipse(in: CGRect(x: x - 1.6, y: y - 1.6, width: 3.2, height: 3.2))
-            }
-            node(3, 3)
-            node(3, 13)
-            line(3, 4.6, 3, 11.4)
-            if state != .merged { node(12.5, 13) }
-            switch state {
-            case .merged:
-                node(13, 9)
-                branch.move(to: CGPoint(x: 3.5, y: 4.5))
-                branch.addQuadCurve(to: CGPoint(x: 11.4, y: 9), control: CGPoint(x: 5.5, y: 9))
-            case .open:
-                line(8, 4, 10.5, 1.5)
-                line(8, 4, 10.5, 6.5)
-                branch.move(to: CGPoint(x: 8, y: 4))
-                branch.addQuadCurve(to: CGPoint(x: 12.5, y: 8), control: CGPoint(x: 12.5, y: 3.5))
-                branch.addLine(to: CGPoint(x: 12.5, y: 11.4))
-            case .closed:
-                line(10.5, 2, 14.5, 6)
-                line(14.5, 2, 10.5, 6)
-                line(12.5, 8.5, 12.5, 11.4)
-            case .draft:
-                for y: CGFloat in [2, 6.5] {
-                    context.fill(Path(ellipseIn: CGRect(x: 11.3, y: y, width: 2.4, height: 2.4)), with: .color(colour))
-                }
-            }
-            context.stroke(branch, with: .color(colour), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+        if let image = Self.images[state] {
+            Image(nsImage: image)
+                .renderingMode(.template)
+                .foregroundStyle(colour)
+                .frame(width: Metrics.tabGlyph, height: Metrics.tabGlyph)
+                .accessibilityLabel(state.label)
+                .help(state.label)
         }
-        .frame(width: Metrics.tabGlyph, height: Metrics.tabGlyph)
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isImage)
-        .accessibilityLabel(state.label)
-        .help(state.label)
     }
 }
