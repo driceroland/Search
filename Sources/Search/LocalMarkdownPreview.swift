@@ -181,8 +181,9 @@ struct LocalPreviewDocument {
         <style>
         :root { color-scheme: light dark; --line: color-mix(in srgb, CanvasText 20%, transparent);
           --panel: color-mix(in srgb, CanvasText 5%, Canvas); }
-        body { margin: auto; padding: 1.5em clamp(16px, 4vw, 56px) 5em; max-width: \(fullWidth ? "none" : "76ch");
+        body { margin: 0; padding: 1.5em clamp(16px, 3vw, 32px) 5em;
           font: 16px/1.55 -apple-system, sans-serif; overflow-wrap: anywhere; }
+        main { margin-inline: auto; max-inline-size: \(fullWidth ? "none" : "708px"); }
         h1,h2,h3,h4,h5,h6 { line-height: 1.24; margin: 1.5em 0 .5em; } main > :first-child { margin-top: 0; }
         a { color: LinkText; } img { max-width: 100%; height: auto; }
         blockquote { margin-inline: 0; border-inline-start: 3px solid var(--line); padding-inline-start: 1em; }

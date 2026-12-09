@@ -94,14 +94,23 @@ enum MarkdownProbe {
                 answer(["error": "no mounted web view"]); return
             }
             page.evaluateJavaScript("""
-                (() => ({
-                  heading: document.querySelector('h1')?.textContent || '',
-                  text: document.body?.innerText || '',
-                  table: document.querySelectorAll('table tr').length,
-                  width: document.querySelector('h1')?.getBoundingClientRect().width || 0,
-                  fullWidth: !!document.body && getComputedStyle(document.body).maxWidth === 'none',
-                  dark: matchMedia('(prefers-color-scheme: dark)').matches
-                }))()
+                (() => {
+                  const column = document.querySelector('main');
+                  const rect = column?.getBoundingClientRect();
+                  const viewport = document.documentElement.clientWidth;
+                  return {
+                    heading: document.querySelector('h1')?.textContent || '',
+                    text: document.body?.innerText || '',
+                    table: document.querySelectorAll('table tr').length,
+                    width: rect?.width ?? 0,
+                    left: rect?.left ?? 0,
+                    right: rect ? viewport - rect.right : 0,
+                    viewport,
+                    scrollWidth: document.documentElement.scrollWidth,
+                    fullWidth: !!column && getComputedStyle(column).maxInlineSize === 'none',
+                    dark: matchMedia('(prefers-color-scheme: dark)').matches
+                  };
+                })()
                 """) { value, error in
                 answer((value as? [String: Any]) ?? ["error": error?.localizedDescription ?? "page has no DOM"])
             }

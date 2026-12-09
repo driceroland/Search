@@ -187,11 +187,19 @@ def run(enabled):
                        and r.get("fullWidth") == full)
         check(f"{look} {width}: rendered Markdown", page.get("heading") == TITLE and page.get("table") == 4
               and page.get("dark") == (look == "dark") and page.get("fullWidth") == full, page=page)
-        if width == 1180 and full:
-            full_column = page["width"]
-        if width == 1180 and not full:
-            check("full width expands the rendered column", full_column > page["width"] + 30, normal=page["width"], full=full_column)
+        gutter = min(32, max(16, page["viewport"] * .03))
+        available = page["viewport"] - 2 * gutter
+        expected = available if full else min(708, available)
+        check(f"{look} {width}: centered column with the expected width and no horizontal page overflow",
+              abs(page["width"] - expected) < 1 and abs(page["left"] - page["right"]) < 1
+              and page["scrollWidth"] == page["viewport"], page=page)
         screenshot(f"preview-{look}-{width}")
+
+    appearance("light", 960)
+    page = mounted("page", lambda r: r.get("viewport") == 960)
+    check("the reading column stays 708 px across wider windows",
+          abs(page["width"] - 708) < 1 and abs(page["left"] - page["right"]) < 1, page=page)
+    appearance("light", 700)
 
     edit_mode(True)
     state = mounted("state", lambda r: r.get("editor") == SOURCE and r.get("focusedEditor"))
