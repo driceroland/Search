@@ -24,6 +24,8 @@ import SwiftUI
 struct WindowRecord: Codable {
     var id = UUID()
     var frame: String?
+    /// The Mission Control desktop, separate from the Search Space below.
+    var desktop: String?
     var space: UUID = Space.firstID
     /// Rows by space, keyed by the space's identifier.
     var rows: [String: Session.Shape] = [:]
@@ -44,6 +46,7 @@ struct WindowRecord: Codable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = (try? values.decode(UUID.self, forKey: .id)) ?? UUID()
         frame = try? values.decode(String.self, forKey: .frame)
+        desktop = try? values.decode(String.self, forKey: .desktop)
         space = (try? values.decode(UUID.self, forKey: .space)) ?? Space.firstID
         rows = (try? values.decode([String: Session.Shape].self, forKey: .rows)) ?? [:]
         merge = try? values.decode(UUID.self, forKey: .merge)
@@ -266,12 +269,24 @@ class WindowSlot: NSView {
 @MainActor
 final class SceneSlot: WindowSlot {
     static let shared = SceneSlot()
+    private var startupDesktop: String?
 
     private init() {
         let browser = Browser()
+        if DesktopRestore.enabled, let record = Browsers.read().first, record.tucked != true {
+            browser.record.desktop = record.desktop
+            startupDesktop = browser.record.desktop
+        }
         browser.inScene = true
         super.init(browser)
         Browsers.register(browser)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window, let desktop = startupDesktop else { return }
+        startupDesktop = nil
+        DesktopRestore.place(window, on: desktop)
     }
 
     /// Its browser gone with its window: the next time the scene shows, a
@@ -772,7 +787,7 @@ enum Browsers {
     }
 
     /// A window around `browser`, made here rather than by SwiftUI.
-    static func open(_ browser: Browser, frame: NSRect?, foreground: Bool = true) {
+    static func open(_ browser: Browser, frame: NSRect?, foreground: Bool = true, desktop: String? = nil) {
         let popup = browser.isPopup
         let host = Self.host(for: browser)
         // A new window from one in full screen: in full screen of its own,
@@ -824,6 +839,7 @@ enum Browsers {
             window.isExcludedFromWindowsMenu = true
             return
         }
+        DesktopRestore.place(window, on: desktop)
         // A window brought back from last time while a link's small window
         // keeps them away: off screen with the rest (see keepAway).
         if keptAway, !popup {
@@ -1115,11 +1131,20 @@ enum Browsers {
 
     /// windows.json: the oldest window's frame and space first, then every
     /// other window whole.
-    static func save(now: Bool = false) {
-        guard let primary else { return }
+    static func save(now: Bool = false, quitting: Bool = false) {
+        let browsers = saved
+        guard let primary = browsers.first else { return }
         var records = [record(of: primary, rows: false)]
         records[0].rows = [:]
-        for browser in saved.dropFirst() { records.append(record(of: browser, rows: true)) }
+        for browser in browsers.dropFirst() { records.append(record(of: browser, rows: true)) }
+        if quitting {
+            let enabled = DesktopRestore.enabled
+            for (index, browser) in browsers.enumerated() {
+                let window = browser.window
+                if enabled, !browser.tucked, isAway(window) { continue }
+                records[index].desktop = enabled && !browser.tucked ? window.flatMap(DesktopRestore.capture) : nil
+            }
+        }
         // Last time's other windows, while they haven't been brought back:
         // as they were written, not dropped. They come back once the first
         // window is on screen, and a launch for a small window can end
@@ -1182,6 +1207,9 @@ enum Browsers {
     static func restore() {
         let records = read()
         guard records.count > 1 else { return }
+        let restoringDesktops = DesktopRestore.enabled && records.contains {
+            $0.tucked != true && $0.desktop.map(DesktopRestore.valid) == true
+        }
         // Merged windows come back merged (see OneWindow.swift): the one
         // you were in on screen, the others tucked behind it.
         let merging = OneWindow.on
@@ -1196,25 +1224,32 @@ enum Browsers {
                 // until a space of its profile is chosen.
                 browser.tucked = record.tucked == true
             }
-            open(browser, frame: record.rect)
+            open(browser, frame: record.rect, foreground: !restoringDesktops,
+                 desktop: restoringDesktops ? record.desktop : nil)
         }
         if merging, let primary, records[0].tucked == true,
            let head = OneWindow.siblings(of: primary).first(where: { !$0.tucked }) {
             bring(head, over: primary)
         }
         if merging { OneWindow.tidy() }
-        // The first window in front, as the app opens; not while they are
-        // kept away. Of a merged window, the one on screen.
+        // The first window in front as before, except when it belongs to
+        // another desktop. Don't switch desktops just to make it key.
         DispatchQueue.main.async {
             guard !keptAway, let primary else { return }
-            (OneWindow.head(of: primary) ?? primary).window?.makeKeyAndOrderFront(nil)
+            let first = (OneWindow.head(of: primary) ?? primary).window
+            if restoringDesktops, first?.isOnActiveSpace != true {
+                saved.lazy.filter { !$0.tucked }.compactMap(\.window)
+                    .first { $0.isVisible && $0.isOnActiveSpace }?.makeKeyAndOrderFront(nil)
+            } else {
+                first?.makeKeyAndOrderFront(nil)
+            }
         }
     }
 
     /// Quitting: every window written, now.
     static func flush() {
         for browser in all { browser.flushSession() }
-        save(now: true)
+        save(now: true, quitting: true)
         // A visit or an icon from the last second or so, still waiting to be
         // written.
         Profiles.flushHistories()

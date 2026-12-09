@@ -192,7 +192,7 @@ final class Bench {
         let token = Store.testing ? nil : Bench.makeToken()
         guard Store.testing || token != nil else { return }
         self.browser = browser
-        if Store.testing { Bench.watchScreens() }
+        if Store.testing, !Bench.visibleDesktopProbe { Bench.watchScreens() }
         // Nor App Nap, which a test run behind other windows falls into.
         if Store.testing, !Store.measuring, awake == nil {
             awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Bench")
@@ -1382,6 +1382,11 @@ final class Bench {
             case "frame":
                 guard let n, Browsers.all.indices.contains(n), let f = request["frame"] as? [Double], f.count == 4 else { answer(["error": "frame needs N X Y W H"]); return }
                 Browsers.all[n].window?.setFrame(NSRect(x: f[0], y: f[1], width: f[2], height: f[3]), display: false)
+            case "desktop":
+                guard Self.visibleDesktopProbe, let n, Browsers.all.indices.contains(n),
+                      let window = Browsers.all[n].window, let desktop = request["desktop"] as? String
+                else { answer(["error": "desktop needs a visible desktop probe, window and desktop"]); return }
+                DesktopRestore.place(window, on: desktop)
             default: break
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
@@ -1393,6 +1398,7 @@ final class Bench {
                         "space": b.space.name, "tabs": b.tabs.map { $0.address?.absoluteString ?? "" },
                         "ids": b.tabs.map(Bench.short),
                         "profile": Profiles.shared.profile(b.profileID).name,
+                        "windowNumber": b.window?.windowNumber ?? 0,
                         "spaces": b.spaces.map(\.name),
                         "stores": b.tabs.map { $0.store.identifier?.uuidString ?? "default" },
                         "pins": b.tabs.filter { $0.pin != nil }.map { $0.pin ?? "" },
@@ -8202,6 +8208,15 @@ final class Bench {
     }
 
     // MARK: - nothing on a screen
+
+    // A debug-only exception: actual desktop membership needs visible windows.
+    private static var visibleDesktopProbe: Bool {
+        #if DEBUG
+        Store.testing && getenv("SEARCH_VISIBLE_DESKTOP_PROBE") != nil
+        #else
+        false
+        #endif
+    }
 
     /// Set once `pages on` has shown a hidden probe again, so WebKit paints
     /// its pages: from then on the app is no longer hidden, and a window
