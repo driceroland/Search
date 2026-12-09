@@ -166,7 +166,7 @@ final class LocalMermaidWorker: NSObject, WKNavigationDelegate {
             picture.style.maxWidth = "none";
             picture.style.width = Math.ceil(scale*box.width)+"px";
             picture.style.height = Math.ceil(scale*box.height)+"px";
-        const rect = out.getBoundingClientRect();
+            const rect = out.getBoundingClientRect();
             return [Math.ceil(rect.width),Math.ceil(rect.height)];
             """, arguments: ["source": source], in: nil, in: world) { [weak self] result in
             guard let self, let view = self.view else { return }
