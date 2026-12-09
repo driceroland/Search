@@ -132,6 +132,9 @@ final class DevToolsFullTests: XCTestCase {
         }, "\(large)")
         let shown = try await perform("console.evaluate", ["expression": "1e20"], tab)
         XCTAssertTrue((shown["lines"] as? [[String: Any]] ?? []).contains { $0["text"] as? String == "100000000000000000000" }, "\(shown)")
+        // Its shortest digits then zeros, as JavaScript writes it, not the double's exact value.
+        let digits = try await perform("console.evaluate", ["expression": "123456789012345678901"], tab)
+        XCTAssertTrue((digits["lines"] as? [[String: Any]] ?? []).contains { $0["text"] as? String == "123456789012345680000" }, "\(digits)")
         let evaluated = try await perform("console.evaluate", ["expression": "6 * 7"], tab)
         XCTAssertTrue((evaluated["lines"] as? [[String: Any]] ?? []).contains { $0["text"] as? String == "42" }, "\(evaluated)")
         let awaited = try await perform("console.evaluate", ["expression": "await Promise.resolve(64)"], tab)
