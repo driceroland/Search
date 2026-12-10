@@ -1384,7 +1384,8 @@ final class Preferences: ObservableObject {
     /// A peek stays with the tab it was opened from: another tab hides it,
     /// and coming back shows it (see Browser.peekInFront). Its page stays
     /// loaded while hidden, its video and sound paused (Browser.followPeek).
-    /// A change to how a peek goes away, so off unless asked for.
+    /// On unless turned off: a peek that vanished at every tab switch lost
+    /// the badge that said where it was.
     @Published var peekStays: Bool {
         didSet { store.set(peekStays, forKey: "links.peek.stays") }
     }
@@ -2330,7 +2331,7 @@ final class Preferences: ObservableObject {
         updateHiddenBuild = store.integer(forKey: UpdateNotice.hiddenKey)
         peeksLinks = store.object(forKey: "links.peek") as? Bool ?? true
         peekClick = store.string(forKey: "links.peekClick").flatMap(PeekClick.init(rawValue:)) ?? .shift
-        peekStays = store.bool(forKey: "links.peek.stays")
+        peekStays = store.object(forKey: "links.peek.stays") as? Bool ?? true
         optionClickSplits = store.bool(forKey: "links.optionSplit")
         // On unless turned off: a tab let go on another makes a split, as
         // in Arc.
