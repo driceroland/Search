@@ -17,7 +17,7 @@ final class SettingsIndexTests: XCTestCase {
                            "newtab.floating", "search.shift", "search.shiftCustom", "tabs.swipeBackCloses",
                            "tabs.memory", "tabs.pullRequestStatus", "fold.loadingLine", "pins.colours", "pins.sameTab",
                            "passwords.apple", "passwords.apple.keep", "window.glass", "layout.cards", "markdown.local",
-                           "tabs.closeGroupedTabs"]
+                           "tabs.closeGroupedTabs", "find.center"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -90,6 +90,22 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertEqual(row?.group, "window")
         for word in ["full URL", "address bar", "HTTPS", "protocol"] {
             XCTAssertTrue(SettingsIndex.find(word).contains { $0.id == "address.shown" }, word)
+        }
+    }
+
+    func testCenterFindMatchesSetting() {
+        let row = SettingsIndex.item("find.center")
+        XCTAssertEqual(row?.group, "pages")
+        XCTAssertEqual(row?.advanced, true)
+        XCTAssertEqual(row?.keys, ["find.center"])
+        XCTAssertTrue(SettingsIndex.find("cmd f").contains { $0.id == "find.center" })
+        fresh {
+            let prefs = Preferences()
+            XCTAssertFalse(prefs.findCenters)
+            prefs.findCenters = true
+            XCTAssertTrue(Preferences().findCenters)
+            prefs.findCenters = false
+            XCTAssertFalse(Preferences().findCenters)
         }
     }
 
