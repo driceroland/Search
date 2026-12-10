@@ -38,6 +38,20 @@ final class ExtensionsAtAddressTests: XCTestCase {
         XCTAssertEqual(ExtensionSlot.cells(3).map(\.minY), [0, 0, 0], "the row is still a row")
     }
 
+    /// At the foot of a narrowed column the pinned ones wrap to a second
+    /// row instead of hiding: `room` to a row, the rest under them, no
+    /// wider than the first row was.
+    func testPinnedOnesWrapToASecondRowAtTheFoot() {
+        let wrapped = ExtensionSlot.cells(4, perRow: 2)
+        XCTAssertEqual(wrapped.map(\.minX), [0, ExtensionSlot.step, 0, ExtensionSlot.step])
+        XCTAssertEqual(wrapped.map(\.minY), [0, 0, ExtensionSlot.step, ExtensionSlot.step])
+        XCTAssertEqual(PinCarried.target(travel: CGSize(width: ExtensionSlot.step, height: 0), from: 0, cells: wrapped), 1,
+                       "carried a step right, it lands in the next cell of the row")
+        XCTAssertEqual(PinCarried.target(travel: CGSize(width: 0, height: ExtensionSlot.step), from: 0, cells: wrapped), 2,
+                       "carried a step down, it lands in the cell under it")
+        XCTAssertEqual(ExtensionSlot.cells(4, perRow: 0).map(\.minX), [0, 0, 0, 0], "no room across still stacks, never crashes")
+    }
+
     func testNoneMakesNoCells() {
         XCTAssertEqual(ExtensionsAtAddress.cells(0, width: 240), [])
     }

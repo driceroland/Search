@@ -2884,11 +2884,16 @@ struct ExtensionSlot: View {
     /// One above the other, in the column of icons, the puzzle last: the
     /// pinned ones stay in sight there too (#2117).
     var vertical = false
+    /// How many rows the pinned ones may take before the rest are only in
+    /// the list: two at the foot of a narrowed column, where they used to
+    /// hide outright — the row there has room for only some of them, and
+    /// the second row is no wider than the first. One everywhere else.
+    var rows = 1
 
     var body: some View {
         if #available(macOS 15.4, *) {
             ExtensionButtons(browser: browser, extensions: .shared, edge: edge, room: room, puzzle: puzzle, live: live,
-                             vertical: vertical)
+                             vertical: vertical, rows: rows)
         }
     }
 
@@ -2897,6 +2902,14 @@ struct ExtensionSlot: View {
     static func cells(_ count: Int, vertical: Bool = false) -> [CGRect] {
         (0..<count).map {
             CGRect(x: vertical ? 0 : CGFloat($0) * step, y: vertical ? CGFloat($0) * step : 0, width: 26, height: 26)
+        }
+    }
+
+    /// The pinned ones wrapped: `perRow` to a row, the rest under them.
+    static func cells(_ count: Int, perRow: Int) -> [CGRect] {
+        let across = max(1, perRow)
+        return (0..<count).map {
+            CGRect(x: CGFloat($0 % across) * step, y: CGFloat($0 / across) * step, width: 26, height: 26)
         }
     }
 }
@@ -2994,15 +3007,22 @@ private struct ExtensionButtons: View {
     var puzzle = true
     var live = true
     var vertical = false
+    var rows = 1
 
     var body: some View {
         if !extensions.installed.isEmpty {
             let stack = vertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
             stack {
-                let pinned = Array(extensions.pinnedButtons.prefix(room ?? .max))
+                // Two rows where the foot allows them (rows), the rest only
+                // in the list: `room` to a row, as before, and as many again
+                // under them in a row no wider. No room at all (the doors
+                // alone fill the row) stays as it was: none shown.
+                let across = vertical ? 0 : (room ?? extensions.pinnedButtons.count)
+                let pinned = Array(extensions.pinnedButtons.prefix(rows > 1 && across > 0 ? across * rows : (room ?? .max)))
                 if !pinned.isEmpty {
                     PinnedExtensions(browser: browser, extensions: extensions, buttons: pinned,
-                                     cells: ExtensionSlot.cells(pinned.count, vertical: vertical))
+                                     cells: rows > 1 && across > 0 ? ExtensionSlot.cells(pinned.count, perRow: across)
+                                          : ExtensionSlot.cells(pinned.count, vertical: vertical))
                 }
                 let key = Extensions.menuKey(browser)
                 Door(icon: "puzzlepiece.extension", on: PuzzleList.open(owner: extensions.menuOwner, key: key, live: live),
