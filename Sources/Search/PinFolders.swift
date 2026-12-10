@@ -61,9 +61,10 @@ extension PinFolder {
 /// The shape of the folders, worked out: what is drawn, what may go where.
 /// Pure, so the tests can hold it.
 enum PinTree {
-    /// A folder, in a folder, in a folder: no deeper. Arc lets them go on;
-    /// a column 260 points wide does not have the room.
-    static let maxDepth = 3
+    /// Five folders deep, no deeper. Arc lets them go on; at 14 points a
+    /// level, a pin in the fifth still has room for its title in the
+    /// column's 232 points.
+    static let maxDepth = 5
 
     /// One line of the pinned rows: a folder's heading or a pin, with how
     /// far in it is set (0 at the top).
