@@ -5,10 +5,13 @@ Build first (`./build.sh debug`), then `python3 Tests/peek_stays.py`. It uses
 the split suite's harness in a world of its own (peek-stays): started hidden,
 everything removed afterwards.
 
-Off, as it is unless turned on: another tab puts a peek away, as it always
-has. On: another tab hides it, coming back shows it, and ⌘W on the other tab
-closes that tab, not the hidden peek. Closing the peek's own tab, or going to
-another space, puts it away, so its page doesn't keep running out of sight.
+Off, with the setting turned off: another tab puts a peek away, as it
+always has. On, as it is unless turned off: another tab hides it, coming
+back shows it, and ⌘W on the other tab closes that tab, not the hidden
+peek. A tab keeps its own peek while you open another tab's: the first
+waits on its tab, and comes back with it. Closing the peek's own tab, or
+going to another space, puts its peek away, so its page doesn't keep
+running out of sight.
 In Split View the peek stays while either page of its pair is on screen.
 A hidden peek's media waits, and plays on from there when it is back in
 front; the setting turned off puts a hidden peek away.
@@ -100,9 +103,16 @@ def two_tabs_and_a_peek():
 
 peeked = lambda st: st["peekFrom"] != ""
 
+def parked(st, tab_id):
+    """The address waiting on `tab_id`, from the probe's parked peeks."""
+    for entry in st.get("parkedPeeks", []):
+        if entry["from"].lower().startswith(tab_id.lower()):
+            return entry["url"]
+    return ""
+
 try:
-    # Off: another tab puts the peek away.
-    sv.setup(); sv.launch()
+    # Off, turned off: another tab puts the peek away.
+    sv.setup(**{"links.peek.stays": False}); sv.launch()
     under, other = two_tabs_and_a_peek()
     st = probe()
     t.ok("off: a peek opens over its tab", st["peek"].endswith("/peeked") and st["peekShown"], st["peek"])
@@ -235,24 +245,35 @@ try:
     in_peek("document.getElementById('a').play(); 0")
     t.ok("on: and plays when the page asks", until(lambda: played() > 0.5, 5), played())
 
-    # A new peek from another tab: only one at a time, so the hidden one goes.
+    # A new peek from another tab: the first tab's peek waits on it, and
+    # each comes back with its own tab.
     select(away)
     sv.cmd({"do": "peek", "url": f"{sv.BASE}/second-peek"}); until(lambda: probe()["peekShown"])
     st = probe()
-    t.ok("on: a new peek takes the hidden one's place",
+    t.ok("on: a new peek opens over this tab",
          st["peek"].endswith("/second-peek") and st["peekFrom"].lower().startswith(away.lower()), st["peekFrom"])
+    t.ok("on: the peek over the first tab waits there", parked(st, home).endswith("/media"), st.get("parkedPeeks"))
     select(home)
-    t.ok("on: and nothing is over the tab the first came from", not probe()["peekShown"], probe()["peekShown"])
+    st = probe()
+    t.ok("on: coming back, its waiting peek is up again", st["peekShown"] and st["peek"].endswith("/media"), st)
+    select(away)
+    st = probe()
+    t.ok("on: and the other tab's is up on it", st["peekShown"] and st["peek"].endswith("/second-peek"), st)
+    sv.cmd({"do": "peek", "url": "close"}); time.sleep(0.4)
+    select(home)
+    t.ok("on: closing the other tab's peek leaves this one",
+         probe()["peekShown"] and probe()["peek"].endswith("/media"), probe())
     sv.cmd({"do": "peek", "url": "close"})
     sv.cmd({"do": "peek", "url": f"{sv.BASE}/peeked"}); until(lambda: probe()["peekShown"])
 
     # The setting turned off with the peek hidden: it goes, rather than
-    # coming back over another tab.
+    # coming back over another tab; so does any peek waiting on another.
     select(away)
     t.ok("on: hidden again", peeked(probe()) and not probe()["peekShown"], probe()["peekFrom"])
     sv.cmd({"do": "ui", "peekstays": False}); time.sleep(0.4)
     st = probe()
-    t.ok("turned off: the hidden peek goes, and none comes over this tab", not peeked(st) and not st["peekShown"], st["peekFrom"])
+    t.ok("turned off: the hidden peek goes, and none comes over this tab",
+         not peeked(st) and not st["peekShown"] and not st.get("parkedPeeks"), st.get("parkedPeeks"))
 
     # Groups: a grouped tab put away (⌘W, or the row's cross) takes its
     # hidden peek with it, rather than keeping it for when it is opened.

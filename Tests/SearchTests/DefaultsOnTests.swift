@@ -16,7 +16,8 @@ final class DefaultsOnTests: XCTestCase {
     static let keys = ["privacy.httpsFirst", "tabs.undoReopens", "video.keys", "tabs.popupWindows", "tabs.frontBeside",
                        "tabs.swipeBackCloses", "reader.follows", "pages.capture", "sites.styles",
                        "home.grid", Motion.lightKey, "float.minimize", "pins.folders", "commandbar",
-                       "sidebar.player", "tabs.pinCounts", "tabs.newAfterLast", "menu.goToSelection"]
+                       "sidebar.player", "tabs.pinCounts", "tabs.newAfterLast", "menu.goToSelection",
+                       "links.peek.stays"]
     /// Still off unless turned on.
     /// "wheel.smooth" was on from 25 Nov 2026 until 27 Nov: off again, it
     /// cost about four times the CPU per notch.
@@ -40,7 +41,8 @@ final class DefaultsOnTests: XCTestCase {
          "sidebar.player": prefs.showsPlayer,
          "tabs.pinCounts": prefs.showsPinCounts,
          "tabs.newAfterLast": prefs.newTabAfterLast,
-         "menu.goToSelection": prefs.goToSelection]
+         "menu.goToSelection": prefs.goToSelection,
+         "links.peek.stays": prefs.peekStays]
     }
 
     func testOnWithNoLineOffWithALineSayingOff() {

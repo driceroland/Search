@@ -11,6 +11,11 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- A peek's icon now shows on a loose tab's row in the column, not only on a pinned one's: at the end of the row, as on a square's corner and an icon tile's. A peek left behind another tab is seen waiting on the tab that opened it. `python3 Tests/peek_stays.py`
+- Settings › Keyboard & Mouse › Peek stays with its tab is now on unless turned off: another tab hides a peek rather than putting it away, its icon staying on the tab it came from, and coming back shows it. Each tab keeps its own peek: opening one from another tab leaves the first waiting on its tab, its video, sound, camera and microphone quiet until it is back, and the badge on that tab says so. Turned off, another tab puts a peek away as before. `swift test --filter DefaultsOnTests`, `python3 Tests/peek_stays.py`
+
 ### Fixed
 
 - Printing on macOS 27 no longer cuts off the left side of the page: Print… (⌘P, or a page's own Print button) hands the page to WebKit with your print settings as they are, as Safari does, rather than forcing the page's width to fit the paper, the pages to the left and the printing view to the window's size, and no longer changes the app's saved print settings each time. `swift test --filter PrintJobTests` (idea 1670, reported by email)

@@ -576,8 +576,9 @@ extension Browser {
         }
         guard id != spaceID else { return }
         // A peek that stays with its tab belongs to a tab on this space. The
-        // next space doesn't keep that page running out of sight.
-        if prefs.peekStays, peekTab != nil { closePeek() }
+        // next space doesn't keep that page, or the ones waiting on other
+        // tabs here, running out of sight.
+        closeAllPeeks()
         cancelTabEdit()
         let reusePins = prefs.reusesSharedPins
         if reusePins, parked[id] == nil { parked[id] = loadRow(id) }
@@ -1179,7 +1180,7 @@ extension Browser {
             if window.spaceID == id {
                 // The tabs on screen come back at once; the others wait,
                 // as a sleeping tab does, with the page to open kept.
-                if window.peekTab != nil { window.closePeek() }
+                window.closeAllPeeks()
                 if let floating = window.floating, window.tabs.contains(where: { $0.id == floating }) { window.land() }
                 let visible = window.visibleTabIDs
                 for tab in window.tabs where tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil {
