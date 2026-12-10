@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import WebKit
 import XCTest
 @testable import Search
 
@@ -499,6 +500,112 @@ final class ApplePasswordsTests: XCTestCase {
         apple.disconnect()
         let after = await apple.code(of: wanted, host: "sso.example.test", tab: tab)
         XCTAssertNil(after)
+    }
+
+    func testSaveNewLoginPreflightsAndUsesTheOfficialSealedRequest() async throws {
+        let fake = FakeHelper(code: "246810")
+        fake.saveReply = .accounts
+        let apple = await paired(fake)
+        let origin = "https://login.example.test:8443", user = "new@example.test"
+        let result = try await apple.saveNewLogin(user: user, password: "synthetic-secret", origin: origin, tab: UUID())
+        XCTAssertEqual(result, .saved)
+        XCTAssertEqual(fake.commands, [4, 6])
+        XCTAssertEqual(fake.asked.first?["URL"] as? String, "login.example.test")
+        XCTAssertEqual(fake.asked.last as? NSDictionary, [
+            "ACT": 4, "URL": "", "USR": "", "PWD": "", "NURL": origin, "NUSR": user, "NPWD": "synthetic-secret"
+        ] as NSDictionary)
+        let sent = try XCTUnwrap(fake.saveMessage)
+        XCTAssertNil(sent["url"])
+        XCTAssertEqual(sent["frameId"] as? Int, 0)
+        let payload = decode(sent["payload"])
+        XCTAssertEqual(payload["QID"] as? String, "CmdNewAccount4URL")
+        XCTAssertFalse((sent["payload"] as? String ?? "").contains("synthetic-secret"))
+        XCTAssertFalse((sent["payload"] as? String ?? "").contains(user))
+    }
+
+    func testSaveSkipsAnExistingAccountAndRejectsAnUnclearLookup() async throws {
+        let fake = FakeHelper(code: "246810")
+        let apple = await paired(fake)
+        let origin = "https://example.test"
+        let existing = try await apple.saveNewLogin(user: "ada@example.test", password: "different",
+                                                    origin: origin, tab: UUID())
+        XCTAssertEqual(existing, .alreadyExists)
+        fake.status = 0 // Success marker with no valid account list.
+        do {
+            _ = try await apple.saveNewLogin(user: "new", password: "synthetic", origin: origin, tab: UUID())
+            XCTFail("A malformed lookup must stop the save")
+        } catch ApplePasswordsError.malformed {}
+        XCTAssertEqual(fake.commands, [4, 4])
+        XCTAssertThrowsError(try AppleMessages.readSaveLogins(["STATUS": false]))
+        let never: [String: Any] = ["STATUS": 0, "Entries": [["USR": "Passwords\u{a0}not\u{a0}saved"]]]
+        XCTAssertThrowsError(try AppleMessages.readSaveLogins(never))
+    }
+
+    func testSaveRequiresConfirmationAndHandlesRefusalOrSessionLoss() async throws {
+        let fake = FakeHelper(code: "246810")
+        let apple = await paired(fake)
+        func save() async throws -> ApplePasswords.SaveResult {
+            try await apple.saveNewLogin(user: "new", password: "synthetic",
+                                         origin: "https://example.test", tab: UUID())
+        }
+        fake.saveReply = .sealed(0)
+        let saved = try await save()
+        XCTAssertEqual(saved, .saved)
+        fake.saveReply = .bare
+        let unconfirmed = try await save()
+        XCTAssertEqual(unconfirmed, .unconfirmed)
+        fake.saveReply = .malformed
+        do {
+            _ = try await save()
+            XCTFail("A malformed reply cannot confirm a save")
+        } catch ApplePasswordsError.malformed {}
+        fake.saveReply = .sealed(5)
+        do {
+            _ = try await save()
+            XCTFail("The helper refused the write")
+        } catch ApplePasswordsError.status(5) {}
+        fake.saveReply = .sealed(7)
+        let duplicate = try await save()
+        XCTAssertEqual(duplicate, .alreadyExists)
+        fake.saveReply = .sealed(9)
+        do {
+            _ = try await save()
+            XCTFail("The helper lost its session")
+        } catch ApplePasswordsError.status(9) {}
+        XCTAssertEqual(apple.state, .idle)
+        XCTAssertTrue(fake.stopped)
+    }
+
+    func testSaveDoesNotStartPairingOrWriteAfterCancellation() async throws {
+        let fake = FakeHelper(code: "246810")
+        let apple = ApplePasswords(makeLink: { fake })
+        let origin = "https://example.test", tab = UUID()
+        await apple.connect()
+        apple.disconnect() // Cancel from the pairing card.
+        do {
+            _ = try await apple.saveNewLogin(user: "new", password: "synthetic", origin: origin, tab: tab)
+            XCTFail("An unpaired helper cannot save")
+        } catch is ApplePasswords.Unavailable {}
+        XCTAssertEqual(fake.handshakes, 1)
+        XCTAssertEqual(fake.commands, [])
+
+        let paired = await paired(fake)
+        var wanted = true
+        do {
+            _ = try await paired.saveNewLogin(user: "new", password: "synthetic", origin: origin, tab: tab) {
+                defer { wanted = false }
+                return wanted
+            }
+            XCTFail("Consent withdrawn during the lookup must stop the save")
+        } catch is CancellationError {}
+        XCTAssertEqual(fake.commands, [4])
+    }
+
+    func testSaveOriginUsesOnlyTheExactHTTPSOrigin() {
+        XCTAssertEqual(ApplePasswords.saveOrigin(for: URL(string: "https://WWW.example.test:8443/new?secret=value")),
+                       "https://www.example.test:8443")
+        XCTAssertNil(ApplePasswords.saveOrigin(for: URL(string: "http://example.test")))
+        XCTAssertNil(ApplePasswords.saveOrigin(for: URL(string: "https://example.test:65536")))
     }
 
     func testAHelperThatDoesntFillCodesIsNotAskedForThem() async {
@@ -1715,6 +1822,104 @@ final class ApplePairingTests: XCTestCase {
         XCTAssertFalse(fake.stopped)
     }
 
+    func testAppleSaveOfferUsesTheSubmittedOriginAndRequiresAChoice() async throws {
+        guard #available(macOS 15.4, *) else { return }
+        let fake = FakeHelper(code: "246810")
+        let browser = Browser(record: WindowRecord())
+        let prefs = browser.prefs
+        let saved = (prefs.savesPasswords, prefs.applePasswords, prefs.savesToApplePasswords)
+        defer {
+            (prefs.savesPasswords, prefs.applePasswords, prefs.savesToApplePasswords) = saved
+            browser.closeAll()
+        }
+        prefs.savesPasswords = true
+        prefs.applePasswords = true
+        prefs.savesToApplePasswords = false
+        browser.applePasswords = ApplePasswords(makeLink: { fake })
+        let (tab, _) = try page(in: browser, "https://finished.example.test/")
+        let origin = "https://login.example.test:8443"
+        func submit(_ user: String, origin: String?) {
+            let login = Login(host: "login.example.test", user: user, password: "synthetic-secret",
+                              used: nil, clear: origin == nil)
+            tab.onCredentials?(tab, login, origin)
+        }
+        submit("local-fixture", origin: origin)
+        XCTAssertEqual(browser.offering?.destination, .search)
+        browser.dropOffer()
+
+        prefs.savesToApplePasswords = true
+        submit("cleartext-fixture", origin: nil)
+        XCTAssertNil(browser.offering)
+        submit("new@example.test", origin: origin)
+        try await settle { browser.offering != nil }
+        XCTAssertEqual(browser.offering?.destination, .apple(origin: origin, tab: tab.id))
+        XCTAssertTrue(fake.commands.isEmpty, "An offer alone never starts pairing or writes")
+        await browser.applePasswords.connect()
+        await browser.applePasswords.enter(fake.code)
+        XCTAssertTrue(fake.commands.isEmpty, "Pairing alone never writes")
+        browser.keepOffer()
+        try await settle { browser.announcement == "Saved to Apple Passwords" }
+        XCTAssertEqual(fake.commands, [4, 6])
+        XCTAssertEqual(fake.asked.last?["NURL"] as? String, origin)
+
+        submit("ada@example.test", origin: origin)
+        try await settle { fake.commands == [4, 6, 4] }
+        XCTAssertNil(browser.offering, "An account kept by Apple has no new-account offer")
+    }
+
+    func testWebKitSignInAndSignUpOfferNewAccountsToApple() async throws {
+        guard #available(macOS 15.4, *) else { return }
+        let browser = Browser(record: WindowRecord())
+        let prefs = browser.prefs
+        let saved = (prefs.savesPasswords, prefs.applePasswords, prefs.savesToApplePasswords)
+        defer {
+            (prefs.savesPasswords, prefs.applePasswords, prefs.savesToApplePasswords) = saved
+            browser.closeAll()
+        }
+        prefs.savesPasswords = true
+        prefs.applePasswords = true
+        prefs.savesToApplePasswords = true
+        let fake = FakeHelper(code: "246810")
+        browser.applePasswords = ApplePasswords(makeLink: { fake })
+        await browser.applePasswords.connect()
+        await browser.applePasswords.enter(fake.code)
+        let origin = "https://login.example.test"
+        for field in ["current-password", "new-password"] {
+            let tab = browser.newTab(), web = tab.web
+            web.frame = CGRect(x: 0, y: 0, width: 800, height: 600)
+            web.loadHTMLString("""
+                <!doctype html><form>
+                <input id="user" autocomplete="username">
+                <input id="pw" type="password" autocomplete="\(field)">
+                <button>Continue</button></form>
+                <script>document.querySelector('form').addEventListener('submit', event => {
+                  event.preventDefault(); event.target.remove();
+                });</script>
+                """, baseURL: try XCTUnwrap(URL(string: origin)))
+            let script = """
+                const pass = document.getElementById('pw');
+                if (!pass || !window.__officeForms) return false;
+                document.getElementById('user').value = user;
+                pass.value = 'synthetic-secret';
+                pass.dispatchEvent(new Event('input', { bubbles: true }));
+                pass.form.requestSubmit();
+                return true;
+                """
+            var submitted = false
+            for _ in 0..<100 where !submitted {
+                submitted = (try? await web.callAsyncJavaScript(script, arguments: ["user": field],
+                                                               in: nil, contentWorld: Web.world)) as? Bool == true
+                if !submitted { try await Task.sleep(for: .milliseconds(20)) }
+            }
+            XCTAssertTrue(submitted)
+            try await settle { browser.offering?.login.user == field }
+            XCTAssertEqual(browser.offering?.destination, .apple(origin: origin, tab: tab.id))
+            browser.keepOffer()
+            try await settle { fake.asked.last?["NUSR"] as? String == field }
+        }
+        XCTAssertEqual(fake.commands, [4, 4, 6, 4, 4, 6])
+    }
+
     /// The whole way, with no page: the caret in a box for a code, the
     /// accounts under it, a pick, the code asked for.
     func testACodeBoxHangsItsAccountsAndAPickAsksForTheCode() async throws {
@@ -1853,6 +2058,9 @@ private final class FakeHelper: AppleLink {
     private(set) var handshakes = 0
     private(set) var verifications = 0
     private(set) var asked: [[String: Any]] = []
+    enum SaveReply { case sealed(Int), accounts, bare, malformed }
+    var saveReply: SaveReply = .sealed(0)
+    private(set) var saveMessage: [String: Any]?
     private(set) var ended = false
     private(set) var stopped = false
     /// The tab events sent, as they were.
@@ -1939,7 +2147,7 @@ private final class FakeHelper: AppleLink {
                 answer(["cmd": 2, "payload": ["QID": "m2", "PAKE": b64(["TID": tid, "MSG": 3, "ErrCode": 0,
                                                                     "HAMK": Data(hamk).hexString])]])
             }
-        case let command? where [4, 5, 16, 17].contains(command):
+        case let command? where [4, 5, 6, 16, 17].contains(command):
             guard let key else { return }
             commands.append(command)
             if mute { return }
@@ -1951,6 +2159,7 @@ private final class FakeHelper: AppleLink {
             let question = json(String(decoding: try AES.GCM.open(box, using: key), as: UTF8.self))
             asked.append(question)
             var reply: [String: Any] = ["STATUS": 3]
+            var replyCommand = command
             let account: [String: Any] = ["username": "ada@example.test", "domain": "example.test", "source": "totp"]
             if command == 16, question["ACT"] as? Int == 5, question["TYPE"] as? String == "oneTimeCodes" {
                 reply = ["STATUS": 0, "Entries": [account]]
@@ -1958,6 +2167,21 @@ private final class FakeHelper: AppleLink {
                 reply = ["STATUS": 0, "Entries": [account.merging(["code": "135790"]) { $1 }]]
             } else if command == 4 {
                 reply = ["STATUS": 0, "Entries": [["USR": "ada@example.test", "sites": ["example.test"]]]]
+            } else if command == 6 {
+                saveMessage = message
+                switch saveReply {
+                case .sealed(let status): reply = ["STATUS": status]
+                case .accounts:
+                    replyCommand = 4
+                    let user = question["NUSR"] as? String ?? "", url = question["NURL"] as? String ?? ""
+                    reply = ["STATUS": 0, "Entries": [["USR": user, "sites": [url]]]]
+                case .bare:
+                    answer(["cmd": 6])
+                    return
+                case .malformed:
+                    answer(["cmd": 6, "payload": ["SMSG": [:]]])
+                    return
+                }
             } else if question["USR"] as? String == "ada@example.test" {
                 reply = ["STATUS": 0, "Entries": [["USR": "ada@example.test", "PWD": "made-up-secret", "sites": ["example.test"]]]]
             }
@@ -1965,7 +2189,8 @@ private final class FakeHelper: AppleLink {
             let replyIV = SRPClient.secureRandom(16)
             let out = try AES.GCM.seal(try JSONSerialization.data(withJSONObject: reply), using: key, nonce: AES.GCM.Nonce(data: replyIV))
             let framed = replyIV + [UInt8](out.ciphertext) + [UInt8](out.tag)
-            answer(["cmd": command, "payload": ["QID": payload["QID"] ?? "", "SMSG": ["TID": tid, "SDATA": Data(framed).hexString]]])
+            answer(["cmd": replyCommand, "tabId": message["tabId"] ?? 0,
+                    "payload": ["QID": payload["QID"] ?? "", "SMSG": ["TID": tid, "SDATA": Data(framed).hexString]]])
         default:
             break
         }

@@ -989,10 +989,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         /// "cc-exp"…) and the page's number for it.
         case card(String, box: Int)
     }
-    /// The site the sign-in was sent from — not the one it landed on —
-    /// then the name and the password, and whether that page came over
-    /// plain http.
-    var onCredentials: ((Tab, String, String, String, Bool) -> Void)?
+    /// The login and its HTTPS origin for Apple Passwords, taken before the
+    /// form can take the tab to a different page.
+    var onCredentials: ((Tab, Login, String?) -> Void)?
     var onPickEnd: ((Tab) -> Void)?
     var onPickTrouble: ((Tab, String) -> Void)?
     /// Right-click landed on an image. WebKit's own menu offers to copy or
@@ -2227,18 +2226,24 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// login. In memory only — never written down — for this tab alone,
     /// a few minutes, and only for the same site: a private tab's name
     /// never reaches another tab, and another site never sees it.
-    private var named: (site: String, user: String, at: Date)?
+    private struct SignInName {
+        let site: String
+        let user: String
+        let origin: String?
+        let receivedAt = Date()
+    }
+    private var named: SignInName?
 
     func gaveName(_ user: String) {
         guard !user.isEmpty, user.count <= 256,
               let host = pageAddress?.host()?.lowercased()
         else { return }
-        named = (Vault.registrable(host), user, Date())
+        named = SignInName(site: Vault.registrable(host), user: user, origin: Self.origin(of: pageAddress))
     }
 
     /// The name sent on the step before, if it was this site's and recent.
     func givenName() -> String? {
-        guard let named, Date().timeIntervalSince(named.at) < 300,
+        guard let named, Date().timeIntervalSince(named.receivedAt) < 300,
               let host = pageAddress?.host()?.lowercased(),
               Vault.registrable(host) == named.site
         else { return nil }
@@ -2249,7 +2254,12 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Whether the sign-in worked is only known afterwards: a page that
     /// comes back without a password box took it, one that still has the
     /// box refused it, and only the first is worth remembering.
-    private var sent: (host: String, user: String, password: String, clear: Bool, at: Date)?
+    private struct SentSignIn {
+        let login: Login
+        let appleOrigin: String?
+        let submittedAt = Date()
+    }
+    private var sent: SentSignIn?
 
     func sentSignIn(user: String, password: String) {
         // The host now, while the page is still the sign-in page: a moment
@@ -2259,8 +2269,14 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         // A password page with no name on it: the name is the one the step
         // before was sent with.
-        let user = user.isEmpty ? givenName() ?? "" : user
-        sent = (bare, user, password, pageAddress?.scheme?.lowercased() == "http", Date())
+        let origin = ApplePasswords.saveOrigin(for: pageAddress)
+        // A name from a different origin can help with local, site-wide
+        // matching, but can't choose which account to write in Apple Passwords.
+        let appleOrigin = !user.isEmpty || named?.origin == origin ? origin : nil
+        let name = user.isEmpty ? givenName() ?? "" : user
+        let login = Login(host: bare, user: name, password: password, used: nil,
+                          clear: pageAddress?.scheme?.lowercased() == "http")
+        sent = SentSignIn(login: login, appleOrigin: appleOrigin)
     }
 
     /// A form of this page's on its way out, as the browser is asked
@@ -2282,15 +2298,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// may be wrong.
     func settleSignIn(navigated: Bool = true) {
         guard let sent else { return }
-        guard Date().timeIntervalSince(sent.at) < 45 else {
+        guard Date().timeIntervalSince(sent.submittedAt) < 45 else {
             self.sent = nil
             return
         }
         guard navigated else {
-            let stamp = sent.at
+            let stamp = sent.submittedAt
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                 // Only if nothing newer went out in the meantime.
-                guard let self, self.sent?.at == stamp else { return }
+                guard let self, self.sent?.submittedAt == stamp else { return }
                 self.settleSignIn(navigated: true)
             }
             return
@@ -2298,14 +2314,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         guard let built else { return }
         built.evaluateInSearch("!!(window.__officeForms && window.__officeForms.hasPassword())") { [weak self] still in
             MainActor.assumeIsolated {
-                guard let self, let sent = self.sent else { return }
+                guard let self, self.sent?.submittedAt == sent.submittedAt else { return }
                 // The box is still there: a refused sign-in, or the second
                 // step of one. Kept for a moment longer, in case the page is
                 // still on its way.
                 if (still as? Bool) == true { return }
                 self.sent = nil
                 self.named = nil
-                self.onCredentials?(self, sent.host, sent.user, sent.password, sent.clear)
+                let origin = (still as? Bool) == false ? sent.appleOrigin : nil
+                self.onCredentials?(self, sent.login, origin)
             }
         }
     }

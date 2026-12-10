@@ -207,6 +207,7 @@ final class ApplePasswords: ObservableObject {
     /// pairing goes can tell, and leave the next one alone.
     private var dropped = 0
     private var waiters: [Int: (id: Int, continuation: CheckedContinuation<[String: Any], Error>)] = [:]
+    private var savingTab: Int?
     private var nextWaiter = 0
     private var busy = false
     private var queue: [CheckedContinuation<Void, Never>] = []
@@ -614,6 +615,56 @@ final class ApplePasswords: ObservableObject {
         }
     }
 
+    enum SaveResult: Equatable {
+        case saved, alreadyExists, unconfirmed
+    }
+
+    /// Recheck the site's accounts immediately before writing, under the
+    /// same queue and pairing. MAYBE_ADD must never be used to update one.
+    func saveNewLogin(user: String, password: String, origin: String, tab: UUID,
+                      wanted: @MainActor () -> Bool = { true }) async throws -> SaveResult {
+        guard let url = URL(string: origin), Self.saveOrigin(for: url) == origin,
+              let host = url.host(), !user.isEmpty, !password.isEmpty
+        else { throw Unavailable(errorDescription: "Saving to Apple Passwords needs a username and an HTTPS site") }
+        let pairing = dropped
+        do {
+            return try await exclusive {
+                guard state == .paired, pairing == dropped, let client, let key else {
+                    throw Unavailable(errorDescription: "Connect Apple Passwords in Settings › Passwords and try again")
+                }
+                guard wanted() else { throw CancellationError() }
+                let number = number(of: tab)
+                let lookup = try await request(
+                    AppleMessages.loginNames(host: host, tab: number, client: client, key: key), timeout: 8)
+                let logins = try AppleMessages.readSaveLogins(AppleMessages.readSealed(lookup, client, key: key))
+                if logins.contains(where: { $0.user == user }) { return .alreadyExists }
+                guard pairing == dropped, wanted() else { throw CancellationError() }
+
+                let message = try AppleMessages.savePassword((user, password), origin: origin,
+                                                             tab: number, client: client, key: key)
+                savingTab = number
+                defer { savingTab = nil }
+                let reply: [String: Any]
+                do {
+                    reply = try await request(message, timeout: 120)
+                } catch ApplePasswordsError.timedOut {
+                    // Replies have no request ID. Don't let a late write
+                    // reply acknowledge another write on this session.
+                    disconnect(because: "a save request did not answer")
+                    return .unconfirmed
+                }
+                guard pairing == dropped else { return .unconfirmed }
+                let confirmed = try AppleMessages.confirmsSave(reply, user: user, host: host, client: client, key: key)
+                return confirmed ? .saved : .unconfirmed
+            }
+        } catch ApplePasswordsError.status(7) {
+            return .alreadyExists
+        } catch {
+            if pairing == dropped, let error = error as? ApplePasswordsError { dropIfSessionLost(error) }
+            throw error
+        }
+    }
+
     /// Whose verification codes the helper keeps for `host`: nothing secret.
     func codes(for host: String, tab: UUID, wanted: @MainActor () -> Bool = { true }) async -> [AppleCode] {
         guard state == .paired, fillsCodes else { return [] }
@@ -696,6 +747,8 @@ final class ApplePasswords: ObservableObject {
             // iCloud Keychain turned off, or signed out: the pairing is over.
             disconnect(because: "the helper said \(command == AppleCommand.passwordsDisabled.rawValue ? "passwords are off" : "sign in again")")
             trouble = "Apple Passwords needs you to sign in again"
+        case AppleCommand.loginNames.rawValue where savingTab != nil && message["tabId"] as? Int == savingTab:
+            resolve(AppleCommand.savePassword.rawValue, with: .success(message))
         default:
             resolve(command, with: .success(message))
         }
@@ -819,6 +872,8 @@ final class ApplePasswords: ObservableObject {
         case ApplePasswordsError.timedOut: return "Apple's Passwords helper didn't answer"
         case ApplePasswordsError.gone: return "Apple's Passwords helper wouldn't run for this copy of Search"
         case ApplePasswordsError.notTheHelper: return "The pairing couldn't be checked. Connect again."
+        case ApplePasswordsError.neverSave: return "Apple Passwords is set to never save for this site"
+        case ApplePasswordsError.status(5): return "Apple Passwords declined the save"
         case ApplePasswordsError.badHello, ApplePasswordsError.malformed:
             return "Apple's Passwords helper answered in a way Search doesn't know"
         default: return "Apple Passwords isn't available on this Mac"
@@ -834,6 +889,14 @@ final class ApplePasswords: ObservableObject {
               let host = url.host()?.lowercased(), !host.isEmpty
         else { return nil }
         return host
+    }
+
+    /// Keep only the submitting page's origin, including a non-default port.
+    nonisolated static func saveOrigin(for url: URL?) -> String? {
+        guard let url, offers(on: url, privateTab: false) != nil,
+              url.port.map({ (1...65535).contains($0) }) ?? true
+        else { return nil }
+        return Tab.origin(of: url)
     }
 
     /// Only accounts kept for this site, as Search's own are matched: the

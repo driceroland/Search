@@ -918,6 +918,12 @@ enum SettingsIndex {
               more: "A small process of Search's own keeps Apple's helper running while Search is closed, and only Search can reach it. Disconnect or turning Apple Passwords off ends it. A restart of the Mac asks for the code again.",
               keys: ["passwords.apple.keep"], words: ["apple passwords", "code", "pairing", "relaunch", "restart", "keep"],
               within: "passwords.apple"),
+        .init(id: "passwords.apple.save", group: "apple", icon: "square.and.arrow.down",
+              title: "Save new passwords to Apple Passwords",
+              detail: "Offer to save new accounts on HTTPS sites when connected",
+              more: "With Offer to save passwords on, Search asks before saving a new account.",
+              keys: ["passwords.apple.save"], words: ["save password", "icloud keychain", "destination"],
+              within: "passwords.apple"),
         .init(id: "contacts.fill", group: "forms", icon: "person.crop.rectangle",
               title: "Fill in your contact details", detail: "Your details from Contacts, offered under name, email, phone and address boxes",
               more: "A click fills the rest of the form's empty boxes too. Only your own card is read, and macOS asks first.",
@@ -1271,6 +1277,9 @@ enum SettingsIndex {
         case "bookmarks.newTabOnly": return prefs.bookmarksBar && !prefs.sideBookmarks
         case "passwords.fill.prove": return prefs.fillsPasswords
         case "passwords.apple.keep": return prefs.applePasswords
+        case "passwords.apple.save":
+            if #available(macOS 15.4, *) { return prefs.applePasswords }
+            return false
         case "toolbar.left", "tabs.compact": return !prefs.sidebar
         case "address.paneToolbars": return prefs.toolbar && prefs.splitView
         case "profiles.oneWindow": return Profiles.shared.several

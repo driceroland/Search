@@ -1178,6 +1178,9 @@ final class Preferences: ObservableObject {
     @Published var applePasswords: Bool {
         didSet { store.set(applePasswords, forKey: "passwords.apple") }
     }
+    @Published var savesToApplePasswords: Bool {
+        didSet { store.set(savesToApplePasswords, forKey: "passwords.apple.save") }
+    }
     /// The pairing with Apple Passwords outlives Search's quits (#1515):
     /// a keeper of Search's own holds Apple's helper until you disconnect,
     /// turn Apple Passwords off, or the Mac restarts (AppleKeeper.swift), so
@@ -2255,6 +2258,7 @@ final class Preferences: ObservableObject {
         fillsPasswords = store.object(forKey: "passwords.fill") as? Bool ?? true
         asksBeforeFilling = store.bool(forKey: "passwords.fill.prove")
         applePasswords = store.bool(forKey: "passwords.apple")
+        savesToApplePasswords = store.bool(forKey: "passwords.apple.save")
         appleStaysConnected = store.bool(forKey: "passwords.apple.keep")
         let contacts = store.bool(forKey: "contacts.fill")
         fillsContacts = contacts
