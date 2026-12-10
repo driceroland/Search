@@ -28,6 +28,7 @@ enum ExtensionShims {
     /// The name native messages to the browser itself go to.
     static let application = "search"
     nonisolated static let file = "search-shim.js"
+    nonisolated static let backgroundEntry = "search-background-entry.js"
     /// What content scripts carry instead: the shim up to the point where a
     /// content script's run of it returns, so the same code with nothing
     /// after it. A frame parses whatever its content scripts carry, every
@@ -57,7 +58,7 @@ enum ExtensionShims {
     nonisolated static let stamp = ".search-shim"
     /// Raised when `prepare` changes what it does to a package, so that
     /// extensions prepared before are prepared again.
-    nonisolated private static let preparation = "10"
+    nonisolated private static let preparation = "11"
     nonisolated static let version: String = {
         SHA256.hash(data: Data((script + PasskeyRelay.page + preparation).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() + (Store.testing ? "-test" : "")
     }()
@@ -175,11 +176,27 @@ enum ExtensionShims {
                     while source.hasPrefix(first) { source.removeFirst(first.count) }
                     let module = (background["type"] as? String) == "module"
                     try (module ? first + source : marker + "\n" + script + "\n" + ender + "\n" + source).write(to: path, atomically: true, encoding: .utf8)
+                    let scripts = background["scripts"] as? [String]
                     if manifest["manifest_version"] as? Int == 3,
-                       background["scripts"] == nil, background["page"] == nil, background["preferred_environment"] == nil,
+                       background["scripts"] == nil || (module && (scripts == [file, worker] || scripts == [file, backgroundEntry])),
+                       background["page"] == nil, background["preferred_environment"] == nil,
                        !worker.hasPrefix("//"), worker.wholeMatch(of: #/[A-Za-z0-9_.\/-]+/#) != nil,
                        needsKeyStorage(source) {
-                        background["scripts"] = [worker]
+                        if module {
+                            // Older WebKit runs the next generated script even
+                            // if the shim threw. Do not list the entry module
+                            // where WebKit can evaluate it independently.
+                            let entry = "/" + worker.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                            let guardModule = """
+                            import "/\(file)";
+                            if (globalThis.chrome?.extension?.getBackgroundPage() === globalThis)
+                                await import("\(entry)");
+                            """
+                            try guardModule.write(to: folder.appendingPathComponent(backgroundEntry), atomically: true, encoding: .utf8)
+                            background["scripts"] = [backgroundEntry]
+                        } else {
+                            background["scripts"] = [worker]
+                        }
                     }
                 }
             }

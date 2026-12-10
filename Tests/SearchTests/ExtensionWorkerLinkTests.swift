@@ -31,7 +31,9 @@ final class ExtensionWorkerLinkTests: XCTestCase {
         let both = "indexedDB.open('fixture'); crypto.subtle.generateKey({});"
         let cases: [(String, Int, [String: Any], String, [String]?)] = [
             ("classic", 3, [:], both, [ExtensionShims.file, worker]),
-            ("module", 3, ["type": "module"], both, [ExtensionShims.file, worker]),
+            ("module", 3, ["type": "module"], both, [ExtensionShims.file, ExtensionShims.backgroundEntry]),
+            ("previously prepared module", 3, ["type": "module", "scripts": [ExtensionShims.file, worker]],
+             both, [ExtensionShims.file, ExtensionShims.backgroundEntry]),
             ("database only", 3, [:], "indexedDB.open('fixture');", nil),
             ("key only", 3, [:], "crypto.subtle.generateKey({});", nil),
             ("worker features", 3, [:], both + "self.skipWaiting();", nil),

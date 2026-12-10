@@ -185,7 +185,7 @@ def main():
         extra = sv.cmd({"do": "ext-page", "id": ext["id"], "path": "_generated_background_page.html"})["id"]
         sv.cmd({"do": "wait", "id": extra, "seconds": 10})
         outside = sv.ev(extra, """({
-  hasEntry: !!document.querySelector('script[src="bg.js"]'),
+  hasEntry: !!document.querySelector('script[src="bg.js"], script[src="search-background-entry.js"]'),
   ran: !!document.documentElement.dataset.backgroundStarted,
 })""")
         t.ok("opening the generated background URL does not run a second copy",
