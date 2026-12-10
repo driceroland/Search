@@ -266,6 +266,11 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         super.init()
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
+        // Clear, for the desktop to show through the line (LittleGlass).
+        if LittleGlass.on {
+            window.isOpaque = false
+            window.backgroundColor = .clear
+        }
         window.isReleasedWhenClosed = false
         window.minSize = Self.smallest
         window.collectionBehavior = Self.behavior
@@ -714,7 +719,7 @@ struct LittleView: View {
                     if let keep, let spaces, keepIn != nil {
                         OpenInPill(keep: keep, home: home(), spaces: spaces)
                     } else if let keep {
-                        Pill("Open in Search", action: keep)
+                        Pill("Open in Search", glass: LittleGlass.on, action: keep)
                             .help("Open in Search   ⌘O")
                     } else {
                         Spacer().frame(width: 64)
@@ -723,6 +728,11 @@ struct LittleView: View {
                 .padding(.trailing, 10)
             }
             .frame(height: 34)
+            // On macOS 26 and later, the small window's line has no ground
+            // of its own: the desktop shows through it, blurred, and only
+            // Open in is drawn, in Liquid Glass. An extension's popup
+            // window (no `keep`) is the browser's and keeps its ground.
+            .background { if keep != nil && LittleGlass.on { LittleGlass.Line() } else { Palette.ground } }
             ZStack {
                 WebStage(page: tab.built ?? tab.web)
                 if let cards { CardsOverPage(browser: cards, tab: tab.id) }
@@ -734,8 +744,8 @@ struct LittleView: View {
                 Swiping(pulling: tab.pulling)
             }
             .animation(Motion.quick, value: tab.failure)
+            .background(Palette.ground)
         }
-        .background(Palette.ground)
         .overlay(alignment: .bottom) { if let note { LittleToast(note: note) } }
         .overlay { if let spaces, let keepIn { LittleSpacesMenu(spaces: spaces, home: home(), pick: keepIn) } }
         .ignoresSafeArea()
@@ -782,6 +792,38 @@ private struct LittleTitleStrip: View {
 
         var body: some View {
             if !spaces.open { DragStrip() }
+        }
+    }
+}
+
+/// The small window's line as Maps has its toolbar on macOS 26 and later:
+/// no band across the top, the desktop blurred behind it, and the one
+/// control on it in a capsule of Liquid Glass. Before 26, the line and
+/// Open in keep the window's ground, as they were.
+enum LittleGlass {
+    static var on: Bool {
+        if #available(macOS 26, *) { return true }
+        return false
+    }
+
+    /// What is behind the window, blurred, as under Search's own glass
+    /// (GlassPanes.pane). The window has to be clear for it (LittleWindow).
+    struct Line: NSViewRepresentable {
+        func makeNSView(context: Context) -> NSVisualEffectView { GlassPanes.pane() }
+        func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+    }
+
+    /// The pill's capsule: Liquid Glass from 26, the ground and its hairline before.
+    struct Capsuled: ViewModifier {
+        func body(content: Content) -> some View {
+            if #available(macOS 26, *) {
+                content.clipShape(Capsule()).glassEffect(.regular, in: Capsule())
+            } else {
+                content
+                    .background(Palette.ground)
+                    .clipShape(Capsule())
+                    .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+            }
         }
     }
 }
@@ -854,13 +896,11 @@ struct OpenInPill: View {
                 .help("Open in Another Space")
             }
             .fixedSize()
-            .background(Palette.ground)
-            .clipShape(Capsule())
-            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+            .modifier(LittleGlass.Capsuled())
             .animation(Motion.quick, value: hovering)
             .animation(Motion.quick, value: spaces.open)
         } else {
-            Pill("Open in Search", action: keep)
+            Pill("Open in Search", glass: LittleGlass.on, action: keep)
                 .help("Open in Search   ⌘O")
         }
     }
