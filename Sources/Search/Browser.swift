@@ -1160,6 +1160,9 @@ final class Browser: NSObject, ObservableObject {
         var appleHost: String?
         /// Apple Passwords is on but not paired: a row to connect.
         var appleConnect = false
+        /// Paired: "Open Passwords App" at the foot, to look the site up in
+        /// the app, as Apple's extension offers.
+        var appleOpen = false
         /// Apple Passwords is off and Search keeps nothing for this site: a
         /// quiet row at the bottom offers it, once (ApplePasswordsOffer). The
         /// site it is counted against.
@@ -1379,6 +1382,10 @@ final class Browser: NSObject, ObservableObject {
             ? ApplePasswords.offers(on: tab.pageAddress, privateTab: tab.shy) : nil
         let apple = applePasswords
         let connect = appleHost != nil && apple.state == .idle && applePairing?.tab != tab.id
+        // Paired: the app's own row at the foot of a list that is up anyway.
+        // Alone it waits for the helper's answer (lookUpApple), so a list
+        // doesn't come up with it and then grow.
+        let open = appleHost != nil && apple.state == .paired
         // Off, and nothing of Search's own for this site: the offer, once.
         // The row already up under this box stays up while it is there.
         let offer: String? = {
@@ -1426,14 +1433,15 @@ final class Browser: NSObject, ObservableObject {
         }
         // What is under the pointer changed: the half second starts again.
         if let up = suggesting, up.tab == tab.id, up.logins == known, up.passkeys == passkeys, up.nameOnly == name,
-           up.appleConnect == connect, up.apple.isEmpty, up.wide == wide, up.appleOffer == offer,
+           up.appleConnect == connect, up.appleOpen == open, up.apple.isEmpty, up.wide == wide, up.appleOffer == offer,
            up.contacts == contacts, up.box == box, up.cards == cards, up.frame == frame,
            up.page == (contacts.isEmpty && cards.isEmpty ? nil : tab.pageAddress) {
             suggesting?.spot = spot
             return
         }
         suggesting = Suggesting(tab: tab.id, spot: spot, logins: known, passkeys: passkeys, host: host, clear: inTheClear,
-                                nameOnly: name, appleHost: appleHost, appleConnect: connect, appleOffer: offer, wide: wide,
+                                nameOnly: name, appleHost: appleHost, appleConnect: connect, appleOpen: open,
+                                appleOffer: offer, wide: wide,
                                 contacts: contacts, cards: cards, frame: cards.isEmpty ? nil : frame, box: box,
                                 page: contacts.isEmpty && cards.isEmpty ? nil : tab.pageAddress)
         if let offer { applePasswordsOffer.shown(on: offer) }
@@ -1505,17 +1513,23 @@ final class Browser: NSObject, ObservableObject {
             let mine = suggesting?.tab == tab.id ? suggesting?.logins ?? [] : []
             let apple = ApplePasswords.offered(found, to: appleHost, wide: wide, besides: mine)
             if mine.isEmpty { ApplePasswords.noteNoneOffered(found, offered: apple.count, wide: wide) }
-            guard !apple.isEmpty else { return }
             if var up = suggesting, up.tab == tab.id {
+                guard !apple.isEmpty || !up.appleOpen else { return }
                 up.apple = apple
                 up.appleHost = appleHost
                 up.appleConnect = false
+                up.appleOpen = true
                 // New rows under the pointer: the half second starts again.
                 up.shown = Date()
                 suggesting = up
             } else {
+                // Nothing kept for the site, in either place: a box that is
+                // clearly a sign-in's still gets the app's row, as under
+                // Apple's extension, for a login kept under another site's
+                // name. A box that only might be one gets nothing.
+                guard !apple.isEmpty || wide else { return }
                 suggesting = Suggesting(tab: tab.id, spot: field.spot, logins: [], host: host, clear: false,
-                                        nameOnly: name, apple: apple, appleHost: appleHost)
+                                        nameOnly: name, apple: apple, appleHost: appleHost, appleOpen: true)
             }
         }
     }
@@ -1671,6 +1685,24 @@ final class Browser: NSObject, ObservableObject {
         beginApplePairing(on: list.tab, at: list.spot)
     }
 
+    /// "Open Passwords App": the app comes up looking for the page's host,
+    /// brought up by Apple's helper, or by Search itself if the helper
+    /// couldn't be told. The box is looked at afresh next time the caret
+    /// is in it, so an account given this site in the app meanwhile comes
+    /// up under it.
+    func openApplePasswordsApp() {
+        lowering?.cancel()
+        guard let list = suggesting, list.appleOpen, let host = list.appleHost,
+              Date().timeIntervalSince(list.shown) > 0.5
+        else { return }
+        suggesting = nil
+        looked = nil
+        guard !applePasswords.openApp(searching: host), !Store.testing,
+              let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Passwords")
+        else { return }
+        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
     /// "Use your Apple passwords?" clicked: the switch turned on, as in
     /// Settings › Passwords, and the pairing card where the list was. Once
     /// paired, the caret goes back to the box and the accounts come up.
@@ -1692,7 +1724,7 @@ final class Browser: NSObject, ObservableObject {
         offerAnswered = true
         list.appleOffer = nil
         let empty = list.logins.isEmpty && list.passkeys.isEmpty && list.apple.isEmpty && !list.appleConnect
-            && list.contacts.isEmpty && list.cards.isEmpty
+            && !list.appleOpen && list.contacts.isEmpty && list.cards.isEmpty
         suggesting = empty ? nil : list
     }
 
@@ -1862,6 +1894,7 @@ final class Browser: NSObject, ObservableObject {
         case .apple(let login): choose(login)
         case .code(let code): choose(code)
         case .connect: connectApplePasswords()
+        case .openApp: openApplePasswordsApp()
         case .offer: useApplePasswords()
         case .contact(let contact): choose(contact, alone: alone)
         case .card(let card): choose(card)

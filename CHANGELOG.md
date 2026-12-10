@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Apple Passwords: Open Passwords App under a sign-in box, as in Apple's own extension. Once paired, it sits at the foot of the accounts, and on a site with no account kept in the Passwords app or in Search it now comes up alone, where nothing came up before: a click brings the Passwords app up looking for the site, for a login another site shares, which can be copied from there or given this site so it comes up next time. Only the page's host goes to Apple's helper on this Mac. `swift test --filter 'AccountListKeysTests|ApplePasswordsTests'`, `python3 Tests/apple_open_passwords.py`
+
 ### Fixed
 
 - Printing on macOS 27 no longer cuts off the left side of the page: Print… (⌘P, or a page's own Print button) hands the page to WebKit with your print settings as they are, as Safari does, rather than forcing the page's width to fit the paper, the pages to the left and the printing view to the window's size, and no longer changes the app's saved print settings each time. `swift test --filter PrintJobTests` (idea 1670, reported by email)
