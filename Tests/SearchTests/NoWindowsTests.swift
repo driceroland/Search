@@ -21,7 +21,9 @@ final class NoWindowsTests: XCTestCase {
 
     func testWindowsPanelsAndPopoversAreTransparentOnScreen() {
         _ = NSApplication.shared
-        let frame = NSRect(x: 40, y: 40, width: 320, height: 200)
+        // Well clear of the screen's edges: a titled window ordered in is moved
+        // off the Dock and the menu bar, and the frame is read back below.
+        let frame = NSRect(x: 200, y: 200, width: 320, height: 200)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
         // Deferred: its window in the window server is made on ordering in.
         let panel = NSPanel(contentRect: frame, styleMask: [.titled, .nonactivatingPanel],

@@ -20,6 +20,9 @@ final class FullScreenTransitionTests: XCTestCase {
     /// own at 0, so the window can't be read for it.
     private final class Recording: NSWindow {
         var askedAlpha: CGFloat?
+        /// Where the test puts the window is where it stays: AppKit would
+        /// move a titled window clear of the Dock and the menu bar.
+        override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
         override var alphaValue: CGFloat {
             get { super.alphaValue }
             set { askedAlpha = newValue; super.alphaValue = newValue }
