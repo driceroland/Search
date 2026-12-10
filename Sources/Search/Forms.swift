@@ -99,6 +99,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                     tab?.fieldFocused(CGRect(x: x, y: y, width: w, height: h), passwords: body["passwords"] as? Bool ?? true,
                                       name: body["name"] as? Bool ?? false, wide: body["wide"] as? Bool ?? true,
                                       code: body["code"] as? Bool ?? false,
+                                      typed: body["typed"] as? String ?? "",
                                       fill: card.map { .card($0, box: body["box"] as? Int ?? 0) }
                                         ?? (body["contact"] as? String).map { .contact($0, box: body["box"] as? Int ?? 0) })
                 } else {
@@ -1366,7 +1367,36 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       }
       // What the box the caret is in was judged to be: judged again when the
       // caret moves, not on every frame of a scroll, which only moves it.
-      var judged = { el: null, verdict: null, code: false, sure: false, contact: null, card: null };
+      var judged = { el: null, verdict: null, named: false, typed: '', code: false, sure: false, contact: null, card: null };
+      // A box a password may be in, whatever it looks like now: a password
+      // box, a text box drawing dots over what is typed (its type and
+      // autocomplete may say nothing), or one that was a password's at any
+      // point (secrets: the eye turned on, or a box the page switched from
+      // the name step to the password step under the caret).
+      // And a box that says it takes one, shown in clear from the start (a
+      // password step that never hides it, a PIN): a name box wrongly kept
+      // back only loses its narrowing, a password box let through says
+      // the password.
+      var saysSecret = /password|passwort|passwd|passcode|passphrase|(^|[^a-z])(pass|pwd|pin)([^a-z]|$)|contrase|mot de passe|senha|wachtwoord|l\\u00f6senord|salasana|has\\u0142o|heslo|jelsz\\u00f3|\\u043f\\u0430\\u0440\\u043e\\u043b\\u044c|\\u5bc6\\u7801|\\u5bc6\\u78bc|\\u30d1\\u30b9\\u30ef\\u30fc\\u30c9|\\ube44\\ubc00\\ubc88\\ud638|kennwort|parol|passord|adgangskode|\\u015fifre|sifre|kata sandi|m\\u1eadt kh\\u1ea9u|\\u0643\\u0644\\u0645\\u0629 \\u0627\\u0644\\u0645\\u0631\\u0648\\u0631|\\u0643\\u0644\\u0645\\u0629 \\u0627\\u0644\\u0633\\u0631|\\u05e1\\u05d9\\u05e1\\u05de\\u05d4|\\u0e23\\u0e2b\\u0e31\\u0e2a\\u0e1c\\u0e48\\u0e32\\u0e19|\\u03ba\\u03c9\\u03b4\\u03b9\\u03ba\\u03cc\\u03c2 \\u03c0\\u03c1\\u03cc\\u03c3\\u03b2\\u03b1\\u03c3\\u03b7\\u03c2|\\u092a\\u093e\\u0938\\u0935\\u0930\\u094d\\u0921/;
+      function secretBox(el) {
+        if (passwordBox(el) || maskedBox(el) || secrets.has(el)) return true;
+        // Its words only: autocomplete is passwordBox's, and a site that puts
+        // new-password on every box to keep password managers away (blanket)
+        // would lose the narrowing on its name box.
+        if (saysSecret.test(words(el))) return true;
+        try {
+          var s = getComputedStyle(el);
+          return (s.webkitTextSecurity || s.getPropertyValue('-webkit-text-security') || 'none') !== 'none';
+        } catch (e) { return false; }
+      }
+      // The name box of a sign-in, not its password box: what is typed in
+      // it narrows the accounts under it, as in Safari. A password box's
+      // text is never said, even one showing its password in clear.
+      function nameOf(el, verdict) {
+        if (!verdict || secretBox(el)) return false;
+        var both = pair(el);
+        return !(both && both.pass === el);
+      }
       // Where a frame's boxes are on the page: its frames' places added up.
       function offset() {
         var x = 0, y = 0;
@@ -1394,7 +1424,13 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           var coded = !seen && codeBox(el);
           var c = !seen && !coded ? cardsOn() : null;
           var card = c ? c.verdict(el) : null;
-          judged = { el: el, verdict: seen, code: coded, sure: coded && sureCode(el), card: card,
+          // What is in the box as the caret comes to it (a name the page
+          // or a fill put there); from then on only a real keystroke
+          // changes it (the input listener below), not a click or the
+          // page's own writing as the box is judged again.
+          var named = nameOf(el, seen);
+          var had = named ? (el === judged.el && judged.named ? judged.typed : String(el.value || '')) : '';
+          judged = { el: el, verdict: seen, named: named, typed: had, code: coded, sure: coded && sureCode(el), card: card,
                      contact: !seen && !coded && !card && window.__officeContacts === true ? contactBox(el) : null };
           if (coded) codeAt = el;
         }
@@ -1416,10 +1452,17 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           if (at && r.width > 0 && r.height > 0) rect = { x: r.left + at.x, y: r.top + at.y, w: r.width, h: r.height };
         }
         var typing = editable(el);
+        // What is in the name box so far: the list keeps only the accounts
+        // whose name starts with it. Capped, as no account's name is longer.
+        // Judged a name box when the caret came, it is checked again before
+        // anything is said: one box can be a sign-in's name step and then its
+        // password step without the caret leaving it.
+        if (judged.named && secretBox(el)) { judged.named = false; judged.typed = ''; }
+        var typed = rect && judged.named ? judged.typed.slice(0, 256) : '';
         // A frame the caret has left says nothing: where it went speaks,
         // and would be talked over.
         if (framed && !rect && !document.hasFocus()) return;
-        var now = typing + (rect ? ' ' + passwords + ' ' + name + ' ' + wide + ' ' + code + ' ' + contact + ' ' + card + ' ' + rect.x + ' ' + rect.y + ' ' + rect.w + ' ' + rect.h : '');
+        var now = typing + (rect ? ' ' + passwords + ' ' + name + ' ' + wide + ' ' + code + ' ' + contact + ' ' + card + ' ' + rect.x + ' ' + rect.y + ' ' + rect.w + ' ' + rect.h + ' ' + typed : '');
         if (scrolled === true && now === said) return;
         said = now;
         if (rect && hungFrom && hungFrom !== el && contactScope(hungFrom) !== contactScope(el)) {
@@ -1436,7 +1479,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           code: code,
           contact: contact,
           card: card,
-          box: card ? cards.idOf(el) : contact ? boxId(el) : null
+          box: card ? cards.idOf(el) : contact ? boxId(el) : null,
+          typed: typed
         });
       }
 
@@ -1472,6 +1516,19 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       }
 
       document.addEventListener('focusin', caret, true);
+      // Each keystroke in a sign-in's name box: the list under it narrows.
+      // The box isn't judged again (it hasn't moved), and a keystroke
+      // anywhere else costs nothing. Only a real keystroke, paste or the
+      // like changes what is said, never an input event the page sends
+      // itself; and the box is checked again first, as a password box's
+      // text is never read here.
+      document.addEventListener('input', function (e) {
+        if (!e.isTrusted || !judged.named || boxOf(e) !== judged.el) return;
+        var el = judged.el;
+        if (secretBox(el)) { judged.named = false; judged.typed = ''; }
+        else judged.typed = String(el.value || '');
+        caret(true);
+      }, true);
       document.addEventListener('focusout', function () { setTimeout(caret, 0); }, true);
       document.addEventListener('mouseup', function () { setTimeout(caret, 0); }, true);
       caret();
