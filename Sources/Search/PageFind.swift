@@ -277,6 +277,14 @@ final class PageFind {
         const display = style.display;
         if (display === "none" || style.contentVisibility === "hidden"
             || style.opacity === "0") return null;
+        // Screen-reader-only boxes can give their text rects without drawing it.
+        if (style.position === "absolute" && style.clip === "rect(0px, 0px, 0px, 0px)") return null;
+        if (display !== "contents" && (style.overflowX !== "visible" || style.overflowY !== "visible")) {
+            const box = element instanceof doc.defaultView.HTMLElement
+                ? { width: element.offsetWidth, height: element.offsetHeight }
+                : element.getBoundingClientRect();
+            if (box.width <= 1 || box.height <= 1) return null;
+        }
         return {
             block: !(display.startsWith("inline") || display === "contents" || display === "ruby"),
             shown: style.visibility === "visible"
