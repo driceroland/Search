@@ -125,6 +125,22 @@ final class Profiles: ObservableObject {
     /// The profile stores made so far, Personal's aside.
     static var madeStores: [WKWebsiteDataStore] { Array(stores.values) }
 
+    /// The profile whose own store this is, if it is one: Personal's is the
+    /// store there always was, any other's is held by identifier. A test
+    /// run's Personal store is made by identifier each time it is asked for,
+    /// so it is recognised by that too, not by the object alone.
+    static func profile(of store: WKWebsiteDataStore) -> UUID? {
+        guard store.isPersistent else { return nil }
+        if let id = store.identifier {
+            if Store.testing, !Store.ownContainer, id == Store.probeStore(1) { return Profile.personalID }
+            if let profile = stores.first(where: { $0.value === store })?.key { return profile }
+            return Profiles.shared.list.first { $0.id == id }?.id
+        }
+        // The default store: there was one before profiles, and it is
+        // Personal's still.
+        return Profile.personalID
+    }
+
     private static var histories: [UUID: History] = [:]
     private static var bookmarkLists: [UUID: Bookmarks] = [:]
 
@@ -222,6 +238,7 @@ final class Profiles: ObservableObject {
         // Their tabs and pins as Backups kept them go too.
         Backups.forget(spaces: gone.map(\.id))
         Spaces.eraseStore(Profiles.stores.removeValue(forKey: id), id: id)
+        SharedSignIns.forget(profile: id)
         Profiles.histories.removeValue(forKey: id)?.retire()
         Profiles.bookmarkLists.removeValue(forKey: id)?.retire()
         Archive.forget(profile: id)

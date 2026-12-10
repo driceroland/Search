@@ -354,6 +354,34 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         await shared.save(key)
     }
 
+    /// A shared site being separated: its cookies leave this store's saved
+    /// session-cookie file too, so a relaunch can't bring them back into a
+    /// space that was just signed out. The live cookies are the caller's to
+    /// clear; this is the file.
+    static func forget(site: String, in store: WKWebsiteDataStore) async {
+        let key = Self.key(store)
+        guard store.isPersistent, shared.watched[key] != nil else { return }
+        await shared.forget(site: site, key: key)
+    }
+
+    private func forget(site: String, key: String) async {
+        while restores.busy(key) {
+            await withCheckedContinuation { (ready: CheckedContinuation<Void, Never>) in
+                afterRestore[key, default: []].append { ready.resume() }
+            }
+        }
+        generation[key, default: 0] += 1
+        guard let saved = written[key] ?? Self.read(key) else { return }
+        let kept = saved.cookies.filter { !SiteDataReload.includes($0.domain, in: site) }
+        if kept.isEmpty {
+            Self.remove(key)
+            written[key] = nil
+        } else if kept.count != saved.cookies.count {
+            let rest = SavedCookies(saved: saved.saved, cookies: kept)
+            written[key] = Self.write(rest, key) ? rest : nil
+        }
+    }
+
     /// A deleted space's or profile's store, by its id, opened this run or not.
     static func forget(identifier: UUID) {
         shared.drop(identifier.uuidString.lowercased(), erased: true)
@@ -527,6 +555,9 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
             Self.remove(key)
             return
         }
+        // A site whose sign-in is shared with the profile's other spaces
+        // (SharedSignIns): what changed here follows to the rest.
+        SharedSignIns.read(all, in: store)
         let now = SavedCookies.keeping(all)
         if let before = written[key], before.same(as: now) { return }
         if now.cookies.isEmpty {
