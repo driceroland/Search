@@ -55,6 +55,41 @@ final class AccountListKeysTests: XCTestCase {
         XCTAssertEqual(list.othersFrom, 2, "the rest of the site's under a line")
     }
 
+    /// Paired, "Open Passwords App" comes after every account and code,
+    /// as in Apple's extension.
+    func testOpenPasswordsAppAtTheFoot() {
+        var list = list(on: UUID())
+        list.apple = [AppleLogin(user: "cat", sites: ["example.com"])]
+        list.appleHost = "mail.example.com"
+        list.appleOpen = true
+        XCTAssertEqual(list.choices.last, .openApp)
+        XCTAssertEqual(list.choices.count, 4)
+        var alone = Browser.Suggesting(tab: UUID(), spot: .zero, logins: [], host: "auth.example.com", clear: false,
+                                       appleHost: "auth.example.com", appleOpen: true)
+        alone.shown = Date().addingTimeInterval(-1)
+        XCTAssertEqual(alone.choices, [.openApp], "a site with nothing kept still gets the row")
+    }
+
+    /// Return on it, or a click: the list goes and the helper is asked to
+    /// bring up the app on the page's host.
+    func testReturnOnOpenPasswordsApp() {
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        browser.applePasswordsOffer = ApplePasswordsOffer(store: store)
+        let link = OpenRecorder()
+        browser.applePasswords = ApplePasswords(makeLink: { link })
+        let tab = UUID()
+        browser.activeID = tab
+        var up = Browser.Suggesting(tab: tab, spot: CGRect(x: 40, y: 120, width: 280, height: 30), logins: [],
+                                    host: "auth.example.com", clear: false, appleHost: "auth.example.com", appleOpen: true)
+        up.shown = Date()
+        browser.testSuggest(up)
+        XCTAssertTrue(browser.moveChoice(by: 1))
+        XCTAssertTrue(browser.takeLitChoice())
+        XCTAssertNil(browser.suggesting)
+        XCTAssertTrue(link.opened.isEmpty, "not paired: Search brings the app up itself, not in a test run")
+    }
+
     func testArrowsMoveTheLight() {
         let browser = browser()
         defer { browser.closeAll() }
@@ -121,4 +156,17 @@ final class AccountListKeysTests: XCTestCase {
         XCTAssertEqual(browser.suggesting?.lit, 2)
         XCTAssertEqual(browser.suggesting?.choices[2], .login(Kept(host: "example.com", user: "bob")))
     }
+}
+
+/// Hears what is sent and answers nothing: enough to see "Open Passwords
+/// App" go, or not.
+private final class OpenRecorder: AppleLink {
+    var onMessage: (([String: Any]) -> Void)?
+    var onEnd: (() -> Void)?
+    private(set) var opened: [[String: Any]] = []
+    func start() throws {}
+    func send(_ message: [String: Any]) throws {
+        if message["cmd"] as? Int == AppleCommand.openApp.rawValue { opened.append(message) }
+    }
+    func stop() {}
 }

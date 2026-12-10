@@ -4333,7 +4333,8 @@ final class Bench {
             }
 
         case "appleoffer":
-            // "Use your Apple passwords?" under a sign-in box (ApplePasswordsOffer),
+            // The rows about Apple Passwords under a sign-in box. First,
+            // "Use your Apple passwords?" (ApplePasswordsOffer),
             // which a test run never shows unless asked here. "asks": offer as a
             // person would see it, with a stand-in for Apple's helper that
             // only counts its starts (Apple's own is never run from a test).
@@ -4354,11 +4355,29 @@ final class Bench {
             if let site = request["show"] as? String, let tab = browser.activeID {
                 browser.testOffer(on: tab, site: site, age: request["age"] as? Double ?? 1)
             }
+            // "open": "Open Passwords App" up under a box of the tab in front,
+            // for that host, as lookUpApple puts it once a paired helper has
+            // answered: alone, or under made-up accounts kept for the host
+            // ("names"). "spot": the box, [x, y, w, h] in the page's points.
+            // A test run never pairs with Apple's helper, so the list is put up
+            // as the answer would put it. "pick": its row clicked.
+            if let host = request["open"] as? String, let tab = browser.activeID {
+                let at = request["spot"] as? [Double] ?? [40, 120, 280, 30]
+                guard at.count == 4 else { answer(["error": "spot is [x, y, w, h]"]); return }
+                let names = request["names"] as? [String] ?? []
+                var list = Browser.Suggesting(tab: tab, spot: CGRect(x: at[0], y: at[1], width: at[2], height: at[3]), logins: [],
+                                              host: host, clear: false, apple: names.map { AppleLogin(user: $0, sites: [host]) },
+                                              appleHost: host, appleOpen: true)
+                list.shown = Date().addingTimeInterval(-(request["age"] as? Double ?? 1))
+                browser.testSuggest(list)
+            }
+            if request["pick"] as? Bool == true { browser.openApplePasswordsApp() }
             if request["drop"] as? Bool == true { browser.testOffer(on: nil) }
             if request["use"] as? Bool == true { browser.useApplePasswords() }
             if request["never"] as? Bool == true { browser.neverOfferApplePasswords() }
             let offer = browser.applePasswordsOffer
             answer([
+                "open": browser.suggesting?.appleOpen ?? false,
                 "asks": ApplePasswordsOffer.benchAsks,
                 "offered": offer.offered.sorted(),
                 "unanswered": offer.store.integer(forKey: ApplePasswordsOffer.unansweredKey),
