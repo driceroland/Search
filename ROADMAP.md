@@ -164,7 +164,7 @@ in it is stale. Whoever works on Search keeps it that way, with `./ideas`
 - [ ] **ChatGPT's side panel signed in** ChatGPT's panel needs its site's cookies in a frame under the extension page; waits on a WebKit fix. *([#837](https://github.com/driceroland/Search/issues/837))*
 - [ ] **A limit on how many tabs stay awake** Tabs sleep after a set time, but nothing bounds how many stay awake or how much memory they hold, so a long session grows until macOS slows everything down. Sleep the least recently used ones past a count or a memory budget, keeping what you're looking at, playing or typing in. *([#998](https://github.com/driceroland/Search/issues/998))*
 - [ ] **mymind extension: Add to my mind** mymind's right-click Add to my mind and its toolbar button don't save the page, though you're signed in at access.mymind.com. *([#996](https://github.com/driceroland/Search/issues/996))*
-- [ ] **Apple Passwords on sign-up forms** Suggest a strong password from Apple's Passwords app on a sign-up form, and save the new name and password there. *([#991](https://github.com/driceroland/Search/issues/991))*
+- [ ] **Generate passwords on sign-up forms** Suggest a strong password from Apple's Passwords app when creating an account. *([#991](https://github.com/driceroland/Search/issues/991))*
 - [ ] **Peek with the mouse alone** A peek from a mouse gesture, a long press or a click-and-drag on a link, for people who don't want a modifier key. Off unless chosen in Settings. *(email)*
 - [ ] **Fold the column to icons** An option: ⌘S and the column's button switch between the full column and Icons only, instead of hiding it. *([#1008](https://github.com/driceroland/Search/issues/1008))*
 

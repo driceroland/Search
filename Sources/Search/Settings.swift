@@ -1295,6 +1295,7 @@ struct SettingsPanel: View {
         case "passkeys": Switch(on: $prefs.passkeys)
         case "passwords.apple": Switch(on: $prefs.applePasswords)
         case "passwords.apple.keep": Switch(on: $prefs.appleStaysConnected)
+        case "passwords.apple.save": Switch(on: $prefs.savesToApplePasswords)
         // Turned on, macOS is asked whether Search may read Contacts; a no,
         // or no card of yours, leaves it off and says why.
         case "contacts.fill":
@@ -1664,6 +1665,9 @@ struct SettingsPanel: View {
     private var savingDetail: String {
         if #available(macOS 15.4, *), let name = Extensions.shared.passwordSavingTakenBy {
             return "\(name) does the saving; it asked Search not to offer"
+        }
+        if prefs.applePasswords, prefs.savesToApplePasswords {
+            return "New accounts go to Apple Passwords after you confirm"
         }
         return "Asked once per site, never again for a site you refuse"
     }

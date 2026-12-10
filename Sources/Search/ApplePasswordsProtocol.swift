@@ -1,4 +1,5 @@
 import CryptoKit
+import CoreFoundation
 import Foundation
 import Security
 
@@ -262,6 +263,7 @@ enum ApplePasswordsError: Error, Equatable {
     /// The helper's proof didn't match ours: not the helper we paired with.
     case notTheHelper
     case malformed(String)
+    case neverSave
     case status(Int)
     case timedOut
     case gone
@@ -396,6 +398,7 @@ enum AppleCommand: Int {
     case handshake = 2
     case loginNames = 4
     case password = 5
+    case savePassword = 6
     case tabEvent = 8
     case passwordsDisabled = 9
     case reloginNeeded = 10
@@ -494,6 +497,19 @@ enum AppleMessages {
                 host: host, tab: tab, client: client, key: key)
     }
 
+    /// iCloud Passwords sends command 6 for a new account, with QID
+    /// CmdNewAccount4URL and the old account fields empty (ACT 4).
+    static func savePassword(_ credential: (user: String, password: String), origin: String, tab: Int,
+                             client: SRPClient, key: SymmetricKey) throws -> [String: Any] {
+        var message = try ask(.savePassword, query: "CmdNewAccount4URL",
+                              body: ["ACT": 4, "URL": "", "USR": "", "PWD": "",
+                                     "NURL": origin, "NUSR": credential.user, "NPWD": credential.password],
+                              host: origin, tab: tab, client: client, key: key)
+        // The site goes only inside the sealed body of a save request.
+        message["url"] = nil
+        return message
+    }
+
     static func password(user: String, host: String, tab: Int, client: SRPClient, key: SymmetricKey) throws -> [String: Any] {
         try ask(.password, query: "CmdGetPassword4LoginName", body: ["ACT": 2, "URL": host, "USR": user],
                 host: host, tab: tab, client: client, key: key)
@@ -543,6 +559,31 @@ enum AppleMessages {
         if let number = value as? Int { return number }
         if let text = value as? String { return Int(text) }
         return nil
+    }
+
+    private static func saveStatus(_ answer: [String: Any]) throws -> Int {
+        let value = answer["STATUS"]
+        guard let status = int(value),
+              (value as? NSNumber).map({ CFGetTypeID($0) != CFBooleanGetTypeID() }) ?? true
+        else { throw ApplePasswordsError.malformed("missing or invalid save status") }
+        return status
+    }
+
+    static func confirmsSave(_ reply: [String: Any], user: String, host: String,
+                             client: SRPClient, key: SymmetricKey) throws -> Bool {
+        guard reply["payload"] != nil else {
+            if let status = try? saveStatus(reply), status != 0 { throw ApplePasswordsError.status(status) }
+            return false
+        }
+        let answer = try readSealed(reply, client, key: key)
+        if reply["cmd"] as? Int == AppleCommand.loginNames.rawValue {
+            return try readSaveLogins(answer).contains {
+                $0.user == user && ApplePasswords.belongs($0.sites, to: host, wide: false)
+            }
+        }
+        let status = try saveStatus(answer)
+        guard status == 0 else { throw ApplePasswordsError.status(status) }
+        return true
     }
 
     /// The helper's numbers, once it has put its code on screen.
@@ -625,6 +666,27 @@ enum AppleMessages {
             }
         case 3: return []
         case let status: throw ApplePasswordsError.status(status ?? -1)
+        }
+    }
+
+    /// A write needs an affirmative lookup before it can assume a name is
+    /// free. A malformed list or Apple's "never save" marker stops it.
+    static func readSaveLogins(_ answer: [String: Any]) throws -> [AppleLogin] {
+        switch try saveStatus(answer) {
+        case 3: return []
+        case 0:
+            let list = entries(answer)
+            guard list.allSatisfy({ $0["USR"] is String }),
+                  answer["Entries"] is [[String: Any]] || !list.isEmpty
+            else { throw ApplePasswordsError.malformed("invalid list of saved accounts") }
+            if list.contains(where: {
+                let user = $0["USR"] as? String
+                return user == "Passwords not saved" || user == "Passwords\u{a0}not\u{a0}saved"
+            }) {
+                throw ApplePasswordsError.neverSave
+            }
+            return try readLoginNames(answer)
+        case let status: throw ApplePasswordsError.status(status)
         }
     }
 
