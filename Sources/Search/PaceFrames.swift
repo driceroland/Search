@@ -104,8 +104,8 @@ enum PaceFrames {
             if kind == "zoom" {
                 // The window grown to `to` (width, height), its top left
                 // kept, a step each display frame easing out, as Search's
-                // own way into full screen grows it (FullScreenTransition):
-                // laid out and drawn at each.
+                // own way into full screen grew it before it was macOS's
+                // again (FullScreenTransition): laid out and drawn at each.
                 countSlotMeasures()
                 slotMeasured = 0
                 let start = window.frame

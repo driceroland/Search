@@ -1779,9 +1779,9 @@ struct ContentView: View {
             window.isExcludedFromWindowsMenu = false
         }
         window.tabbingMode = .disallowed
-        // Search's own zoom into and out of full screen, in place of macOS's
-        // crossfade. Again on each setup: should SwiftUI have put its own
-        // delegate back, that one goes behind the transition anew.
+        // The delegate that asks about Markdown drafts on closing; full
+        // screen is macOS's own way in and out. Again on each setup: should
+        // SwiftUI have put its own delegate back, that one goes behind anew.
         FullScreenTransition.adopt(window)
         // No picture of the window for macOS's state restoration: Search
         // brings its windows back itself, from its own files. AppKit drew
