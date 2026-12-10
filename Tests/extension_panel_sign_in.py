@@ -343,12 +343,14 @@ def check(folder, server, site, website):
     return t
 
 
-def main():
+def main(provider=None, check_flow=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, default=Path(sv.APP))
     parser.add_argument("--delay", type=float, default=0)
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="search-panel-sign-in-") as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+    provider = provider or Provider
+    check_flow = check_flow or check
+    with tempfile.TemporaryDirectory(prefix="search-panel-sign-in-") as tmp, ThreadingHTTPServer(("127.0.0.1", 0), provider) as server:
         name = "panel-sign-in-" + secrets.token_hex(5)
         sv.use(name)
         site = f"http://127.0.0.1:{server.server_port}"
@@ -370,7 +372,7 @@ def main():
         try:
             sv.setup()
             sv.launch()
-            result = check(folder, server, site, website)
+            result = check_flow(folder, server, site, website)
         finally:
             sv.finish()
             server.shutdown()

@@ -719,6 +719,7 @@ enum ExtensionFetch {
         private var id: String?
         private var mode = "follow"
         private var xhr = false
+        private var xhrAuthorization: String?
         private var headerRules: [[String: Any]] = []
         /// What the shim asked to be told of the request as it goes out,
         /// for the extension's own webRequest listeners: "sent", "headers",
@@ -805,6 +806,7 @@ enum ExtensionFetch {
                 await self.sign(&request)
                 guard !self.ended else { return }
                 guard let context = self.context, self.permits(url, in: context) else { return self.fail() }
+                if self.xhr { self.xhrAuthorization = request.value(forHTTPHeaderField: "Authorization") }
                 self.tellSent(request)
                 let configuration = URLSessionConfiguration.ephemeral
                 configuration.httpShouldSetCookies = false
@@ -907,10 +909,16 @@ enum ExtensionFetch {
                     return handler(nil)
                 }
                 var hop = ExtensionFetch.hop(request, from: response.url)
+                // CFNetwork removes Authorization even on a same-origin
+                // redirect. Restore only what we sent to that same origin.
+                if self.xhr && ExtensionFetch.sameOrigin(response.url, next) {
+                    hop.setValue(self.xhrAuthorization, forHTTPHeaderField: "Authorization")
+                }
                 await self.applyHeaderRules(to: &hop)
                 await self.sign(&hop)
                 guard !self.ended else { return handler(nil) }
                 guard self.permits(next, in: context) else { self.fail(); return handler(nil) }
+                if self.xhr { self.xhrAuthorization = hop.value(forHTTPHeaderField: "Authorization") }
                 self.tellSent(hop)
                 self.redirected = true
                 handler(hop)
@@ -922,7 +930,11 @@ enum ExtensionFetch {
             MainActor.assumeIsolated {
                 let method = challenge.protectionSpace.authenticationMethod
                 let browserCredential = method != NSURLAuthenticationMethodServerTrust
-                completionHandler(self.xhr && browserCredential ? .rejectProtectionSpace : .performDefaultHandling, nil)
+                // Rejecting just this protection space can replay the
+                // request while the session tries another authentication
+                // method. Cancel instead; the caller supplied its only
+                // credentials explicitly.
+                completionHandler(self.xhr && browserCredential ? .cancelAuthenticationChallenge : .performDefaultHandling, nil)
             }
         }
 
