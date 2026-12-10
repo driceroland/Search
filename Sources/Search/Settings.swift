@@ -1143,6 +1143,7 @@ struct SettingsPanel: View {
             .pickerStyle(.menu)
             .fixedSize()
         case "tabs.shortcuts": Switch(on: $prefs.showsTabShortcuts)
+        case "tabs.copySelectedAddresses": Switch(on: $prefs.copiesSelectedTabAddresses)
         case "tabs.address":
             Switch(on: Binding(
                 get: { prefs.showsAddress },
