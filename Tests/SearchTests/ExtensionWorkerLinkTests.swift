@@ -15,13 +15,44 @@ final class ExtensionWorkerLinkTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    private func package(worker: String) throws -> URL {
-        let folder = root.appendingPathComponent("package")
+    private func package(worker: String, version: Int = 3, background: [String: Any] = [:]) throws -> URL {
+        let folder = root.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let manifest: [String: Any] = ["manifest_version": 3, "name": "Made Up", "version": "1.0",
-                                       "background": ["service_worker": worker]]
+        var settings = background
+        settings["service_worker"] = worker
+        let manifest: [String: Any] = ["manifest_version": version, "name": "Made Up", "version": "1.0",
+                                       "background": settings]
         try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appendingPathComponent("manifest.json"))
         return folder
+    }
+
+    func testCryptoKeyBackgroundSelectionRespectsExistingExecutionRequirements() throws {
+        let worker = "worker.js"
+        let both = "indexedDB.open('fixture'); crypto.subtle.generateKey({});"
+        let cases: [(String, Int, [String: Any], String, [String]?)] = [
+            ("classic", 3, [:], both, [ExtensionShims.file, worker]),
+            ("module", 3, ["type": "module"], both, [ExtensionShims.file, ExtensionShims.backgroundEntry]),
+            ("previously prepared module", 3, ["type": "module", "scripts": [ExtensionShims.file, worker]],
+             both, [ExtensionShims.file, ExtensionShims.backgroundEntry]),
+            ("database only", 3, [:], "indexedDB.open('fixture');", nil),
+            ("key only", 3, [:], "crypto.subtle.generateKey({});", nil),
+            ("worker features", 3, [:], both + "self.skipWaiting();", nil),
+            ("explicit worker", 3, ["preferred_environment": "service_worker"], both, nil),
+            ("explicit page", 3, ["page": "existing.html"], both, nil),
+            ("explicit scripts", 3, ["scripts": ["existing.js"]], both, [ExtensionShims.file, "existing.js"]),
+            ("MV2", 2, [:], both, nil),
+        ]
+        for (name, version, background, source, expected) in cases {
+            let folder = try package(worker: worker, version: version, background: background)
+            let manifestURL = folder.appendingPathComponent("manifest.json")
+            try source.write(to: folder.appendingPathComponent(worker), atomically: true, encoding: .utf8)
+            try ExtensionShims.prepare(folder, fresh: true)
+            try ExtensionShims.prepare(folder, workerGeneration: 1)
+            let manifest = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
+            let settings = try XCTUnwrap(manifest["background"] as? [String: Any])
+            XCTAssertEqual(settings["scripts"] as? [String], expected, name)
+            XCTAssertEqual(settings["service_worker"] as? String, worker, name)
+        }
     }
 
     func testWorkerLinkInsidePackageBecomesShimmedCopy() throws {
