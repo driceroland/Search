@@ -709,12 +709,15 @@ enum DeveloperApplication {
         }
         try await requireDocument(document, in: session, web: web)
         try Task.checkCancellation()
-        if let old, Cookie(old) != Cookie(replacement) { await jar.deleteCookie(old) }
         await jar.setCookie(replacement)
         let saved = await jar.allCookies().contains {
             Cookie($0) == Cookie(replacement) && $0.value == replacement.value
         }
         guard saved || replacement.expiresDate.map({ $0 <= Date() }) == true else { throw Issue.saveFailed }
+        // The old one goes only once the new one is known to be saved,
+        // as the storage editor does it: deleted first, a refused save lost
+        // it, and a session cookie with it signed you out.
+        if let old, Cookie(old) != Cookie(replacement) { await jar.deleteCookie(old) }
     }
 
     /// Chrome's Storage view: usage and quota from `navigator.storage.estimate()`.
