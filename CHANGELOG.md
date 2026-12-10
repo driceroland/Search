@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- An installed extension can be opened from the field: type from two letters of its name ("bit" for Bitwarden) and a row "Open Bitwarden" comes after the others, which presses its button as a click on it would, popup, side panel or action, on the page in front. Only extensions that are loaded and have a button that can be pressed there are listed, so a private tab shows only those you let into private tabs; never the row Return takes, and nothing is sent anywhere. Under the Command Bar's own switch. `swift test --filter AddressCommandTests`
 ### Fixed
 
 - Printing on macOS 27 no longer cuts off the left side of the page: Print… (⌘P, or a page's own Print button) hands the page to WebKit with your print settings as they are, as Safari does, rather than forcing the page's width to fit the paper, the pages to the left and the printing view to the window's size, and no longer changes the app's saved print settings each time. `swift test --filter PrintJobTests` (idea 1670, reported by email)
