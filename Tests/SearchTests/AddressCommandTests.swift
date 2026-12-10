@@ -37,6 +37,14 @@ final class AddressCommandTests: XCTestCase {
         super.setUp()
     }
 
+    func testNoExtensionIsOfferedForAShortWordOrAnAddress() {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        for typed in ["", "b", "bit", "example.com", "https://example.com"] {
+            XCTAssertEqual(AddressCommand.extensions(typed, in: browser), [], typed)
+        }
+    }
+
     func testPartOfANameIsOfferedButNeverTakesReturn() {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
