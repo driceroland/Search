@@ -67,7 +67,7 @@ struct SettingsPanel: View {
     @State private var worth: [String]?
 
     enum Page: String, CaseIterable, Identifiable {
-        case general, appearance, themes, tabs, browsing, spaces, passwords, privacy, ai, extensions, keyboard, about
+        case general, appearance, themes, tabs, browsing, spaces, signIns, passwords, privacy, ai, extensions, keyboard, about
         /// What the last update added or changed (WhatsNew.swift), at the
         /// top of the rail. Last here so the find field's order holds.
         case whatsNew
@@ -80,6 +80,7 @@ struct SettingsPanel: View {
             case .tabs: return "Tabs"
             case .browsing: return "Browsing"
             case .spaces: return "Spaces & Pins"
+            case .signIns: return "Sign-Ins"
             case .passwords: return "Passwords"
             case .privacy: return "Privacy"
             case .ai: return "AI"
@@ -97,6 +98,7 @@ struct SettingsPanel: View {
             case .tabs: return "square.on.square"
             case .browsing: return "globe"
             case .spaces: return "square.stack"
+            case .signIns: return "person.badge.key"
             case .passwords: return "key"
             case .privacy: return "hand.raised"
             case .ai: return "sparkles"
@@ -114,12 +116,13 @@ struct SettingsPanel: View {
             case "downloads": return .general
             case "shortcuts", "mouse": return .keyboard
             case "whatsnew", "new": return .whatsNew
+            case "signins", "sign-ins", "sign ins": return .signIns
             default: return Page(rawValue: name.lowercased())
             }
         }
         /// The rail's three blocks: the browser, your data and tools, About.
         static var blocks: [[Page]] {
-            [[.whatsNew, .general, .appearance, .themes, .tabs, .browsing, .spaces],
+            [[.whatsNew, .general, .appearance, .themes, .tabs, .browsing, .spaces, .signIns],
              [.passwords, .privacy] + (AI.shipped ? [.ai] : []) + [.extensions, .keyboard],
              [.about]]
         }
@@ -244,7 +247,7 @@ struct SettingsPanel: View {
                     Rectangle().fill(Palette.hairline).frame(height: 1)
                         .padding(.horizontal, 10).padding(.vertical, 7)
                 }
-                ForEach(block) { item in
+                ForEach(block.filter { $0 != .signIns || prefs.usesSpaces }) { item in
                     PageRow(page: item, on: !searching && (whiteAt ?? page) == item,
                             under: !searching && (whiteAt ?? page) == item,
                             count: searching ? counts[item] ?? 0 : nil,
@@ -501,6 +504,8 @@ struct SettingsPanel: View {
             }
         case .extensions:
             ExtensionsPage(browser: browser)
+        case .signIns:
+            SharedSignInsSettings(browser: browser, prefs: prefs)
         case .ai:
             if AI.shipped { AISettings(browser: browser, prefs: prefs) }
         case .whatsNew:

@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- **Shared sign-ins**: a site's sign-in can follow every space of a profile while the rest of each space stays its own. Right-click the tab › Site Information… and turn on Share This Sign-In, or manage it in Settings › Sign-Ins, which lists every site with cookies, the spaces it was found in, and a switch. Signing in or out of that site in one space follows in the others. Turning it off asks whether to Stop Sharing, which leaves the copies, or to Separate Spaces: one space keeps the session and the others are signed out, ready to sign in again for their own. Cookies only; storage such as localStorage stays in each space, and private tabs never share. `swift test --filter 'SharedSignInsTests|SessionCookiesTests'` ([#2382](https://github.com/driceroland/Search/issues/2382))
+
 ### Fixed
 
 - Printing on macOS 27 no longer cuts off the left side of the page: Print… (⌘P, or a page's own Print button) hands the page to WebKit with your print settings as they are, as Safari does, rather than forcing the page's width to fit the paper, the pages to the left and the printing view to the window's size, and no longer changes the app's saved print settings each time. `swift test --filter PrintJobTests` (idea 1670, reported by email)

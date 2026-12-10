@@ -93,6 +93,7 @@ enum SettingsIndex {
         .init(id: "spaces", page: .spaces, title: "Spaces and profiles", icon: "rectangle.3.group"),
         .init(id: "pins", page: .spaces, title: "Pins", icon: "pin"),
         .init(id: "opening", page: .spaces, title: "Opening and starting", icon: "command"),
+        .init(id: "signins", page: .signIns, title: "Sign-ins", icon: "person.badge.key"),
 
         .init(id: "passwords", page: .passwords, title: "Your passwords", icon: "key"),
         .init(id: "apple", page: .passwords, title: "Apple Passwords", icon: "lock.rectangle.stack"),
@@ -891,6 +892,13 @@ enum SettingsIndex {
         .init(id: "start.fresh", group: "opening", icon: "sunrise",
               title: "When Search opens", detail: "On a New Tab page, pins, groups and named tabs still come back; last time's others don't",
               keys: [Preferences.freshKey], words: ["restore", "session", "startup", "fresh window", "continue where you left off", "new tab page"]),
+
+        // Sign-ins
+        .init(id: "signins.manage", group: "signins", icon: "person.badge.key",
+              title: "Shared sign-ins", detail: "Choose which sites' sign-ins follow every space",
+              more: "A list of the sites with cookies, and a switch for each: on, its sign-in is kept in step with every space; off, it stays in the space it was signed in. Signing out in one space signs out of that site in all of them. Only cookies follow: storage such as localStorage stays in each space, so a site that keeps its sign-in there won't be shared. Private tabs never share.",
+              words: ["sign in", "sign-in", "signins", "cookies", "share", "sharing", "spaces", "github", "google", "session", "login"],
+              kind: .note, findOnly: true),
 
         // Passwords
         .init(id: "passwords.open", group: "passwords", icon: "key.viewfinder",

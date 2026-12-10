@@ -7,9 +7,10 @@ import SwiftUI
 // in the column and in the bar across the top alike — whether the connection
 // is private, and the few things that belong to the page (copy its address,
 // print it, its zoom, whether the blocker works there, whether it may play
-// sound by itself, whether its videos float out). Right-click › Site
-// Information… opens the same. It goes as soon as you type, when the
-// address is left, or when one of its lines is used.
+// sound by itself, whether its videos float out), and, with spaces on,
+// whether its sign-in is shared with the profile's signed-out spaces.
+// Right-click › Site Information… opens the same. It goes as soon as you
+// type, when the address is left, or when one of its lines is used.
 // From #56, whose bar it came with; the bar itself stayed out, since Search
 // has the column or the strip, never a second row over the page.
 
@@ -442,6 +443,7 @@ struct SiteCard: View {
             Row("Print…", keys: ShortcutStore.shared.key(for: "file.print")?.display ?? "") { after { browser.printPage() } }
             zoom
             blocker
+            signIns
             if let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
                 Row("Site Permissions", submenu: true) { showingPermissions = true }
             }
@@ -553,6 +555,65 @@ struct SiteCard: View {
               let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased())
         else { return nil }
         return browser.curtain.host(of: url)
+    }
+
+    /// Sharing this site's sign-in with the profile's signed-out spaces
+    /// (SharedSignIns.swift). Only when spaces are on and one has its own
+    /// cookies: with every space signed in alike there is nothing to share
+    /// into, and a private tab remembers nothing.
+    @ViewBuilder private var signIns: some View {
+        if !tab.shy, browser.prefs.usesSpaces, browser.spaces.count > 1,
+           browser.spaces.contains(where: { Spaces.ownsStore($0.id) }),
+           let site = SharedSignIns.site(of: tab.pageAddress) {
+            ShareSignIn(site: site, browser: browser, tab: tab)
+        }
+    }
+
+    /// Its line: on, this site's sign-in is kept in step with every space's;
+    /// off, it is this space's alone. Turning it on takes the sign-in in
+    /// front, or the first one another space has, and writes it to the rest.
+    private struct ShareSignIn: View {
+        let site: String
+        let browser: Browser
+        let tab: Tab
+        @State private var on: Bool
+
+        init(site: String, browser: Browser, tab: Tab) {
+            self.site = site
+            self.browser = browser
+            self.tab = tab
+            _on = State(initialValue: SharedSignIns.isShared(site, of: browser.profileID))
+        }
+
+        var body: some View {
+            HStack(spacing: 0) {
+                Text("Share This Sign-In")
+                    .font(MenuMetrics.font)
+                    .foregroundStyle(Color(nsColor: .labelColor))
+                    .fixedSize()
+                Spacer(minLength: 24)
+                Switch(on: Binding(
+                    get: { on },
+                    set: { value in
+                        if value {
+                            on = true
+                            SharedSignIns.share(site, from: tab.store, profile: browser.profileID)
+                        } else {
+                            SharedSignIns.askToUnshare(site, of: browser.profileID,
+                                                       preferring: browser.spaceID)
+                        }
+                    }
+                ))
+            }
+            .padding(.leading, MenuMetrics.text)
+            .padding(.trailing, MenuMetrics.trailing)
+            .frame(height: MenuMetrics.row)
+            .help("Signed-out spaces will use this site's sign-in. Signing in or out here changes it everywhere. Storage other than cookies stays in each space.")
+            .onReceive(NotificationCenter.default.publisher(for: SharedSignIns.changed)) { note in
+                guard (note.object as? UUID) == browser.profileID else { return }
+                on = SharedSignIns.isShared(site, of: browser.profileID)
+            }
+        }
     }
 
     /// Whether the site may play sound by itself (see Autoplay), a switch at
