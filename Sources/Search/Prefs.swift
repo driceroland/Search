@@ -977,7 +977,7 @@ final class Preferences: ObservableObject {
     @Published var showsTabShortcuts: Bool {
         didSet { store.set(showsTabShortcuts, forKey: "tabs.shortcuts") }
     }
-    /// Copy Address uses the tab selection when it contains several tabs.
+    /// Copy Address uses the tab selection when it contains several addresses.
     /// Off unless asked for.
     @Published var copiesSelectedTabAddresses: Bool {
         didSet { store.set(copiesSelectedTabAddresses, forKey: "tabs.copySelectedAddresses") }

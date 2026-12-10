@@ -13,7 +13,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Added
 
-- Settings › Tabs › Advanced › Tab clicks and selection › **Copy selected tab addresses**, off unless turned on. Pick several tabs with ⌘- or ⇧-click, then use Tab › Copy Address (⇧⌘C) to copy their URLs in tab order, separated by a comma and a space. `swift test --filter 'TabSelectionTests|SettingsIndexTests'` ([#2337](https://github.com/driceroland/Search/issues/2337))
+- Settings › Tabs › Advanced › Clicks on and beside the tabs › **Copy selected tab addresses**, off unless turned on. Pick several tabs with ⌘- or ⇧-click, then use Tab › Copy Address (⇧⌘C) to copy their URLs in tab order, one per line. With fewer than two selected URLs, it still copies the page in front. `swift test --filter 'TabSelectionTests|SettingsIndexTests'` ([#2337](https://github.com/driceroland/Search/issues/2337))
 
 ### Fixed
 

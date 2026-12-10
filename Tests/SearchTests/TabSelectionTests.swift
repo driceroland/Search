@@ -53,7 +53,7 @@ final class TabSelectionTests: XCTestCase {
 
         prefs.copiesSelectedTabAddresses = true
         browser.copyAddress(to: board)
-        XCTAssertEqual(board.string(forType: .string), "https://one.example/, https://three.example/")
+        XCTAssertEqual(board.string(forType: .string), "https://one.example/\nhttps://three.example/")
 
         browser.copyAddress(of: tabs[1], to: board)
         XCTAssertEqual(board.string(forType: .string), "https://two.example/")
@@ -63,12 +63,52 @@ final class TabSelectionTests: XCTestCase {
         browser.clearTabSelection()
         browser.extendTabSelection(to: tabs[1], modifiers: .shift)
         browser.copyAddress(to: board)
-        XCTAssertEqual(board.string(forType: .string), "https://two.example/, https://three.example/, https://four.example/")
+        XCTAssertEqual(board.string(forType: .string), "https://two.example/\nhttps://three.example/\nhttps://four.example/")
 
         browser.extendTabSelection(to: tabs[2], modifiers: .command)
         browser.extendTabSelection(to: tabs[3], modifiers: .command)
         browser.copyAddress(to: board)
         XCTAssertEqual(board.string(forType: .string), "https://four.example/")
+    }
+
+    func testCopyAddressFallsBackWhenSelectedTabsHaveFewerThanTwoAddresses() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let browser = makeBrowser()
+        let prefs = browser.prefs
+        let saved = (prefs.copiesSelectedTabAddresses, prefs.newTabEveryTime)
+        let board = NSPasteboard.withUniqueName()
+        defer {
+            prefs.copiesSelectedTabAddresses = saved.0
+            prefs.newTabEveryTime = saved.1
+            board.releaseGlobally()
+        }
+        prefs.copiesSelectedTabAddresses = true
+        prefs.newTabEveryTime = true
+        let tabs = browser.shownTabs
+        let front = tabs[3]
+        let firstBlank = browser.newTab()
+        let secondBlank = browser.newTab()
+        browser.select(front)
+
+        browser.extendTabSelection(to: firstBlank, modifiers: .command)
+        browser.extendTabSelection(to: secondBlank, modifiers: .command)
+        browser.extendTabSelection(to: front, modifiers: .command)
+        XCTAssertEqual(browser.visibleSelectedTabCount, 2)
+        XCTAssertEqual(browser.selectedTabLinkCount, 0)
+        browser.copyAddress(to: board)
+        XCTAssertEqual(board.string(forType: .string), "https://four.example/")
+
+        browser.extendTabSelection(to: secondBlank, modifiers: .command)
+        browser.extendTabSelection(to: tabs[0], modifiers: .command)
+        XCTAssertEqual(browser.visibleSelectedTabCount, 2)
+        XCTAssertEqual(browser.selectedTabLinkCount, 1)
+        browser.copyAddress(to: board)
+        XCTAssertEqual(board.string(forType: .string), "https://four.example/")
+
+        browser.extendTabSelection(to: tabs[1], modifiers: .command)
+        browser.copyAddress(to: board)
+        XCTAssertEqual(board.string(forType: .string), "https://one.example/\nhttps://two.example/")
     }
 
     /// Tab › Pin Tab and Pin Tab as Row, with several picked, pin

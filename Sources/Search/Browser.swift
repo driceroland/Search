@@ -3350,7 +3350,7 @@ final class Browser: NSObject, ObservableObject {
     var tabInFront: Tab? { (peekInFront ? peekTab : nil) ?? active }
 
     var copyAddressUsesSelection: Bool {
-        prefs.copiesSelectedTabAddresses && visibleSelectedTabCount > 1
+        prefs.copiesSelectedTabAddresses && selectedTabLinkCount > 1
     }
 
     /// ⌘⇧C copies the address in front, or the selected tabs' addresses
@@ -3358,7 +3358,7 @@ final class Browser: NSObject, ObservableObject {
     /// without bringing it forward (#2061).
     func copyAddress(of tab: Tab? = nil, to board: NSPasteboard = .general) {
         if tab == nil, copyAddressUsesSelection {
-            copySelectedTabLinks(to: board, separator: ", ")
+            copySelectedTabLinks(to: board)
             return
         }
         guard let url = (tab ?? tabInFront)?.address else { return }
@@ -8219,11 +8219,11 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
-    func copySelectedTabLinks(to board: NSPasteboard = .general, separator: String = "\n") {
+    func copySelectedTabLinks(to board: NSPasteboard = .general) {
         let links = selectedTabLinks
         guard !links.isEmpty else { return }
         board.clearContents()
-        board.setString(links.joined(separator: separator), forType: .string)
+        board.setString(links.joined(separator: "\n"), forType: .string)
         announce(links.count == 1 ? "1 address copied" : "\(links.count) addresses copied")
     }
 

@@ -475,8 +475,7 @@ struct SearchApp: App {
                 }
                 Button("Copy Address") { browser.copyAddress() }
                     .shortcut("tabs.copyAddress")
-                    .disabled(browser.copyAddressUsesSelection
-                              ? browser.selectedTabLinkCount == 0 : !(browser.active?.isWeb ?? false))
+                    .disabled(!browser.copyAddressUsesSelection && !(browser.active?.isWeb ?? false))
                 Button("Copy as Markdown Link") { browser.copyMarkdownLink() }
                     .shortcut("tabs.copyMarkdown")
                     .disabled(!(browser.active?.isWeb ?? false))
