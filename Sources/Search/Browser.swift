@@ -12552,7 +12552,7 @@ extension Browser: WKDownloadDelegate {
         suggestedFilename: String,
         completionHandler: @escaping (URL?) -> Void
     ) {
-        let asked = response.url.flatMap { namedDownloads.removeValue(forKey: $0) }
+        let asked = Browser.takeName(&namedDownloads, asked: download.originalRequest?.url, answered: response.url)
         let chosen = fetches.destination(for: download)
         let name = Browser.fileName(asked ?? suggestedFilename)
         let folders = asked.map(Browser.downloadFolders) ?? []
@@ -12568,6 +12568,7 @@ extension Browser: WKDownloadDelegate {
             if let file { keepDownloadsFolder(file.deletingLastPathComponent(), for: to.deletingLastPathComponent()) }
         }
         guard let file else {
+            forgetAsked(download)
             if let ended = fetches.destinationCancelled(download) {
                 ended.owner.relinquish(download)
             } else {
@@ -12583,6 +12584,22 @@ extension Browser: WKDownloadDelegate {
         if chosen == nil { fetches.entry(for: download)?.inDefaultFolder = !prefs.asksWhereToSave && !askedInstead }
         completionHandler(file)
         announce("Downloading \(file.lastPathComponent)")
+    }
+
+    // The name an extension's downloads.download asked for is kept
+    // under the address it asked for, and a redirect answers from another,
+    // so the asked one goes first.
+    static func takeName(_ named: inout [URL: String], asked: URL?, answered: URL?) -> String? {
+        asked.flatMap { named.removeValue(forKey: $0) } ?? answered.flatMap { named.removeValue(forKey: $0) }
+    }
+
+    // An extension's download that failed for good or whose save was
+    // cancelled lets go of what it was kept under; for a blob save that key
+    // is a data: address holding the whole file.
+    private func forgetAsked(_ download: WKDownload) {
+        guard let asked = download.originalRequest?.url else { return }
+        namedDownloads[asked] = nil
+        if #available(macOS 15.4, *) { ExtensionShims.askedDownloads[asked] = nil }
     }
 
     func downloadDidFinish(_ download: WKDownload) {
@@ -12787,6 +12804,8 @@ extension Browser: WKDownloadDelegate {
         didFailWithError error: Error,
         resumeData: Data?
     ) {
+        // One that can be resumed is still the extension's.
+        if resumeData == nil { forgetAsked(download) }
         let entry = fetches.entry(for: download)
         guard let ended = fetches.fail(download, error: error, resumeData: resumeData) else { return }
         ended.owner.relinquish(download)
