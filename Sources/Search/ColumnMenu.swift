@@ -34,7 +34,6 @@ enum ColumnMenu {
         // key it has included: where there is no tab to right-click, this
         // is where a closed one is looked for (#2293).
         let reopen = add(browser.reopenTitle) { [weak browser] in browser?.reopen() }
-        reopen.isEnabled = !browser.ghosts.isEmpty || Browsers.lastClosedAt != nil
         if let key = ShortcutStore.shared.key(for: "file.reopen"), key.key.count == 1 {
             reopen.keyEquivalent = key.key
             var mask: NSEvent.ModifierFlags = []
