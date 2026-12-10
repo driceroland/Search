@@ -2,8 +2,8 @@ import AppKit
 import XCTest
 @testable import Search
 
-/// Search's own full-screen transition: the window's own frame zooms, in
-/// place of macOS's crossfade, which showed the window's content twice.
+/// The window's delegate in front of SwiftUI's: it forwards what it does not
+/// answer, and leaves the way into and out of full screen to macOS.
 @MainActor
 final class FullScreenTransitionTests: XCTestCase {
     override class func setUp() {
@@ -16,19 +16,9 @@ final class FullScreenTransitionTests: XCTestCase {
         func windowShouldClose(_ sender: NSWindow) -> Bool { askedToClose += 1; return false }
     }
 
-    /// The alpha the code asked for: Tests/NoWindows keeps every window's
-    /// own at 0, so the window can't be read for it.
-    private final class Recording: NSWindow {
-        var askedAlpha: CGFloat?
-        override var alphaValue: CGFloat {
-            get { super.alphaValue }
-            set { askedAlpha = newValue; super.alphaValue = newValue }
-        }
-    }
-
-    private func window() -> Recording {
+    private func window() -> NSWindow {
         _ = NSApplication.shared
-        let window = Recording(contentRect: NSRect(x: 100, y: 100, width: 600, height: 400),
+        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 600, height: 400),
                               styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         return window
@@ -66,57 +56,13 @@ final class FullScreenTransitionTests: XCTestCase {
         XCTAssertEqual(gone?.askedToClose, 1)
     }
 
-    func testExitWithoutAKnownFrameIsLeftToMacOS() {
+    /// macOS animates a picture of the window into full screen and out:
+    /// Search's own zoom of the window's frame laid the page out at every
+    /// step, and it caught up in jumps (10 Dec 2026).
+    func testFullScreenIsLeftToMacOS() {
         let window = window()
         FullScreenTransition.adopt(window)
+        XCTAssertNil(window.delegate?.customWindowsToEnterFullScreen?(for: window))
         XCTAssertNil(window.delegate?.customWindowsToExitFullScreen?(for: window))
-    }
-
-    func testEnterRemembersTheFrame() {
-        let window = window()
-        FullScreenTransition.adopt(window)
-        XCTAssertEqual(window.delegate?.customWindowsToEnterFullScreen?(for: window), [window])
-        XCTAssertEqual(window.delegate?.customWindowsToExitFullScreen?(for: window), [window])
-    }
-
-    func testFailedTransitionShowsTheWindow() {
-        let window = window()
-        FullScreenTransition.adopt(window)
-        window.alphaValue = 0
-        window.delegate?.windowDidFailToExitFullScreen?(window)
-        XCTAssertEqual(window.askedAlpha, 1)
-    }
-
-    /// The window's own frame moves there, seen all the way: no fade, no
-    /// picture. `done` (where entering puts the mask) only once it is there.
-    func testZoomEndsAtTheFrameSeenThenDone() {
-        let window = window()
-        window.alphaValue = 0
-        let target = NSRect(x: 0, y: 0, width: 900, height: 700)
-        var frameAtDone: NSRect?
-        FullScreenTransition.zoom(window, to: target, within: 0.5) { frameAtDone = window.frame }
-        let deadline = Date().addingTimeInterval(2)
-        while Date() < deadline, frameAtDone == nil {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-        }
-        XCTAssertEqual(frameAtDone, target, "Done once there")
-        XCTAssertEqual(window.frame, target)
-        XCTAssertEqual(window.askedAlpha, 1, "Seen while it moves")
-    }
-
-    /// Ended before AppKit's own time is up, so didEnter and didExit find
-    /// the window where it goes.
-    func testZoomEndsInsideAppKitsTime() {
-        let window = window()
-        let target = NSRect(x: 0, y: 0, width: 900, height: 700)
-        let started = Date()
-        var took: TimeInterval?
-        FullScreenTransition.zoom(window, to: target, within: 0.3) { took = Date().timeIntervalSince(started) }
-        let deadline = Date().addingTimeInterval(2)
-        while Date() < deadline, took == nil {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-        }
-        XCTAssertNotNil(took)
-        XCTAssertLessThan(took ?? .infinity, 0.3 + 0.1, "0.9 of AppKit's 0.3 s, give or take the run loop")
     }
 }
