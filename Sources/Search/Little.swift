@@ -729,10 +729,13 @@ struct LittleView: View {
             }
             .frame(height: 34)
             // On macOS 26 and later, the small window's line has no ground
-            // of its own: the desktop shows through it, blurred, and only
-            // Open in is drawn, in Liquid Glass. An extension's popup
-            // window (no `keep`) is the browser's and keeps its ground.
-            .background { if keep != nil && LittleGlass.on { LittleGlass.Line() } else { Palette.ground } }
+            // of its own: the desktop shows through it, and only Open in is
+            // drawn, in Liquid Glass. A blurred material read as solid grey
+            // (underWindowBackground, 10 Dec 2026). 1% rather than nothing:
+            // the window server sends a click on a wholly clear pixel to the
+            // window behind, and the line is the title bar. An extension's
+            // popup window (no `keep`) is the browser's and keeps its ground.
+            .background(keep != nil && LittleGlass.on ? Color.black.opacity(0.01) : Palette.ground)
             ZStack {
                 WebStage(page: tab.built ?? tab.web)
                 if let cards { CardsOverPage(browser: cards, tab: tab.id) }
@@ -804,13 +807,6 @@ enum LittleGlass {
     static var on: Bool {
         if #available(macOS 26, *) { return true }
         return false
-    }
-
-    /// What is behind the window, blurred, as under Search's own glass
-    /// (GlassPanes.pane). The window has to be clear for it (LittleWindow).
-    struct Line: NSViewRepresentable {
-        func makeNSView(context: Context) -> NSVisualEffectView { GlassPanes.pane() }
-        func updateNSView(_ view: NSVisualEffectView, context: Context) {}
     }
 
     /// The pill's capsule: Liquid Glass from 26, the ground and its hairline before.
