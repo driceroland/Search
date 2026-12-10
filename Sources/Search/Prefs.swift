@@ -961,6 +961,10 @@ final class Preferences: ObservableObject {
     @Published var localMarkdown: Bool {
         didSet { store.set(localMarkdown, forKey: "markdown.local") }
     }
+    @Published var findCenters: Bool {
+        didSet { store.set(findCenters, forKey: Preferences.findCenterKey) }
+    }
+    nonisolated static let findCenterKey = "find.center"
     /// Search a site from the address field: the start of its name, then
     /// Tab (see SiteSearch.swift).
     /// Always on since the Settings rework (Drice, 24 Oct 2026): it only
@@ -2176,6 +2180,7 @@ final class Preferences: ObservableObject {
         startsFresh = store.bool(forKey: Preferences.freshKey)
         confirmsQuit = store.bool(forKey: Preferences.confirmQuitKey)
         localMarkdown = store.bool(forKey: "markdown.local")
+        findCenters = store.bool(forKey: Preferences.findCenterKey)
         engineSuggests = store.bool(forKey: "search.suggest")
         siteNotifications = store.object(forKey: "notifications.ask") as? Bool ?? true
         showsTabShortcuts = store.bool(forKey: "tabs.shortcuts")

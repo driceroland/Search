@@ -27,6 +27,12 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         web = WKWebView(frame: NSRect(x: 0, y: 0, width: 460, height: 380), configuration: configuration)
+        // Keep WebKit ticking animation frames in the off-screen test window.
+        let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+        if web.responds(to: occlusion) {
+            typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+            unsafeBitCast(web.method(for: occlusion), to: Setter.self)(web, occlusion, false)
+        }
         window = NSWindow(
             contentRect: NSRect(x: -20_000, y: -20_000, width: 460, height: 420),
             styleMask: .borderless,
@@ -116,6 +122,7 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         _ query: String,
         matchCase: Bool = false,
         wholeWords: Bool = false,
+        centers: Bool = false,
         forward: Bool = true
     ) async -> PageFind.Result {
         let nextSpec = Spec(query: query, matchCase: matchCase, wholeWords: wholeWords)
@@ -129,6 +136,7 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
             query: query,
             matchCase: matchCase,
             wholeWords: wholeWords,
+            centers: centers,
             steps: fresh ? 0 : (forward ? 1 : -1),
             generation: generation
         )
@@ -204,6 +212,7 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         await checkStaleRequestsAndClear()
         await checkHorizontalHitScrollsIntoView()
         await checkLongHitScrollsIntoView()
+        await checkCenteredRangeScrolling()
         await checkCutWalkFallsBackToWebKit()
     }
 
@@ -724,13 +733,13 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         let staleTask = Task { @MainActor in
             await finder.update(
                 on: web, query: "orchid", matchCase: false, wholeWords: false,
-                steps: 0, generation: oldGeneration
+                centers: false, steps: 0, generation: oldGeneration
             )
         }
         let winnerGeneration = oldGeneration + 1
         let winner = await finder.update(
             on: web, query: "frameword", matchCase: false, wholeWords: false,
-            steps: 0, generation: winnerGeneration
+            centers: false, steps: 0, generation: winnerGeneration
         )
         generation = winnerGeneration
         spec = Spec(query: "frameword", matchCase: false, wholeWords: false)
@@ -744,7 +753,7 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         let pending = Task { @MainActor in
             await finder.update(
                 on: web, query: "dynamicword", matchCase: false, wholeWords: false,
-                steps: 0, generation: pendingGeneration
+                centers: false, steps: 0, generation: pendingGeneration
             )
         }
         let cleared = await finder.clear(on: web, generation: pendingGeneration + 1)
@@ -769,13 +778,13 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         let firstTask = Task { @MainActor in
             await finder.update(
                 on: web, query: "orchid", matchCase: false, wholeWords: false,
-                steps: 0, generation: sameGeneration
+                centers: false, steps: 0, generation: sameGeneration
             )
         }
         let secondTask = Task { @MainActor in
             await finder.update(
                 on: web, query: "orchid", matchCase: false, wholeWords: false,
-                steps: 1, generation: sameGeneration
+                centers: false, steps: 1, generation: sameGeneration
             )
         }
         let first = await firstTask.value
@@ -832,6 +841,104 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         } else {
             check(false, "The horizontal hit has a measurable rectangle")
         }
+    }
+
+    private func checkCenteredRangeScrolling() async {
+        _ = await clear()
+        _ = try? await evaluate("""
+        document.body.innerHTML = `
+          <div style="position:relative;height:53vh">
+            <div id="center-box" style="position:absolute;top:40px;left:20px;width:260px;height:220px;overflow:auto">
+              <div style="position:relative;width:1800px;height:2000px">
+                <span style="position:absolute;top:1400px;left:1000px">boxhop</span>
+              </div>
+            </div>
+            <span style="position:absolute;top:130px;left:310px">shorthop longhop</span>
+          </div>
+          <div style="position:relative;height:5300vh">
+            <span id="short-hop" style="position:absolute;top:300vh">shorthop</span>
+            <span id="long-hop" style="position:absolute;top:5000vh">longhop</span>
+            <span style="position:absolute;top:5010vh">longhop</span>
+          </div>`;
+        """)
+
+        _ = await update("shorthop")
+        let ordinaryNext = await update("shorthop")
+        check(ordinaryNext.found && ordinaryNext.indicator == nil,
+              "Find with centering off answers without indicator geometry")
+        _ = await clear()
+        let viewportHeight = (try? await evaluate("innerHeight")) as? Double
+
+        for (query, target, count) in [("shorthop", "#short-hop", 2), ("longhop", "#long-hop", 3)] {
+            _ = try? await evaluate("window.scrollTo(0, 0)")
+            let expected = (try? await evaluate("""
+            (() => {
+              const rect = document.querySelector('\(target)').getBoundingClientRect();
+              return (rect.top + rect.bottom - innerHeight) / 2;
+            })()
+            """)) as? Double
+            let first = await update(query, centers: true)
+            expect(first, count: count, index: 1, "Centered find starts at the first \(query) match")
+            let next = await update(query, centers: true)
+            expect(next, count: count, index: 2, "Centered find advances to the off-screen \(query) match")
+            check(next.indicator.flatMap { indicator in
+                viewportHeight.map { abs(indicator.rect.midY - $0 / 2) <= 2 }
+            } == true, "Centered Next answers with the \(query) match's rectangle at the glide destination")
+
+            try? await Task.sleep(for: .milliseconds(60))
+            let early = (try? await evaluate("window.scrollY")) as? Double
+            check(early.flatMap { position in expected.map { position < $0 - 2 } } == true,
+                  "The \(query) scroll is still in progress at about 60 ms")
+
+            try? await Task.sleep(for: .milliseconds(340))
+            let settled = (try? await evaluate("window.scrollY")) as? Double
+            check(settled.flatMap { position in expected.map { abs(position - $0) <= 2 } } == true,
+                  "The \(query) scroll reaches its final position by about 400 ms (got \(settled ?? -1), expected \(expected ?? -1))")
+            let centered = (try? await evaluate("""
+            (() => {
+              const rect = getSelection().getRangeAt(0).getBoundingClientRect();
+              return Math.abs((rect.top + rect.bottom - innerHeight) / 2) <= innerHeight * 0.15;
+            })()
+            """)) as? Bool
+            check(centered == true, "The \(query) match lands near the middle of the viewport")
+
+            if query == "longhop" {
+                let visible = await update(query, centers: true)
+                expect(visible, count: count, index: 3, "Next selects the already visible match")
+                try? await Task.sleep(for: .milliseconds(300))
+                let afterVisible = (try? await evaluate("window.scrollY")) as? Double
+                check(settled != nil && afterVisible == settled, "An already visible match leaves the page in place")
+            }
+        }
+
+        _ = try? await evaluate("window.scrollTo(0, 0)")
+        let box = await update("boxhop", centers: true)
+        expect(box, count: 1, index: 1, "Centered find reaches text in an overflow box")
+        try? await Task.sleep(for: .milliseconds(400))
+        let offsets = (try? await evaluate("""
+        (() => {
+          const box = document.querySelector('#center-box');
+          const port = box.getBoundingClientRect();
+          const rect = getSelection().getRangeAt(0).getBoundingClientRect();
+          return [(rect.top + rect.bottom - box.clientHeight) / 2 - port.top - box.clientTop,
+                  (rect.left + rect.right - box.clientWidth) / 2 - port.left - box.clientLeft,
+                  window.scrollY];
+        })()
+        """)) as? [Double] ?? []
+        check(offsets.count == 3 && abs(offsets[0]) <= 2 && abs(offsets[1]) <= 2 && offsets[2] == 0,
+              "The match centers on both axes inside the box and leaves the page in place (offsets \(offsets))")
+
+        _ = await update("longhop", centers: true)
+        _ = await update("longhop", centers: true)
+        let rapidNext = await update("longhop", centers: true)
+        expect(rapidNext, count: 3, index: 3, "Rapid Next selects the match beside the glide's destination")
+        let ahead = (try? await evaluate("""
+        (() => {
+          const rect = document.querySelector('#long-hop').getBoundingClientRect();
+          return Math.abs((rect.top + rect.bottom - innerHeight) / 2) <= 2;
+        })()
+        """)) as? Bool
+        check(ahead == true, "Rapid Next reads visibility from where the prior glide was headed")
     }
 
     private func expect(_ result: PageFind.Result, count: Int, index: Int?, _ label: String) {
