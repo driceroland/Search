@@ -8,6 +8,7 @@ import AppKit
 /// every step of that and caught up in jumps, torn for a frame, and macOS's
 /// buttons went in one frame at the end. Full screen is macOS's own again: it
 /// animates a picture of the window, so nothing is laid out half way.
+/// FullScreenTransitionTests fails if a custom animation is answered again.
 @MainActor
 final class FullScreenTransition: NSObject, NSWindowDelegate {
     /// The window's delegate before this one, SwiftUI's for its Window scene,

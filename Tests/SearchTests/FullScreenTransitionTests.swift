@@ -65,4 +65,22 @@ final class FullScreenTransitionTests: XCTestCase {
         XCTAssertNil(window.delegate?.customWindowsToEnterFullScreen?(for: window))
         XCTAssertNil(window.delegate?.customWindowsToExitFullScreen?(for: window))
     }
+
+    /// Answering any of these takes full screen from macOS again. Put back
+    /// only with a way in and out that has been watched on a real window:
+    /// these tests can't see a page caught half laid out (#2081).
+    func testNoCustomFullScreenAnimationIsAnswered() {
+        let window = window()
+        FullScreenTransition.adopt(window)
+        let transition = window.delegate as? FullScreenTransition
+        XCTAssertNotNil(transition)
+        for name in ["customWindowsToEnterFullScreenForWindow:",
+                     "customWindowsToEnterFullScreenForWindow:onScreen:",
+                     "customWindowsToExitFullScreenForWindow:",
+                     "window:startCustomAnimationToEnterFullScreenWithDuration:",
+                     "window:startCustomAnimationToEnterFullScreenOnScreen:withDuration:",
+                     "window:startCustomAnimationToExitFullScreenWithDuration:"] {
+            XCTAssertFalse(transition?.responds(to: NSSelectorFromString(name)) ?? true, name)
+        }
+    }
 }

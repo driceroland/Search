@@ -19,7 +19,7 @@ import SwiftUI
 final class SpaceSwipe {
     static let shared = SpaceSwipe()
 
-    private weak var browser: Browser?
+    private(set) weak var browser: Browser?
     private var monitor: Any?
     private var buttons: Any?
     private var interrupts: Any?
@@ -100,7 +100,7 @@ final class SpaceSwipe {
     func start(for browser: Browser) {
         // Not a window made out of sight (Browser.makeBeyond): its column,
         // appearing mid-stroke, took the stroke from the window on screen,
-        // whose rows stayed out and its colour mixed.
+        // whose rows stayed out and its colour mixed (OneWindowSwipeTests).
         if !browser.tucked || self.browser == nil { self.browser = browser }
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
@@ -263,7 +263,8 @@ final class SpaceSwipe {
         // These rows slide out and that profile's tabs glide in once its
         // window has taken this one's place (#2026). Carried into place
         // beside these (PeekBeyond), its window came in with nothing left
-        // to glide and the switch read as a jump (Browser.drawsBeyond).
+        // to glide and the switch read as a jump (Browser.drawsBeyond,
+        // OneWindowSwipeTests).
         carry(browser, to: CGFloat(-step) * width, then: arrived)
     }
 
