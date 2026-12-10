@@ -124,8 +124,7 @@ window.addEventListener("message", (event) => {{
         pass
 
 
-BACKGROUND = """
-const site = __SITE__;
+VAULT = """
 const encoder = new TextEncoder();
 const bytes = (value) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
 const base64 = (value) => btoa(String.fromCharCode(...new Uint8Array(value)));
@@ -154,6 +153,23 @@ async function save(refresh) {
   } finally { db.close(); }
   await chrome.storage.local.set({ sealed: { iv: base64(iv), data: base64(data) } });
 }
+async function decryptRefresh() {
+  const { sealed } = await chrome.storage.local.get("sealed");
+  if (!sealed) throw new Error("No stored session");
+  const db = await keyDatabase();
+  let key;
+  try { key = await request(db.transaction("keys").objectStore("keys").get("refresh")); }
+  finally { db.close(); }
+  let exportDenied = false;
+  try { await crypto.subtle.exportKey("raw", key); } catch (e) { exportDenied = e.name === "InvalidAccessError"; }
+  if (!(key instanceof CryptoKey) || key.extractable || !exportDenied) throw new Error("Key can be exported");
+  const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(sealed.iv) }, key, bytes(sealed.data));
+  return new TextDecoder().decode(clear);
+}
+"""
+
+BACKGROUND = VAULT + """
+const site = __SITE__;
 async function token(args) {
   const response = await fetch(site + "/token", {
     method: "POST", credentials: "omit", body: JSON.stringify(args),
@@ -176,17 +192,7 @@ async function signIn() {
   return tokens.access_token;
 }
 async function restore() {
-  const { sealed } = await chrome.storage.local.get("sealed");
-  if (!sealed) throw new Error("No stored session");
-  const db = await keyDatabase();
-  let key;
-  try { key = await request(db.transaction("keys").objectStore("keys").get("refresh")); }
-  finally { db.close(); }
-  let exportDenied = false;
-  try { await crypto.subtle.exportKey("raw", key); } catch (e) { exportDenied = e.name === "InvalidAccessError"; }
-  if (!(key instanceof CryptoKey) || key.extractable || !exportDenied) throw new Error("Key can be exported");
-  const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(sealed.iv) }, key, bytes(sealed.data));
-  const tokens = await token({ grant_type: "refresh_token", refresh_token: new TextDecoder().decode(clear) });
+  const tokens = await token({ grant_type: "refresh_token", refresh_token: await decryptRefresh() });
   return tokens.access_token;
 }
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
@@ -251,7 +257,11 @@ const account = (url, token, withCredentials = false) => new Promise((resolve) =
   const redirect = await account(__SITE__ + "/redirect", reply.access);
   const credentialed = await account(__SITE__ + "/credentialed", reply.access, true);
   const passed = [denied, redirect, credentialed].every((result) => result.status === 0);
-  report(passed ? "signed-in" : "permission-failed", "Signed in", user.user.name + " · Session ready", "success");
+  if (!passed) {
+    report("permission-failed", "Permission check failed", "An unsupported request reached the API.", "error");
+    return;
+  }
+  report("signed-in", "Signed in", user.user.name + " · Session ready", "success");
 })().catch(() => report("unexpected-error", "Sign-in did not complete", "The extension did not receive a usable reply.", "error"));
 """
 
