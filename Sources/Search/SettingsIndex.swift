@@ -372,6 +372,11 @@ enum SettingsIndex {
         .init(id: "sidebar.doorsUp", group: "tablook", icon: "rectangle.topthird.inset.filled",
               title: "Buttons at the top", detail: "Bookmarks, extensions and downloads beside back, forward and reload, when they fit",
               keys: ["sidebar.doorsUp"], words: ["minimal", "toolbar", "footer", "bottom", "icons", "clean"], advanced: true, within: "window.column"),
+        .init(id: "sidebar.evenHelm", group: "tablook", icon: "distribute.horizontal.center",
+              title: "Space out back, forward and reload", detail: "In their own row under the window's buttons in a narrow sidebar, each in an equal share",
+              more: "When the sidebar is pulled too narrow for them beside the window's buttons, back, forward and reload go down to a row of their own. Off, they sit together at its start; on, each sits in the middle of an equal share of it, 4 points apart as the pinned squares are, so where three pins fit in a row they line up over them. In full screen, with the window's buttons gone, they keep the top row and space out across it the same way, unless the sidebar button or Buttons at the top shares that row.",
+              keys: ["sidebar.evenHelm"], words: ["evenly", "even", "spacing", "spaced", "equal", "centre", "center", "navigation", "buttons", "narrow"],
+              advanced: true, within: "window.column"),
         .init(id: "extensions.atAddress", group: "tablook", icon: "puzzlepiece.extension",
               title: "Extensions at the address", detail: "Pinned extensions beside the address when they fit, in rows under it when they don't",
               keys: ["extensions.atAddress"], words: ["extensions", "pinned", "arc", "address", "grid", "rows", "toolbar"], advanced: true, within: "window.column"),
@@ -1241,6 +1246,9 @@ enum SettingsIndex {
         case "pages.dusk": return prefs.look != .light || prefs.darkensPages
         case "inspector.dark": return prefs.look != .dark
         case "sidebar.roomy", "sidebar.player", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons": return prefs.sidebar && !prefs.sideIcons
+        // Above the page with the address, the doors aren't in the column;
+        // one alone never goes down to a row of its own (it would under 116).
+        case "sidebar.evenHelm": return prefs.sidebar && !prefs.sideIcons && !prefs.toolbar && prefs.helmDoors >= 2
         case "sidebar.roomy.squares": return prefs.sidebar && !prefs.sideIcons && prefs.roomyTabs
         case "tabs.sleep.selfSaving": return prefs.sleepsTabs
         case "sidebar.hides", "sidebar.slides", "layout.cards", "pins.list": return prefs.sidebar
@@ -1310,6 +1318,7 @@ enum SettingsIndex {
         case "bookmarks.extras": return "Only with the bookmarks bar shown"
         case "tabs.click": return "Only with titles in the column or tabs across the top"
         case "sidebar.roomy", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons": return "Only with titles in the column"
+        case "sidebar.evenHelm": return "Only with titles in the column and two or more of back, forward and reload in it"
         case "sidebar.roomy.squares": return "Only with Roomier tabs on and titles in the column"
         case "extensions.atAddress": return "Only with the address in the column"
         case "address.floatingOnCommand", "address.floatingOnClick": return "Only with Always show the address bar on"

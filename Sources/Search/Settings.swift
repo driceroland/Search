@@ -1048,6 +1048,11 @@ struct SettingsPanel: View {
                 get: { prefs.doorsUp },
                 set: { on in withAnimation(Motion.glide) { prefs.doorsUp = on } }
             ))
+        case "sidebar.evenHelm":
+            Switch(on: Binding(
+                get: { prefs.evenHelm },
+                set: { on in withAnimation(Motion.glide) { prefs.evenHelm = on } }
+            ))
         case "extensions.atAddress":
             Switch(on: Binding(
                 get: { prefs.extensionsAtAddress },

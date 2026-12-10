@@ -423,6 +423,15 @@ final class Preferences: ObservableObject {
     @Published var doorsUp: Bool {
         didSet { store.set(doorsUp, forKey: "sidebar.doorsUp") }
     }
+    /// Back, forward and reload, gone down to their own row under the
+    /// lights in a narrow column, or keeping the lights' row in full screen
+    /// with the lights gone when nothing else shares it (SideBar.spreadsUp),
+    /// each in an equal share of that row, 4 points apart as the pinned
+    /// squares are, rather than together from its first edge (#2335). Off
+    /// unless asked for.
+    @Published var evenHelm: Bool {
+        didSet { store.set(evenHelm, forKey: "sidebar.evenHelm") }
+    }
     @Published var extensionsAtAddress: Bool {
         didSet { store.set(extensionsAtAddress, forKey: "extensions.atAddress") }
     }
@@ -2080,6 +2089,7 @@ final class Preferences: ObservableObject {
         roomyTabs = store.bool(forKey: "sidebar.roomy")
         roomySquares = store.object(forKey: "sidebar.roomy.squares") as? Bool ?? true
         doorsUp = store.bool(forKey: "sidebar.doorsUp")
+        evenHelm = store.bool(forKey: "sidebar.evenHelm")
         extensionsAtAddress = store.bool(forKey: "extensions.atAddress")
         foldButton = store.bool(forKey: "sidebar.foldButton")
         sideIcons = store.bool(forKey: "sidebar.icons")
@@ -2506,6 +2516,7 @@ final class Preferences: ObservableObject {
         take(\.roomyTabs, store.bool(forKey: "sidebar.roomy"))
         take(\.roomySquares, "sidebar.roomy.squares", store.object(forKey: "sidebar.roomy.squares") as? Bool, or: true)
         take(\.doorsUp, store.bool(forKey: "sidebar.doorsUp"))
+        take(\.evenHelm, store.bool(forKey: "sidebar.evenHelm"))
         take(\.extensionsAtAddress, store.bool(forKey: "extensions.atAddress"))
         take(\.foldButton, store.bool(forKey: "sidebar.foldButton"))
         // Read before sideIcons is taken: a layout taken as chosen clears it.
