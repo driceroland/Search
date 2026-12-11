@@ -742,7 +742,7 @@ struct LittleView: View {
                 .padding(.trailing, 10)
             }
             .frame(height: 34)
-            .background(underLine ? Color.clear : Palette.ground)
+            .modifier(LittleGlass.Band(on: underLine))
         }
         .overlay(alignment: .bottom) { if let note { LittleToast(note: note) } }
         .overlay { if let spaces, let keepIn { LittleSpacesMenu(spaces: spaces, home: home(), pick: keepIn) } }
@@ -795,13 +795,56 @@ private struct LittleTitleStrip: View {
 }
 
 /// The small window's line as Maps has its toolbar on macOS 26 and later:
-/// no band across the top, the page running up under it, and the one
-/// control on it in a capsule of Liquid Glass. Before 26, the line and
+/// a tinted blur across the top, fading out below it, the page running up
+/// under it, and the one control on it in a capsule of the same glass. Before 26, the line and
 /// Open in keep the window's ground, as they were.
 enum LittleGlass {
     static var on: Bool {
         if #available(macOS 26, *) { return true }
         return false
+    }
+
+    /// The line's band, as Maps has under its toolbar: the page that runs
+    /// under the line blurred and tinted with the window's ground, fading
+    /// out a little below the line rather than ending on an edge. The
+    /// ground itself when off.
+    struct Band: ViewModifier {
+        let on: Bool
+        func body(content: Content) -> some View {
+            if on {
+                content.background(alignment: .top) {
+                    ZStack {
+                        Blur()
+                        Palette.ground.opacity(0.45)
+                    }
+                    .frame(height: 34 + fade)
+                    .mask(LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: 34 / (34 + fade)),
+                        .init(color: .clear, location: 1),
+                    ], startPoint: .top, endPoint: .bottom))
+                    .allowsHitTesting(false)
+                }
+            } else {
+                content.background(Palette.ground)
+            }
+        }
+
+        /// How far below the line the blur runs out, in points.
+        private let fade: CGFloat = 14
+
+        /// The page under the band, blurred: within the window, since the
+        /// page is the window's own (Safari's toolbar did the same).
+        private struct Blur: NSViewRepresentable {
+            func makeNSView(context: Context) -> NSVisualEffectView {
+                let view = NSVisualEffectView()
+                view.material = .headerView
+                view.blendingMode = .withinWindow
+                view.state = .active
+                return view
+            }
+            func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+        }
     }
 
     /// The pill's capsule: Liquid Glass from 26, the ground and its hairline before.
