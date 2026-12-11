@@ -27,15 +27,17 @@ final class AccountListRoomTests: XCTestCase {
 
     /// Where the card is drawn on a page of `page`'s size, and a picture of
     /// it when SEARCH_ACCOUNT_SHOTS names a folder.
-    private func drawn(_ asked: Browser.Suggesting, name: String) -> CGRect {
+    private func drawn(_ asked: Browser.Suggesting, name: String, size: CGSize? = nil,
+                       appearance: NSAppearance.Name = .aqua) -> CGRect {
+        let size = size ?? page
         let browser = Browser(record: WindowRecord())
         defer { browser.closeAll() }
         var card = CGRect.zero
         var view = AccountList(browser: browser, asked: asked)
         view.onFrame = { card = $0 }
-        let host = NSHostingView(rootView: FromTopLeft(content: view).frame(width: page.width, height: page.height))
-        host.appearance = NSAppearance(named: .aqua)
-        host.frame = CGRect(origin: .zero, size: page)
+        let host = NSHostingView(rootView: FromTopLeft(content: view).frame(width: size.width, height: size.height))
+        host.appearance = NSAppearance(named: appearance)
+        host.frame = CGRect(origin: .zero, size: size)
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         host.layoutSubtreeIfNeeded()
@@ -65,6 +67,25 @@ final class AccountListRoomTests: XCTestCase {
         XCTAssertEqual(three.minY, 156, accuracy: 1, "just under the box")
         XCTAssertLessThan(three.height, 220, "as tall as three rows and the footer")
         XCTAssertGreaterThan(three.height, 100)
+    }
+
+    func testMessageCodeChoiceFitsAtTheRightEdgeAndInANarrowPane() {
+        let appearances: [NSAppearance.Name] = [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]
+        for width: CGFloat in [190, 320, 800] {
+            for appearance in appearances {
+                let size = CGSize(width: width, height: 360)
+                var asked = list(0, at: 280)
+                asked.spot = CGRect(x: width - 28, y: 280, width: 24, height: 30)
+                asked.messageCodeField = UUID().uuidString
+                asked.lit = 0
+                let frame = drawn(asked, name: "message-code-\(Int(width))-\(appearance.rawValue)", size: size, appearance: appearance)
+                XCTAssertGreaterThan(frame.width, 100)
+                XCTAssertGreaterThan(frame.height, 30)
+                XCTAssertGreaterThanOrEqual(frame.minX, AccountList.margin - 1)
+                XCTAssertLessThanOrEqual(frame.maxX, width - AccountList.margin + 1)
+                XCTAssertLessThanOrEqual(frame.maxY, asked.spot.minY - 5)
+            }
+        }
     }
 
     func testManyAccountsStopAtTheFootOfThePage() {

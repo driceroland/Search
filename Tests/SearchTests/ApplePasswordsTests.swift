@@ -1766,6 +1766,45 @@ final class ApplePairingTests: XCTestCase {
         XCTAssertNil(browser.suggesting)
     }
 
+    func testMessageCodeChoiceDoesNotNeedApplePasswords() throws {
+        let browser = Browser(record: WindowRecord())
+        let wasOn = browser.prefs.applePasswords
+        let filled = browser.prefs.fillsPasswords
+        let messages = browser.prefs.offersMessageCodes
+        defer {
+            browser.closeAll()
+            browser.prefs.applePasswords = wasOn
+            browser.prefs.fillsPasswords = filled
+            browser.prefs.offersMessageCodes = messages
+        }
+        browser.prefs.applePasswords = false
+        browser.prefs.fillsPasswords = false
+        browser.prefs.offersMessageCodes = true
+        let (tab, spot) = try page(in: browser, "https://example.test/verify")
+        tab.codeFieldID = UUID().uuidString
+        tab.onField?(tab, spot, false, false, false, true, nil)
+        XCTAssertEqual(browser.suggesting?.choices, [.messageCode])
+        XCTAssertEqual(browser.suggesting?.messageCodeField, tab.codeFieldID)
+
+        browser.prefs.offersMessageCodes = false
+        XCTAssertNil(browser.suggesting, "revoking the permission removes the visible choice")
+        tab.onField?(tab, spot, false, false, false, true, nil)
+        XCTAssertNil(browser.suggesting)
+        browser.prefs.offersMessageCodes = true
+        tab.agent = true
+        tab.onField?(tab, spot, false, false, false, true, nil)
+        XCTAssertNil(browser.suggesting)
+        tab.agent = false
+        tab.onField?(tab, nil, false, false, false, false, nil)
+        tab.onField?(tab, spot, false, false, false, true, nil)
+        XCTAssertEqual(browser.suggesting?.choices, [.messageCode], "a fresh ordinary focus can offer it again")
+
+        let (clear, _) = try page(in: browser, "http://example.test/verify")
+        clear.codeFieldID = UUID().uuidString
+        clear.onField?(clear, spot, false, false, false, true, nil)
+        XCTAssertNil(browser.suggesting)
+    }
+
     /// A box only guessed to take a code: no row of its own, and only codes
     /// kept for this very host. The helper's account here is example.test's.
     func testAGuessedCodeBoxGetsThisHostsCodesAloneAndNoConnectRow() async throws {

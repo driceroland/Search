@@ -87,6 +87,12 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                     break
                 }
                 tab?.fieldFrame = card != nil ? message.frameInfo : nil
+                if let web = message.webView, web === tab?.built, web.hasOnlySecureContent,
+                   Self.sameOrigin(message.frameInfo.securityOrigin, as: tab?.committed) {
+                    tab?.codeFieldID = body["codeFieldID"] as? String
+                } else {
+                    tab?.codeFieldID = nil
+                }
                 if let rect = body["rect"] as? [String: Double],
                    let x = rect["x"], let y = rect["y"], let w = rect["w"], let h = rect["h"] {
                     // `wide`: a box that is clearly a sign-in's, offered the
@@ -806,6 +812,22 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // The box a code was last offered under: a click on the list can take
       // the caret out of it.
       var codeAt = null;
+      var codeFieldID = null;
+      var codeCells = null;
+      // A system-code pick must still have a visible destination at delivery.
+      // Hit-test in the box's own root so an open shadow host isn't mistaken
+      // for something covering it. A label is allowed only for its own box.
+      function visibleCodeTarget(el) {
+        if (!el || !shown(el) || el.closest('[inert], [aria-hidden="true"]')) return false;
+        var rect = el.getBoundingClientRect();
+        var x1 = Math.max(0, rect.left), x2 = Math.min(innerWidth, rect.right);
+        var y1 = Math.max(0, rect.top), y2 = Math.min(innerHeight, rect.bottom);
+        if (x1 >= x2 || y1 >= y2) return false;
+        var root = el.getRootNode();
+        if (!root.elementFromPoint) return false;
+        var hit = root.elementFromPoint((x1 + x2) / 2, (y1 + y2) / 2);
+        return hit === el || !!(hit && hit.closest('label') && hit.closest('label').control === el);
+      }
 
       // A payment card's boxes (CardRelay.core), looked at only with Cards
       // and addresses saved in Search on (__officeCards, set by Tab).
@@ -1016,15 +1038,21 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         var o = select.options[select.selectedIndex];
         return !o || o.disabled || !o.value || o.defaultSelected || select.selectedIndex === 0;
       }
-      function put(box, value) {
-        if (!box) return;
+      function setBoxValue(box, value) {
         var tag = (box.tagName || '').toLowerCase();
         var proto = tag === 'textarea' ? window.HTMLTextAreaElement.prototype
           : tag === 'select' ? window.HTMLSelectElement.prototype : window.HTMLInputElement.prototype;
         var setter = Object.getOwnPropertyDescriptor(proto, 'value');
         if (setter && setter.set) { setter.set.call(box, value); } else { box.value = value; }
+      }
+      function notifyBox(box) {
         box.dispatchEvent(new Event('input', { bubbles: true }));
         box.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      function put(box, value) {
+        if (!box) return;
+        setBoxValue(box, value);
+        notifyBox(box);
       }
       // The option of a list that says what the card says: by its value
       // or its words, the country by its code or its name.
@@ -1148,13 +1176,38 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         },
         // A verification code, into the box it was offered under: digit by
         // digit across a row of boxes, and only if it fits.
-        code: function (value) {
+        code: function (value, fieldID) {
           var frame = inFrame();
           if (frame === false) return false;
-          if (frame) return frame.code(value);
+          if (frame) {
+            if (fieldID && !visibleCodeTarget(active())) return false;
+            return frame.code(value, fieldID);
+          }
           var box = codeBox(active()) ? active() : codeAt;
+          if (fieldID && (codeFieldID !== fieldID || active() !== codeAt || !visibleCodeTarget(codeAt))) return false;
           if (!box || !box.isConnected || !codeBox(box)) return false;
           var row = cells(box);
+          if (fieldID) {
+            if (!!row !== !!codeCells) return false;
+            if (row) {
+              if (row.length !== value.length || row.length !== codeCells.length ||
+                  !row.every(function (b, i) {
+                    return b === codeCells[i] && visibleCodeTarget(b) && b.form === box.form
+                      && (b.type !== 'number' || /^[0-9]$/.test(value.charAt(i)));
+                  })) return false;
+              // All original boxes get their values before any page input
+              // handler can move focus, submit, or replace the next digit.
+              codeFieldID = null;
+              codeCells = null;
+              row.forEach(function (b, i) { keepSecret(b); setBoxValue(b, value.charAt(i)); });
+              row.forEach(notifyBox);
+              return true;
+            }
+            if (box.maxLength >= 0 && value.length > box.maxLength) return false;
+            if (box.type === 'number' && !/^[0-9]+$/.test(value)) return false;
+            codeFieldID = null;
+            codeCells = null;
+          }
           if (!row) { keepSecret(box); put(box, value); return true; }
           if (row.length !== value.length) return false;
           row.forEach(function (b, i) { keepSecret(b); put(b, value.charAt(i)); });
@@ -1396,7 +1449,12 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           var card = c ? c.verdict(el) : null;
           judged = { el: el, verdict: seen, code: coded, sure: coded && sureCode(el), card: card,
                      contact: !seen && !coded && !card && window.__officeContacts === true ? contactBox(el) : null };
-          if (coded) codeAt = el;
+          if (!coded) { codeFieldID = null; codeCells = null; }
+          if (coded && (codeAt !== el || !codeFieldID)) {
+            codeAt = el;
+            codeFieldID = window.isSecureContext ? crypto.randomUUID() : null;
+            codeCells = codeFieldID ? cells(el) : null;
+          }
         }
         var verdict = judged.verdict;
         var code = judged.code;
@@ -1434,6 +1492,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           name: name,
           wide: wide,
           code: code,
+          codeFieldID: code && codeFieldID && visibleCodeTarget(el) ? codeFieldID : null,
           contact: contact,
           card: card,
           box: card ? cards.idOf(el) : contact ? boxId(el) : null

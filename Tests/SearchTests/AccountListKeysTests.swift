@@ -121,4 +121,25 @@ final class AccountListKeysTests: XCTestCase {
         XCTAssertEqual(browser.suggesting?.lit, 2)
         XCTAssertEqual(browser.suggesting?.choices[2], .login(Kept(host: "example.com", user: "bob")))
     }
+
+    func testMessageRowNeverBecomesAnotherProvidersKeyboardChoice() throws {
+        let browser = browser()
+        defer { browser.closeAll() }
+        let tab = UUID()
+        browser.activeID = tab
+        var up = Browser.Suggesting(tab: tab, spot: .zero, logins: [], host: "example.test", clear: false,
+                                    messageCodeField: UUID().uuidString)
+        browser.testSuggest(up)
+        XCTAssertFalse(browser.takeLitChoice())
+        XCTAssertTrue(browser.moveChoice(by: 1))
+        XCTAssertEqual(browser.suggesting?.lit, 0)
+        up = try XCTUnwrap(browser.suggesting)
+        up.appleConnect = true
+        browser.testSuggest(up)
+        XCTAssertEqual(browser.suggesting?.choices, [.messageCode, .connect])
+        up.messageCodeField = nil
+        browser.testSuggest(up)
+        XCTAssertNil(browser.suggesting?.lit)
+        XCTAssertFalse(browser.takeLitChoice())
+    }
 }

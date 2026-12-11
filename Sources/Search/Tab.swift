@@ -510,6 +510,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     func didCommit() {
         documentGeneration &+= 1
+        codeFieldID = nil
         clearPullRequestStatus()
         if let page = built, page.navigationRevision != 0 { page.navigationMode = nil }
         lastHeard = nil
@@ -979,6 +980,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Last, what else the box takes that Search can fill (Fill), if not a
     /// sign-in.
     var onField: ((Tab, CGRect?, Bool, Bool, Bool, Bool, Fill?) -> Void)?
+    /// Identifies a code box in its document while the native picker has focus.
+    var codeFieldID: String?
     /// A box that takes something other than a sign-in.
     enum Fill: Equatable {
         /// A detail on your own card in Contacts (MeCard): its kind, as
@@ -2324,8 +2327,20 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     /// A verification code, into the box it was offered under, on that page
     /// alone (see `fill`).
-    func fillCode(_ code: String, onlyOn page: URL, done: ((Bool) -> Void)? = nil) {
-        callForms("code(code)", ["code": code], onlyOn: page, done: done)
+    func fillCode(_ code: String, onlyOn page: URL, fieldID: String? = nil, done: ((Bool) -> Void)? = nil) {
+        guard let fieldID else {
+            callForms("code(code)", ["code": code], onlyOn: page, done: done)
+            return
+        }
+        // A same-document navigation can race the native confirmation while
+        // the call is on its way to WebKit. Check the address where it runs.
+        guard let built else { done?(false); return }
+        built.callInSearch("""
+            if (location.href !== new URL(page).href) return false;
+            return !!window.__officeForms?.code(code, fieldID);
+            """, arguments: ["page": page.absoluteString, "code": code, "fieldID": fieldID]) {
+            done?(($0 as? Bool) ?? false)
+        }
     }
 
     /// A first step's name alone, picked from the accounts under its box.

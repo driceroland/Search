@@ -41,18 +41,20 @@ struct AccountList: View {
         GeometryReader { space in
             let spot = asked.spot.offsetBy(dx: 0, dy: top)
             let place = Self.place(spot: spot, height: space.size.height)
-            card(room: place.room)
+            let width = min(max(0, space.size.width - 2 * Self.margin), max(240, min(360, spot.width)))
+            let left = max(Self.margin, min(spot.minX, space.size.width - width - Self.margin))
+            card(room: place.room, width: width)
                 // Measured inside the offset, so where it is drawn, not laid out.
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(FromTopLeft<AccountList>.space)) }) { onFrame?($0) }
                 // Above the box: its foot 6 points over the box's top.
                 .frame(height: place.up ? max(0, spot.minY - 6) : nil, alignment: .bottom)
                 // Just under the box (or over it), left edges lined up. The
                 // offset is from the stage's top-left, which is also the web view's.
-                .offset(x: spot.minX, y: place.up ? 0 : spot.maxY + 6)
+                .offset(x: left, y: place.up ? 0 : spot.maxY + 6)
         }
     }
 
-    private func card(room: CGFloat) -> some View {
+    private func card(room: CGFloat, width: CGFloat) -> some View {
         Capped(room: room) {
         VStack(alignment: .leading, spacing: 0) {
             // As tall as the rows when they fit; otherwise they scroll under
@@ -76,13 +78,13 @@ struct AccountList: View {
                     .font(.system(size: 10.5))
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(Palette.faint)
+            .foregroundStyle(asked.messageCodeField == nil ? Palette.faint : Palette.ink)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .background(Palette.wash.opacity(0.5))
             }
         }
-        .frame(width: max(240, min(360, asked.spot.width)), alignment: .leading)
+        .frame(width: width, alignment: .leading)
         }
         .background(Palette.ground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -135,6 +137,12 @@ struct AccountList: View {
         case .code(let code):
             Row(mark: .symbol("number"), name: code.user.isEmpty ? "Verification code" : code.user,
                 detail: code.user.isEmpty ? "Apple Passwords" : "Verification code · Apple Passwords", lit: lit) { browser.choose(code) }
+        case .messageCode:
+            Row(mark: .symbol("message"), name: "Messages",
+                detail: "Choose a code…", detailInk: Palette.ink, lit: lit) { browser.chooseMessageCode() }
+                .accessibilityLabel("Use a code from Messages for \(asked.host)")
+                .accessibilityHint("Opens a confirmation sheet. Nothing is filled yet.")
+                .accessibilityAddTraits(lit ? .isSelected : [])
         case .connect:
             Row(mark: .symbol("key.icloud"), name: "Connect Apple Passwords…",
                 detail: "Pair once with a code from your Mac", lit: lit) { browser.connectApplePasswords() }
@@ -166,6 +174,7 @@ struct AccountList: View {
     }
 
     private var footer: String {
+        if asked.messageCodeField != nil { return "Fill a code for \(asked.host)" }
         if !asked.cards.isEmpty { return "Saved in Search · Touch ID to fill" }
         if contactsOnly { return asked.contacts.allSatisfy { $0.id.hasPrefix("saved-") } ? "Saved in Search" : "From your card in Contacts" }
         if asked.logins.isEmpty && asked.apple.isEmpty && asked.codes.isEmpty && !asked.appleConnect { return "Passkeys on this Mac" }
@@ -248,6 +257,7 @@ struct AccountList: View {
         let mark: Mark
         let name: String
         let detail: String
+        var detailInk = Palette.muted
         /// Come to with ↓ and ↑: lit as under the pointer.
         var lit = false
         let pick: () -> Void
@@ -272,7 +282,7 @@ struct AccountList: View {
                             .lineLimit(1)
                         Text(detail)
                             .font(.system(size: 10.5))
-                            .foregroundStyle(Palette.muted)
+                            .foregroundStyle(detailInk)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -280,6 +290,14 @@ struct AccountList: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .background(hovering || lit ? Palette.hover : .clear)
+                .overlay {
+                    if lit {
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 2)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -296,6 +314,7 @@ extension Browser.Suggesting {
         case login(Kept)
         case apple(AppleLogin)
         case code(AppleCode)
+        case messageCode
         /// "Connect Apple Passwords…"
         case connect
         /// "Use your Apple passwords?"
@@ -306,8 +325,9 @@ extension Browser.Suggesting {
 
     /// The rows top to bottom, as drawn and as ↓ walks them.
     var choices: [Choice] {
-        passkeys.map(Choice.passkey) + ownLogins.map(Choice.login) + ownApple.map(Choice.apple)
+        let accounts = passkeys.map(Choice.passkey) + ownLogins.map(Choice.login) + ownApple.map(Choice.apple)
             + siteLogins.map(Choice.login) + siteApple.map(Choice.apple) + codes.map(Choice.code)
+        return accounts + (messageCodeField != nil ? [.messageCode] : [])
             + (appleConnect ? [.connect] : []) + (appleOffer != nil ? [.offer] : []) + contacts.map(Choice.contact)
             + cards.map(Choice.card)
     }

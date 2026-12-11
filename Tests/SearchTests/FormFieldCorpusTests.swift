@@ -46,6 +46,8 @@ final class FormFieldCorpusTests: XCTestCase {
             let answer = try await judge(fixture)
             let verdict = answer?["verdict"] as? [String: Any]
             XCTAssertEqual(answer?["code"] as? Bool, fixture.code, "\(fixture.file): offered codes?")
+            let focus = listening?.heard.last { $0["kind"] as? String == "focus" }
+            XCTAssertEqual(focus?["codeFieldID"] is String, fixture.code, "\(fixture.file): Messages picker eligible?")
             let got = verdict == nil ? "none" : (verdict?["wide"] as? Bool == true ? "wide" : "exact")
             XCTAssertEqual(got, fixture.expect, "\(fixture.file): offered \(got), expected \(fixture.expect)")
             if let name = fixture.name, verdict != nil {
@@ -194,6 +196,112 @@ final class FormFieldCorpusTests: XCTestCase {
         XCTAssertEqual(answer?["value"] as? String, "")
     }
 
+    func testMessageCodeIsBoundToTheBoxThatOpenedThePicker() async throws {
+        let web = try await load("code-github")
+        _ = try await call(web, """
+        document.querySelector('[data-probe]').focus();
+        document.dispatchEvent(new Event('focusin'));
+        return true;
+        """)
+        let field = try XCTUnwrap(listening?.heard.last { $0["kind"] as? String == "focus" }?["codeFieldID"] as? String)
+        _ = try XCTUnwrap(UUID(uuidString: field))
+        let filled = try await call(web, "return window.__officeForms.code('135790', '\(field)');")
+        XCTAssertEqual(filled as? Bool, true)
+        let stale = try await call(web, """
+        const original = document.querySelector('[data-probe]');
+        const replacement = original.cloneNode();
+        replacement.value = '';
+        original.replaceWith(replacement);
+        replacement.focus();
+        document.dispatchEvent(new Event('focusin'));
+        return window.__officeForms.code('246810', '\(field)') || replacement.value !== '';
+        """)
+        XCTAssertEqual(stale as? Bool, false)
+    }
+
+    func testMessageCodeFieldMatrix() async throws {
+        let web = try await load("code-github")
+        let fixture = try String(contentsOf: Self.fixtures.appendingPathComponent("message-code-cases.js"), encoding: .utf8)
+        let names = try await call(web, fixture + "\nreturn messageCodeCases.names;") as? [String]
+        for name in try XCTUnwrap(names) {
+            _ = try await call(web, "messageCodeCases.prepare('\(name)'); return true;")
+            let field = try XCTUnwrap(listening?.heard.last { $0["kind"] as? String == "focus" }?["codeFieldID"] as? String, name)
+            _ = try XCTUnwrap(UUID(uuidString: field))
+            let passed = try await call(web, "return messageCodeCases.check('\(name)', '\(field)');")
+            XCTAssertEqual(passed as? Bool, true, name)
+        }
+    }
+
+    func testConfirmedSheetReturnsToTheOriginalWebKitField() async throws {
+        let web = try await load("code-github")
+        let window = NSWindow(contentRect: web.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = web
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        window.makeFirstResponder(web)
+        _ = try await call(web, "document.querySelector('[data-probe]').focus(); return true;")
+        let field = try XCTUnwrap(listening?.heard.last { $0["kind"] as? String == "focus" }?["codeFieldID"] as? String)
+        _ = try XCTUnwrap(UUID(uuidString: field))
+        let prompt = MessageCodePrompt(origin: "https://github.com")
+        let closed = expectation(description: "Sheet completion")
+        var confirmed: String?
+        prompt.present(in: window, stillCurrent: { true }, closed: { closed.fulfill() }, deliver: { confirmed = $0 })
+        XCTAssertTrue(window.attachedSheet === prompt.alert.window)
+        XCTAssertTrue(prompt.alert.window.makeFirstResponder(prompt.input))
+        let before = try await call(web, "return document.querySelector('[data-probe]').value;") as? String
+        XCTAssertEqual(before, "")
+        if let folder = ProcessInfo.processInfo.environment["SEARCH_ACCOUNT_SHOTS"] {
+            let content = try XCTUnwrap(prompt.alert.window.contentView)
+            content.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+            content.cacheDisplay(in: content.bounds, to: bitmap)
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: URL(fileURLWithPath: folder).appendingPathComponent("message-code-confirm.png"))
+        }
+        prompt.input.stringValue = "001234"
+        prompt.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        prompt.alert.buttons[0].performClick(nil)
+        await fulfillment(of: [closed], timeout: 4)
+        XCTAssertEqual(confirmed, "001234")
+        let value = try XCTUnwrap(confirmed)
+        let filled = try await call(web, """
+            if (!window.__officeForms.code(code, fieldID)) return null;
+            return document.querySelector('[data-probe]').value;
+            """, arguments: ["code": value, "fieldID": field])
+        XCTAssertEqual(filled as? String, confirmed)
+    }
+
+    func testTabChecksTheFullAddressAtMessageCodeDelivery() async throws {
+        TestWorld.enter()
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        browser.newTab()
+        let tab = try XCTUnwrap(browser.tabs.last)
+        let page = URL(string: "https://example.test/verify")!
+        tab.web.frame = CGRect(x: 0, y: 0, width: 600, height: 400)
+        tab.web.loadHTMLString("<input autocomplete='one-time-code'>", baseURL: page)
+        for _ in 0..<500 {
+            if (try? await call(tab.web, "return !!window.__officeForms && !!document.querySelector('input');")) as? Bool == true { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        _ = try await call(tab.web, "document.querySelector('input').focus(); return true;")
+        let field = try XCTUnwrap(tab.codeFieldID)
+        func pick(on url: URL) async -> Bool {
+            await withCheckedContinuation { completion in
+                tab.fillCode("001234", onlyOn: url, fieldID: field) { completion.resume(returning: $0) }
+            }
+        }
+        _ = try await call(tab.web, "history.replaceState(null, '', '?new'); return true;")
+        let stale = await pick(on: page)
+        XCTAssertFalse(stale)
+        let untouched = try await call(tab.web, "return document.activeElement.value;")
+        XCTAssertEqual(untouched as? String, "")
+        let current = await pick(on: URL(string: "https://example.test/verify?new")!)
+        XCTAssertTrue(current)
+        let filled = try await call(tab.web, "return document.activeElement.value;")
+        XCTAssertEqual(filled as? String, "001234")
+    }
+
     /// The fixtures the brief names are all there, so the corpus can't
     /// quietly shrink.
     func testTheCorpusCoversTheNamedSites() throws {
@@ -271,6 +379,7 @@ final class FormFieldCorpusTests: XCTestCase {
         var el = document.querySelector('[data-probe]');
         if (!el) return 'missing';
         try { el.focus(); } catch (e) {}
+        document.dispatchEvent(new Event('focusin'));
         if (!window.__officeForms) return 'no script';
         return { verdict: window.__officeForms.verdict(el), code: window.__officeForms.coded(el) };
         """)
@@ -278,9 +387,9 @@ final class FormFieldCorpusTests: XCTestCase {
         return answer as? [String: Any]
     }
 
-    private func call(_ web: WKWebView, _ body: String) async throws -> Any? {
+    private func call(_ web: WKWebView, _ body: String, arguments: [String: Any] = [:]) async throws -> Any? {
         try await withCheckedThrowingContinuation { continuation in
-            web.callAsyncJavaScript(body, arguments: [:], in: nil, in: Web.world) { (result: Result<Any, Error>) in
+            web.callAsyncJavaScript(body, arguments: arguments, in: nil, in: Web.world) { (result: Result<Any, Error>) in
                 continuation.resume(with: result.map { $0 is NSNull ? nil : $0 })
             }
         }
