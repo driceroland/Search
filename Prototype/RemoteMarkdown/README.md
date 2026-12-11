@@ -1,10 +1,12 @@
 # Open remote Markdown links in a read-only preview
 
-Turn on **Settings → General → Advanced → Downloads and local files → Preview Markdown files**, then open a link to a `.md` report. Its headings, tables and code appear in the tab, including when the site requires sign-in. The switch from [#2286](https://github.com/driceroland/Search/pull/2286) is still off by default. Local files still offer **Edit** and **Save**.
+Open a link to a `.md` report and its headings, tables and code appear in the tab, including when the site requires sign-in. Markdown previews are now on by default for both links and local files. Only local files offer **Edit** and **Save**.
+
+Prefer the source? Turn off **Settings → General → Advanced → Downloads and local files → Preview Markdown files**. If you already turned off the switch from [#2286](https://github.com/driceroland/Search/pull/2286), it stays off.
 
 ### Same survey, same signed-in URL
 
-Both builds opened the same link in a 960-point window with Markdown previews on. Upstream shows the pipes around `Alder | 2.4 m | Gravel`; this change puts those values in the Station, Depth and Bottom columns.
+Both builds opened the same link in a 960-point window. Upstream, even with Markdown previews turned on, shows the pipes around `Alder | 2.4 m | Gravel`. On a fresh profile with this change, those values appear in the Station, Depth and Bottom columns.
 
 | Upstream `258ef5bf` | With this change |
 | --- | --- |

@@ -13,7 +13,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Added
 
-- With **Preview Markdown files** on, Markdown links open as formatted pages using the tab’s existing sign-in. Web previews are read-only; local files still offer Edit and Save.
+- Markdown files and links now open in Preview by default. Web previews use the tab’s existing sign-in and are read-only; local files still offer Edit and Save. Turn off **Preview Markdown files** to see the source instead. A saved choice is kept.
 
 ### Fixed
 

@@ -47,7 +47,7 @@ def run(server, control):
     base = f"http://127.0.0.1:{server.server_port}"
     server.statuses = []
     sv.use(f"markdown-ui-remote-{os.getpid()}")
-    sv.setup(**{"markdown.local": True})
+    sv.setup(**({"markdown.local": True} if control else {}))
     sv.launch()
     try:
         md.appearance("light", 960)
