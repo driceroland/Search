@@ -206,7 +206,7 @@ final class Browser: NSObject, ObservableObject {
     var allowsTabSwitcher: Bool {
         !welcoming && !reviewing && styling == nil && !bookmarksOpen && !veiling && !summoning &&
         !makingSpace && !peekInFront && editingTab == nil && asking == nil && offering == nil &&
-        cardOffering == nil && suggesting == nil
+        cardOffering == nil && listUp == nil
     }
     private(set) var tabJumps = TabJumps()
 
@@ -1188,7 +1188,13 @@ final class Browser: NSObject, ObservableObject {
         /// Return takes as a click on it. None until an arrow is pressed:
         /// Return is the page's until then.
         var lit: Int?
+        /// What is typed in the box for the account's name: the accounts
+        /// narrow to it as it is typed (`choices`).
+        var typed = ""
     }
+    /// The list as drawn: none while nothing in it is like what is typed in
+    /// the box, as in Safari. It comes back as the box is emptied.
+    var listUp: Suggesting? { suggesting.flatMap { $0.choices.isEmpty ? nil : $0 } }
     /// Set once you have picked, so the list doesn't come straight back for
     /// the box you are still in. Cleared when the caret leaves the boxes.
     private var pickedInto: Tab.ID?
@@ -1339,10 +1345,14 @@ final class Browser: NSObject, ObservableObject {
         // a box with no accounts stays without, and the keychain isn't
         // asked again until the caret leaves.
         let frameKey = Self.gateFrame(tab.fieldFrame)?.origin ?? "page"
+        // What is typed in a box for the account's name: the list narrows
+        // to it, letter by letter, and isn't looked up again for it.
+        let typed = fill == nil && !code ? tab.fieldTyped : ""
         if let looked, looked.tab == tab.id, looked.host == host, looked.clear == inTheClear, looked.name == name,
            looked.wide == wide, looked.code == code, looked.fill == fill, lookedFrame == frameKey {
-            if var up = suggesting, up.tab == tab.id, up.spot != spot {
+            if var up = suggesting, up.tab == tab.id, up.spot != spot || up.typed != typed {
                 up.spot = spot
+                up.typed = typed
                 suggesting = up
             }
             return
@@ -1429,13 +1439,17 @@ final class Browser: NSObject, ObservableObject {
            up.appleConnect == connect, up.apple.isEmpty, up.wide == wide, up.appleOffer == offer,
            up.contacts == contacts, up.box == box, up.cards == cards, up.frame == frame,
            up.page == (contacts.isEmpty && cards.isEmpty ? nil : tab.pageAddress) {
-            suggesting?.spot = spot
+            if var up = suggesting, up.spot != spot || up.typed != typed {
+                up.spot = spot
+                up.typed = typed
+                suggesting = up
+            }
             return
         }
         suggesting = Suggesting(tab: tab.id, spot: spot, logins: known, passkeys: passkeys, host: host, clear: inTheClear,
                                 nameOnly: name, appleHost: appleHost, appleConnect: connect, appleOffer: offer, wide: wide,
                                 contacts: contacts, cards: cards, frame: cards.isEmpty ? nil : frame, box: box,
-                                page: contacts.isEmpty && cards.isEmpty ? nil : tab.pageAddress)
+                                page: contacts.isEmpty && cards.isEmpty ? nil : tab.pageAddress, typed: typed)
         if let offer { applePasswordsOffer.shown(on: offer) }
     }
 
@@ -1515,7 +1529,7 @@ final class Browser: NSObject, ObservableObject {
                 suggesting = up
             } else {
                 suggesting = Suggesting(tab: tab.id, spot: field.spot, logins: [], host: host, clear: false,
-                                        nameOnly: name, apple: apple, appleHost: appleHost)
+                                        nameOnly: name, apple: apple, appleHost: appleHost, typed: tab.fieldTyped)
             }
         }
     }

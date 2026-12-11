@@ -4246,10 +4246,12 @@ final class Bench {
             let users = Vault.all().map(\.user)
             let proofs: [String: Any] = ["proofs": Vault.FillProof.asked, "asking": Vault.FillProof.asking,
                                          "fresh": Vault.FillProof.fresh(), "prove": browser.prefs.asksBeforeFilling]
-            guard let list = browser.suggesting else {
+            // The list as drawn: narrowed to what is typed in the box.
+            guard let list = browser.listUp else {
                 answer(["shown": false, "offer": offer, "kept": users.count, "users": users].merging(proofs) { a, _ in a }); return
             }
-            let rows = list.passkeys.map { ["passkey": $0.name] } + list.logins.map { ["login": $0.user] }
+            let passkeys = list.passkeysShown, logins = list.loginsShown
+            let rows = passkeys.map { ["passkey": $0.name] } + logins.map { ["login": $0.user] }
             if let press = request["press"] as? [Double], press.count == 2 {
                 // A press and a release at a point of the window, from its
                 // top-left, handed to whatever the window says is there — the
@@ -4280,7 +4282,7 @@ final class Bench {
             }
             if let pick = request["pick"] as? Int {
                 guard rows.indices.contains(pick) else { answer(["error": "no row \(pick)"]); return }
-                if pick < list.passkeys.count { browser.choose(list.passkeys[pick]) } else { browser.choose(list.logins[pick - list.passkeys.count]) }
+                if pick < passkeys.count { browser.choose(passkeys[pick]) } else { browser.choose(logins[pick - passkeys.count]) }
             }
             var out: [String: Any] = ["shown": true, "rows": rows, "nameOnly": list.nameOnly, "wide": list.wide, "offer": offer, "kept": users.count,
                                       "users": users, "spot": [list.spot.minX, list.spot.minY, list.spot.width, list.spot.height]]
