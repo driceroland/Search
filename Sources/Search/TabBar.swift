@@ -858,6 +858,7 @@ struct Helm: View {
                         front()
                         browser.backClick(from: tab)
                     }
+                    .background(Rewind.Spot(tab: tab, back: true))
                     .overlay {
                         if back {
                             MiddleClick {
@@ -873,6 +874,7 @@ struct Helm: View {
                         front()
                         browser.forwardClick(from: tab)
                     }
+                    .background(Rewind.Spot(tab: tab, back: false))
                     .overlay {
                         if forward {
                             MiddleClick {
@@ -961,6 +963,65 @@ enum Rewind {
             menu.addItem(item)
         }
         return menu
+    }
+
+    /// The same list from a key or the address field, for the tab in front.
+    static func show(_ browser: Browser, back: Bool) {
+        guard let tab = browser.active else { return }
+        show(tab, back: back, in: browser.window, browser: browser)
+    }
+
+    /// Under the tab's own Back or Forward button when it is on screen, as a
+    /// hold opens it; otherwise from the page's top corner, since the button
+    /// can be hidden (Settings › Appearance › Advanced › Buttons) or folded
+    /// away with the column. Opened once the key or the field's Return is
+    /// done with: popUp holds on until the menu closes.
+    static func show(_ tab: Tab, back: Bool, in window: NSWindow?, browser: Browser? = nil,
+                     present: @escaping (NSMenu, NSView, NSPoint) -> Void = { $0.popUp(positioning: nil, at: $2, in: $1) }) {
+        DispatchQueue.main.async {
+            guard let menu = menu(tab, back: back, in: browser), let (view, point) = anchor(tab, back: back, in: window) else { return }
+            present(menu, view, point)
+        }
+    }
+
+    static func anchor(_ tab: Tab, back: Bool, in window: NSWindow?) -> (NSView, NSPoint)? {
+        let button = spots.allObjects.first { spot in
+            guard spot.tab === tab, spot.back == back, spot.window === window, let content = window?.contentView,
+                  !spot.isHiddenOrHasHiddenAncestor else { return false }
+            return content.bounds.contains(spot.convert(spot.bounds, to: content))
+        }
+        if let button {
+            return (button, NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY + 4 : -4))
+        }
+        // In the window, not the page: a menu opened in the page is taken
+        // for its right-click menu and gets Translate Page added.
+        guard let page = tab.built, page.window === window, let content = window?.contentView else { return nil }
+        return (content, page.convert(NSPoint(x: 8, y: page.isFlipped ? 8 : page.bounds.maxY - 8), to: content))
+    }
+
+    private static let spots = NSHashTable<SpotView>.weakObjects()
+
+    /// Behind a Back or Forward button: where it is, for `anchor`.
+    struct Spot: NSViewRepresentable {
+        let tab: Tab
+        let back: Bool
+
+        func makeNSView(context: Context) -> SpotView {
+            let view = SpotView()
+            Rewind.spots.add(view)
+            return view
+        }
+
+        func updateNSView(_ view: SpotView, context: Context) {
+            view.tab = tab
+            view.back = back
+        }
+    }
+
+    final class SpotView: NSView {
+        weak var tab: Tab?
+        var back = true
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 
     /// A menu row that runs its own closure, its own target.
