@@ -795,8 +795,8 @@ private struct LittleTitleStrip: View {
 }
 
 /// The small window's line as Maps has its toolbar on macOS 26 and later:
-/// a blurred band across the top, the page running up
-/// under it, and the one control on it in a capsule of the same glass. Before 26, the line and
+/// a blurred band across the top, the page running up under it, and
+/// the one control on it in a capsule of Liquid Glass. Before 26, the line and
 /// Open in keep the window's ground, as they were.
 enum LittleGlass {
     static var on: Bool {
