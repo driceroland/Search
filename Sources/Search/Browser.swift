@@ -5319,6 +5319,13 @@ final class Browser: NSObject, ObservableObject {
             && tabs.contains(where: { $0.id == second.id })
     }
 
+    /// The splits as they were before a move, put back by ⌘Z (see
+    /// MoveUndo.undoMove). The property itself is private to this file, so
+    /// its extension in MovePicked.swift asks here.
+    func restoreSplits(_ saved: [TabSplit]) {
+        splits = saved
+    }
+
     /// Whether `tab` can go beside `target` on screen: into the split
     /// `target` is in, while it has room, or as a pair with it. Moving
     /// within its own split is always room enough.
@@ -5361,8 +5368,15 @@ final class Browser: NSObject, ObservableObject {
     /// page's side: left or right of it side by side, above or below it
     /// stacked (TabSplit.insert(_:beside:on:)). The rest as `pair` above.
     /// `whole`: on that edge of the whole split `target` is in, not of the
-    /// page alone (see dropsOnWholeSplit).
+    /// page alone (see dropsOnWholeSplit). One step for ⌘Z, as a move is.
     func pair(_ dragged: Tab, with target: Tab, on edge: TabSplit.Edge, joining: Bool = true, whole: Bool = false) {
+        undoableMove(.split) {
+            pairNow(dragged, with: target, on: edge, joining: joining, whole: whole)
+        }
+    }
+
+    private func pairNow(_ dragged: Tab, with target: Tab, on edge: TabSplit.Edge,
+                         joining: Bool, whole: Bool) {
         let onLeft = edge.before
         guard joining ? canJoin(dragged, beside: target) : canSplit(dragged, with: target) else { return }
         if whole, let there = split(for: target), !there.contains(dragged.id), !there.takesWhole(edge) { return }
@@ -5583,7 +5597,7 @@ final class Browser: NSObject, ObservableObject {
 
     /// Each lane's share at once (each page's, for pages side by side; two
     /// as a fraction), and with pages stacked, each page's share of its
-    /// lane (TabSplit.across).
+    /// lane (TabSplit.across). One step for ⌘Z: the sizes it had before.
     func setSplitSizes(_ id: UUID, _ sizes: [Double], across: [Double]? = nil) {
         guard let index = splits.firstIndex(where: { $0.id == id }),
               sizes.count == splits[index].lanes.count, sizes.allSatisfy(\.isFinite) else { return }
@@ -5597,7 +5611,7 @@ final class Browser: NSObject, ObservableObject {
             }
         }
         guard splits[index] != next else { return }
-        splits[index] = next
+        undoableMove(.resize) { splits[index] = next }
         rememberSession()
     }
 
@@ -5743,22 +5757,24 @@ final class Browser: NSObject, ObservableObject {
     /// is done with.
     func pairPickedTabs(focus asked: Tab? = nil) {
         guard let picked = pickedSplit else { return }
-        let (left, right) = (picked[0], picked[1])
-        clearTabSelection()
-        if left.pin != nil && right.pin == nil {
-            pair(left, with: right, onLeft: true, joining: false)
-        } else {
-            pair(right, with: left, onLeft: false, joining: false)
-        }
-        // The third and fourth after them, in the column's order, each
-        // beside the last page of the split (a pin as its page, let go of).
-        for tab in picked.dropFirst(2) {
-            guard let made = split(for: right) ?? split(for: left),
-                  let last = tabs.first(where: { $0.id == made.right }) else { break }
-            pair(tab, with: last, onLeft: false)
-        }
-        if let asked, let made = split(for: asked), activeSplit?.id == made.id {
-            focusPane(asked)
+        undoableMove(.split) {
+            let (left, right) = (picked[0], picked[1])
+            clearTabSelection()
+            if left.pin != nil && right.pin == nil {
+                pair(left, with: right, onLeft: true, joining: false)
+            } else {
+                pair(right, with: left, onLeft: false, joining: false)
+            }
+            // The third and fourth after them, in the column's order, each
+            // beside the last page of the split (a pin as its page, let go of).
+            for tab in picked.dropFirst(2) {
+                guard let made = split(for: right) ?? split(for: left),
+                      let last = tabs.first(where: { $0.id == made.right }) else { break }
+                pair(tab, with: last, onLeft: false)
+            }
+            if let asked, let made = split(for: asked), activeSplit?.id == made.id {
+                focusPane(asked)
+            }
         }
     }
 
@@ -5797,13 +5813,14 @@ final class Browser: NSObject, ObservableObject {
         rememberSession()
     }
 
-    /// The divider's menu › Even Out, or a double-click on it.
+    /// The divider's menu › Even Out, or a double-click on it. One step for
+    /// ⌘Z, as a divider dragged.
     func evenSplit() {
         guard let pair = activeSplit, let index = splits.firstIndex(where: { $0.id == pair.id }) else { return }
         var even = pair
         even.makeEven()
         guard even != pair else { return }
-        splits[index] = even
+        undoableMove(.resize) { splits[index] = even }
         rememberSession()
     }
 
