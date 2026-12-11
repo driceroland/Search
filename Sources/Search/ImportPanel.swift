@@ -92,6 +92,13 @@ struct ImportPanel: View {
                 }
             }
 
+            Card {
+                Line("Search settings", "Save appearance, tabs, privacy and ad blocking choices to a file") {
+                    Pill("Export Settings…") { browser.exportSettings() }
+                        .disabled(bringing)
+                }
+            }
+
             notes
 
             if let source = pick {
