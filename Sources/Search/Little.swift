@@ -795,7 +795,7 @@ private struct LittleTitleStrip: View {
 }
 
 /// The small window's line as Maps has its toolbar on macOS 26 and later:
-/// a tinted blur across the top, fading out below it, the page running up
+/// a blurred band across the top, the page running up
 /// under it, and the one control on it in a capsule of the same glass. Before 26, the line and
 /// Open in keep the window's ground, as they were.
 enum LittleGlass {
@@ -804,46 +804,52 @@ enum LittleGlass {
         return false
     }
 
-    /// The line's band, as Maps has under its toolbar: the page that runs
-    /// under the line blurred and tinted with the window's ground, fading
-    /// out a little below the line rather than ending on an edge. The
-    /// ground itself when off.
+    /// The line's band, copied from Maps' toolbar on macOS 27: the page
+    /// under the line blurred and its colors lifted, cut off on a hard
+    /// edge with a light hairline. AppKit draws that edge only over an
+    /// NSScrollView, never a WKWebView (tried 11 Dec 2026), so the band is
+    /// Core Image filters on what lies behind it. Tuned against Maps on a
+    /// dark map: Maps' band 58.4 luminance, sd 6.5; this one 55.8, sd 9.
+    /// The ground itself when off.
     struct Band: ViewModifier {
         let on: Bool
         func body(content: Content) -> some View {
             if on {
-                content.background(alignment: .top) {
-                    ZStack {
-                        Blur()
-                        Palette.ground.opacity(0.45)
+                content
+                    .background(Blur())
+                    .overlay(alignment: .bottom) {
+                        Color.white.opacity(0.12).frame(height: 0.5).allowsHitTesting(false)
                     }
-                    .frame(height: 34 + fade)
-                    .mask(LinearGradient(stops: [
-                        .init(color: .black, location: 0),
-                        .init(color: .black, location: 34 / (34 + fade)),
-                        .init(color: .clear, location: 1),
-                    ], startPoint: .top, endPoint: .bottom))
-                    .allowsHitTesting(false)
-                }
             } else {
                 content.background(Palette.ground)
             }
         }
 
-        /// How far below the line the blur runs out, in points.
-        private let fade: CGFloat = 14
-
-        /// The page under the band, blurred: within the window, since the
-        /// page is the window's own (Safari's toolbar did the same).
         private struct Blur: NSViewRepresentable {
-            func makeNSView(context: Context) -> NSVisualEffectView {
-                let view = NSVisualEffectView()
-                view.material = .headerView
-                view.blendingMode = .withinWindow
-                view.state = .active
-                return view
+            func makeNSView(context: Context) -> Backdrop { Backdrop() }
+            func updateNSView(_ view: Backdrop, context: Context) {}
+        }
+
+        final class Backdrop: NSView {
+            init() {
+                super.init(frame: .zero)
+                wantsLayer = true
+                layerUsesCoreImageFilters = true
+                layer?.masksToBounds = true
+                // A layer with nothing in it gets no backdrop to filter.
+                layer?.backgroundColor = NSColor.white.withAlphaComponent(0.001).cgColor
+                let blur = CIFilter(name: "CIGaussianBlur")
+                blur?.setValue(28, forKey: kCIInputRadiusKey)
+                let color = CIFilter(name: "CIColorControls")
+                color?.setValue(2.0, forKey: kCIInputSaturationKey)
+                color?.setValue(0.002, forKey: kCIInputBrightnessKey)
+                backgroundFilters = [blur, color].compactMap { $0 }
             }
-            func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+
+            required init?(coder: NSCoder) { nil }
+
+            // The line's strip under it takes the presses.
+            override func hitTest(_ point: NSPoint) -> NSView? { nil }
         }
     }
 
