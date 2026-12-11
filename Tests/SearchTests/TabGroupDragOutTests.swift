@@ -218,6 +218,29 @@ final class TabGroupDragOutTests: XCTestCase {
         XCTAssertEqual(browser.tabs.last?.address, tabs.first?.address)
     }
 
+    func testReversingOverAnotherGroupUsesTheLastGuide() async throws {
+        let browser = makeBrowser()
+        browser.prefs.splitView = false
+        let t = browser.tabs
+        let first = browser.addTabGroup(containing: t[0])
+        browser.move(t[1], toGroup: first)
+        let second = browser.addTabGroup(containing: t[2])
+        browser.editingGroupID = nil
+        let window = makeWindow(browser)
+        try await settle()
+        try await send(.leftMouseDown, at: point(y: 44, in: window), in: window, keys: [])
+        // Pass the second group for the loose tabs, then come back onto
+        // its heading. Until release the original groups are untouched.
+        for y: CGFloat in [54, 100, 165, 220, 170, 120] {
+            try await send(.leftMouseDragged, at: point(y: y, in: window), in: window, keys: [])
+        }
+        XCTAssertEqual(browser.tabs(in: first).map(\.id), [t[0].id, t[1].id])
+        try await send(.leftMouseUp, at: point(y: 120, in: window), in: window, keys: [])
+        try await settle()
+        XCTAssertEqual(browser.tabs(in: first).map(\.id), [t[1].id])
+        XCTAssertEqual(browser.tabs(in: second).map(\.id), [t[2].id, t[0].id])
+    }
+
     func testCopyAGroupInTheTopStripWithItsSplitIntact() async throws {
         let browser = makeBrowser()
         let t = browser.tabs

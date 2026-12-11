@@ -150,7 +150,8 @@ struct TabBar: View {
                                                 GroupHeading(browser: browser, group: group, horizontal: true)
                                                     .modifier(Carried(index: 0, steps: [], vertical: false, space: "strip",
                                                                       holding: { carrying = $0 },
-                                                                      placement: rowPlacement(group: group.id), heading: group.name) { _ in })
+                                                                      placement: rowPlacement(group: group.id), heading: group.name,
+                                                                      editingHeading: browser.editingGroupID == group.id) { _ in })
                                                     .background {
                                                         GeometryReader { proxy in
                                                             Color.clear.preference(key: GroupDropFrames.self, value: [
@@ -1534,6 +1535,7 @@ struct Carried: ViewModifier {
     var placement: RowPlacementGesture?
     var cancelsOnEscape = false
     var heading: String?
+    var editingHeading = false
     let move: (Int) -> Void
 
     @State private var held = false
@@ -1713,7 +1715,8 @@ struct Carried: ViewModifier {
                             travel = 0
                             reordered = false
                         }
-                    }
+                    },
+                including: editingHeading ? .subviews : .all
             )
             .onChange(of: carrying) { _, now in if !now { callOff() } }
             .onChange(of: held) { _, now in

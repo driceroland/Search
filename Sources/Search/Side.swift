@@ -1588,7 +1588,8 @@ struct SideBar: View {
                                             || (move?.parent == folder.id && move?.before == nil))
                             .modifier(Carried(index: index, steps: lineSteps, vertical: true, space: "listed",
                                               cross: { folderMoveCross(folder, $0) }, land: { folderMoveLand(folder, $0) },
-                                              holding: holdFolders, cancelsOnEscape: true, heading: folder.name) { _ in })
+                                              holding: holdFolders, cancelsOnEscape: true, heading: folder.name,
+                                              editingHeading: browser.editingPinFolder == folder.id) { _ in })
                     case .item(let item, _, let depth):
                         FeedItemRow(browser: browser, prefs: prefs, item: item, depth: depth, compact: icons)
                     case .pin(let tab, let depth):
@@ -2012,7 +2013,7 @@ struct SideBar: View {
             GroupHeading(browser: browser, group: group, compact: icons)
                 .modifier(Carried(index: 0, steps: [], vertical: true, space: "rows",
                                   holding: { holdGroup(group, $0) }, placement: rowPlacement(group: group.id),
-                                  heading: group.name) { _ in })
+                                  heading: group.name, editingHeading: browser.editingGroupID == group.id) { _ in })
                 .modifier(RowDropMark(line: insertion?.line, id: group.id, compact: icons))
             groupRows(group, members: members, ghost: ghost)
         }

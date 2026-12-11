@@ -122,7 +122,7 @@ struct RowPlacementGesture {
             if next != shown.wrappedValue { shown.wrappedValue = next }
         }
         commit = { copy in
-            guard let place = shown.wrappedValue else { return }
+            guard let place = shown.wrappedValue, !browser.isPastEdge(TabDrag.shared.pointer(in: browser)) else { return }
             withAnimation(Motion.settle) {
                 if let group, case .group(let before) = place.destination {
                     browser.placeGroup(group, before: before, copying: copy)
