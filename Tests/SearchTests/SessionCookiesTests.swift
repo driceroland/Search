@@ -86,7 +86,8 @@ final class SessionCookiesTests: XCTestCase {
     /// a session copy of the same name from the file, on the same site in
     /// another spelling, isn't set back beside it, where its older value
     /// would go out too. Synthetic names and values only.
-    func testAStaleCopyNeverGoesOutBesideTheJarsOwn() {        let later = Date().addingTimeInterval(400 * 86400)
+    func testAStaleCopyNeverGoesOutBesideTheJarsOwn() {
+        let later = Date().addingTimeInterval(400 * 86400)
         let present = [
             cookie("ROT", expires: later, secure: true, domain: ".video.test"),
             cookie("ROTCC", expires: later, domain: ".accounts.test"),

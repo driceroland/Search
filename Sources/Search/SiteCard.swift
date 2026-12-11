@@ -613,6 +613,9 @@ struct SiteCard: View {
                 guard (note.object as? UUID) == browser.profileID else { return }
                 on = SharedSignIns.isShared(site, of: browser.profileID)
             }
+            .onChange(of: site) { _, site in
+                on = SharedSignIns.isShared(site, of: browser.profileID)
+            }
         }
     }
 
