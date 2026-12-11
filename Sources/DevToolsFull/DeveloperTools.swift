@@ -295,6 +295,7 @@ final class DeveloperToolsSession: ObservableObject {
         DeveloperIssuesModel.closed(self)
         DeveloperLiveMetricsModel.closed(self)
         DeveloperSessionModels.closed(self)
+        sourceMaps.stop()  // no map parses for tools that have closed
         stopPicking(clearHighlight: false)
         pump?.cancel()
         operations?.cancel()

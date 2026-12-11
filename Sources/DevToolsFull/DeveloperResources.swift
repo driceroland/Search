@@ -55,7 +55,8 @@ struct DeveloperResourceList: Equatable {
     mutating func begin(url: String, initiator: String, kind: DeveloperResourceRecord.Kind) -> Int {
         let id = nextID
         nextID += 1
-        let kept = url.count > DeveloperResourceRecord.urlLimit ? String(url.prefix(DeveloperResourceRecord.urlLimit)) : url
+        // A prefix, not a count of a data: URL's every character, on the main thread.
+        let kept = String(url.prefix(DeveloperResourceRecord.urlLimit))
         records.append(DeveloperResourceRecord(id: id, url: kept, initiator: initiator, kind: kind))
         if records.count > Self.limit { records.removeFirst(records.count - Self.limit) }
         return id
@@ -132,6 +133,13 @@ enum DeveloperResourceRequest {
     @MainActor
     static func data(for request: URLRequest, sameOriginRedirects: Bool = false) async throws -> (Data, URLResponse) {
         guard let session = DevHost.host?.ephemeralSession() else { throw URLError(.cancelled) }
+        return try await read(request, from: session, sameOriginRedirects: sameOriginRedirects)
+    }
+
+    /// Off the main actor, where reading each byte of a 15 MB map was a hop
+    /// to it and back: it hit the 60-second cutoff and never loaded.
+    static func read(_ request: URLRequest, from session: URLSession,
+                             sameOriginRedirects: Bool) async throws -> (Data, URLResponse) {
         var request = request
         request.httpShouldHandleCookies = false
         request.setValue(nil, forHTTPHeaderField: "Cookie")
