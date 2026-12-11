@@ -35,12 +35,14 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
-    func testLocalMarkdownIsFindableAndOptIn() {
+    func testMarkdownPreviewsDefaultOnAndRespectSavedChoices() {
         fresh {
             let prefs = Preferences()
-            XCTAssertFalse(prefs.localMarkdown)
+            XCTAssertTrue(prefs.localMarkdown)
             XCTAssertNil(Store.settings.object(forKey: "markdown.local"))
             XCTAssertTrue(SettingsIndex.find("markdown").contains { $0.id == "markdown.local" })
+            prefs.localMarkdown = false
+            XCTAssertFalse(Preferences().localMarkdown)
             prefs.localMarkdown = true
             XCTAssertTrue(Preferences().localMarkdown)
         }

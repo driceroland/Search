@@ -11617,7 +11617,16 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         decidePolicyFor response: WKNavigationResponse,
         decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
     ) {
-        if response.isForMainFrame { DevToolsPackages.heard(response.response, for: webView) }
+        if response.isForMainFrame {
+            DevToolsPackages.heard(response.response, for: webView)
+            if let tab = anyTab(for: webView) {
+                tab.remoteMarkdownResponse = nil
+                if prefs.localMarkdown, !tab.agent, let http = response.response as? HTTPURLResponse,
+                   RemoteMarkdown.accepts(http) {
+                    tab.remoteMarkdownResponse = http
+                }
+            }
+        }
         // An answer with nothing in it, no address and no type: WebKit hands
         // one over when a page that came past the site's service worker is
         // moved to a new process as it arrives. youtube.com does it on
@@ -12402,6 +12411,10 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         (webView as? PageView)?.showFirstFrame()
         SessionCookies.pageFinished(in: webView.configuration.websiteDataStore)
         guard let tab = anyTab(for: webView), let url = tab.address else { return }
+        if let response = tab.remoteMarkdownResponse {
+            tab.remoteMarkdownResponse = nil
+            Task { await RemoteMarkdown.display(in: webView, response: response) }
+        }
         tab.readPullRequestStatus(enabled: prefs.showsPullRequestStatus)
         if ownBoxWatch?.tab == tab.id { watchOwnBox(tab) }
         let typed = typedTo.removeValue(forKey: tab.id)
