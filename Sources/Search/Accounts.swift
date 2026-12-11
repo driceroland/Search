@@ -155,22 +155,22 @@ struct AccountList: View {
 
     /// Nothing but the offer: no footer under it, the row says it all.
     private var offerOnly: Bool {
-        asked.appleOffer != nil && asked.logins.isEmpty && asked.passkeys.isEmpty && asked.apple.isEmpty && asked.codes.isEmpty && !asked.appleConnect
-            && asked.contacts.isEmpty && asked.cards.isEmpty
+        asked.appleOffer != nil && asked.loginsShown.isEmpty && asked.passkeysShown.isEmpty && asked.appleShown.isEmpty && asked.codes.isEmpty
+            && !asked.appleConnect && asked.contacts.isEmpty && asked.cards.isEmpty
     }
 
     /// Nothing but your card's rows.
     private var contactsOnly: Bool {
-        !asked.contacts.isEmpty && asked.logins.isEmpty && asked.passkeys.isEmpty && asked.apple.isEmpty && asked.codes.isEmpty
+        !asked.contacts.isEmpty && asked.loginsShown.isEmpty && asked.passkeysShown.isEmpty && asked.appleShown.isEmpty && asked.codes.isEmpty
             && !asked.appleConnect
     }
 
     private var footer: String {
         if !asked.cards.isEmpty { return "Saved in Search · Touch ID to fill" }
         if contactsOnly { return asked.contacts.allSatisfy { $0.id.hasPrefix("saved-") } ? "Saved in Search" : "From your card in Contacts" }
-        if asked.logins.isEmpty && asked.apple.isEmpty && asked.codes.isEmpty && !asked.appleConnect { return "Passkeys on this Mac" }
-        if asked.logins.isEmpty { return "From Apple Passwords" }
-        return asked.apple.isEmpty ? "From your keychain" : "From your keychain and Apple Passwords"
+        if asked.loginsShown.isEmpty && asked.appleShown.isEmpty && asked.codes.isEmpty && !asked.appleConnect { return "Passkeys on this Mac" }
+        if asked.loginsShown.isEmpty { return "From Apple Passwords" }
+        return asked.appleShown.isEmpty ? "From your keychain" : "From your keychain and Apple Passwords"
     }
 
     private enum Mark { case letter(String), symbol(String) }
@@ -306,7 +306,7 @@ extension Browser.Suggesting {
 
     /// The rows top to bottom, as drawn and as ↓ walks them.
     var choices: [Choice] {
-        passkeys.map(Choice.passkey) + ownLogins.map(Choice.login) + ownApple.map(Choice.apple)
+        passkeysShown.map(Choice.passkey) + ownLogins.map(Choice.login) + ownApple.map(Choice.apple)
             + siteLogins.map(Choice.login) + siteApple.map(Choice.apple) + codes.map(Choice.code)
             + (appleConnect ? [.connect] : []) + (appleOffer != nil ? [.offer] : []) + contacts.map(Choice.contact)
             + cards.map(Choice.card)
@@ -316,13 +316,33 @@ extension Browser.Suggesting {
     /// site's accounts: only when this host has some of its own above them.
     var othersFrom: Int? {
         guard !(ownLogins.isEmpty && ownApple.isEmpty), !(siteLogins.isEmpty && siteApple.isEmpty) else { return nil }
-        return passkeys.count + ownLogins.count + ownApple.count
+        return passkeysShown.count + ownLogins.count + ownApple.count
     }
 
-    private var ownLogins: [Kept] { logins.filter { Vault.belongs($0.host, to: host, wide: false) } }
-    private var siteLogins: [Kept] { logins.filter { !Vault.belongs($0.host, to: host, wide: false) } }
-    private var ownApple: [AppleLogin] { apple.filter { owns($0) } }
-    private var siteApple: [AppleLogin] { apple.filter { !owns($0) } }
+    /// The accounts like what is typed in the box (`narrowed`).
+    var passkeysShown: [Passkeys.Offered] { Self.narrowed(passkeys, to: typed) { $0.name } }
+    var loginsShown: [Kept] { Self.narrowed(logins, to: typed) { $0.user } }
+    var appleShown: [AppleLogin] { Self.narrowed(apple, to: typed) { $0.user } }
+
+    /// Those whose name has what is typed in it, in any case, the ones
+    /// starting with it first, as Safari narrows its list as you type.
+    /// Nothing typed: every one.
+    static func narrowed<Row>(_ rows: [Row], to typed: String, name: (Row) -> String) -> [Row] {
+        let typed = typed.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty else { return rows }
+        let fold: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        let like = rows.compactMap { row -> (row: Row, starts: Bool)? in
+            let name = name(row)
+            guard name.range(of: typed, options: fold) != nil else { return nil }
+            return (row, name.range(of: typed, options: fold.union(.anchored)) != nil)
+        }
+        return like.filter(\.starts).map(\.row) + like.filter { !$0.starts }.map(\.row)
+    }
+
+    private var ownLogins: [Kept] { loginsShown.filter { Vault.belongs($0.host, to: host, wide: false) } }
+    private var siteLogins: [Kept] { loginsShown.filter { !Vault.belongs($0.host, to: host, wide: false) } }
+    private var ownApple: [AppleLogin] { appleShown.filter { owns($0) } }
+    private var siteApple: [AppleLogin] { appleShown.filter { !owns($0) } }
 
     private func owns(_ login: AppleLogin) -> Bool {
         appleHost.map { ApplePasswords.belongs(login.sites, to: $0, wide: false) } ?? false

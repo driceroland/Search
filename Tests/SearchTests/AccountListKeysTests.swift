@@ -55,6 +55,57 @@ final class AccountListKeysTests: XCTestCase {
         XCTAssertEqual(list.othersFrom, 2, "the rest of the site's under a line")
     }
 
+    func testTheRowsNarrowToWhatIsTyped() {
+        // Google's sign-in with part of an address typed in its box: the list
+        // went on offering every account kept for the site.
+        var list = Browser.Suggesting(
+            tab: UUID(), spot: CGRect(x: 40, y: 120, width: 280, height: 30),
+            logins: [Kept(host: "accounts.google.com", user: "anamaria@example.com"),
+                     Kept(host: "accounts.google.com", user: "Mariana.k@example.com")],
+            passkeys: [Passkeys.Offered(id: Data([1]), name: "pixel.box@example.com", provider: "Apple Passwords"),
+                       Passkeys.Offered(id: Data([2]), name: "venus.w@example.com", provider: "Apple Passwords")],
+            host: "accounts.google.com", clear: false)
+        list.apple = [AppleLogin(user: "dora.k@example.com", sites: ["accounts.google.com"])]
+        list.appleHost = "accounts.google.com"
+        let every = list.choices
+        XCTAssertEqual(every.count, 5)
+
+        list.typed = "dora"
+        XCTAssertEqual(list.choices, [.apple(AppleLogin(user: "dora.k@example.com", sites: ["accounts.google.com"]))])
+        list.typed = "MARI"
+        XCTAssertEqual(list.choices, [.login(Kept(host: "accounts.google.com", user: "Mariana.k@example.com")),
+                                      .login(Kept(host: "accounts.google.com", user: "anamaria@example.com"))],
+                       "any case, anywhere in the name; those starting with it first")
+        list.typed = "venus"
+        XCTAssertEqual(list.choices, [.passkey(Passkeys.Offered(id: Data([2]), name: "venus.w@example.com",
+                                                                provider: "Apple Passwords"))])
+        list.typed = "nobody@"
+        XCTAssertEqual(list.choices, [], "nothing like it: no rows")
+        list.typed = ""
+        XCTAssertEqual(list.choices, every, "the box emptied: every account again")
+    }
+
+    func testNothingLikeWhatIsTypedTakesTheListDown() throws {
+        let browser = browser()
+        defer { browser.closeAll() }
+        let tab = UUID()
+        browser.activeID = tab
+        var up = list(on: tab)
+        up.typed = "b"
+        browser.testSuggest(up)
+        XCTAssertTrue(browser.moveChoice(by: 1))
+        XCTAssertEqual(browser.listUp?.choices, [.login(Kept(host: "example.com", user: "bob"))])
+        var wider = try XCTUnwrap(browser.suggesting)
+        wider.typed = ""
+        browser.testSuggest(wider)
+        XCTAssertEqual(browser.suggesting?.lit, 1, "the box emptied: the light stays on bob, now second")
+        up.typed = "zed"
+        browser.testSuggest(up)
+        XCTAssertNil(browser.listUp, "nothing like it: no list drawn")
+        XCTAssertFalse(browser.moveChoice(by: 1), "↓ is the page's again")
+        XCTAssertFalse(browser.takeLitChoice(), "Return is the page's again")
+    }
+
     func testArrowsMoveTheLight() {
         let browser = browser()
         defer { browser.closeAll() }

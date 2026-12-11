@@ -87,6 +87,9 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                     break
                 }
                 tab?.fieldFrame = card != nil ? message.frameInfo : nil
+                // What is typed in a box for the account's name: the list
+                // under it narrows to it.
+                tab?.fieldTyped = body["typed"] as? String ?? ""
                 if let rect = body["rect"] as? [String: Double],
                    let x = rect["x"], let y = rect["y"], let w = rect["w"], let h = rect["h"] {
                     // `wide`: a box that is clearly a sign-in's, offered the
@@ -1366,7 +1369,17 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       }
       // What the box the caret is in was judged to be: judged again when the
       // caret moves, not on every frame of a scroll, which only moves it.
-      var judged = { el: null, verdict: null, code: false, sure: false, contact: null, card: null };
+      var judged = { el: null, verdict: null, code: false, sure: false, contact: null, card: null, name: false };
+      // A box that may hold a password whatever its type says: dots drawn
+      // over it, or its words saying so ("show password" pressed before the
+      // caret ever came to it). What is typed there is never sent.
+      function secretish(el) {
+        try {
+          var s = getComputedStyle(el);
+          if ((s.webkitTextSecurity || s.getPropertyValue('-webkit-text-security') || 'none') !== 'none') return true;
+        } catch (e) { return true; }
+        return /pass|pwd|kennwort|mot de passe|contrase|senha|parol|\\u043f\\u0430\\u0440\\u043e\\u043b\\u044c/.test(words(el));
+      }
       // Where a frame's boxes are on the page: its frames' places added up.
       function offset() {
         var x = 0, y = 0;
@@ -1395,7 +1408,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           var c = !seen && !coded ? cardsOn() : null;
           var card = c ? c.verdict(el) : null;
           judged = { el: el, verdict: seen, code: coded, sure: coded && sureCode(el), card: card,
-                     contact: !seen && !coded && !card && window.__officeContacts === true ? contactBox(el) : null };
+                     contact: !seen && !coded && !card && window.__officeContacts === true ? contactBox(el) : null,
+                     name: !!(seen || forPasskeys(el)) && !passwordBox(el) && !maskedBox(el) && !secretish(el) };
           if (coded) codeAt = el;
         }
         var verdict = judged.verdict;
@@ -1416,10 +1430,13 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           if (at && r.width > 0 && r.height > 0) rect = { x: r.left + at.x, y: r.top + at.y, w: r.width, h: r.height };
         }
         var typing = editable(el);
+        // What is typed in a box for the account's name, which the list
+        // narrows to. Never a password's, nor a box that once held one.
+        var typed = rect && judged.name && !secrets.has(el) && !passwordBox(el) ? String(el.value || '').slice(0, 256) : '';
         // A frame the caret has left says nothing: where it went speaks,
         // and would be talked over.
         if (framed && !rect && !document.hasFocus()) return;
-        var now = typing + (rect ? ' ' + passwords + ' ' + name + ' ' + wide + ' ' + code + ' ' + contact + ' ' + card + ' ' + rect.x + ' ' + rect.y + ' ' + rect.w + ' ' + rect.h : '');
+        var now = typing + (rect ? ' ' + passwords + ' ' + name + ' ' + wide + ' ' + code + ' ' + contact + ' ' + card + ' ' + rect.x + ' ' + rect.y + ' ' + rect.w + ' ' + rect.h + ' ' + typed : '');
         if (scrolled === true && now === said) return;
         said = now;
         if (rect && hungFrom && hungFrom !== el && contactScope(hungFrom) !== contactScope(el)) {
@@ -1436,7 +1453,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           code: code,
           contact: contact,
           card: card,
-          box: card ? cards.idOf(el) : contact ? boxId(el) : null
+          box: card ? cards.idOf(el) : contact ? boxId(el) : null,
+          typed: typed
         });
       }
 
@@ -1452,6 +1470,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       }
       window.addEventListener('scroll', moved, true);
       window.addEventListener('resize', moved);
+      // Typing in a box for the account's name: the list narrows as it goes.
+      document.addEventListener('input', function () { if (judged.name) caret(true); }, true);
 
       // A page's full screen, in and out. WebKit's own state says it first
       // (Tab.immersed follows web.fullscreenState): in once WebKit has the

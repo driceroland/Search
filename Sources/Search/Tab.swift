@@ -2074,6 +2074,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// (ApplePasswordsOffer). Set before `fieldFocused` by FormRelay.
     var fieldFrameHost: String?
 
+    /// What is typed in the box for an account's name with the caret, which
+    /// the list under it narrows to; never a password's. Set before
+    /// `fieldFocused` by FormRelay.
+    var fieldTyped = ""
+
     // MARK: cards (Cards.swift)
 
     /// The frame the card box with the caret is in: the page's own (nil

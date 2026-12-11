@@ -1456,7 +1456,7 @@ struct CardsOverPage: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if let asked = browser.suggesting, asked.tab == tab {
+            if let asked = browser.listUp, asked.tab == tab {
                 AccountsOver(browser: browser, asked: asked)
             }
             if let pairing = browser.applePairing, pairing.tab == tab {
