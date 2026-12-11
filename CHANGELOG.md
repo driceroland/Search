@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- **Manage Profiles…** in the profile badge's menu, Switch to Profile and File › Profile opens Settings › Spaces & Pins at the profiles list, `search://settings/profiles` goes there too, and Find a setting matches delete, remove, rename or manage for Profiles and shows the profiles list with Rename… and Delete… right in the results. `swift test --filter 'ProfilesTests|SettingsIndexTests'` ([#2403](https://github.com/driceroland/Search/issues/2403))
+
 ### Fixed
 
 - Printing on macOS 27 no longer cuts off the left side of the page: Print… (⌘P, or a page's own Print button) hands the page to WebKit with your print settings as they are, as Safari does, rather than forcing the page's width to fit the paper, the pages to the left and the printing view to the window's size, and no longer changes the app's saved print settings each time. `swift test --filter PrintJobTests` (idea 1670, reported by email)

@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import Search
 
@@ -187,5 +188,30 @@ final class ProfilesTests: XCTestCase {
         XCTAssertTrue(Spaces.read(profile: made.id).isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: Store.file("history-\(made.id.uuidString).json").path))
         XCTAssertFalse(Profiles.history(made.id).everything().contains { $0.url == url }, "a deleted profile's history is not read back")
+    }
+
+    func testManageProfilesMenuOpensSpacesSettings() throws {
+        let savedPage = Store.settings.object(forKey: "settings.page")
+        defer { Store.settings.set(savedPage, forKey: "settings.page") }
+        let made = Profiles.shared.add(named: "Work")
+        defer { Profiles.shared.delete(made.id) }
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+
+        let settingsTab = browser.show(InternalPage(.settings, SettingsPanel.Page.general.rawValue))
+        browser.settingsQueries[settingsTab.id] = "dark"
+
+        let menu = NSMenu()
+        for entry in ProfileMenu.items(for: browser) { menu.addItem(entry) }
+        let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
+        XCTAssertEqual(Array(titles.suffix(2)), ["New Profile…", "Manage Profiles…"])
+
+        let item = try XCTUnwrap(menu.items.first { $0.title == "Manage Profiles…" })
+        _ = (item.target as? NSObject)?.perform(item.action)
+
+        XCTAssertTrue(browser.tuning)
+        XCTAssertEqual(browser.settingsPage, .spaces)
+        XCTAssertEqual(browser.active?.page, InternalPage(.settings, SettingsPanel.Page.spaces.rawValue))
+        XCTAssertNil(browser.settingsQueries[settingsTab.id])
     }
 }
