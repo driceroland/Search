@@ -27,6 +27,24 @@ final class MarkdownRoutingTests: XCTestCase {
         XCTAssertFalse(tab.loading)
     }
 
+    func testRemotePreviewRequiresASuccessfulMarkdownResponse() throws {
+        func accepts(_ address: String, type: String, status: Int = 200, bytes: Int = 512) throws -> Bool {
+            let response = try XCTUnwrap(HTTPURLResponse(url: XCTUnwrap(URL(string: address)), statusCode: status,
+                httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type, "Content-Length": String(bytes)]))
+            return RemoteMarkdown.accepts(response)
+        }
+        let note = "https://example.org/note.markdown?rev=2"
+        XCTAssertTrue(try accepts(note, type: "text/plain; charset=utf-8", bytes: LocalText.largest))
+        XCTAssertTrue(try accepts("https://example.org/export", type: "text/x-markdown"))
+        XCTAssertFalse(try accepts(note, type: "application/octet-stream"))
+        XCTAssertFalse(try accepts(note, type: "text/html"))
+        XCTAssertFalse(try accepts(note, type: "text/markdown", status: 403))
+        XCTAssertFalse(try accepts(note, type: "text/markdown", status: 404))
+        XCTAssertFalse(try accepts(note, type: "text/markdown", bytes: LocalText.largest + 1))
+        XCTAssertFalse(try accepts("https://example.org/export?name=a.md", type: "text/plain"))
+        XCTAssertFalse(try accepts("file:///tmp/note.md", type: "text/markdown"))
+    }
+
     func testRemoteMarkdownUsesLoadedResponseAndNeverOpensEditor() async throws {
         let path = "/api/sessions/sample/outputs/warehouse-access.MD"
         let server = try LocalPageServer([
