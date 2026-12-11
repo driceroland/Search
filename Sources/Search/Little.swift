@@ -704,7 +704,12 @@ struct LittleView: View {
                 Swiping(pulling: tab.pulling)
             }
             .animation(Motion.quick, value: tab.failure)
-            .background(Palette.ground)
+            // WebKit leaves the strip it holds the page out of clear, so the
+            // band would blur the window's ground there until the page is
+            // scrolled: the page's own colour instead, as Safari stretches
+            // a page's top up under its toolbar (underPageBackgroundColor
+            // paints only an overscroll, tried 11 Dec 2026).
+            .background(underLine ? tab.pageColor.map(Color.init(nsColor:)) ?? Palette.ground : Palette.ground)
             .padding(.top, underLine ? 0 : 34)
             HStack(spacing: 0) {
                 HStack(spacing: 10) {
