@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 import XCTest
 @testable import Search
 
@@ -24,6 +25,55 @@ final class MarkdownRoutingTests: XCTestCase {
         let deadline = Date().addingTimeInterval(5)
         while tab.loading && Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(tab.loading)
+    }
+
+    func testRemoteMarkdownUsesLoadedResponseAndNeverOpensEditor() async throws {
+        let path = "/api/sessions/sample/outputs/warehouse-access.MD"
+        let server = try LocalPageServer([
+            path: .init(type: "text/plain; charset=utf-8", body: "# Café\n\n[Details](details)\n\n<script>bad()</script>"),
+            "/notes": .init(type: "text/markdown; charset=utf-8", body: "# Notes"),
+            "/login.md": .init(type: "text/html", body: "<title>Sign in</title><pre># Sign in</pre>"),
+        ])
+        defer { server.stop() }
+        let browser = Browser(record: WindowRecord())
+        let original = browser.prefs.localMarkdown
+        browser.prefs.localMarkdown = true
+        defer { browser.prefs.localMarkdown = original; browser.closeAll() }
+        let tab = browser.open(server.url(path + "?revision=2#café"), foreground: true)
+
+        func waitForTitle(_ title: String) async throws {
+            let deadline = Date().addingTimeInterval(5)
+            while tab.built?.title != title && Date() < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertEqual(tab.built?.title, title)
+        }
+        try await waitForTitle("Café")
+        let web = try XCTUnwrap(tab.built)
+        let link = try await web.evaluateJavaScript("document.querySelector('main a')?.href ?? ''")
+        XCTAssertEqual(link as? String, server.url("/api/sessions/sample/outputs/details").absoluteString)
+        let literal = try await web.evaluateJavaScript("document.body.textContent.includes('<script>bad()</script>')")
+        XCTAssertEqual(literal as? Bool, true)
+        XCTAssertEqual(server.requests.filter { $0 == path }.count, 1)
+        XCTAssertNil(tab.markdown)
+        XCTAssertFalse(tab.saveMarkdown())
+
+        tab.go(to: server.url("/notes"))
+        try await waitForTitle("Notes")
+        tab.go(to: server.url("/login.md"))
+        try await waitForTitle("Sign in")
+        let raw = try await web.evaluateJavaScript("document.querySelector('pre')?.textContent")
+        XCTAssertEqual(raw as? String, "# Sign in")
+
+        browser.prefs.localMarkdown = false
+        let generation = tab.documentGeneration
+        tab.go(to: server.url("/notes"))
+        let deadline = Date().addingTimeInterval(5)
+        while (tab.documentGeneration == generation || tab.loading) && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let unformatted = try await web.evaluateJavaScript("document.querySelector('pre')?.textContent")
+        XCTAssertEqual(unformatted as? String, "# Notes")
     }
 
     func testHistoryAcrossLocalMarkdownLink() async throws {
