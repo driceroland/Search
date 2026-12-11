@@ -112,6 +112,7 @@ struct SettingsPanel: View {
         static func named(_ name: String) -> Page? {
             switch name.lowercased() {
             case "downloads": return .general
+            case "profiles": return .spaces
             case "shortcuts", "mouse": return .keyboard
             case "whatsnew", "new": return .whatsNew
             default: return Page(rawValue: name.lowercased())
@@ -140,7 +141,10 @@ struct SettingsPanel: View {
         Group {
             if asTab { tabbed } else { card }
         }
-        .onChange(of: browser.settingsFind) { _, _ in finding = true }
+        .onChange(of: browser.settingsFind) { _, _ in
+            if let tabID, browser.settingsQueries[tabID] == nil, found == nil { query = "" }
+            finding = true
+        }
         // Find a setting takes the keys as Settings opens, as System
         // Settings' search does: type a setting's name at once (#1611).
         // A turn later, once the tab has taken the window's keys.
@@ -203,6 +207,7 @@ struct SettingsPanel: View {
 
     private func follow(_ asked: String?) {
         guard let asked, let wanted = Page.named(asked), wanted != .ai || AI.shipped, wanted != page else { return }
+        if found == nil { query = "" }
         page = wanted
     }
 
@@ -1472,7 +1477,7 @@ struct SettingsPanel: View {
         case "downloads.folder":
             ProfileDownloads(prefs: prefs).under()
         case "profiles":
-            if !searched {
+            if !searched || searching {
                 ProfileList(browser: browser)
                     .under()
             }

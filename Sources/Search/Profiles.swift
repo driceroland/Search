@@ -323,7 +323,8 @@ struct ProfileBadge: View {
     }
 }
 
-/// The badge's menu: every profile, this window's checked, then New Profile….
+/// The badge's menu: every profile, this window's checked, then New Profile…
+/// and Manage Profiles….
 @MainActor
 enum ProfileMenu {
     private final class Action: NSObject {
@@ -345,13 +346,17 @@ enum ProfileMenu {
     /// Its items, for the badge's menu and the dot's.
     static func items(for browser: Browser) -> [NSMenuItem] {
         var items: [NSMenuItem] = []
+        let current = browser.profileID
         for profile in Profiles.shared.list {
-            items.append(item(profile.name, checked: profile.id == browser.profileID) {
-                if profile.id != browser.profileID { Browsers.open(profile: profile.id) }
+            items.append(item(profile.name, checked: profile.id == current) {
+                if profile.id != current { Browsers.open(profile: profile.id) }
             })
         }
         items.append(.separator())
         items.append(item("New Profile…") { askNew() })
+        items.append(item("Manage Profiles…") { [weak browser] in
+            if let browser { manage(in: browser) }
+        })
         return items
     }
 
@@ -360,6 +365,13 @@ enum ProfileMenu {
         let menu = NSMenu()
         for entry in items(for: browser) { menu.addItem(entry) }
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    /// Settings › Spaces & Pins, where profiles are ordered, renamed and deleted.
+    static func manage(in browser: Browser) {
+        if let open = browser.pageTab(.settings) { browser.settingsQueries.removeValue(forKey: open.id) }
+        browser.settingsPage = .spaces
+        browser.tuning = true
     }
 
     /// Its name, then a window of its own.
