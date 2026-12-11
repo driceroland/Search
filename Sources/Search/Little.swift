@@ -266,11 +266,6 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         super.init()
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        // Clear, for the desktop to show through the line (LittleGlass).
-        if LittleGlass.on {
-            window.isOpaque = false
-            window.backgroundColor = .clear
-        }
         window.isReleasedWhenClosed = false
         window.minSize = Self.smallest
         window.collectionBehavior = Self.behavior
@@ -690,8 +685,27 @@ struct LittleView: View {
     /// a window that has no such list.
     var cards: Browser? = nil
 
+    /// The line lies over the page, which runs up under it (LittleGlass),
+    /// rather than above it; an extension's popup window (no `keep`) is
+    /// the browser's and keeps the line on its ground, above the page.
+    private var underLine: Bool { keep != nil && LittleGlass.on }
+
     var body: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .top) {
+            ZStack {
+                // Out from under the line until the page is scrolled.
+                WebStage(page: tab.built ?? tab.web, top: underLine ? 34 : 0)
+                if let cards { CardsOverPage(browser: cards, tab: tab.id) }
+                // A page that never came says so, with Try again, as in a tab.
+                if let failure = tab.failure {
+                    Trouble(message: failure) { tab.reload() }
+                        .transition(.opacity)
+                }
+                Swiping(pulling: tab.pulling)
+            }
+            .animation(Motion.quick, value: tab.failure)
+            .background(Palette.ground)
+            .padding(.top, underLine ? 0 : 34)
             HStack(spacing: 0) {
                 HStack(spacing: 10) {
                     // Room for the window's own buttons, which sit on this line.
@@ -728,26 +742,7 @@ struct LittleView: View {
                 .padding(.trailing, 10)
             }
             .frame(height: 34)
-            // On macOS 26 and later, the small window's line has no ground
-            // of its own: the desktop shows through it, and only Open in is
-            // drawn, in Liquid Glass. A blurred material read as solid grey
-            // (underWindowBackground, 10 Dec 2026). 1% rather than nothing:
-            // the window server sends a click on a wholly clear pixel to the
-            // window behind, and the line is the title bar. An extension's
-            // popup window (no `keep`) is the browser's and keeps its ground.
-            .background(keep != nil && LittleGlass.on ? Color.black.opacity(0.01) : Palette.ground)
-            ZStack {
-                WebStage(page: tab.built ?? tab.web)
-                if let cards { CardsOverPage(browser: cards, tab: tab.id) }
-                // A page that never came says so, with Try again, as in a tab.
-                if let failure = tab.failure {
-                    Trouble(message: failure) { tab.reload() }
-                        .transition(.opacity)
-                }
-                Swiping(pulling: tab.pulling)
-            }
-            .animation(Motion.quick, value: tab.failure)
-            .background(Palette.ground)
+            .background(underLine ? Color.clear : Palette.ground)
         }
         .overlay(alignment: .bottom) { if let note { LittleToast(note: note) } }
         .overlay { if let spaces, let keepIn { LittleSpacesMenu(spaces: spaces, home: home(), pick: keepIn) } }
@@ -800,7 +795,7 @@ private struct LittleTitleStrip: View {
 }
 
 /// The small window's line as Maps has its toolbar on macOS 26 and later:
-/// no band across the top, the desktop blurred behind it, and the one
+/// no band across the top, the page running up under it, and the one
 /// control on it in a capsule of Liquid Glass. Before 26, the line and
 /// Open in keep the window's ground, as they were.
 enum LittleGlass {
