@@ -685,8 +685,32 @@ struct LittleView: View {
     /// a window that has no such list.
     var cards: Browser? = nil
 
+    /// The line lies over the page, which runs up under it (LittleGlass),
+    /// rather than above it; an extension's popup window (no `keep`) is
+    /// the browser's and keeps the line on its ground, above the page.
+    private var underLine: Bool { keep != nil && LittleGlass.on }
+
     var body: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .top) {
+            ZStack {
+                // Out from under the line until the page is scrolled.
+                WebStage(page: tab.built ?? tab.web, top: underLine ? 34 : 0)
+                if let cards { CardsOverPage(browser: cards, tab: tab.id) }
+                // A page that never came says so, with Try again, as in a tab.
+                if let failure = tab.failure {
+                    Trouble(message: failure) { tab.reload() }
+                        .transition(.opacity)
+                }
+                Swiping(pulling: tab.pulling)
+            }
+            .animation(Motion.quick, value: tab.failure)
+            // WebKit leaves the strip it holds the page out of clear, so the
+            // band would blur the window's ground there until the page is
+            // scrolled: the page's own colour instead, as Safari stretches
+            // a page's top up under its toolbar (underPageBackgroundColor
+            // paints only an overscroll, tried 11 Dec 2026).
+            .background(underLine ? tab.pageColor.map(Color.init(nsColor:)) ?? Palette.ground : Palette.ground)
+            .padding(.top, underLine ? 0 : 34)
             HStack(spacing: 0) {
                 HStack(spacing: 10) {
                     // Room for the window's own buttons, which sit on this line.
@@ -714,7 +738,7 @@ struct LittleView: View {
                     if let keep, let spaces, keepIn != nil {
                         OpenInPill(keep: keep, home: home(), spaces: spaces)
                     } else if let keep {
-                        Pill("Open in Search", action: keep)
+                        Pill("Open in Search", glass: LittleGlass.on, action: keep)
                             .help("Open in Search   ⌘O")
                     } else {
                         Spacer().frame(width: 64)
@@ -723,19 +747,8 @@ struct LittleView: View {
                 .padding(.trailing, 10)
             }
             .frame(height: 34)
-            ZStack {
-                WebStage(page: tab.built ?? tab.web)
-                if let cards { CardsOverPage(browser: cards, tab: tab.id) }
-                // A page that never came says so, with Try again, as in a tab.
-                if let failure = tab.failure {
-                    Trouble(message: failure) { tab.reload() }
-                        .transition(.opacity)
-                }
-                Swiping(pulling: tab.pulling)
-            }
-            .animation(Motion.quick, value: tab.failure)
+            .modifier(LittleGlass.Band(on: underLine))
         }
-        .background(Palette.ground)
         .overlay(alignment: .bottom) { if let note { LittleToast(note: note) } }
         .overlay { if let spaces, let keepIn { LittleSpacesMenu(spaces: spaces, home: home(), pick: keepIn) } }
         .ignoresSafeArea()
@@ -782,6 +795,80 @@ private struct LittleTitleStrip: View {
 
         var body: some View {
             if !spaces.open { DragStrip() }
+        }
+    }
+}
+
+/// The small window's line as Maps has its toolbar on macOS 26 and later:
+/// a blurred band across the top, the page running up under it, and
+/// the one control on it in a capsule of Liquid Glass. Before 26, the line and
+/// Open in keep the window's ground, as they were.
+enum LittleGlass {
+    static var on: Bool {
+        if #available(macOS 26, *) { return true }
+        return false
+    }
+
+    /// The line's band, copied from Maps' toolbar on macOS 27: the page
+    /// under the line blurred and its colors lifted, cut off on a hard
+    /// edge with a light hairline. AppKit draws that edge only over an
+    /// NSScrollView, never a WKWebView (tried 11 Dec 2026), so the band is
+    /// Core Image filters on what lies behind it. Tuned against Maps on a
+    /// dark map: Maps' band 58.4 luminance, sd 6.5; this one 55.8, sd 9.
+    /// The ground itself when off.
+    struct Band: ViewModifier {
+        let on: Bool
+        func body(content: Content) -> some View {
+            if on {
+                content
+                    .background(Blur())
+                    .overlay(alignment: .bottom) {
+                        Color.white.opacity(0.12).frame(height: 0.5).allowsHitTesting(false)
+                    }
+            } else {
+                content.background(Palette.ground)
+            }
+        }
+
+        private struct Blur: NSViewRepresentable {
+            func makeNSView(context: Context) -> Backdrop { Backdrop() }
+            func updateNSView(_ view: Backdrop, context: Context) {}
+        }
+
+        final class Backdrop: NSView {
+            init() {
+                super.init(frame: .zero)
+                wantsLayer = true
+                layerUsesCoreImageFilters = true
+                layer?.masksToBounds = true
+                // A layer with nothing in it gets no backdrop to filter.
+                layer?.backgroundColor = NSColor.white.withAlphaComponent(0.001).cgColor
+                let blur = CIFilter(name: "CIGaussianBlur")
+                blur?.setValue(28, forKey: kCIInputRadiusKey)
+                let color = CIFilter(name: "CIColorControls")
+                color?.setValue(2.0, forKey: kCIInputSaturationKey)
+                color?.setValue(0.002, forKey: kCIInputBrightnessKey)
+                backgroundFilters = [blur, color].compactMap { $0 }
+            }
+
+            required init?(coder: NSCoder) { nil }
+
+            // The line's strip under it takes the presses.
+            override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        }
+    }
+
+    /// The pill's capsule: Liquid Glass from 26, the ground and its hairline before.
+    struct Capsuled: ViewModifier {
+        func body(content: Content) -> some View {
+            if #available(macOS 26, *) {
+                content.clipShape(Capsule()).glassEffect(.regular, in: Capsule())
+            } else {
+                content
+                    .background(Palette.ground)
+                    .clipShape(Capsule())
+                    .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+            }
         }
     }
 }
@@ -854,13 +941,11 @@ struct OpenInPill: View {
                 .help("Open in Another Space")
             }
             .fixedSize()
-            .background(Palette.ground)
-            .clipShape(Capsule())
-            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+            .modifier(LittleGlass.Capsuled())
             .animation(Motion.quick, value: hovering)
             .animation(Motion.quick, value: spaces.open)
         } else {
-            Pill("Open in Search", action: keep)
+            Pill("Open in Search", glass: LittleGlass.on, action: keep)
                 .help("Open in Search   ⌘O")
         }
     }

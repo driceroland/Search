@@ -2282,31 +2282,44 @@ struct Pill: View {
     let title: String
     var filled = false
     var tint: Color = Palette.ink
+    /// In Liquid Glass, for a line with no ground of its own (LittleGlass).
+    var glass = false
     let action: () -> Void
 
     @State private var hovering = false
 
-    init(_ title: String, filled: Bool = false, tint: Color = Palette.ink, action: @escaping () -> Void) {
+    init(_ title: String, filled: Bool = false, tint: Color = Palette.ink, glass: Bool = false, action: @escaping () -> Void) {
         self.title = title
         self.filled = filled
         self.tint = tint
+        self.glass = glass
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(.system(size: 11.5))
-                .foregroundStyle(filled ? Palette.ground : tint)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(filled ? Palette.ink : (hovering ? Palette.hover : Palette.ground), in: Capsule())
-                .overlay(Capsule().strokeBorder(filled ? .clear : Palette.hairline, lineWidth: 1))
-                .contentShape(Capsule())
+            if glass {
+                label
+                    .background(hovering ? Palette.hover : .clear, in: Capsule())
+                    .modifier(LittleGlass.Capsuled())
+            } else {
+                label
+                    .background(filled ? Palette.ink : (hovering ? Palette.hover : Palette.ground), in: Capsule())
+                    .overlay(Capsule().strokeBorder(filled ? .clear : Palette.hairline, lineWidth: 1))
+            }
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(Motion.quick, value: hovering)
+    }
+
+    private var label: some View {
+        Text(title)
+            .font(.system(size: 11.5))
+            .foregroundStyle(filled ? Palette.ground : tint)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .contentShape(Capsule())
     }
 }
 
