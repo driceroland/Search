@@ -253,12 +253,19 @@ final class PinDragTests: XCTestCase {
             // The folder, its pin, then the two rows at the top: the second
             // carried onto the last, `over` from its middle.
             let from = try XCTUnwrap(SideBar.drawnPinFrames[t[1].id])
+            let start = point(x: 70, y: Metrics.strip + from.midY, in: window)
+            _ = try await carry(from: start, through: [NSPoint(x: start.x, y: start.y - 8)], in: window)
+            try await settle()
+            // Aim at the row as drawn after lift, once the gaps have opened.
             let onto = try XCTUnwrap(SideBar.drawnPinFrames[t[2].id])
             let end = onto.midY + over
-            var through: [NSPoint] = []
-            var y = from.midY
-            while y < end { y = min(end, y + 6); through.append(point(x: 70, y: Metrics.strip + y, in: window)) }
-            try await drag(from: point(x: 70, y: Metrics.strip + from.midY, in: window), through: through, in: window)
+            var y = from.midY + 8
+            while y < end {
+                y = min(end, y + 6)
+                try await send(.leftMouseDragged, at: point(x: 70, y: Metrics.strip + y, in: window), in: window)
+            }
+            try await send(.leftMouseUp, at: point(x: 70, y: Metrics.strip + end, in: window), in: window)
+            try await settle()
             let order = browser.listedPins.map { pin in t.firstIndex { $0 === pin } ?? -1 }
             XCTAssertEqual(order, expected, "let go \(over) from the last row's middle")
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
@@ -380,6 +387,9 @@ final class PinDragTests: XCTestCase {
                  prefs.usesSpaces, prefs.sharesPins) = previous
             }
         }
+        // These coordinates describe exactly the rows made below, not a
+        // session that an earlier hosted window left in the test world.
+        Session.write(now: true, space: Space.firstID, Session.Shape(tabs: [], active: 0))
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.sidebar = true

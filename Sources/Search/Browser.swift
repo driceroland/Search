@@ -7965,23 +7965,24 @@ final class Browser: NSObject, ObservableObject {
     /// goes too, as into a group: the tabs picked with it, a pair whole. A
     /// group left empty goes, as with Remove from Group.
     func move(_ tab: Tab, outOfGroupBefore loose: Tab.ID?) {
-        undoableMove { carry(tab, outOfGroupBefore: loose) }
+        guard prefs.usesTabGroups, carried(with: tab).contains(where: { group(of: $0) != nil }) else { return }
+        undoableMove { carry(tab, beforeLoose: loose) }
     }
 
-    private func carry(_ tab: Tab, outOfGroupBefore loose: Tab.ID?) {
-        guard prefs.usesTabGroups, tabs.contains(where: { $0 === tab }) else { return }
+    private func carry(_ tab: Tab, beforeLoose loose: Tab.ID?) {
+        guard tabs.contains(where: { $0 === tab }) else { return }
         let moving = carried(with: tab)
-        guard moving.allSatisfy({ $0.pin == nil && !$0.shy && !$0.bench }),
-              moving.contains(where: { group(of: $0) != nil }) else { return }
+        guard moving.allSatisfy({ $0.pin == nil && !$0.bench }) else { return }
         let ids = Set(moving.map(\.id))
         var row = tabs.filter { !ids.contains($0.id) }
-        let insertion = loose.flatMap { id in row.firstIndex { $0.id == id && $0.pin == nil && group(of: $0) == nil } }
-            ?? row.count
+        let insertion = loose.flatMap { id in row.firstIndex { $0.id == id && $0.pin == nil &&
+            (!prefs.usesTabGroups || group(of: $0) == nil) } }
+        guard loose == nil || insertion != nil else { return }
         let previous = Set(moving.compactMap(\.groupID))
-        for member in moving { member.groupID = nil }
-        row.insert(contentsOf: moving, at: insertion)
+        if prefs.usesTabGroups { for member in moving { member.groupID = nil } }
+        row.insert(contentsOf: moving, at: insertion ?? row.count)
         tabs = row
-        for id in previous { removeEmptyGroup(id) }
+        if prefs.usesTabGroups { for id in previous { removeEmptyGroup(id) } }
         writeSession(now: true)
     }
 
@@ -8001,6 +8002,91 @@ final class Browser: NSObject, ObservableObject {
         tabGroups.move(fromOffsets: IndexSet(integer: from), toOffset: index > from ? index + 1 : index)
         arrangeGroupedTabs()
         writeSession(now: true)
+    }
+
+    func placeGroup(_ id: UUID, before anchor: UUID?, copying: Bool) {
+        guard prefs.usesTabGroups, let from = tabGroups.firstIndex(where: { $0.id == id }) else { return }
+        let at = anchor.flatMap { next in tabGroups.firstIndex { $0.id == next } } ?? tabGroups.count
+        guard anchor == nil || at < tabGroups.count else { return }
+        if copying {
+            let originals = tabs(in: id)
+            var copy = tabGroups[from]
+            copy.id = UUID()
+            tabGroups.insert(copy, at: at)
+            insertCopies(of: originals, group: copy.id, at: tabs.count)
+        } else {
+            moveTabGroup(id, to: at > from ? at - 1 : at)
+        }
+    }
+
+    func placeTab(_ tab: Tab, at destination: RowPlacement.Destination, copying: Bool) {
+        guard tabs.contains(where: { $0 === tab }), tab.pin == nil || copying, !tab.bench else { return }
+        let group: UUID?
+        let before: UUID?
+        switch destination {
+        case .group: return
+        case .pinFolder(let place):
+            let moving = carried(with: tab)
+            guard copying, showsPinFolderRows, moving.allSatisfy(canEnterFolder),
+                  place.folder.map({ id in pinFolders.contains { $0.id == id && !$0.isLive } }) ?? true,
+                  place.anchor.map({ id in listedPins.contains { $0.id == id && !$0.everywhere && $0.pinFolder == place.folder } }) ?? true
+            else { return }
+            let copies = insertCopies(of: moving, group: nil, at: tabs.count)
+            for copy in copies { pin(copy, listed: true) }
+            movePins(copies, into: place.folder, anchor: place.anchor, after: place.after)
+            return
+        case .member(let target):
+            guard prefs.usesTabGroups, tabGroups.contains(where: { $0.id == target.group }), !tab.shy else { return }
+            if !copying { move(tab, toGroup: target); return }
+            group = target.group
+            before = target.member
+        case .loose(let anchor):
+            if !copying { undoableMove { carry(tab, beforeLoose: anchor) }; return }
+            group = nil
+            before = anchor
+        }
+        let at = before.flatMap { id in tabs.firstIndex { $0.id == id && $0.pin == nil &&
+            (!prefs.usesTabGroups || self.group(of: $0) == group) } } ?? tabs.count
+        guard before == nil || at < tabs.count else { return }
+        let moving = carried(with: tab)
+        guard group == nil || moving.allSatisfy({ !$0.shy }) else { return }
+        if let group, let index = tabGroups.firstIndex(where: { $0.id == group }), tabGroups[index].collapsed {
+            tabGroups[index].collapsed = false
+        }
+        insertCopies(of: moving, group: group, at: at)
+    }
+
+    /// A copied row starts asleep. Copy the pages and remap their split
+    /// together; sharing a tab, a split ID or a pin ID would link the copies.
+    @discardableResult
+    private func insertCopies(of originals: [Tab], group: UUID?, at index: Int) -> [Tab] {
+        var ids: [UUID: UUID] = [:]
+        let copies = originals.map { source in
+            let copy = !source.shy && source.store === Spaces.store(for: spaceID)
+                ? Tab(space: spaceID)
+                : Tab(shy: source.shy, configuration: Web.configuration(shy: source.shy, store: source.store))
+            prepare(copy)
+            if let url = source.address {
+                copy.restore(url: url, title: source.title, name: source.name,
+                             state: url.isFileURL ? nil : source.keepsake)
+            }
+            copy.name = source.name
+            copy.draft = source.draft
+            copy.muted = source.muted
+            copy.groupID = group
+            ids[source.id] = copy.id
+            return copy
+        }
+        let pairs = splits.compactMap { pair -> TabSplit? in
+            let pages = pair.tabs.compactMap { ids[$0] }
+            guard pages.count == pair.tabs.count else { return nil }
+            return TabSplit(tabs: pages, axis: pair.axis, sizes: pair.sizes, focused: pair.focused.flatMap { ids[$0] },
+                            lanes: pair.lanes, across: pair.across)
+        }
+        splits += pairs
+        tabs.insert(contentsOf: copies, at: index)
+        writeSession(now: true)
+        return copies
     }
 
     /// The row in the order it is shown: the pins, each group's tabs in the

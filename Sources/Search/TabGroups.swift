@@ -89,14 +89,12 @@ struct GroupHeading: View {
     @ObservedObject var browser: Browser
     let group: TabGroup
     var horizontal = false
-    var dragSpace: String? = nil
     /// In the column of icons (SideIcons.swift): the name's first letter in
     /// a short heading, the name itself in its tooltip.
     var compact = false
 
     @State private var draft = ""
     @State private var hovering = false
-    @State private var dropping = false
     @FocusState private var focused: Bool
     /// Drawn in the map of every space's rows, not the column: renamed only
     /// in the column, or a second field takes the keys (see SideRow's editing).
@@ -157,10 +155,10 @@ struct GroupHeading: View {
         .frame(maxWidth: .infinity)
         .frame(height: Self.compactHeight)
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .fill(dropping ? greys.wash : (hovering ? greys.hover : greys.tile)))
+            .fill(hovering ? greys.hover : greys.tile))
         .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .onTapGesture { browser.toggleTabGroup(group.id) }
-        .modifier(GroupHeadingShared(browser: browser, group: group, dragSpace: dragSpace, dropping: $dropping))
+        .modifier(GroupHeadingShared(browser: browser, group: group))
         .onHover {
             hovering = $0
             if measured { FolderPeek.hover($0, folder: group.id, view: spot.view, in: browser) }
@@ -224,11 +222,10 @@ struct GroupHeading: View {
         .frame(maxWidth: horizontal ? nil : .infinity, alignment: .leading)
         .fixedSize(horizontal: horizontal, vertical: false)
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .fill(dropping ? greys.wash : (hovering ? greys.hover : .clear)))
+            .fill(hovering ? greys.hover : .clear))
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .onTapGesture { if !editing { browser.toggleTabGroup(group.id) } }
-        .modifier(GroupHeadingShared(browser: browser, group: group, dragSpace: dragSpace, dropping: $dropping,
-                                     horizontal: horizontal))
+        .modifier(GroupHeadingShared(browser: browser, group: group, horizontal: horizontal))
         .onHover {
             hovering = $0
             if measured { FolderPeek.hover($0, folder: group.id, view: spot.view, in: browser) }
@@ -255,13 +252,10 @@ struct GroupHeading: View {
     }
 }
 
-/// What both headings answer to: their place for a drop, a tab or a
-/// group let go on them, being picked up, and their menu.
+/// The same group menu and colour chooser in either layout.
 private struct GroupHeadingShared: ViewModifier {
     @ObservedObject var browser: Browser
     let group: TabGroup
-    let dragSpace: String?
-    @Binding var dropping: Bool
     /// Across the top, where its colour is the group's band (GroupBand):
     /// the swatches hang below the name.
     var horizontal = false
@@ -269,29 +263,6 @@ private struct GroupHeadingShared: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background {
-                if let dragSpace {
-                    GeometryReader { geometry in
-                        Color.clear.preference(key: GroupDropFrames.self,
-                                               value: [group.id: GroupDropFrame(group: group.id, rect: geometry.frame(in: .named(dragSpace)))])
-                    }
-                }
-            }
-            .onDrop(of: [.text], isTargeted: $dropping) { providers in
-                guard let provider = providers.first(where: { $0.canLoadObject(ofClass: String.self) }) else { return false }
-                _ = provider.loadObject(ofClass: String.self) { value, _ in
-                    guard let value else { return }
-                    DispatchQueue.main.async {
-                        if value.hasPrefix("search-group:"),
-                           let id = UUID(uuidString: String(value.dropFirst("search-group:".count))),
-                           let index = browser.tabGroups.firstIndex(where: { $0.id == group.id }) {
-                            browser.moveTabGroup(id, to: index)
-                        }
-                    }
-                }
-                return true
-            }
-            .onDrag { NSItemProvider(object: "search-group:\(group.id.uuidString)" as NSString) }
             .contextMenu {
                 // First, as Chrome has it: a tab at the group's end, in front.
                 Button("New Tab in Group") { browser.newTab(inGroup: group.id) }
