@@ -195,6 +195,9 @@ final class PinStuckTests: XCTestCase {
             (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs,
              prefs.usesSpaces, prefs.sharesPins, prefs.glyph) = previous
         }
+        // Row hit tests use the exact number of tabs made here, including
+        // after another hosted suite has saved a longer, scrolling session.
+        Session.write(now: true, space: Space.firstID, Session.Shape(tabs: [], active: 0))
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.sidebar = true
@@ -208,6 +211,7 @@ final class PinStuckTests: XCTestCase {
             if browser.tabs.last?.isBlank == false { browser.newTab() }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(word)")!, title: word)
         }
+        XCTAssertEqual(browser.tabs.count, count)
         return browser
     }
 
@@ -278,9 +282,10 @@ final class PinStuckTests: XCTestCase {
         ))
     }
 
-    /// Straight to the window, as PinDragTests does.
+    /// Dispatch to the offscreen window through the app, so TabPress sees
+    /// this event's button and modifier flags rather than a previous click.
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) async throws {
-        window.sendEvent(try event(type, at: point, in: window))
+        NSApp.sendEvent(try event(type, at: point, in: window))
         try await Task.sleep(for: .milliseconds(30))
     }
 

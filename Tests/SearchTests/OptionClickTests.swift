@@ -168,6 +168,9 @@ final class OptionClickTests: XCTestCase {
         restorePreferences = {
             (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs) = previous
         }
+        // The click coordinates below are for four fresh, unpaired tabs.
+        // A preceding hosted suite can leave a split in this space's session.
+        Session.write(now: true, space: Space.firstID, Session.Shape(tabs: [], active: 0))
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
         browser.prefs.sidebar = true
@@ -179,6 +182,8 @@ final class OptionClickTests: XCTestCase {
             if browser.tabs.last?.isBlank == false { browser.newTab() }
             browser.tabs.last?.restore(url: URL(string: "https://example.invalid/\(word)")!, title: word)
         }
+        XCTAssertEqual(browser.tabs.count, 4)
+        XCTAssertTrue(browser.splits.isEmpty)
         return browser
     }
 

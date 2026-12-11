@@ -114,6 +114,24 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertFalse(window.isVisible, "never ordered in")
     }
 
+    func testCopyIntoAPinFolderKeepsTheOriginalAndItsIdentity() throws {
+        let browser = makeBrowser()
+        let (_, two, three, _) = try pinned(browser)
+        let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: two, rename: false))
+        let sourceID = three.pinID
+        browser.placeTab(three, at: .pinFolder(.init(folder: work, anchor: two.id)), copying: true)
+        let members = browser.listedPins.filter { $0.pinFolder == work }
+        XCTAssertEqual(members.map(\.address), [three.address, two.address])
+        XCTAssertNil(three.pinFolder)
+        XCTAssertEqual(three.pinID, sourceID)
+        let copy = try XCTUnwrap(members.first)
+        XCTAssertNotEqual(copy.id, three.id)
+        XCTAssertNotEqual(copy.pinID, sourceID)
+        let count = browser.tabs.count
+        browser.placeTab(three, at: .pinFolder(.init(folder: UUID())), copying: true)
+        XCTAssertEqual(browser.tabs.count, count, "a destination that disappeared creates nothing")
+    }
+
     /// A folder's row is a tab row's height, normal and roomier, its
     /// title the size of a tab's.
     func testAFolderRowIsAsTallAsATabRow() async throws {
@@ -199,8 +217,16 @@ final class PinFolderColumnTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         let homeAt = try line(browser.pinFolders.first { $0.name == "Home" }!.id).midY
         let workMid = try line(work).midY + 4
-        try await drag(from: at(homeAt), through: [at(homeAt - row / 2), at(workMid)], in: window)
+        try await drag(from: at(homeAt), through: [at(homeAt - row / 2), at(workMid)], in: window, shot: "folder-into-work")
         XCTAssertEqual(browser.pinFolders.first { $0.name == "Home" }?.parent, work, "nested")
+        let source = try XCTUnwrap(browser.listedPins.first { $0.title == "three" })
+        let originalPin = source.pinID
+        let target = try line(docs).midY
+        try await drag(from: at(try line(source.id).midY), through: [at(target + 10), at(target)],
+                       in: window, shot: "copy-pin-to-folder", copy: true)
+        XCTAssertEqual(browser.listedPins.filter { $0.pinFolder == docs }.map(\.address), [source.address])
+        XCTAssertEqual(source.pinID, originalPin)
+        XCTAssertNil(source.pinFolder)
         XCTAssertFalse(window.isKeyWindow)
     }
 
@@ -208,29 +234,36 @@ final class PinFolderColumnTests: XCTestCase {
         browser.listedPins.first { $0.title == "three" }!.id
     }
 
-    private func drag(from start: NSPoint, through points: [NSPoint], in window: NSWindow) async throws {
-        try await send(.leftMouseDown, at: start, in: window)
+    private func drag(from start: NSPoint, through points: [NSPoint], in window: NSWindow, shot: String? = nil,
+                      copy: Bool = false) async throws {
+        try await send(.leftMouseDown, at: start, in: window, copy: copy)
         var last = start
         for target in points {
             let steps = max(1, Int((hypot(target.x - last.x, target.y - last.y) / 12).rounded(.up)))
             for step in 1...steps {
                 let f = CGFloat(step) / CGFloat(steps)
                 try await send(.leftMouseDragged, at: NSPoint(x: last.x + (target.x - last.x) * f,
-                                                            y: last.y + (target.y - last.y) * f), in: window)
+                                                            y: last.y + (target.y - last.y) * f), in: window, copy: copy)
             }
             last = target
         }
         try await Task.sleep(for: .milliseconds(120))
-        try await send(.leftMouseUp, at: last, in: window)
+        if let shot, let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"], let view = window.contentView,
+           let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+                .write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(shot).png"))
+        }
+        try await send(.leftMouseUp, at: last, in: window, copy: copy)
         try await Task.sleep(for: .milliseconds(250))
     }
 
-    private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) async throws {
+    private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow, copy: Bool = false) async throws {
         let event = try XCTUnwrap(NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            with: type, location: point, modifierFlags: copy ? .option : [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1))
-        window.sendEvent(event)
+        if copy { NSApp.sendEvent(event) } else { window.sendEvent(event) }
         try await Task.sleep(for: .milliseconds(30))
     }
 
