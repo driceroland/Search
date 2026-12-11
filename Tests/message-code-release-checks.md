@@ -1,37 +1,28 @@
-# Messages code picker: release checks
+# Inline verification codes on Mac
 
-**Success:** the user chooses a code for the displayed HTTPS origin, explicitly confirms, and only the original field or original digit row receives it. macOS decides whether to suggest a code. A suggestion in the native sheet does **not** establish that the message belongs to the displayed website.
+**Expected interaction:** Focus a verification field. If macOS detects a recent code, its suggestion appears beside the caret. Click the code once. The website’s field receives it; Search opens no sheet. With no code, the website remains usable and Search draws no Messages row.
 
-Use a dedicated macOS test account/profile and synthetic codes. Use the packaged app: running the SwiftPM executable does not test the app bundle's AutoFill configuration. Record the app revision, macOS and WebKit versions, scenario and result. Keep codes, phone numbers, message bodies and account details out of evidence. Capture layout with the sheet empty.
-
-### Repeatable tests
-
-On a disposable macOS runner:
+### Repeatable checks
 
 ```sh
 swift test --filter 'MessageCode|FormFieldCorpusTests|FormFrameTests|FormRelayOriginTests|ApplePasswordsTests|ApplePairingTests|ContactFillTests|AccountListKeysTests|AccountListRoomTests|ReduceAnimationsTests|CertificateExceptionTests|AgentControlTests|SettingsIndexTests'
+./build.sh debug
+plutil -extract NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac raw -o - build/Search.app/Contents/Info.plist
 ```
 
-`MessageCodeTargetTests` crosses enabled/disabled, regular/private, human/agent, active/background/no active tab, and five URL schemes. It also checks document identity, host, port, path and field identity at confirmation. `message-code-cases.js` exercises the actual form script, checks whether the DOM changed, counts input/change events, and verifies filled boxes are marked secret. `MessageCodePromptTests` checks clear-on-dismiss and late callbacks. `AccountListRoomTests` can write offscreen layout captures to an existing directory named by `SEARCH_ACCOUNT_SHOTS`. Geometry assertions don't certify visual contrast or speech output.
+The plist check should return `true`: other native inputs, including the address bar, aren't opted in. `testInlineCodeUsesWebKitsTextInputClient` focuses real WebKit fields and inserts `001234` through the active AppKit text-input client, once into a single input and once across six cells. The window’s key status and successful TLS check are supplied by the test. Passing this test does **not** establish that macOS displays a suggestion for a delivered SMS. Set `SEARCH_ACCOUNT_SHOTS` to an existing folder to capture the synthetic field before and after insertion.
 
-**Verified on macOS 27.2.1 (December 11, 2026):** 195 of 196 selected tests passed on the PR branch. The failure was `SettingsIndexTests.testHalfAsLong`: 114 top-level rows with Advanced open, budget 112. The Messages control is nested and excluded from that count. Native tests exercised a synthetic confirmation through an AppKit sheet and back to the original WebKit field, plus refusal after a same-document URL change. Offscreen renders covered 190-, 320- and 800-point panes in four appearances. The 190-point render exposed a truncated provider name; the revised “Messages / Choose a code…” label fits.
+### Required before merge
 
-`./build.sh debug` built an arm64 app. Its ad-hoc signature passed strict verification and its bundled `NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac` value is `true`. A separate Chromium run passed 31 synthetic form cases, four frame destinations and 52 field fixtures (17 positive, 35 negative).
+Use the packaged app, a dedicated Messages account and a trusted HTTPS test site. Compare Safari and Search on the same Mac. Record the app revision and OS version; use only test messages.
 
-### On-device acceptance
-
-Run the ordinary success path, cancellation and “no suggestion” on each supported macOS major (14, 15, 26 and newer supported releases). Use a trusted HTTPS fixture under the test team's control. For each row below, record **pass**, **fail**, or **not exercised**; absence of a real suggestion is not a pass for delivered-code autofill.
-
-| Exercise | Expected observation |
+| Try | Check |
 |---|---|
-| Fresh install; enable the preference, restart, disable again. Try with Fill in sign-ins off, and Apple Passwords off, unpaired and paired. | Search's Messages row is opt-in, persists as configured and works without pairing. Turning it off removes its row without removing another provider's choice. The address bar doesn't offer delivered codes. |
-| Deliver a fresh SMS forwarded from an iPhone; separately deliver a recognized code via Messages. Focus before and after delivery. Try an already-read/expired message, forwarding disabled, multiple recent codes and a domain-bound message. | A system suggestion, when available, enters the protected sheet field. The page stays empty until Fill. A missing or suppressed suggestion leaves manual entry and Cancel usable. Don't expect all domain-bound codes in an app-owned field. |
-| Single field, open shadow root, 4/6/8 cells, leading zero, letters in a text field; same-origin iframe and a different-origin iframe. | Only the selected eligible destination receives the complete accepted value. Foreign frames and mismatched rows receive nothing. A site may submit in response to input; Search itself doesn't submit. |
-| HTTP, private and agent tabs; a page with mixed content or an untrusted certificate after Continue Anyway. | No code reaches the page. An HTTPS certificate exception isn't authorization to open the picker. |
-| While the sheet is open: reload the same URL, navigate, change tabs, close the window, disable and re-enable the option, switch apps, change the field, or replace one cell. | On invalidation the sheet dismisses or the fill is refused. Returning to the original context doesn't restore a cancelled sheet. Repeat after Cancel without reloading the page. |
-| Mouse, trackpad, keyboard only and Full Keyboard Access. Use ↓/↑, Return without selecting a row, Return on the selected row, Escape, Tab and Shift-Tab. Repeat while Apple Passwords results arrive. | An already-in-flight click doesn't open the picker. Return with no selection stays with the page. Provider updates never turn a highlighted Messages row into another action. Escape cancels. An empty or whitespace-only field can't fill. |
-| Light, Dark and Increase Contrast; normal and Reduce Motion; Search's Reduce animations setting; tall/narrow split panes, a small window, both page edges, scroll and page zoom. | Row stays on the correct pane and follows its field without animating behind it. Text, focus indication and the origin remain legible. The sheet stays above web content. Its shadow and the list's rounded corners don't intercept clicks outside the card. No code is visible during entrance or dismissal. |
-| VoiceOver: navigate from the page through the row, sheet, empty field, Fill and Cancel, then dismiss. Try a long host and an explicit port. | The row announces the destination and that confirmation follows. The sheet identifies the full origin; the field is announced as protected. Keyboard focus is visible, doesn't move into the page behind the sheet, and returns to a usable location. |
-| Test profile after Fill, Cancel, and quitting while the sheet is open. Inspect **Search-owned** history, settings, session restore, clipboard and logs using a synthetic sentinel. | No picker code or message is persisted or copied by Search. Only the opt-in preference persists. This does not cover what the destination site or OS independently records. |
+| Turn **Settings › Passwords › Fill in sign-ins › Offer codes from Messages** on. Focus a code field and send a fresh SMS to the test iPhone with Text Message Forwarding enabled. Repeat with the message already on the Mac before focusing. | The system offers the actual code at the field. One click fills the original input and leaves focus on the page. No separate action is needed to open Messages or a picker. |
+| No SMS, an expired code, a message marked read, Escape, multiple recent codes. Repeat with the switch off, after restart, and with Apple Passwords off, paired and unpaired. | No placeholder Messages row. Dismissal or lack of a suggestion leaves typing and paste usable. Turning the switch off removes eligibility. |
+| Try a domain-bound SMS on its own site and a different site. Test the address bar, search field, private and agent tabs, HTTP, mixed content, a certificate exception and a cross-origin iframe. | No suggestion in an ineligible context. Record actual OS behavior for domain-bound SMS; a web-view content-type hint does not prove Safari-equivalent domain matching. |
+| While a suggestion is visible, switch tabs/windows, move focus, navigate, disable the setting, hide/replace the original field or replace one cell. | An old suggestion must never put a code into a different destination. Test single boxes, same-origin frames, and 4/6/8-digit rows with leading zeros. |
+| Keyboard, mouse, trackpad, VoiceOver; light/dark, Increase Contrast, Reduce Motion, zoom, split panes and scrolling. | The system suggestion stays beside the field, is distinguishable from other providers, can be accepted/dismissed accessibly, and leaves the caret usable. |
+| Inspect Search-owned logs, clipboard, history, settings and session restore using a synthetic sentinel. | No message or code is collected by Search. The destination site receives the value the user chose to enter. |
 
-Keep the packaged-app delivery, native keyboard/VoiceOver, and visual rows open until observed on the target systems. Passing a DOM fixture or inspecting an accessibility label is not a substitute.
+Apple documents the general caret menu on macOS 26 and later. Verify real delivery there and on newer supported versions; on 14 and 15, record availability and verify ordinary typing if no menu appears. See [Apple’s AutoFill conditions](https://developer.apple.com/documentation/bundleresources/information-property-list/nsautofillrequirestextcontenttypeforonetimecodeonmac) and [domain-bound SMS rules](https://developer.apple.com/documentation/security/enabling-autofill-for-domain-bound-sms-codes).

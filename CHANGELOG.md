@@ -13,7 +13,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Added
 
-- **Settings › Passwords › Offer codes from Messages** adds a choice under verification fields in regular HTTPS tabs. Check the site in the confirmation sheet, then choose **Fill**. Off by default. ([#2378](https://github.com/driceroland/Search/issues/2378))
+- **Settings › Passwords › Offer codes from Messages** lets macOS suggest a recent verification code at the focused field in a regular HTTPS tab. Click the system suggestion to fill the field. Off by default. ([#2378](https://github.com/driceroland/Search/issues/2378))
 
 ### Fixed
 

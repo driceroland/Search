@@ -40,9 +40,16 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
             // else from a frame — a sign-in sent, a full screen — is not its
             // to say, and is dropped.
             if !message.frameInfo.isMainFrame {
-                guard kind == "focus", Self.sameOrigin(message.frameInfo.securityOrigin, as: tab?.pageAddress) else { return }
+                guard kind == "focus" || kind == "codeBlur",
+                      Self.sameOrigin(message.frameInfo.securityOrigin, as: tab?.pageAddress) else { return }
             }
             switch kind {
+            case "codeBlur":
+                if let tab, let web = message.webView, web === tab.built, let old = body["field"] as? String,
+                   old == tab.codeFieldID {
+                    tab.codeFieldID = nil
+                    tab.built?.clearMessageCodeHint()
+                }
             case "navigationKey":
                 guard message.frameInfo.isMainFrame, let key = body["key"] as? String,
                       let page = message.webView as? PageView, tab?.built === page,
@@ -66,6 +73,13 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
             case "settled":
                 tab?.settleSignIn(navigated: false)
             case "focus":
+                // Revoke the native text hint even if the card provider below
+                // owns this focus change. Messages from a retired view do not count.
+                if let tab, let web = message.webView, web === tab.built {
+                    let sameSite = Self.sameOrigin(message.frameInfo.securityOrigin, as: tab.committed)
+                    tab.codeFieldID = sameSite && web.hasOnlySecureContent ? body["codeFieldID"] as? String : nil
+                    tab.onCodeFocus?(tab, message.frameInfo, tab.codeFieldID)
+                }
                 // Set only when it changes: every assignment to a published
                 // value redraws whatever watches the tab, same value or not.
                 let typing = body["typing"] as? Bool ?? false
@@ -87,12 +101,6 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                     break
                 }
                 tab?.fieldFrame = card != nil ? message.frameInfo : nil
-                if let web = message.webView, web === tab?.built, web.hasOnlySecureContent,
-                   Self.sameOrigin(message.frameInfo.securityOrigin, as: tab?.committed) {
-                    tab?.codeFieldID = body["codeFieldID"] as? String
-                } else {
-                    tab?.codeFieldID = nil
-                }
                 if let rect = body["rect"] as? [String: Double],
                    let x = rect["x"], let y = rect["y"], let w = rect["w"], let h = rect["h"] {
                     // `wide`: a box that is clearly a sign-in's, offered the
@@ -814,19 +822,31 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       var codeAt = null;
       var codeFieldID = null;
       var codeCells = null;
-      // A system-code pick must still have a visible destination at delivery.
+      var armedCodeField = null;
+      // A code suggestion belongs at a visible field.
       // Hit-test in the box's own root so an open shadow host isn't mistaken
       // for something covering it. A label is allowed only for its own box.
       function visibleCodeTarget(el) {
         if (!el || !shown(el) || el.closest('[inert], [aria-hidden="true"]')) return false;
         var rect = el.getBoundingClientRect();
-        var x1 = Math.max(0, rect.left), x2 = Math.min(innerWidth, rect.right);
-        var y1 = Math.max(0, rect.top), y2 = Math.min(innerHeight, rect.bottom);
+        var viewport = el.ownerDocument.defaultView;
+        var x1 = Math.max(0, rect.left), x2 = Math.min(viewport.innerWidth, rect.right);
+        var y1 = Math.max(0, rect.top), y2 = Math.min(viewport.innerHeight, rect.bottom);
         if (x1 >= x2 || y1 >= y2) return false;
         var root = el.getRootNode();
         if (!root.elementFromPoint) return false;
         var hit = root.elementFromPoint((x1 + x2) / 2, (y1 + y2) / 2);
         return hit === el || !!(hit && hit.closest('label') && hit.closest('label').control === el);
+      }
+      function visibleCodeFrame() {
+        for (var w = window; w !== top; w = w.parent) {
+          var frame = w.frameElement;
+          if (!frame || !visibleCodeTarget(frame)) return false;
+          var focused = frame.ownerDocument.activeElement;
+          while (focused && focused.shadowRoot && focused.shadowRoot.activeElement) focused = focused.shadowRoot.activeElement;
+          if (focused !== frame) return false;
+        }
+        return true;
       }
 
       // A payment card's boxes (CardRelay.core), looked at only with Cards
@@ -1173,6 +1193,16 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           if (!box) return false;
           put(box, user);
           return true;
+        },
+        armCode: function (id) {
+          if (!id || id !== codeFieldID || active() !== codeAt || !codeBox(codeAt) ||
+              !visibleCodeTarget(codeAt) || !visibleCodeFrame()) return false;
+          armedCodeField = id;
+          keepSecret(codeAt);
+          return true;
+        },
+        disarmCode: function (id) {
+          if (armedCodeField === id) armedCodeField = null;
         },
         // A verification code, into the box it was offered under: digit by
         // digit across a row of boxes, and only if it fits.
@@ -1531,7 +1561,30 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       }
 
       document.addEventListener('focusin', caret, true);
-      document.addEventListener('focusout', function () { setTimeout(caret, 0); }, true);
+      // Leave ordinary input and composition to WebKit. When the system
+      // inserts a complete code into a one-character cell, distribute it
+      // before maxlength truncates it, using only the original digit row.
+      function insertCodeRow(e) {
+        if (!armedCodeField || !codeCells || !e.isTrusted || !e.cancelable || e.defaultPrevented || e.isComposing ||
+            (e.type !== 'textInput' && e.inputType !== 'insertText' && e.inputType !== 'insertReplacementText') ||
+            !e.data || e.data.length !== codeCells.length || !/^[a-z0-9]+$/i.test(e.data) ||
+            boxOf(e) !== codeAt || active() !== codeAt || armedCodeField !== codeFieldID) return;
+        e.preventDefault();
+        window.__officeForms.code(e.data, armedCodeField);
+      }
+      // In WebKit a maxlength=1 input's beforeinput already contains just
+      // the first digit. Its preceding textInput still has the full string.
+      document.addEventListener('textInput', insertCodeRow, true);
+      document.addEventListener('beforeinput', insertCodeRow, true);
+      document.addEventListener('focusout', function (event) {
+        if (codeFieldID && boxOf(event) === codeAt) {
+          window.webkit.messageHandlers.officeForms.postMessage({kind: 'codeBlur', field: codeFieldID});
+          codeFieldID = null;
+          armedCodeField = null;
+          codeCells = null;
+        }
+        setTimeout(caret, 0);
+      }, true);
       document.addEventListener('mouseup', function () { setTimeout(caret, 0); }, true);
       caret();
     })();

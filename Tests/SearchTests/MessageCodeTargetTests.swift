@@ -20,7 +20,7 @@ final class MessageCodeTargetTests: XCTestCase {
         }
     }
 
-    func testConfirmationRequiresTheOriginalTabDocumentAddressAndField() throws {
+    func testHintBelongsToOneTabDocumentAddressAndField() throws {
         let tab = UUID(), field = UUID().uuidString
         let page = URL(string: "https://example.test/verify")!
         func target(_ id: UUID, _ document: UInt64, _ url: URL?, _ box: String?) -> MessageCodeTarget? {

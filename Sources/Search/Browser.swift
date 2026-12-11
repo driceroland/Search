@@ -84,6 +84,7 @@ final class Browser: NSObject, ObservableObject {
                 DispatchQueue.main.async { held.forEach { $0.present() } }
             }
             guard oldValue != activeID else { return }
+            if let oldValue { tabs.first { $0.id == oldValue }?.built?.clearMessageCodeHint() }
             cameFrom = (oldValue, ProcessInfo.processInfo.systemUptime)
             // Previous and Next Visited Tab's trail. A pair is one place,
             // under its first page, so focus moving within it adds nothing.
@@ -1157,8 +1158,6 @@ final class Browser: NSObject, ObservableObject {
         /// Under a box for a verification code: the accounts the Mac's
         /// Passwords app keeps a code for, without the codes.
         var codes: [AppleCode] = []
-        /// An opaque ID from the isolated form script, unique to this box and document.
-        var messageCodeField: String?
         var appleHost: String?
         /// Apple Passwords is on but not paired: a row to connect.
         var appleConnect = false
@@ -1201,7 +1200,7 @@ final class Browser: NSObject, ObservableObject {
     /// The page whose accounts were last looked up for the box the caret is
     /// in. The box reports where it is on every frame of a scroll so the
     /// list can follow it; the keychain is asked once per box, not per frame.
-    private var looked: (tab: Tab.ID, host: String, clear: Bool, name: Bool, wide: Bool, code: Bool, codeField: String?, fill: Tab.Fill?)?
+    private var looked: (tab: Tab.ID, host: String, clear: Bool, name: Bool, wide: Bool, code: Bool, fill: Tab.Fill?)?
     /// The frame `looked` was for, as CardGate names it ("page" for the
     /// page itself): a card box in a payment frame numbers its boxes from 1
     /// as the page does, and must not be taken for the page's.
@@ -1342,14 +1341,14 @@ final class Browser: NSObject, ObservableObject {
         // asked again until the caret leaves.
         let frameKey = Self.gateFrame(tab.fieldFrame)?.origin ?? "page"
         if let looked, looked.tab == tab.id, looked.host == host, looked.clear == inTheClear, looked.name == name,
-           looked.wide == wide, looked.code == code, looked.codeField == tab.codeFieldID, looked.fill == fill, lookedFrame == frameKey {
+           looked.wide == wide, looked.code == code, looked.fill == fill, lookedFrame == frameKey {
             if var up = suggesting, up.tab == tab.id, up.spot != spot {
                 up.spot = spot
                 suggesting = up
             }
             return
         }
-        looked = (tab.id, host, inTheClear, name, wide, code, tab.codeFieldID, fill)
+        looked = (tab.id, host, inTheClear, name, wide, code, fill)
         lookedFrame = frameKey
         if code {
             hangCodes(from: tab, spot, host: host, wide: wide)
@@ -1441,14 +1440,17 @@ final class Browser: NSObject, ObservableObject {
         if let offer { applePasswordsOffer.shown(on: offer) }
     }
 
-    /// A code field offers the system's Messages picker. When Apple Passwords
-    /// is on, its site-matched accounts can share the list. Only a field
-    /// that clearly takes a code (`wide`) offers pairing or a parent domain's codes.
+    /// The caret in a box for a verification code: the accounts the Mac's
+    /// Passwords app keeps a code for hang from it, when it is turned on.
+    /// Nothing of Search's own goes in such a box, and the offer to turn it
+    /// on stays with sign-in boxes. `wide`: the box says it takes a code, so
+    /// codes kept for a domain above this host may come (udg.edu's on
+    /// adas.udg.edu, ApplePasswords.codeBelongs), and not paired yet a row offers
+    /// to connect. Otherwise it is a guess: this host's codes alone, and no
+    /// row of its own for a box that may be something else.
     private func hangCodes(from tab: Tab, _ spot: CGRect, host: String, wide: Bool) {
         appleAsk += 1
-        let offersApple = prefs.applePasswords && prefs.fillsPasswords
-        let messageField = prefs.offersMessageCodes && !tab.agent ? tab.codeFieldID : nil
-        guard offersApple || messageField != nil,
+        guard prefs.applePasswords, prefs.fillsPasswords,
               let appleHost = ApplePasswords.offers(on: tab.pageAddress, privateTab: tab.shy)
         else {
             suggesting = nil
@@ -1457,17 +1459,15 @@ final class Browser: NSObject, ObservableObject {
         let apple = applePasswords
         // Asked only for the tab in front of you, in the window you are in.
         // A test run has no such window, and no real helper to ask.
-        if offersApple, apple.state == .paired, tab.built?.window?.isKeyWindow == true || Store.testing {
+        if apple.state == .paired, tab.built?.window?.isKeyWindow == true || Store.testing {
             lookUpCodes(appleHost, in: tab, host: host, wide: wide)
         }
-        let connect = offersApple && wide && apple.state == .idle && applePairing?.tab != tab.id
-        guard messageField != nil || connect else {
+        guard wide, apple.state == .idle, applePairing?.tab != tab.id else {
             suggesting = nil
             return
         }
         suggesting = Suggesting(tab: tab.id, spot: spot, logins: [], host: host, clear: false,
-                                messageCodeField: messageField,
-                                appleHost: appleHost, appleConnect: connect, wide: wide, page: tab.pageAddress)
+                                appleHost: appleHost, appleConnect: true)
     }
 
     /// Asks Apple's helper whose codes it keeps for the page, and hangs them
@@ -1485,67 +1485,7 @@ final class Browser: NSObject, ObservableObject {
             let codes = found.filter { ApplePasswords.codeBelongs($0.domain, to: appleHost, wide: wide) }
             guard !codes.isEmpty else { return }
             suggesting = Suggesting(tab: tab.id, spot: field.spot, logins: [], host: host, clear: false,
-                                    codes: codes, messageCodeField: prefs.offersMessageCodes && !tab.agent ? tab.codeFieldID : nil,
-                                    appleHost: appleHost, wide: wide, page: tab.pageAddress)
-        }
-    }
-
-    private func messageCodeTarget(in tab: Tab) -> MessageCodeTarget? {
-        guard tab.built?.hasOnlySecureContent == true else { return nil }
-        return MessageCodeTarget(tab: tab.id, active: activeID, document: tab.documentGeneration,
-                          committed: tab.committed, field: tab.codeFieldID,
-                          enabled: prefs.offersMessageCodes, privateTab: tab.shy, agent: tab.agent)
-    }
-
-    func chooseMessageCode() {
-        guard let list = suggesting, let fieldID = list.messageCodeField,
-              Date().timeIntervalSince(list.shown) > 0.5,
-              let tab = tabs.first(where: { $0.id == activeID && $0.id == list.tab }),
-              let target = messageCodeTarget(in: tab), target.field == fieldID, target.page == list.page,
-              let host = target.page.host(), let origin = Tab.origin(of: target.page), let web = tab.built, let trust = web.serverTrust,
-              let window = web.window, window.isKeyWindow, window.attachedSheet == nil else { return }
-        lowering?.cancel()
-        appleAsk += 1
-        suggesting = nil
-        looked = nil
-        pickedInto = tab.id
-        let prompt = MessageCodePrompt(origin: origin)
-        // Start watching before checking the certificate: switching away
-        // and back or toggling off and on cannot revive a pending request.
-        prompt.cancelWhen(Publishers.MergeMany([
-            $activeID.filter { $0 != target.tab }.map { _ in () }.eraseToAnyPublisher(),
-            tab.$committed.dropFirst().map { _ in () }.eraseToAnyPublisher(),
-            prefs.$offersMessageCodes.filter { !$0 }.map { _ in () }.eraseToAnyPublisher(),
-            NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification).map { _ in () }.eraseToAnyPublisher(),
-            NotificationCenter.default.publisher(for: NSWindow.willCloseNotification, object: window).map { _ in () }.eraseToAnyPublisher()
-        ]).eraseToAnyPublisher())
-        Task { [weak self, weak tab, weak web, weak window] in
-            let trusted = await MessageCodePrompt.trusts(trust, host: host)
-            guard let self, let tab, let web, let window else { return }
-            guard trusted, !prompt.invalidated, pickedInto == tab.id, messageCodeTarget(in: tab) == target, tab.built === web,
-                  web.window === window, window.isKeyWindow, window.attachedSheet == nil else {
-                if pickedInto == tab.id { pickedInto = nil }
-                if !trusted && activeID == tab.id { announce("Can't verify this site's connection for autofill") }
-                return
-            }
-            presentMessageCode(prompt, target: target, tab: tab, web: web, window: window)
-        }
-    }
-
-    private func presentMessageCode(_ prompt: MessageCodePrompt, target: MessageCodeTarget, tab: Tab, web: PageView, window: NSWindow) {
-        prompt.present(in: window, stillCurrent: { [weak self, weak tab, weak web, weak window] in
-            guard let self, let tab, let web, let window, window.isVisible, NSApp.isActive,
-                  web.window === window, tab.built === web, tabs.contains(where: { $0 === tab }) else { return false }
-            return messageCodeTarget(in: tab) == target
-        }, closed: { [weak self] in
-            // Cancel can be retried from the same field.
-            if self?.pickedInto == target.tab { self?.pickedInto = nil }
-            if self?.looked?.tab == target.tab { self?.looked = nil }
-        }) { [weak self, weak tab] value in
-            self?.pickedInto = target.tab
-            tab?.fillCode(value, onlyOn: target.page, fieldID: target.field) { [weak self] worked in
-                if !worked { self?.announce("Couldn't find the box for the code anymore") }
-            }
+                                    codes: codes, appleHost: appleHost, wide: wide)
         }
     }
 
@@ -1922,7 +1862,6 @@ final class Browser: NSObject, ObservableObject {
         case .login(let login): choose(login)
         case .apple(let login): choose(login)
         case .code(let code): choose(code)
-        case .messageCode: chooseMessageCode()
         case .connect: connectApplePasswords()
         case .offer: useApplePasswords()
         case .contact(let contact): choose(contact, alone: alone)
@@ -3938,6 +3877,13 @@ final class Browser: NSObject, ObservableObject {
             .sink { [weak self] in self?.recentMenu.objectWillChange.send() }
             .store(in: &bag)
 
+        prefs.$offersMessageCodes.removeDuplicates().dropFirst()
+            .filter { !$0 }
+            .sink { [weak self] _ in
+                self?.tabs.forEach { $0.built?.clearMessageCodeHint() }
+            }
+            .store(in: &bag)
+
         // A page's passkeys for under its field, arriving while the caret
         // is already there, or going with the page's request.
         NotificationCenter.default.publisher(for: Passkeys.offeredChanged)
@@ -3947,16 +3893,6 @@ final class Browser: NSObject, ObservableObject {
                 else { return }
                 looked = nil
                 hang(from: tab, field.spot, passwords: field.passwords, name: field.name, code: field.code)
-            }
-            .store(in: &bag)
-
-        prefs.$offersMessageCodes.removeDuplicates().dropFirst()
-            .sink { [weak self] enabled in
-                guard let self else { return }
-                if looked?.code == true { looked = nil }
-                guard !enabled, var up = suggesting, up.messageCodeField != nil else { return }
-                up.messageCodeField = nil
-                suggesting = up.choices.isEmpty ? nil : up
             }
             .store(in: &bag)
 
@@ -9877,6 +9813,21 @@ final class Browser: NSObject, ObservableObject {
         // its own — the way Safari does it, and what a person expects.
         tab.onField = { [weak self] tab, spot, passwords, name, wide, code, fill in
             self?.hang(from: tab, spot, passwords: passwords, name: name, wide: wide, code: code, fill: fill)
+        }
+        tab.onCodeFocus = { [weak self] tab, frame, field in
+            guard let self, let web = tab.built else { return }
+            let window = web.window
+            let focused = !isPopup && window?.isKeyWindow == true && window?.firstResponder === web
+            let target = MessageCodeTarget(tab: tab.id, active: activeID, document: tab.documentGeneration,
+                                           committed: tab.committed, field: field, enabled: focused && prefs.offersMessageCodes,
+                                           privateTab: tab.shy, agent: tab.agent)
+            web.updateMessageCodeHint(target, frame: frame) { [weak self, weak tab, weak web] in
+                guard let self, let tab, let web, let target else { return false }
+                return prefs.offersMessageCodes && !tab.agent && !tab.shy && activeID == tab.id &&
+                    tab.built === web && web.url == target.page && tab.committed == target.page &&
+                    tab.documentGeneration == target.document && tab.codeFieldID == target.field &&
+                    web.hasOnlySecureContent
+            }
         }
 
         tab.onCredentials = { [weak self] tab, host, user, password, clear in

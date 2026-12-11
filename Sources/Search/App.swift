@@ -922,9 +922,7 @@ struct ContentView: View {
                             .transition(.opacity)
                     }
                 }
-                // Fade when the card appears or leaves. Scrolling, the
-                // highlight and a changed anchor must track their hit targets.
-                .animation(Motion.quick, value: browser.suggesting?.tab)
+                .animation(Motion.quick, value: browser.suggesting)
                 .overlay(alignment: .topLeading) {
                     if let pairing = browser.applePairing, pairing.tab == tab.id {
                         ApplePairingCard(browser: browser, apple: browser.applePasswords, pairing: pairing)

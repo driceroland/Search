@@ -54,7 +54,7 @@ final class CertificateExceptionTests: XCTestCase {
         let saved = Dialogs.excused
         defer { Dialogs.excused = saved }
         Dialogs.excused.insert(excuse)
-        let trusted = await MessageCodePrompt.trusts(server, host: "bad.test")
+        let trusted = await MessageCodeTarget.trusts(server, host: "bad.test")
         XCTAssertFalse(trusted)
     }
 }

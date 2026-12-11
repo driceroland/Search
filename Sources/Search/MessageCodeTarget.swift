@@ -1,7 +1,7 @@
 import Foundation
+import Security
 
-/// Captured before presenting the native sheet and compared again before reading its field.
-/// Contains only destination metadata. The code is never part of observable browser state.
+/// Where WebKit's text input client may advertise the one-time-code content type.
 struct MessageCodeTarget: Equatable {
     let tab: UUID
     let document: UInt64
@@ -17,5 +17,17 @@ struct MessageCodeTarget: Equatable {
         self.document = document
         self.page = page
         self.field = field
+    }
+
+    /// Recheck the server's chain without a network lookup. Continuing past a
+    /// certificate warning lets someone visit the page, not use autofill on it.
+    static func trusts(_ trust: SecTrust, host: String) async -> Bool {
+        await Task.detached {
+            guard let chain = SecTrustCopyCertificateChain(trust) else { return false }
+            var local: SecTrust?
+            guard SecTrustCreateWithCertificates(chain, SecPolicyCreateSSL(true, host as CFString), &local) == errSecSuccess,
+                  let local, SecTrustSetNetworkFetchAllowed(local, false) == errSecSuccess else { return false }
+            return SecTrustEvaluateWithError(local, nil)
+        }.value
     }
 }
