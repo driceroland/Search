@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Show Back History and Show Forward History open the list a held Back or Forward button shows, from a key or the address field. No key until you give one in Settings › Keyboard & Mouse › Shortcuts. With the buttons hidden, the list opens from the top corner of the page. `swift test --filter HistoryMenuKeysTests` ([#2369](https://github.com/driceroland/Search/issues/2369))
+
 ### Fixed
 
 - Printing on macOS 27 no longer cuts off the left side of the page: Print… (⌘P, or a page's own Print button) hands the page to WebKit with your print settings as they are, as Safari does, rather than forcing the page's width to fit the paper, the pages to the left and the printing view to the window's size, and no longer changes the app's saved print settings each time. `swift test --filter PrintJobTests` (idea 1670, reported by email)
