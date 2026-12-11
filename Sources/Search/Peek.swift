@@ -50,6 +50,8 @@ extension Browser {
             settleCapture(for: page)
             if let web = page.built { cancelDisplay(for: web) }
         }
+        // Its page crashed while it was hidden (pageProcessEnded): back now.
+        if shown, page.stale { page.revive() }
         if shown, let held = heldDialogs.removeValue(forKey: page.id) {
             DispatchQueue.main.async { held.forEach { $0.present() } }
         }
@@ -333,7 +335,14 @@ struct PeekPanel: View {
                             if !tab.painted && tab.failure == nil {
                                 PeekSkeleton().transition(.opacity.animation(Motion.quick))
                             }
+                            // A page that never came, or kept crashing, says
+                            // so with Try again, as in a tab.
+                            if let failure = tab.failure {
+                                Trouble(message: failure) { tab.reload() }
+                                    .transition(.opacity)
+                            }
                         }
+                        .animation(Motion.quick, value: tab.failure)
                         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: corner, style: .continuous)

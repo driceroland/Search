@@ -98,6 +98,123 @@ final class CrashLoopTests: XCTestCase {
         XCTAssertNil(right.failure)
     }
 
+    /// A small window's page isn't one of the window's tabs. Its page dying
+    /// went unnoticed, and the window stayed white for good.
+    func testASmallWindowsPageComesBackAndThenSaysSo() async throws {
+        let (server, browser) = try start()
+        defer { server.stop(); browser.closeAll() }
+        LittleWindow.show(server.url("/"), for: browser, front: false)
+        let little = try XCTUnwrap(LittleWindow.all.last)
+        defer { little.close() }
+        try await keepsDyingThenSaysSo(little.tab)
+    }
+
+    /// A peek's page, the same: back by itself, then Try again.
+    func testAPeeksPageComesBackAndThenSaysSo() async throws {
+        let (server, browser) = try start()
+        defer { server.stop(); browser.closeAll() }
+        let source = browser.benchOpen(server.url("/"))
+        browser.peek(server.url("/"), from: source)
+        let peek = try XCTUnwrap(browser.peekTab)
+        defer { browser.closePeek() }
+        try await keepsDyingThenSaysSo(peek)
+    }
+
+    /// A small window whose browser window closed is kept by another one:
+    /// its page's crashes are that one's to hear, or nobody heard them.
+    func testASmallWindowMovedToAnotherWindowStillComesBack() async throws {
+        let (server, leaving) = try start()
+        let heir = Browser(record: WindowRecord())
+        defer { server.stop(); leaving.closeAll(); heir.closeAll() }
+        LittleWindow.show(server.url("/"), for: leaving, front: false)
+        let little = try XCTUnwrap(LittleWindow.all.last)
+        defer { little.close() }
+        LittleWindow.rehome(from: leaving, to: heir)
+        XCTAssertTrue(little.tab.web.navigationDelegate === heir)
+        try await keepsDyingThenSaysSo(little.tab)
+    }
+
+    /// A peek kept with its tab, hidden behind another: out of sight it isn't
+    /// loaded again (nor heard); it is the moment it's in front again.
+    func testAHiddenPeekLoadsAgainWhenShown() async throws {
+        let (server, browser) = try start()
+        defer { server.stop(); browser.closeAll() }
+        let peekStays = browser.prefs.peekStays
+        browser.prefs.peekStays = true
+        defer { browser.prefs.peekStays = peekStays }
+        let source = browser.benchOpen(server.url("/"))
+        browser.peek(server.url("/"), from: source)
+        let peek = try XCTUnwrap(browser.peekTab)
+        defer { browser.closePeek() }
+        let window = hold(peek.web)
+        defer { window.close() }
+        try await until("the peek loads") { await self.alive(peek.web) }
+
+        browser.newTab()
+        XCTAssertFalse(browser.peekInFront)
+        kill(peek.web)
+        try await until("the hidden peek is marked to load again") { peek.stale }
+        let revived = await alive(peek.web)
+        XCTAssertFalse(revived, "not loaded again out of sight")
+
+        browser.select(source)
+        XCTAssertTrue(browser.peekInFront)
+        try await until("in front again, the peek loads") { await self.alive(peek.web) }
+        XCTAssertNil(peek.failure)
+    }
+
+    /// A question a background page asked, held for when you go to it, goes
+    /// with the page: shown later, it would come up over the page reloaded.
+    func testAHeldQuestionGoesWithItsPage() async throws {
+        let (server, browser) = try start()
+        defer { server.stop(); browser.closeAll() }
+        browser.newTab()
+        let behind = try XCTUnwrap(browser.active)
+        let window = hold(behind.web)
+        defer { window.close() }
+        behind.go(to: server.url("/"))
+        try await until("the page loads") { await self.alive(behind.web) }
+        browser.newTab()
+        XCTAssertNotEqual(browser.activeID, behind.id)
+
+        behind.web.evaluateJavaScript("setTimeout(() => confirm('still there?'), 0); true") { _, _ in }
+        try await until("the question is held") { browser.heldDialogs[behind.id]?.isEmpty == false }
+        kill(behind.web)
+        try await until("the dead page's question is dropped") { browser.heldDialogs[behind.id] == nil }
+    }
+
+    /// A tab in a space you've left: its page dying is noted, and it loads
+    /// again when you come back, as a tab behind another in this space does.
+    func testATabInAnotherSpaceLoadsAgainWhenShown() async throws {
+        let (server, browser) = try start()
+        defer { server.stop(); browser.closeAll() }
+        let usesSpaces = browser.prefs.usesSpaces
+        browser.prefs.usesSpaces = true
+        defer { browser.prefs.usesSpaces = usesSpaces }
+        let home = browser.spaceID
+        browser.newTab()
+        let tab = try XCTUnwrap(browser.active)
+        let window = hold(tab.web)
+        defer { window.close() }
+        tab.go(to: server.url("/"))
+        try await until("the page loads") { await self.alive(tab.web) }
+
+        browser.addSpace(named: "Elsewhere \(UUID().uuidString.prefix(4))")
+        let elsewhere = browser.spaceID
+        // Never the home space deleted, should making one not go there.
+        guard elsewhere != home else { return XCTFail("addSpace didn't go to the new space") }
+        defer { browser.switchSpace(to: home); browser.deleteSpace(elsewhere) }
+        XCTAssertTrue(browser.parkedTabs.contains { $0 === tab })
+
+        kill(tab.web)
+        try await until("the parked tab is marked to load again") { tab.stale }
+        XCTAssertNil(tab.failure)
+
+        browser.switchSpace(to: home)
+        browser.select(tab)
+        try await until("back in its space, the page loads again") { await self.alive(tab.web) }
+    }
+
     /// What the fix leans on: WebKit hands the reason to the private
     /// callback, and doesn't call the public one as well.
     func testWebKitSaysWhyThroughThePrivateCallback() async throws {
@@ -116,6 +233,45 @@ final class CrashLoopTests: XCTestCase {
     }
 
     // MARK: - plumbing
+
+    private func start() throws -> (LocalPageServer, Browser) {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let server = try LocalPageServer([
+            "/": .init(type: "text/html; charset=utf-8", body: "<!doctype html><title>Alive</title><p>alive</p>"),
+        ])
+        return (server, Browser(record: WindowRecord()))
+    }
+
+    /// A window, never shown, for a page to draw in: WebKit holds back a
+    /// page that isn't in one.
+    private func hold(_ web: WKWebView) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = web
+        return window
+    }
+
+    /// An on-screen page's whole story: twice back by itself, the third
+    /// death in a minute left to say so, Try again bringing it back.
+    private func keepsDyingThenSaysSo(_ tab: Search.Tab) async throws {
+        // A small window's page is already in its own window; leave it there.
+        let window = tab.web.window == nil ? hold(tab.web) : nil
+        defer { window?.close() }
+        try await until("the page loads") { await self.alive(tab.web) }
+        for round in 1...2 {
+            kill(tab.web)
+            try await until("death \(round) is met with a reload") { await self.alive(tab.web) }
+            XCTAssertNil(tab.failure)
+        }
+        kill(tab.web)
+        try await until("the third death in a minute is left to say so") { tab.failure != nil }
+        XCTAssertEqual(tab.failure, "This page kept crashing.")
+        tab.reload()
+        XCTAssertNil(tab.failure)
+        try await until("Try again brings the page back") { await self.alive(tab.web) }
+    }
 
     private final class Witness: NSObject, WKNavigationDelegate {
         var heard: [String] = []
