@@ -292,6 +292,16 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         shared.arm(Self.key(store))
     }
 
+    /// Cookies were set in a store from another one (SharedSignIns): read it
+    /// again, as a page finishing does. A store made by identifier announces
+    /// no change of its own, and its session cookies of the last run are
+    /// written only after a read.
+    static func copied(into store: WKWebsiteDataStore) {
+        guard store.isPersistent else { return }
+        shared.changed(Self.key(store))
+        shared.arm(Self.key(store))
+    }
+
     /// A slept tab about to load again into this store: if the network
     /// process its session cookies lived in has ended since (a crash, or the
     /// system taking it back under memory pressure, more likely with many
@@ -339,19 +349,45 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         }
         shared.clearingSites.insert(key)
         shared.generation[key, default: 0] += 1
-        if let saved = shared.written[key] ?? Self.read(key) {
-            let kept = saved.cookies.filter { !SiteDataReload.includes($0.domain, in: site) }
-            if kept.isEmpty {
-                Self.remove(key)
-                shared.written[key] = nil
-            } else if kept.count != saved.cookies.count {
-                let rest = SavedCookies(saved: saved.saved, cookies: kept)
-                shared.written[key] = Self.write(rest, key) ? rest : nil
-            }
-        }
+        shared.forgetSaved(site: site, key: key)
         await clear()
         shared.clearingSites.remove(key)
         await shared.save(key)
+    }
+
+    /// A shared site being separated: its cookies leave this store's saved
+    /// session-cookie file too, so a relaunch can't bring them back into a
+    /// space that was just signed out. The live cookies are the caller's to
+    /// clear; this is the file.
+    static func forget(site: String, in store: WKWebsiteDataStore) async {
+        let key = Self.key(store)
+        guard store.isPersistent, shared.watched[key] != nil else { return }
+        await shared.forget(site: site, key: key)
+    }
+
+    private func forget(site: String, key: String) async {
+        while restores.busy(key) {
+            await withCheckedContinuation { (ready: CheckedContinuation<Void, Never>) in
+                afterRestore[key, default: []].append { ready.resume() }
+            }
+        }
+        generation[key, default: 0] += 1
+        forgetSaved(site: site, key: key)
+    }
+
+    /// SITE's session cookies out of KEY's saved file, the rest rewritten or
+    /// kept as it was. The caller has stopped restores and raised the
+    /// generation; the live cookies are its own to clear.
+    private func forgetSaved(site: String, key: String) {
+        guard let saved = written[key] ?? Self.read(key) else { return }
+        let kept = saved.cookies.filter { !SiteDataReload.includes($0.domain, in: site) }
+        if kept.isEmpty {
+            Self.remove(key)
+            written[key] = nil
+        } else if kept.count != saved.cookies.count {
+            let rest = SavedCookies(saved: saved.saved, cookies: kept)
+            written[key] = Self.write(rest, key) ? rest : nil
+        }
     }
 
     /// A deleted space's or profile's store, by its id, opened this run or not.
@@ -527,6 +563,9 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
             Self.remove(key)
             return
         }
+        // A site whose sign-in is shared with the profile's other spaces
+        // (SharedSignIns): what changed here follows to the rest.
+        SharedSignIns.read(all, in: store)
         let now = SavedCookies.keeping(all)
         if let before = written[key], before.same(as: now) { return }
         if now.cookies.isEmpty {

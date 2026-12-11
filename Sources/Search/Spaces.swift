@@ -257,6 +257,7 @@ enum Spaces {
     @MainActor static func wipeStoreOfItsOwn(_ id: UUID) {
         let store = storeOfItsOwn(id)
         SessionCookies.forget(identifier: id)
+        SharedSignIns.forget(identifier: id)
         Browsers.all.first?.forgetDownloads(of: store)
         let everything = WKWebsiteDataStore.allWebsiteDataTypes()
         store.removeData(ofTypes: everything, modifiedSince: .distantPast) {}
@@ -279,6 +280,17 @@ enum Spaces {
     /// The space whose own store this is, if it is one.
     @MainActor static func owner(of store: WKWebsiteDataStore) -> UUID? {
         stores.first { $0.value === store }?.key
+    }
+
+    /// The stores of a profile's spaces signed out of the others, made so
+    /// far: the ones a shared site's cookies are copied into. A store never
+    /// opened this run isn't made here; it is seeded when its first page
+    /// loads (SharedSignIns.beforeLoad).
+    @MainActor static func ownStores(of profile: UUID) -> [(id: UUID, store: WKWebsiteDataStore)] {
+        stores.compactMap { id, store in
+            guard known[id]?.profileID == profile, ownsStore(id) else { return nil }
+            return (id, store)
+        }
     }
 
     @MainActor private static var histories: [UUID: History] = [:]
@@ -373,6 +385,7 @@ enum Spaces {
     @MainActor static func eraseStore(_ store: WKWebsiteDataStore?, id: UUID) {
         // Its saved session cookies, by id: the store may never have been opened.
         SessionCookies.forget(identifier: id)
+        SharedSignIns.forget(identifier: id)
         if let store {
             guard store !== Store.websites else { return }
             Browsers.all.first?.forgetDownloads(of: store)
@@ -2384,6 +2397,35 @@ enum Ask {
         alert.informativeText = detail
         alert.addButton(withTitle: "OK")
         show(alert) { _ in }
+    }
+
+    /// A question with more than two answers, as a sheet on the window.
+    /// `then`: the button's position (0 for the first), or nil for a cancel.
+    /// `destructive`: the position of the button drawn as destructive, when
+    /// one is.
+    static func choose(_ title: String, detail: String, options: [String], destructive: Int? = nil,
+                       then: @escaping (Int?) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        for option in options { alert.addButton(withTitle: option) }
+        if options.last == "Cancel" { alert.buttons.last?.keyEquivalent = "\u{1b}" }
+        if let destructive, alert.buttons.indices.contains(destructive) {
+            alert.buttons[destructive].hasDestructiveAction = true
+        }
+        func answer(_ response: NSApplication.ModalResponse) -> Int? {
+            switch response {
+            case .alertFirstButtonReturn: return 0
+            case .alertSecondButtonReturn: return 1
+            case .alertThirdButtonReturn: return 2
+            default: return nil
+            }
+        }
+        guard let window = Links.window else {
+            then(answer(alert.runModal()))
+            return
+        }
+        alert.beginSheetModal(for: window) { then(answer($0)) }
     }
 
     /// `returnCancels`: Return is Cancel's, for a yes that can't be undone.
