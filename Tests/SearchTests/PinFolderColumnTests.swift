@@ -78,9 +78,11 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertEqual(described(browser), ["folder 0 Work", "pin 0 one"])
         browser.setPinFolderFolded(work, false)
 
-        // Three deep and no deeper.
+        // Five deep and no deeper.
         let third = try XCTUnwrap(browser.newPinFolder(named: "Third", in: docs, rename: false))
-        XCTAssertNil(browser.newPinFolder(named: "Fourth", in: third, rename: false), "nothing four deep")
+        let fourth = try XCTUnwrap(browser.newPinFolder(named: "Fourth", in: third, rename: false))
+        let fifth = try XCTUnwrap(browser.newPinFolder(named: "Fifth", in: fourth, rename: false))
+        XCTAssertNil(browser.newPinFolder(named: "Sixth", in: fifth, rename: false), "nothing six deep")
 
         // Delete: what it held goes up.
         browser.deletePinFolder(docs)
