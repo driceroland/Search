@@ -1598,7 +1598,7 @@ enum ImportRead {
         }
     }
 
-    static func data(_ url: URL, inside root: URL, limit: Int = jsonLimit) throws -> Data {
+    static func data(_ url: URL, inside root: URL? = nil, limit: Int = jsonLimit) throws -> Data {
         let fd = try openRegular(url, inside: root, limit: limit)
         defer { close(fd) }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: false)

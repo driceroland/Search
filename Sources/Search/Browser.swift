@@ -2069,9 +2069,10 @@ final class Browser: NSObject, ObservableObject {
         } else {
             panel.allowedContentTypes = [.html, .commaSeparatedText, .plainText, .zip, .json]
             panel.prompt = "Bring In"
-            panel.message = "A file another browser exported: bookmarks (.html), passwords (.csv), Safari's File › Export Browsing Data (.zip), or a Search spaces file (.json)."
+            panel.message = "Choose bookmarks (.html), passwords (.csv), a Safari browsing data export (.zip), or a Search spaces or settings file (.json)."
         }
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        if !replacing, takeSettingsFile(url) { return }
         // Search's own spaces file (File › Export Spaces…): its spaces.
         if !replacing, let said = takeSpacesFile(url) { announce(said); return }
         Task { announce((await takeFile(url, replacing: replacing ? { [weak self] in self?.confirmReplacing($0, $1, dropped: $2) ?? false } : nil)).said) }
