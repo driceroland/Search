@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import WebKit
 import XCTest
 @testable import Search
@@ -233,7 +234,23 @@ final class FormFieldCorpusTests: XCTestCase {
     }
 
     func testConfirmedSheetReturnsToTheOriginalWebKitField() async throws {
-        let web = try await load("code-github")
+        let page = URL(string: "https://example.com/verify")!
+        let fixture = Fixture(file: "sms-confirmation", url: page, expect: "none", name: nil, code: true, html: """
+            <!doctype html><meta charset="utf-8"><title>Verify your sign-in</title>
+            <style>
+            body { margin: 22px 24px; font: 15px -apple-system, sans-serif; color: #202124 }
+            small { color: #555; } h1 { font-size: 24px; margin: 6px 0 10px }
+            label, input { display: block } label { font-weight: 600; margin-top: 18px }
+            input { width: 250px; font: 20px ui-monospace, monospace; padding: 6px; margin: 5px 0 12px }
+            button { font: inherit; padding: 4px 12px }
+            </style>
+            <small>example.com</small><h1>Verify your sign-in</h1>
+            <form><label for="otp">Text message code</label>
+            <input id="otp" autocomplete="one-time-code" inputmode="numeric" maxlength="6" data-probe>
+            <button>Verify</button></form>
+            """)
+        let web = try await load(fixture)
+        web.frame.size = CGSize(width: 420, height: 350)
         let window = NSWindow(contentRect: web.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = web
         window.makeKeyAndOrderFront(nil)
@@ -242,24 +259,32 @@ final class FormFieldCorpusTests: XCTestCase {
         _ = try await call(web, "document.querySelector('[data-probe]').focus(); return true;")
         let field = try XCTUnwrap(listening?.heard.last { $0["kind"] as? String == "focus" }?["codeFieldID"] as? String)
         _ = try XCTUnwrap(UUID(uuidString: field))
-        let prompt = MessageCodePrompt(origin: "https://github.com")
+        let folder = ProcessInfo.processInfo.environment["SEARCH_ACCOUNT_SHOTS"].map { URL(fileURLWithPath: $0) }
+        if let folder {
+            let rect = try XCTUnwrap(listening?.heard.last { $0["codeFieldID"] as? String == field }?["rect"] as? [String: Double])
+            let spot = CGRect(x: try XCTUnwrap(rect["x"]), y: try XCTUnwrap(rect["y"]),
+                              width: try XCTUnwrap(rect["w"]), height: try XCTUnwrap(rect["h"]))
+            try await captureCodeForm(web, in: folder, field: field, spot: spot)
+        }
+        let prompt = MessageCodePrompt(origin: try XCTUnwrap(Tab.origin(of: page)))
         let closed = expectation(description: "Sheet completion")
         var confirmed: String?
         prompt.present(in: window, stillCurrent: { true }, closed: { closed.fulfill() }, deliver: { confirmed = $0 })
         XCTAssertTrue(window.attachedSheet === prompt.alert.window)
         XCTAssertTrue(prompt.alert.window.makeFirstResponder(prompt.input))
+        prompt.input.stringValue = "001234"
+        prompt.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
         let before = try await call(web, "return document.querySelector('[data-probe]').value;") as? String
         XCTAssertEqual(before, "")
-        if let folder = ProcessInfo.processInfo.environment["SEARCH_ACCOUNT_SHOTS"] {
+        XCTAssertTrue(prompt.alert.buttons[0].isEnabled)
+        if let folder {
             let content = try XCTUnwrap(prompt.alert.window.contentView)
             content.layoutSubtreeIfNeeded()
             let bitmap = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
             content.cacheDisplay(in: content.bounds, to: bitmap)
             let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-            try png.write(to: URL(fileURLWithPath: folder).appendingPathComponent("message-code-confirm.png"))
+            try png.write(to: folder.appendingPathComponent("message-code-confirm.png"))
         }
-        prompt.input.stringValue = "001234"
-        prompt.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
         prompt.alert.buttons[0].performClick(nil)
         await fulfillment(of: [closed], timeout: 4)
         XCTAssertEqual(confirmed, "001234")
@@ -269,6 +294,30 @@ final class FormFieldCorpusTests: XCTestCase {
             return document.querySelector('[data-probe]').value;
             """, arguments: ["code": value, "fieldID": field])
         XCTAssertEqual(filled as? String, confirmed)
+        if let folder { try await captureCodeForm(web, in: folder) }
+    }
+
+    /// WebKit supplies the page pixels; use the production row, anchored to the
+    /// DOM rect reported by the form relay. No delivered-code suggestion is simulated.
+    private func captureCodeForm(_ web: WKWebView, in folder: URL, field: String? = nil, spot: CGRect = .zero) async throws {
+        TestWorld.enter()
+        let image = try await web.takeSnapshot(configuration: nil)
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let popover = Browser.Suggesting(tab: UUID(), spot: spot, logins: [], host: "example.com",
+                                        clear: false, messageCodeField: field)
+        let view = ZStack(alignment: .topLeading) {
+            Image(nsImage: image).resizable()
+            if field != nil { FromTopLeft(content: AccountList(browser: browser, asked: popover)) }
+        }.frame(width: web.bounds.width, height: web.bounds.height)
+        let host = NSHostingView(rootView: view)
+        host.appearance = NSAppearance(named: .aqua)
+        host.frame = web.bounds
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        try png.write(to: folder.appendingPathComponent(field == nil ? "message-code-filled.png" : "message-code-choice.png"))
     }
 
     func testTabChecksTheFullAddressAtMessageCodeDelivery() async throws {
