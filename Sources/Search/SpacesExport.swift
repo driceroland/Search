@@ -88,24 +88,25 @@ enum SpacesExport {
     /// first so the rows read are the ones on screen.
     @MainActor
     static func gather() -> Bundle {
-        for browser in Browsers.all where !browser.isPopup { browser.writeSession(now: true) }
+        let windows = Browsers.saved
+        for browser in windows { browser.writeSession(now: true) }
         // Each window's rows; a space no window holds, from its session file.
-        var rows: [String: Session.Shape] = [:]
-        for browser in Browsers.all where !browser.isPopup {
-            for (space, row) in browser.allRows() where rows[space] == nil { rows[space] = row }
+        var rows: [String: [Session.Shape]] = [:]
+        for browser in windows {
+            for (space, row) in browser.allRows() { rows[space, default: []].append(row) }
         }
         let profiles = Profiles.shared.list.map { profile in
             Profile(name: profile.name,
                     everySpace: Pins.shared(profile.id).map(pin),
                     spaces: Spaces.read(profile: profile.id).map { space in
-                        gather(space, row: rows[space.id.uuidString] ?? Session.read(space: space.id))
+                        gather(space, rows: rows[space.id.uuidString] ?? [Session.read(space: space.id)])
                     })
         }
         return Bundle(profiles: profiles.filter { !$0.spaces.isEmpty || !$0.everySpace.isEmpty })
     }
 
     @MainActor
-    static func gather(_ space: SearchSpace, row: Session.Shape) -> Space {
+    static func gather(_ space: SearchSpace, rows: [Session.Shape]) -> Space {
         let folders = PinFolders.folders(space.id).map { folder in
             Folder(id: folder.id.uuidString, name: folder.name, parent: folder.parent?.uuidString,
                    feed: folder.feed?.absoluteString,
@@ -117,12 +118,18 @@ enum SpacesExport {
             if let folder = def.folder?.uuidString, known.contains(folder) { out.folder = folder }
             return out
         }
-        let groups = (row.groups ?? []).map { Group(id: $0.id.uuidString, name: $0.name) }
-        let grouped = Set(groups.map(\.id))
-        let tabs = row.tabs.compactMap { entry -> Tab? in
+        var grouped = Set<UUID>()
+        let groups = rows.flatMap { $0.groups ?? [] }.compactMap { group -> Group? in
+            guard grouped.insert(group.id).inserted else { return nil }
+            return Group(id: group.id.uuidString, name: group.name)
+        }
+        // Mirrored tabs share an id. Two tabs at the same address can be distinct.
+        var twins = Set<UUID>()
+        let tabs = rows.map(\.tabs).joined().compactMap { entry -> Tab? in
             guard entry.pin == nil, kept(entry.url) else { return nil }
-            let group = entry.groupID?.uuidString
-            return Tab(title: entry.name ?? entry.title, url: entry.url, group: group.flatMap { grouped.contains($0) ? $0 : nil })
+            if let id = entry.twinID, !twins.insert(id).inserted { return nil }
+            let group = entry.groupID.flatMap { grouped.contains($0) ? $0.uuidString : nil }
+            return Tab(title: entry.name ?? entry.title, url: entry.url, group: group)
         }
         let used = Set(tabs.compactMap(\.group))
         return Space(name: space.name, colour: space.colour, icon: space.icon, gradient: space.gradient,
