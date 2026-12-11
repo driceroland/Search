@@ -287,6 +287,42 @@ final class SharedSignInsTests: XCTestCase {
                       "seeded from the profile's store before the page")
     }
 
+    /// A space never opened this run still has its sign-in found when sharing
+    /// starts: its store is made from the session-cookie file, and the restore
+    /// is waited for before the source is chosen.
+    func testSharingFindsTheSignInOfASpaceNotOpenedThisRun() async throws {
+        let profile = UUID()
+        let front = Space(id: UUID(), name: "Front", colour: 0, sharesSignIns: false, profile: profile)
+        let closed = Space(id: UUID(), name: "Closed", colour: 0, sharesSignIns: false, profile: profile)
+        Spaces.known[front.id] = front
+        Spaces.known[closed.id] = closed
+        let file = Store.file("session-cookies-\(closed.id.uuidString.lowercased()).json")
+        defer {
+            SessionCookies.forget(identifier: closed.id)
+            SharedSignIns.forget(profile: profile)
+            Spaces.known[front.id] = nil
+            Spaces.known[closed.id] = nil
+            Store.settings.removeObject(forKey: "signins.sharedSites." + profile.uuidString.lowercased())
+        }
+        let canonical = Profiles.store(profile)
+        let site = "example.com"
+        XCTAssertTrue(SessionCookies.write(SavedCookies.keeping([cookie("sid", value: "closed", domain: site)]),
+                                           to: file))
+        let inFront = Spaces.store(for: front.id)
+        XCTAssertFalse(Spaces.ownStores(of: profile).contains { $0.id == closed.id },
+                       "the closed space's store is not made yet")
+
+        SharedSignIns.share(site, from: inFront, profile: profile)
+        try await waitFor("the closed space's session cookie reaches the profile's store") {
+            await canonical.httpCookieStore.allCookies()
+                .contains { $0.name == "sid" && $0.value == "closed" }
+        }
+        try await waitFor("the site is copied into the space sharing from") {
+            await inFront.httpCookieStore.allCookies()
+                .contains { $0.name == "sid" && $0.value == "closed" }
+        }
+    }
+
     private func waitFor(_ what: String, _ condition: @escaping () async -> Bool) async throws {
         for _ in 0..<100 {
             if await condition() { return }
