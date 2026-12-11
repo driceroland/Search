@@ -11,6 +11,11 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- ⌘Z right after two tabs are put in Split View — by ⌥-click, Open in Split View, a drag, or the tabs picked — puts the split back as it was, both tabs still open, as it does a close or a move. Another tab put beside them undoes as one step too. `swift test --filter SplitLayoutTests`
+- ⌘Z right after the divider between two pages is dragged, or Even Out is chosen, puts the pages back to the sizes they had before, the split still there. `swift test --filter SplitLayoutTests`
+
 ### Fixed
 
 - Printing on macOS 27 no longer cuts off the left side of the page: Print… (⌘P, or a page's own Print button) hands the page to WebKit with your print settings as they are, as Safari does, rather than forcing the page's width to fit the paper, the pages to the left and the printing view to the window's size, and no longer changes the app's saved print settings each time. `swift test --filter PrintJobTests` (idea 1670, reported by email)

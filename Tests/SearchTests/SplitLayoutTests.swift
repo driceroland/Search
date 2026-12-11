@@ -394,6 +394,79 @@ final class SplitLayoutTests: XCTestCase {
         try await super.tearDown()
     }
 
+    func testAPairMadeFromTwoTabsUndoesWithOneCommandZ() {
+        withBrowser { browser, t in
+            let before = browser.tabs.map(\.id)
+            let active = browser.activeID
+            browser.pair(t[1], with: t[0], on: .right)
+            XCTAssertEqual(browser.splits.count, 1)
+            XCTAssertTrue(browser.canUndoMove)
+
+            browser.undoMove()
+            XCTAssertTrue(browser.splits.isEmpty, "the split goes")
+            XCTAssertEqual(browser.tabs.map(\.id), before, "both tabs stay, in their places")
+            XCTAssertEqual(browser.activeID, active, "and so does the tab in front")
+            XCTAssertFalse(browser.canUndoMove)
+        }
+    }
+
+    func testAPairMadeFromPickedTabsUndoesAsOneStep() {
+        withBrowser { browser, t in
+            let before = browser.tabs.map(\.id)
+            browser.select(t[0])
+            browser.extendTabSelection(to: t[1], modifiers: .command)
+            browser.pairPickedTabs()
+            XCTAssertEqual(browser.splits.count, 1)
+            XCTAssertTrue(browser.canUndoMove)
+
+            browser.undoMove()
+            XCTAssertTrue(browser.splits.isEmpty)
+            XCTAssertEqual(browser.tabs.map(\.id), before)
+        }
+    }
+
+    func testAddingAPageToASplitUndoesOnlyThatPage() {
+        withBrowser { browser, t in
+            browser.pair(t[1], with: t[0], on: .right)
+            let pair = browser.splits
+            browser.pair(t[2], with: t[1], on: .bottom)
+            XCTAssertEqual(browser.splits.first?.tabs.count, 3)
+
+            browser.undoMove()
+            XCTAssertEqual(browser.splits, pair, "the pair is back, not the page after it")
+        }
+    }
+
+    func testResizingASplitUndoesWithOneCommandZ() {
+        withBrowser { browser, t in
+            browser.pair(t[1], with: t[0], on: .right)
+            let id = browser.splits[0].id
+            let before = browser.splits[0].sizes
+            browser.setSplitSizes(id, [0.7, 0.3])
+            XCTAssertEqual(browser.splits[0].sizes[0], 0.7, accuracy: 0.0001)
+            XCTAssertEqual(browser.splits[0].sizes[1], 0.3, accuracy: 0.0001)
+            XCTAssertTrue(browser.canUndoMove)
+
+            browser.undoMove()
+            XCTAssertEqual(browser.splits[0].sizes, before, "the sizes it had before")
+            XCTAssertEqual(browser.splits.count, 1, "the split stays")
+        }
+    }
+
+    func testEveningASplitUndoesWithOneCommandZ() {
+        withBrowser { browser, t in
+            browser.pair(t[1], with: t[0], on: .right)
+            let id = browser.splits[0].id
+            browser.setSplitSizes(id, [0.7, 0.3])
+            browser.evenSplit()
+            XCTAssertEqual(browser.splits[0].sizes[0], 0.5, accuracy: 0.0001)
+
+            browser.undoMove()
+            XCTAssertEqual(browser.splits[0].sizes[0], 0.7, accuracy: 0.0001, "back to the sizes before Even Out")
+            XCTAssertEqual(browser.splits[0].sizes[1], 0.3, accuracy: 0.0001)
+        }
+    }
+
     private var browsers: [Browser] = []
 
     private func withBrowser(_ body: (Browser, [Tab]) throws -> Void) rethrows {

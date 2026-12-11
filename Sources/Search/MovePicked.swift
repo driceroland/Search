@@ -6,18 +6,25 @@ import Foundation
 // 1092). One move of them is one step back: with Settings › Tabs › ⌘Z
 // reopens a closed tab on, ⌘Z right after the move puts every one of them
 // back where it was, folders and groups as they were, as it does a close.
+// A split made of two tabs, or one more page added to it, is one step back
+// the same way (MoveUndo.Kind.split).
 
 extension Browser {
     /// What the row was just before a move: its order, each tab's group and
-    /// folder, the space's groups and folders.
+    /// folder, the space's groups and folders, and its splits.
     struct MoveUndo {
+        enum Kind { case move, split, resize }
         weak var browser: Browser?
         let space: UUID
         let row: [Tab.ID]
         let groupOf: [Tab.ID: UUID?]
         let folderOf: [Tab.ID: UUID?]
+        let listedOf: [Tab.ID: Bool]
         let groups: [TabGroup]
         let folders: [PinFolder]
+        let splits: [TabSplit]
+        let active: Tab.ID?
+        let kind: Kind
         /// The row as the move left it: ⌘Z undoes it only while nothing
         /// has changed since.
         var scene: [String] = []
@@ -28,20 +35,26 @@ extension Browser {
     static var lastMove: MoveUndo?
     private static var moving = false
 
-    /// The row as compared for ⌘Z: order, groups and folders.
+    /// The row as compared for ⌘Z: order, groups, folders and splits.
     var moveScene: [String] {
         [spaceID.uuidString] + tabs.map { "\($0.id)/\($0.groupID?.uuidString ?? "")/\($0.pinFolder?.uuidString ?? "")" }
             + tabGroups.map { "\($0.id)/\($0.collapsed)" } + pinFolders.map { "\($0.id)/\($0.parent?.uuidString ?? "")" }
+            + splits.map { split in
+                "\(split.id)/\(split.axis.rawValue)/\(split.tabs.map(\.uuidString).joined(separator: ","))"
+                    + "/\(split.lanes)/\(split.sizes)/\(split.across)/\(split.focused?.uuidString ?? "")"
+            }
     }
 
     /// `change`, kept as one step for ⌘Z when it moved anything. A move
     /// made inside another is part of that one.
-    func undoableMove(_ change: () -> Void) {
+    func undoableMove(_ kind: MoveUndo.Kind = .move, _ change: () -> Void) {
         guard !Browser.moving else { return change() }
         var before = MoveUndo(browser: self, space: spaceID, row: tabs.map(\.id),
                               groupOf: Dictionary(tabs.map { ($0.id, $0.groupID) }, uniquingKeysWith: { a, _ in a }),
                               folderOf: Dictionary(tabs.map { ($0.id, $0.pinFolder) }, uniquingKeysWith: { a, _ in a }),
-                              groups: tabGroups, folders: pinFolders)
+                              listedOf: Dictionary(tabs.map { ($0.id, $0.listed) }, uniquingKeysWith: { a, _ in a }),
+                              groups: tabGroups, folders: pinFolders, splits: splits,
+                              active: activeID, kind: kind)
         let was = moveScene
         Browser.moving = true
         change()
@@ -58,7 +71,8 @@ extension Browser {
         return last.scene == moveScene
     }
 
-    /// ⌘Z, just after a move: every tab it moved back where it was.
+    /// ⌘Z, just after a move or a split: every tab it moved back where it
+    /// was, and the splits as they were.
     func undoMove() {
         guard canUndoMove, let last = Browser.lastMove else { return }
         Browser.lastMove = nil
@@ -69,6 +83,7 @@ extension Browser {
         for tab in tabs {
             if let group = last.groupOf[tab.id] { tab.groupID = group }
             if let folder = last.folderOf[tab.id] { tab.pinFolder = folder }
+            if last.kind == .split, let listed = last.listedOf[tab.id] { tab.listed = listed }
         }
         let place = Dictionary(last.row.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })
         // A tab opened since the move (none while it can be undone) keeps
@@ -77,9 +92,17 @@ extension Browser {
             (place[a.element.id] ?? last.row.count + a.offset) < (place[b.element.id] ?? last.row.count + b.offset)
         }.map(\.element)
         rearrangeTabs(row)
+        restoreSplits(last.splits)
+        if last.kind == .split, let active = last.active, tabs.contains(where: { $0.id == active }) {
+            activeID = active
+        }
         arrangePinFolders()
         writeSession(now: true)
-        announce("Move undone")
+        switch last.kind {
+        case .split: announce("Split undone")
+        case .resize: announce("Size undone")
+        case .move: announce("Move undone")
+        }
     }
 
     /// Pinned rows into a folder (nil: the top) together, in the order the
@@ -141,7 +164,7 @@ extension Browser {
                 self.movePins(eligible, into: id)
             }
         }
-        if allPinned { undoableMove(work) } else { work() }
+        if allPinned { undoableMove(.move, work) } else { work() }
         return made
     }
 
