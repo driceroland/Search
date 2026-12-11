@@ -84,6 +84,7 @@ final class Browser: NSObject, ObservableObject {
                 DispatchQueue.main.async { held.forEach { $0.present() } }
             }
             guard oldValue != activeID else { return }
+            if let oldValue { tabs.first { $0.id == oldValue }?.built?.clearMessageCodeHint() }
             cameFrom = (oldValue, ProcessInfo.processInfo.systemUptime)
             // Previous and Next Visited Tab's trail. A pair is one place,
             // under its first page, so focus moving within it adds nothing.
@@ -1826,7 +1827,10 @@ final class Browser: NSObject, ObservableObject {
         Passkeys.shared.sign(in: web, with: passkey.id)
     }
 
-    func dropChoice() { suggesting = nil }
+    func dropChoice() {
+        appleAsk += 1 // A lookup still underway must not reopen a dismissed list.
+        suggesting = nil
+    }
 
     /// ↓ or ↑ while the list hangs from the box the caret is in: the row lit
     /// moves, as in Safari. ↓ from the box lights the first; ↑ from the first
@@ -3874,6 +3878,13 @@ final class Browser: NSObject, ObservableObject {
             .map { Spaces.history(for: $0).recentChanges }
             .switchToLatest()
             .sink { [weak self] in self?.recentMenu.objectWillChange.send() }
+            .store(in: &bag)
+
+        prefs.$offersMessageCodes.removeDuplicates().dropFirst()
+            .filter { !$0 }
+            .sink { [weak self] _ in
+                self?.tabs.forEach { $0.built?.clearMessageCodeHint() }
+            }
             .store(in: &bag)
 
         // A page's passkeys for under its field, arriving while the caret
@@ -9805,6 +9816,21 @@ final class Browser: NSObject, ObservableObject {
         // its own — the way Safari does it, and what a person expects.
         tab.onField = { [weak self] tab, spot, passwords, name, wide, code, fill in
             self?.hang(from: tab, spot, passwords: passwords, name: name, wide: wide, code: code, fill: fill)
+        }
+        tab.onCodeFocus = { [weak self] tab, frame, field in
+            guard let self, let web = tab.built else { return }
+            let window = web.window
+            let focused = !isPopup && window?.isKeyWindow == true && window?.firstResponder === web
+            let target = MessageCodeTarget(tab: tab.id, active: activeID, document: tab.documentGeneration,
+                                           committed: tab.committed, field: field, enabled: focused && prefs.offersMessageCodes,
+                                           privateTab: tab.shy, agent: tab.agent)
+            web.updateMessageCodeHint(target, frame: frame) { [weak self, weak tab, weak web] in
+                guard let self, let tab, let web, let target else { return false }
+                return prefs.offersMessageCodes && !tab.agent && !tab.shy && activeID == tab.id &&
+                    tab.built === web && web.url == target.page && tab.committed == target.page &&
+                    tab.documentGeneration == target.document && tab.codeFieldID == target.field &&
+                    web.hasOnlySecureContent
+            }
         }
 
         tab.onCredentials = { [weak self] tab, host, user, password, clear in

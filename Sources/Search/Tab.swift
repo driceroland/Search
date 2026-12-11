@@ -510,6 +510,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     func didCommit() {
         documentGeneration &+= 1
+        codeFieldID = nil
+        built?.clearMessageCodeHint()
         clearPullRequestStatus()
         if let page = built, page.navigationRevision != 0 { page.navigationMode = nil }
         lastHeard = nil
@@ -979,6 +981,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Last, what else the box takes that Search can fill (Fill), if not a
     /// sign-in.
     var onField: ((Tab, CGRect?, Bool, Bool, Bool, Bool, Fill?) -> Void)?
+    var codeFieldID: String?
+    var onCodeFocus: ((Tab, WKFrameInfo, String?) -> Void)?
     /// A box that takes something other than a sign-in.
     enum Fill: Equatable {
         /// A detail on your own card in Contacts (MeCard): its kind, as
@@ -3747,7 +3751,88 @@ final class MiddleRelay: NSObject, WKScriptMessageHandler {
 }
 
 /// A web view that reads the two-finger swipe for itself.
-final class PageView: WKWebView {
+final class PageView: WKWebView, NSTextContent {
+    // WKWebView is itself the AppKit text-input client while a DOM input is
+    // focused. Annotate that responder; never move the caret to a second field.
+    private var requestedContentType: NSTextContentType?
+    private var currentCodeFocus: (() -> Bool)?
+    private var codeTarget: MessageCodeTarget?
+    private var codeFrame: WKFrameInfo?
+    private var codeCheck: Task<Void, Never>?
+
+    @objc dynamic var contentType: NSTextContentType? {
+        get {
+            guard requestedContentType == .oneTimeCode else { return requestedContentType }
+            return hasCodeFocus ? .oneTimeCode : nil
+        }
+        set { requestedContentType = newValue }
+    }
+
+    private var hasCodeFocus: Bool {
+        guard let window, window.isKeyWindow, window.firstResponder === self,
+              window.attachedSheet == nil else { return false }
+        return currentCodeFocus?() == true
+    }
+
+    func clearMessageCodeHint(untilRefocus: Bool = false) {
+        guard let previous = codeTarget else { return }
+        codeCheck?.cancel()
+        codeCheck = nil
+        contentType = nil
+        currentCodeFocus = nil
+        callAsyncJavaScript("window.__officeForms?.disarmCode(field);",
+                            arguments: ["field": previous.field], in: codeFrame, in: Web.world) { _ in }
+        // A scroll or mouse-up reports the same field again. After Escape it
+        // stays dismissed; a fresh focus gets a new field token.
+        if !untilRefocus {
+            codeTarget = nil
+            codeFrame = nil
+        }
+        inputContext?.invalidateCharacterCoordinates()
+    }
+
+    /// Give the original key to WebKit once, as in a normal text field.
+    /// Calling inputContext.handleEvent directly consumes even an ordinary
+    /// Escape with no menu, bypassing the site's keydown handler.
+    func handleMessageCodeEscape(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, event.keyCode == 53,
+              event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+              event.window === window, hasCodeFocus else { return false }
+        let composing = inputContext?.client.hasMarkedText() == true
+        keyDown(with: event)
+        if !composing { clearMessageCodeHint(untilRefocus: true) }
+        return true
+    }
+
+    func updateMessageCodeHint(_ target: MessageCodeTarget?, frame: WKFrameInfo,
+                               checkTrust: @escaping (PageView, URL) async -> Bool = { web, page in
+                                   guard let host = page.host(), let trust = web.serverTrust else { return false }
+                                   return await MessageCodeTarget.trusts(trust, host: host)
+                               }, current: @escaping () -> Bool) {
+        guard target != codeTarget else { return }
+        clearMessageCodeHint()
+        guard let target else { return }
+        codeTarget = target
+        codeFrame = frame
+        currentCodeFocus = current
+        codeCheck = Task { [weak self] in
+            guard let self else { return }
+            let trusted = await checkTrust(self, target.page)
+            guard !Task.isCancelled else { return }
+            guard trusted, current() else { clearMessageCodeHint(); return }
+            let armed = await withCheckedContinuation { continuation in
+                self.callAsyncJavaScript("return !!window.__officeForms?.armCode(field);",
+                                    arguments: ["field": target.field], in: frame, in: Web.world) { result in
+                    continuation.resume(returning: (try? result.get()) as? Bool == true)
+                }
+            }
+            guard !Task.isCancelled else { return }
+            guard current(), armed else { clearMessageCodeHint(); return }
+            contentType = .oneTimeCode
+            inputContext?.invalidateCharacterCoordinates()
+        }
+    }
+
     /// Before WebKit can load anything into its store (Store.network).
     override init(frame: CGRect, configuration: WKWebViewConfiguration) {
         Store.network()

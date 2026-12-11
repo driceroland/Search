@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- macOS can suggest a verification code from Messages at the focused field in a regular HTTPS tab, including a code field that masks its digits. Click to fill or press Esc to dismiss. On by default; turn it off in **Settings › Passwords › Offer codes from Messages**. ([#2378](https://github.com/driceroland/Search/issues/2378))
+
 ### Fixed
 
 - Printing on macOS 27 no longer cuts off the left side of the page: Print… (⌘P, or a page's own Print button) hands the page to WebKit with your print settings as they are, as Safari does, rather than forcing the page's width to fit the paper, the pages to the left and the printing view to the window's size, and no longer changes the app's saved print settings each time. `swift test --filter PrintJobTests` (idea 1670, reported by email)

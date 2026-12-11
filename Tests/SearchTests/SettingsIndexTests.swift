@@ -16,7 +16,7 @@ final class SettingsIndexTests: XCTestCase {
                            "swipe.history", "tabs.address", "links.show", "float.flicks", "spaces", "pins.list",
                            "newtab.floating", "search.shift", "search.shiftCustom", "tabs.swipeBackCloses",
                            "tabs.memory", "tabs.pullRequestStatus", "fold.loadingLine", "pins.colours", "pins.sameTab",
-                           "passwords.apple", "passwords.apple.keep", "window.glass", "layout.cards", "markdown.local",
+                           "passwords.apple", "passwords.apple.keep", "passwords.messages", "window.glass", "layout.cards", "markdown.local",
                            "tabs.closeGroupedTabs"]
 
     private func fresh(_ body: () -> Void) {
@@ -43,6 +43,21 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(SettingsIndex.find("markdown").contains { $0.id == "markdown.local" })
             prefs.localMarkdown = true
             XCTAssertTrue(Preferences().localMarkdown)
+        }
+    }
+
+    func testMessageCodesDefaultOnAndRememberAnExplicitChoice() {
+        fresh {
+            let prefs = Preferences()
+            XCTAssertTrue(prefs.offersMessageCodes)
+            XCTAssertNil(Store.settings.object(forKey: "passwords.messages"))
+            for term in ["SMS", "iMessage", "OTP"] {
+                XCTAssertTrue(SettingsIndex.find(term).contains { $0.id == "passwords.messages" }, term)
+            }
+            prefs.offersMessageCodes = true
+            XCTAssertTrue(Preferences().offersMessageCodes)
+            prefs.offersMessageCodes = false
+            XCTAssertFalse(Preferences().offersMessageCodes)
         }
     }
 
