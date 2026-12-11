@@ -2033,6 +2033,9 @@ struct SideBar: View {
         return rowItem(tab, tabs: browser.tabs, splits: browser.splits,
                        activeID: browser.activeID, interactive: true, pill: pill,
                        close: { browser.close(tab) })
+            // Draw against the row's own top, before Carried replaces that
+            // guide with the column offset to position it in the outer stack.
+            .modifier(RowDropMark(line: insertion?.line, id: tab.id, compact: icons))
             // Positions here are among the loose rows; the pinned block
             // sits in front of them in the real list.
             .modifier(Carried(index: index, steps: looseSteps, vertical: true,
@@ -2049,7 +2052,6 @@ struct SideBar: View {
                     browser.moveDisplayedTab(tab, to: $0 + browser.pinnedCount)
                 }
             })
-            .modifier(RowDropMark(line: insertion?.line, id: tab.id, compact: icons))
     }
 
     /// The place a carried row would take among the rows, shown by a ghost

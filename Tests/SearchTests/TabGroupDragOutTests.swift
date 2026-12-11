@@ -324,6 +324,43 @@ final class TabGroupDragOutTests: XCTestCase {
         XCTAssertEqual(browser.tabs(in: group).map(\.id), [t[1].id], "the other stays")
     }
 
+    func testGutterGuideIsDrawnBeforeTheFirstLooseRow() async throws {
+        let browser = makeBrowser()
+        browser.prefs.splitView = false
+        let tabs = browser.tabs
+        let group = browser.addTabGroup(containing: tabs[0])
+        browser.move(tabs[1], toGroup: group)
+        browser.editingGroupID = nil
+        let window = makeWindow(browser, accent: .red)
+        try await settle()
+        try await send(.leftMouseDown, at: point(y: 44, in: window), in: window, keys: [])
+        let gutter = NSPoint(x: 14, y: point(y: 73, in: window).y)
+        for n in 1...8 {
+            let f = CGFloat(n) / 8
+            try await send(.leftMouseDragged, at: NSPoint(x: 70 - 56 * f, y: point(y: 44 + 29 * f, in: window).y),
+                           in: window, keys: [])
+        }
+        try await settle()
+        // Sample well to the right of the text and the moving label. The
+        // mark should be below the heading and its two members, not at y=0.
+        let view = try XCTUnwrap(window.contentView)
+        let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsHigh) / view.bounds.height
+        let x = Int(Double(rep.pixelsWide) * 0.8)
+        let y = try XCTUnwrap((0..<rep.pixelsHigh).first {
+            guard let c = rep.colorAt(x: x, y: $0)?.usingColorSpace(.sRGB) else { return false }
+            return c.redComponent - max(c.greenComponent, c.blueComponent) > 0.5
+        })
+        let below = CGFloat(y) / scale - Metrics.strip
+        let contentHeight = GroupHeading.height + 2 * browser.prefs.sideRow
+        XCTAssertTrue((contentHeight...contentHeight + 24).contains(below), "guide at \(below) pt from the column’s top")
+        try await send(.leftMouseUp, at: gutter, in: window, keys: [])
+        try await settle()
+        XCTAssertNil(browser.group(of: tabs[0]))
+        XCTAssertEqual(browser.tabs.map(\.id), [tabs[1], tabs[0], tabs[2], tabs[3], tabs[4]].map(\.id))
+    }
+
     func testCarriedOutOfItsGroupAlongTheTop() async throws {
         let browser = makeBrowser()
         let t = browser.tabs
@@ -376,11 +413,11 @@ final class TabGroupDragOutTests: XCTestCase {
         return browser
     }
 
-    private func makeWindow(_ browser: Browser) -> NSWindow {
+    private func makeWindow(_ browser: Browser, accent: Color? = nil) -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: browser.prefs.columnWidth, height: 400),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs))
+        window.contentView = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs).accentColor(accent))
         window.orderFrontRegardless()
         XCTAssertFalse(NSScreen.screens.contains { $0.frame.intersects(window.frame) }, "never on a screen")
         windows.append(window)
