@@ -3763,24 +3763,45 @@ final class PageView: WKWebView, NSTextContent {
     @objc dynamic var contentType: NSTextContentType? {
         get {
             guard requestedContentType == .oneTimeCode else { return requestedContentType }
-            guard let window, window.isKeyWindow, window.firstResponder === self,
-                  window.attachedSheet == nil, currentCodeFocus?() == true else { return nil }
-            return .oneTimeCode
+            return hasCodeFocus ? .oneTimeCode : nil
         }
         set { requestedContentType = newValue }
     }
 
-    func clearMessageCodeHint() {
+    private var hasCodeFocus: Bool {
+        guard let window, window.isKeyWindow, window.firstResponder === self,
+              window.attachedSheet == nil else { return false }
+        return currentCodeFocus?() == true
+    }
+
+    func clearMessageCodeHint(untilRefocus: Bool = false) {
         guard let previous = codeTarget else { return }
         codeCheck?.cancel()
         codeCheck = nil
         contentType = nil
         currentCodeFocus = nil
-        codeTarget = nil
         callAsyncJavaScript("window.__officeForms?.disarmCode(field);",
                             arguments: ["field": previous.field], in: codeFrame, in: Web.world) { _ in }
-        codeFrame = nil
+        // A scroll or mouse-up reports the same field again. After Escape it
+        // stays dismissed; a fresh focus gets a new field token.
+        if !untilRefocus {
+            codeTarget = nil
+            codeFrame = nil
+        }
         inputContext?.invalidateCharacterCoordinates()
+    }
+
+    /// Give the original key to WebKit once, as in a normal text field.
+    /// Calling inputContext.handleEvent directly consumes even an ordinary
+    /// Escape with no menu, bypassing the site's keydown handler.
+    func handleMessageCodeEscape(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, event.keyCode == 53,
+              event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+              event.window === window, hasCodeFocus else { return false }
+        let composing = inputContext?.client.hasMarkedText() == true
+        keyDown(with: event)
+        if !composing { clearMessageCodeHint(untilRefocus: true) }
+        return true
     }
 
     func updateMessageCodeHint(_ target: MessageCodeTarget?, frame: WKFrameInfo,

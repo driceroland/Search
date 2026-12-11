@@ -13,7 +13,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Added
 
-- **Settings › Passwords › Offer codes from Messages** lets macOS suggest a recent verification code at the focused field in a regular HTTPS tab. Click the system suggestion to fill the field. Off by default. ([#2378](https://github.com/driceroland/Search/issues/2378))
+- macOS can suggest a verification code from Messages at the focused field in a regular HTTPS tab, including a code field that masks its digits. Click to fill or press Esc to dismiss. On by default; turn it off in **Settings › Passwords › Offer codes from Messages**. ([#2378](https://github.com/driceroland/Search/issues/2378))
 
 ### Fixed
 

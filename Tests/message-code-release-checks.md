@@ -4,6 +4,13 @@
 
 ### Repeatable checks
 
+| Example | What to expect |
+|---|---|
+| A password input marked `current-password one-time-code` | Offer codes. Keep the digits masked. Do not fill a saved password or offer to save the code as one. |
+| A masked input labelled **SMS code**, even if the site marks it `current-password` | Treat it as a code. A masked six-digit **Account PIN** marked `current-password` stays a password, even if its internal name is `otp`. |
+| The site reuses its focused password input and changes its autocomplete to `one-time-code` | Switch suggestions in place, without a second click or moving the caret. |
+| Esc while the system code suggestion is visible | Dismiss without filling. Search puts away its own suggestions and sends the press through WebKit. With no system suggestion, the website still gets Esc. A scroll must not reopen the hint; leaving and refocusing the field can. |
+
 ```sh
 swift test --filter 'MessageCode|FormFieldCorpusTests|FormFrameTests|FormRelayOriginTests|ApplePasswordsTests|ApplePairingTests|ContactFillTests|AccountListKeysTests|AccountListRoomTests|ReduceAnimationsTests|CertificateExceptionTests|AgentControlTests|SettingsIndexTests'
 ./build.sh debug
@@ -18,7 +25,7 @@ Use the packaged app, a dedicated Messages account and a trusted HTTPS test site
 
 | Try | Check |
 |---|---|
-| Turn **Settings › Passwords › Fill in sign-ins › Offer codes from Messages** on. Focus a code field and send a fresh SMS to the test iPhone with Text Message Forwarding enabled. Repeat with the message already on the Mac before focusing. | The system offers the actual code at the field. One click fills the original input and leaves focus on the page. No separate action is needed to open Messages or a picker. |
+| Start with fresh preferences (**Offer codes from Messages** is on). Focus a code field and send a fresh SMS to the test iPhone with Text Message Forwarding enabled. Repeat with the message already on the Mac before focusing. | The system offers the actual code at the field. One click fills the original input and leaves focus on the page. No separate action is needed to open Messages or a picker. |
 | No SMS, an expired code, a message marked read, Escape, multiple recent codes. Repeat with the switch off, after restart, and with Apple Passwords off, paired and unpaired. | No placeholder Messages row. Dismissal or lack of a suggestion leaves typing and paste usable. Turning the switch off removes eligibility. |
 | Try a domain-bound SMS on its own site and a different site. Test the address bar, search field, private and agent tabs, HTTP, mixed content, a certificate exception and a cross-origin iframe. | No suggestion in an ineligible context. Record actual OS behavior for domain-bound SMS; a web-view content-type hint does not prove Safari-equivalent domain matching. |
 | While a suggestion is visible, switch tabs/windows, move focus, navigate, disable the setting, hide/replace the original field or replace one cell. | An old suggestion must never put a code into a different destination. Test single boxes, same-origin frames, and 4/6/8-digit rows with leading zeros. |

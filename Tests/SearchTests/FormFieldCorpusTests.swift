@@ -243,6 +243,47 @@ final class FormFieldCorpusTests: XCTestCase {
         }
     }
 
+    func testMaskedCodeIsNeverFilledOrSavedAsAPassword() async throws {
+        let web = try await load("code-masked-mixed")
+        let result = try await call(web, """
+            const [password, code] = document.querySelectorAll('input');
+            password.focus();
+            if (!window.__officeForms.fill('tester', 'fixture-password')) return false;
+            code.focus();
+            if (window.__officeForms.fill('tester', 'wrong-target')) return false;
+            if (!window.__officeForms.code('001234')) return false;
+            document.querySelector('form').dispatchEvent(new Event('submit'));
+            return password.value === 'fixture-password' && code.value === '001234';
+            """)
+        XCTAssertEqual(result as? Bool, true)
+        let submitted = listening?.heard.filter { $0["kind"] as? String == "submit" }
+        XCTAssertEqual(submitted?.compactMap { $0["password"] as? String }, ["fixture-password"])
+    }
+
+    func testReusedPasswordFieldChangesSuggestionsWithoutLosingFocus() async throws {
+        let web = try await load("notcode-numeric-password")
+        _ = try await call(web, """
+            const box = document.querySelector('[data-probe]');
+            box.focus();
+            box.autocomplete = 'one-time-code';
+            return true;
+            """)
+        _ = try await call(web, "return true")
+        var focus = listening?.heard.last { $0["kind"] as? String == "focus" }
+        XCTAssertEqual(focus?["passwords"] as? Bool, false)
+        XCTAssertNotNil(focus?["codeFieldID"] as? String)
+        let keptFocus = try await call(web, """
+            const box = document.querySelector('[data-probe]');
+            box.autocomplete = 'current-password';
+            return document.activeElement === box;
+            """)
+        _ = try await call(web, "return true")
+        focus = listening?.heard.last { $0["kind"] as? String == "focus" }
+        XCTAssertEqual(keptFocus as? Bool, true)
+        XCTAssertEqual(focus?["passwords"] as? Bool, true)
+        XCTAssertNil(focus?["codeFieldID"] as? String)
+    }
+
     func testMessageCodeFieldMatrix() async throws {
         let web = try await load("code-github")
         let fixture = try String(contentsOf: Self.fixtures.appendingPathComponent("message-code-cases.js"), encoding: .utf8)
@@ -260,7 +301,7 @@ final class FormFieldCorpusTests: XCTestCase {
     /// public insertion method with synthetic text; no SMS or system menu is faked.
     func testInlineCodeUsesWebKitsTextInputClient() async throws {
         TestWorld.enter()
-        for name in ["code-github", "code-cells"] {
+        for name in ["code-github", "code-cells", "code-masked-sms"] {
             let fixture = try XCTUnwrap(try Self.corpus().first { $0.file == name })
             let loaded = try await load(fixture, inline: true)
             let web = try XCTUnwrap(loaded as? PageView)
@@ -306,6 +347,9 @@ final class FormFieldCorpusTests: XCTestCase {
             XCTAssertNil(text.contentType, "stale focus cannot advertise a code")
             eligible = true
             XCTAssertNil(window.attachedSheet)
+            let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\u{1b}",
+                charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
             let shots = ProcessInfo.processInfo.environment["SEARCH_ACCOUNT_SHOTS"].map { URL(fileURLWithPath: $0) }
             if name == "code-github", let shots {
                 try await snapshot(web, to: shots.appendingPathComponent("inline-empty.png"))
@@ -316,10 +360,37 @@ final class FormFieldCorpusTests: XCTestCase {
             if name == "code-github", let shots {
                 try await snapshot(web, to: shots.appendingPathComponent("inline-filled.png"))
             }
-            web.clearMessageCodeHint()
+            _ = try await call(web, """
+                window.escapeCount = 0;
+                document.addEventListener('keydown', e => {
+                    if (e.key === 'Escape') { ++window.escapeCount; e.preventDefault(); }
+                });
+                return true;
+                """)
+            XCTAssertTrue(web.handleMessageCodeEscape(escape))
             XCTAssertNil(text.contentType)
+            let afterEscape = try await call(web, """
+                return { count: window.escapeCount, focused: document.activeElement.matches('[data-probe]'),
+                    value: Array.from(document.querySelectorAll('input'), b => b.value).join('') };
+                """) as? [String: Any]
+            XCTAssertEqual(afterEscape?["count"] as? Int, 1)
+            XCTAssertEqual(afterEscape?["focused"] as? Bool, true)
+            XCTAssertEqual(afterEscape?["value"] as? String, "001234")
+            web.updateMessageCodeHint(target, frame: frame, checkTrust: { _, _ in
+                XCTFail("Moving the same field must not reopen a dismissed hint"); return false
+            }, current: { true })
+            XCTAssertFalse(web.handleMessageCodeEscape(escape))
+            web.clearMessageCodeHint()
+            _ = try await call(web, """
+                const box = document.querySelector('[data-probe]');
+                box.blur(); box.focus(); return true;
+                """)
+            let newField = try XCTUnwrap(listening?.heard.last { $0["kind"] as? String == "focus" }?["codeFieldID"] as? String)
+            XCTAssertNotEqual(field, newField)
+            let refocused = try XCTUnwrap(MessageCodeTarget(tab: tab, active: tab, document: 1, committed: fixture.url,
+                                                             field: newField, enabled: true, privateTab: false, agent: false))
             let denied = expectation(description: "Trust was checked")
-            web.updateMessageCodeHint(target, frame: frame, checkTrust: { _, _ in denied.fulfill(); return false }, current: { true })
+            web.updateMessageCodeHint(refocused, frame: frame, checkTrust: { _, _ in denied.fulfill(); return false }, current: { true })
             await fulfillment(of: [denied], timeout: 2)
             XCTAssertNil(text.contentType, "a denied connection must not annotate the input")
         }

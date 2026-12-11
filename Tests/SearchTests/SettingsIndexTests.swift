@@ -46,10 +46,10 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
-    func testMessageCodesAreFindableAndStayOffUntilChosen() {
+    func testMessageCodesDefaultOnAndRememberAnExplicitChoice() {
         fresh {
             let prefs = Preferences()
-            XCTAssertFalse(prefs.offersMessageCodes)
+            XCTAssertTrue(prefs.offersMessageCodes)
             XCTAssertNil(Store.settings.object(forKey: "passwords.messages"))
             for term in ["SMS", "iMessage", "OTP"] {
                 XCTAssertTrue(SettingsIndex.find(term).contains { $0.id == "passwords.messages" }, term)

@@ -2256,7 +2256,7 @@ final class Preferences: ObservableObject {
         asksWhereToSave = store.bool(forKey: "downloads.ask")
         savesPasswords = store.object(forKey: "passwords.save") as? Bool ?? true
         fillsPasswords = store.object(forKey: "passwords.fill") as? Bool ?? true
-        offersMessageCodes = store.bool(forKey: "passwords.messages")
+        offersMessageCodes = store.object(forKey: "passwords.messages") as? Bool ?? true
         asksBeforeFilling = store.bool(forKey: "passwords.fill.prove")
         applePasswords = store.bool(forKey: "passwords.apple")
         appleStaysConnected = store.bool(forKey: "passwords.apple.keep")
