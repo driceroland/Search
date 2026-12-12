@@ -1065,6 +1065,12 @@ enum ExtensionShims {
       // calls sendResponse or returns true. So the extension's listeners are
       // gathered behind a single one of WebKit's that follows Chrome's rule.
       const worker = typeof ServiceWorkerGlobalScope !== "undefined" && root instanceof ServiceWorkerGlobalScope;
+      // When this worker, page or content script began: a worker WebKit
+      // started again begins afresh (see scripting.executeScript).
+      const shimStarted = Date.now();
+      // When its button, a line of its menu or one of its keys was last
+      // pressed here (the click events, `quick` in mendArgs).
+      let lastGesture = 0;
       // The extension's declarativeNetRequest rules that change request
       // headers, as it wrote them ("updateSessionRules:<id>",
       // "updateDynamicRules:<id>", and "static:<ruleset>:<id>" for its
@@ -5019,6 +5025,8 @@ enum ExtensionShims {
         // WebKit answers with an entry for each file in each frame, so the
         // guard's own entries, which carry its mark, are taken out again.
         const mark = "\#(guardMark)";
+        const run = (injection) => Promise.resolve(executeScript({ ...injection, files: ["\#(guardFile)", ...injection.files] }))
+          .then((results) => Array.isArray(results) ? results.filter((r) => !(r && r.result === mark)) : results);
         put(scripting, "executeScript", (...args) => {
           const injection = args[0];
           if (!injection || typeof injection !== "object" || !Array.isArray(injection.files) || !injection.files.length
@@ -5027,11 +5035,64 @@ enum ExtensionShims {
             return executeScript(...args);
           }
           const callback = typeof args[args.length - 1] === "function" ? args.pop() : null;
-          const p = Promise.resolve(executeScript({ ...injection, files: ["\#(guardFile)", ...injection.files] }))
-            .then((results) => Array.isArray(results) ? results.filter((r) => !(r && r.result === mark)) : results);
+          const p = repeated(injection).then((answers) => {
+            if (!answers) return run(injection);
+            const fresh = answers.filter((a) => !a.result.had).map((a) => a.frameId);
+            const skipped = answers.filter((a) => a.result.had)
+              .map((a) => a.documentId === undefined ? { frameId: a.frameId } : { frameId: a.frameId, documentId: a.documentId });
+            if (!skipped.length) return run(injection);
+            if (!fresh.length) return skipped;
+            return run({ ...injection, target: { tabId: injection.target.tabId, frameIds: fresh } })
+              .then((results) => [...(Array.isArray(results) ? results : []), ...skipped]);
+          });
           if (!callback) return p;
           p.then((r) => callback(r), (e) => withLastError(e, callback));
         });
+        // A worker that WebKit put to sleep and started again runs its
+        // start-up code again, and an extension that injects its files into
+        // every open page as it starts (Bitwarden's 1.8 MB autofill script,
+        // into every frame of every tab) sends them all once more. Chrome
+        // does the same, and the copy is soon gone. Here every copy goes on
+        // costing memory, counted against Search, as long as the page is
+        // open: a tab left open for a day held 7.6 GB of them (#2066). So for
+        // the first half minute after a worker starts, a frame whose document
+        // already ran the same files from this load of the extension is left
+        // out. A small probe in the extension's own world of that frame
+        // says, and notes the files as it answers. Not when you have just
+        // used the extension (its button, its menu, its page), whose click
+        // may mean to run a file again; not in the page's own (MAIN) world,
+        // nor where the extension names the documents itself; and
+        // never past the first half minute.
+        const probe = function (key) {
+          const slot = Symbol.for("search.injectedFiles");
+          let seen = globalThis[slot];
+          if (!seen || typeof seen.has !== "function") {
+            seen = new Set();
+            try { Object.defineProperty(globalThis, slot, { value: seen }); } catch (e) { return { key, had: false }; }
+          }
+          const had = seen.has(key);
+          seen.add(key);
+          return { key, had };
+        };
+        // The probe's answers, a frame each, or null to inject as asked.
+        const repeated = async (injection) => {
+          const target = injection.target;
+          if (!background || Date.now() - shimStarted > 30000 || Date.now() - lastGesture < 10000) return null;
+          if (!target || typeof target !== "object" || !Number.isInteger(target.tabId) || target.documentIds !== undefined) return null;
+          let load;
+          try { load = await native("scripting.repeat", []); } catch (e) { return null; }
+          if (typeof load !== "string" || !load) return null;
+          const key = load + "\n" + injection.files.map((f) => String(f).replace(/^\/+/, "")).join("\n");
+          const where = { tabId: target.tabId };
+          if (Array.isArray(target.frameIds)) where.frameIds = target.frameIds;
+          else if (target.allFrames) where.allFrames = true;
+          let answers;
+          try { answers = await executeScript({ target: where, world: "ISOLATED", injectImmediately: true, func: probe, args: [key] }); }
+          catch (e) { return null; }
+          if (!Array.isArray(answers) || !answers.length) return null;
+          return answers.every((a) => a && Number.isInteger(a.frameId) && a.result && a.result.key === key && typeof a.result.had === "boolean")
+            ? answers : null;
+        };
       });
 
       // Tabs as Chrome describes them. Every tab has a groupId, which code
@@ -5248,6 +5309,7 @@ enum ExtensionShims {
             const state = new Map();
             const w = function (...args) {
               if (skip && skip(args)) return;
+              if (quick) lastGesture = Date.now();
               const run = () => { if (told) told(args, state); return listener.apply(this, args); };
               const pending = mend(positions.map((i) => args[i]), quick);
               if (!pending && (quick || !held)) return run();
@@ -7182,6 +7244,16 @@ enum ExtensionShims {
             return nil
 
         // MARK: script injection and user scripts
+        // Which load of the extension a worker just started again belongs
+        // to, for the files it injects as it starts (see the shim's
+        // executeScript): a frame that ran them in this load isn't sent them
+        // again. Nil while you have just used the extension, whose click
+        // may mean to run a file once more, and once it is unloaded.
+        case "scripting.repeat":
+            let used = [Extensions.clicked[id], Extensions.pressed[id], Extensions.touched[id]].compactMap { $0 }.max()
+            guard owner.contexts[id] === context, context.isLoaded, used.map({ Date().timeIntervalSince($0) >= 10 }) ?? true,
+                  let loaded = owner.loadedAt[id] else { return nil }
+            return String(loaded.timeIntervalSinceReferenceDate)
         case "scripting.file":
             return try scriptingFile(first as? String ?? "", arguments: args.dropFirst().first as? [Any] ?? [], in: Extensions.folder(for: id))
         case "userScripts.file":
