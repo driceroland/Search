@@ -55,6 +55,19 @@ PAGES = {
 <form id="f" action="/done" method="post">
 <input id="box" name="login_password" type="text" placeholder="Password">
 <button type="submit">Sign in</button></form>""",
+    # A box that looks like the name step until the first letter, when the
+    # page's own handler (which runs after Search's) turns it into the
+    # password: by its dots on /late-dots, by its type on /late-type.
+    "/late-dots": """<!doctype html><title>sign in</title>
+<form id="f" action="/done" method="post">
+<input id="box" name="identifier" type="text" autocomplete="username" placeholder="Email">
+<button type="submit">Next</button></form>
+<script>document.getElementById('box').addEventListener('input', function () { this.style.webkitTextSecurity = 'disc'; });</script>""",
+    "/late-type": """<!doctype html><title>sign in</title>
+<form id="f" action="/done" method="post">
+<input id="box" name="identifier" type="text" autocomplete="username" placeholder="Email">
+<button type="submit">Next</button></form>
+<script>document.getElementById('box').addEventListener('input', function () { this.type = 'password'; });</script>""",
 }
 
 
@@ -170,6 +183,18 @@ def main():
             quiet(t, "a password box shown from the start, typed into", key(c, SECRET))
         else:
             t.ok("a password box shown from the start: no list, nothing to say", True, r)
+
+        # The page makes the box a password's as the first letter lands: not
+        # one letter of it said, the list as it was or gone.
+        for path, what in [("/late-dots", "dots"), ("/late-type", "type=password")]:
+            d = open_page(path)
+            focus(d, "box")
+            r = key(d, SECRET)
+            if r.get("shown"):
+                quiet(t, f"a box the page gives {what} on the first letter, typed into", r)
+            else:
+                t.ok(f"a box the page gives {what} on the first letter: no list, nothing to say",
+                     "typed" not in r, r)
     finally:
         try:
             sweep()
