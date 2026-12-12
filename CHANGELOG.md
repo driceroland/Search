@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Settings › Appearance › Advanced › The column › Space out back, forward and reload, off unless turned on: with the sidebar pulled under about 176 points, where back, forward and reload go down to a row of their own under the window's buttons, each sits in the middle of an equal share of that row, 4 points apart as the pinned squares are, so they line up over the pins where three fit in a row, rather than all three together at its start with the rest of the row empty. In full screen, where the window's buttons are gone and the three keep the top row, they space out across it at the same widths, unless the sidebar button or Buttons at the top shares that row. Beside the window's buttons, and everywhere else they show, they stay as they were. `swift test --filter 'NarrowColumnTests|FollowFileTests|SettingsIndexTests'` Thanks [@HuzaifaKhalid1311](https://github.com/HuzaifaKhalid1311) ([#2335](https://github.com/driceroland/Search/issues/2335))
+
 ### Fixed
 
 - Printing on macOS 27 no longer cuts off the left side of the page: Print… (⌘P, or a page's own Print button) hands the page to WebKit with your print settings as they are, as Safari does, rather than forcing the page's width to fit the paper, the pages to the left and the printing view to the window's size, and no longer changes the app's saved print settings each time. `swift test --filter PrintJobTests` (idea 1670, reported by email)

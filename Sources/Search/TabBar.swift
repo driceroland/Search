@@ -820,14 +820,20 @@ struct Helm: View {
     var vertical = false
     /// One page of a split's own doors (PaneToolbar); nil, the page in front.
     var tab: Tab? = nil
+    /// Each door in the middle of an equal share of the row, when Settings
+    /// asks (#2335), for the column's row of their own under the lights, or
+    /// the lights' row in full screen with the lights gone (SideBar.spreadsUp):
+    /// together at its start, they left the rest of it empty. A row's only:
+    /// one above the other, it only widens each door.
+    var spread = false
 
     var body: some View {
         if let tab = tab ?? browser.active {
-            Wheel(browser: browser, tab: tab, nav: tab.nav, vertical: vertical)
+            Wheel(browser: browser, tab: tab, nav: tab.nav, vertical: vertical, spread: spread)
         } else {
             // Nowhere to go and nothing to reload: the doors stay in place,
             // greyed, so the row doesn't shift when a tab arrives.
-            Helm.stack(vertical) {
+            Helm.stack(vertical, spread: spread) {
                 if !browser.prefs.hidesBack { Door(icon: "chevron.left") {} }
                 if !browser.prefs.hidesForward { Door(icon: "chevron.right") {} }
                 if !browser.prefs.hidesReload { Door(icon: "arrow.clockwise") {} }
@@ -837,9 +843,17 @@ struct Helm: View {
         }
     }
 
-    static func stack<Content: View>(_ vertical: Bool, @ViewBuilder _ content: () -> Content) -> some View {
+    static func stack<Content: View>(_ vertical: Bool, spread: Bool = false, @ViewBuilder _ content: () -> Content) -> some View {
         let layout = vertical ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
-        return layout { content() }
+        return layout {
+            // The group's frame goes to each door in it, after its overlay,
+            // menu and dimming: the stack shares the row out between them,
+            // and each door's box, hover and click stay its own 26 points.
+            // Not spread, the frame asks nothing and each door is as wide
+            // as itself. One frame either way, so a door spreading out is
+            // the same door, its hover and open menu kept, and it can glide.
+            Group { content() }.frame(maxWidth: spread ? .infinity : nil)
+        }
     }
 
     private struct Wheel: View {
@@ -847,11 +861,12 @@ struct Helm: View {
         @ObservedObject var tab: Tab
         @ObservedObject var nav: Navigation
         var vertical = false
+        var spread = false
 
         var body: some View {
             let back = !tab.isBlank && nav.canGoBack
             let forward = !tab.isBlank && nav.canGoForward
-            Helm.stack(vertical) {
+            Helm.stack(vertical, spread: spread) {
                 // Each can be hidden in Settings › Appearance (idea 815).
                 if !browser.prefs.hidesBack {
                     Door(icon: "chevron.left", help: "Back", shortcut: "tabs.back", held: { Rewind.menu(tab, back: true, in: browser) }) {
