@@ -4420,6 +4420,14 @@ final class Bench {
                 answer(["pinch": Double(pinch), "peek": browser.peekTab?.address?.absoluteString ?? ""])
                 return
             }
+            // "dusk": whether the peek's page is darkened, and how its site
+            // was seen (Darken pages, #2368).
+            if request["dusk"] as? Bool == true {
+                guard let peek = browser.peekTab else { answer(["error": "no peek"]); return }
+                answer(["dusked": peek.dusked, "duskNative": peek.duskNative.map { $0 ? "dark" : "light" } ?? "",
+                        "peek": peek.address?.absoluteString ?? ""])
+                return
+            }
             // "focus": the peek's page has the keys, as a click on it leaves
             // them (PageView.handedAsClick).
             if request["focus"] as? Bool == true {
@@ -6257,6 +6265,9 @@ final class Bench {
                 "activeID": browser.activeID.map { String($0.uuidString.prefix(8)).lowercased() } ?? "",
                 "fronted": address(LittleWindow.fronted),
                 "littles": LittleWindow.all.map { $0.tab.address?.absoluteString ?? "" },
+                // Darken pages in each (#2368): darkened, and how its site was seen.
+                "littlesDusked": LittleWindow.all.map { $0.tab.dusked },
+                "littlesSeen": LittleWindow.all.map { $0.tab.duskNative.map { $0 ? "dark" : "light" } ?? "" },
                 // What each one's view has loaded: a tab only waiting to wake has none.
                 "pages": LittleWindow.all.map { $0.tab.built?.url?.absoluteString ?? "" },
                 // Each one's space chosen for it, "" for none (see Links.open).
