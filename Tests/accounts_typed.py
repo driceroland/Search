@@ -34,6 +34,13 @@ PAGES = {
     # came to the box: a plain text box, its words a password's.
     "/shown": '<form action="/done" method="post"><input id="p" name="user_password" type="text"'
               ' aria-label="Account password"><button>Sign in</button></form>',
+    # Boxes shown in clear that take a secret all the same.
+    "/pin": '<form action="/done" method="post"><input id="p" name="login_pin" type="text" inputmode="numeric">'
+            '<button>Sign in</button></form>',
+    "/late": '<form action="/done" method="post"><input id="p" name="login" type="text">'
+             '<button>Sign in</button></form>',
+    "/sifre": '<form action="/done" method="post"><label for="p">Şifre</label>'
+              '<input id="p" name="login_key" type="text"><button>Sign in</button></form>',
 }
 
 
@@ -104,6 +111,17 @@ def main():
         before = acc()
         r = type_in(c, "p", "mari")
         t.ok("a password shown in clear: what is typed narrows nothing", rows(r) == rows(before), [before, r])
+        # A PIN, dots drawn once the caret is in, a password in Turkish.
+        for path, what, after in [("/pin", "a PIN", ""), ("/late", "a box masked after the caret came",
+                                  "document.getElementById('p').style.webkitTextSecurity = 'disc'; true"),
+                                  ("/sifre", "Şifre", "")]:
+            d = sv.sp("open", url=f"{base}{path}")["resultID"]
+            sv.sp("select", id=d); time.sleep(1.0)
+            sv.ev(d, "document.getElementById('p').focus(); true"); time.sleep(0.8)
+            if after: sv.ev(d, after); time.sleep(0.3)
+            before = acc()
+            r = type_in(d, "p", "mari")
+            t.ok(f"{what}: every account, what is typed narrows nothing", sorted(rows(before) or []) == sorted(USERS) and rows(r) == rows(before), [before, r])
     finally:
         try:
             r = acc(forget=True)

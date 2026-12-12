@@ -1371,14 +1371,25 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // caret moves, not on every frame of a scroll, which only moves it.
       var judged = { el: null, verdict: null, code: false, sure: false, contact: null, card: null, name: false };
       // A box that may hold a password whatever its type says: dots drawn
-      // over it, or its words saying so ("show password" pressed before the
-      // caret ever came to it). What is typed there is never sent.
+      // over it, or its words saying it takes a password or a PIN, in any
+      // language, case or accents ("show password" pressed before the caret
+      // came to it). Asked again before each sending, and once so, so for
+      // good: what is typed there is never sent, even with the dots gone.
+      var secretWords = /pass|pwd|(^|[^a-z])pin(code)?([^a-z]|$)|kennwort|contrase|senha|parol|wachtwoord|losenord|salasana|has[l\\u0142]o|heslo|geslo|lozinka|jelszo|sifre|kata\\s*sandi|mat\\s*khau|adgangskode|slaptazod|\\u043f\\u0430\\u0440\\u043e\\u043b|\\u03ba\\u03c9\\u03b4\\u03b9\\u03ba|(\\u0643\\u0644\\u0645[\\u0629\\u0647]|\\u0631\\u0645\\u0632)\\s*(\\u0627\\u0644)?(\\u0645\\u0631\\u0648\\u0631|\\u0633\\u0631|\\u0639\\u0628\\u0648\\u0631)|\\u05e1\\u05d9\\u05e1\\u05de|\\u5bc6\\u7801|\\u5bc6\\u78bc|\\u30d1\\u30b9\\u30ef\\u30fc\\u30c9|\\u6697\\u8a3c\\u756a\\u53f7|\\ube44\\ubc00\\ubc88\\ud638|\\uc554\\ud638|\\u0e23\\u0e2b\\u0e31\\u0e2a\\u0e1c\\u0e48\\u0e32\\u0e19|\\u092a\\u093e\\u0938\\u0935\\u0930\\u094d\\u0921/;
+      var unsaid = new WeakSet();
       function secretish(el) {
+        if (unsaid.has(el)) return true;
+        var masked = true;
         try {
           var s = getComputedStyle(el);
-          if ((s.webkitTextSecurity || s.getPropertyValue('-webkit-text-security') || 'none') !== 'none') return true;
-        } catch (e) { return true; }
-        return /pass|pwd|kennwort|mot de passe|contrase|senha|parol|\\u043f\\u0430\\u0440\\u043e\\u043b\\u044c/.test(words(el));
+          masked = (s.webkitTextSecurity || s.getPropertyValue('-webkit-text-security') || 'none') !== 'none';
+        } catch (e) {}
+        // The words as written, and without their marks (ŞİFRE, Mật khẩu,
+        // an Arabic label with its vowels drawn).
+        var written = words(el).normalize('NFC'), bare = written.normalize('NFD').replace(/\\p{M}/gu, '');
+        if (!masked && !secretWords.test(written) && !secretWords.test(bare)) return false;
+        unsaid.add(el);
+        return true;
       }
       // Where a frame's boxes are on the page: its frames' places added up.
       function offset() {
@@ -1432,7 +1443,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         var typing = editable(el);
         // What is typed in a box for the account's name, which the list
         // narrows to. Never a password's, nor a box that once held one.
-        var typed = rect && judged.name && !secrets.has(el) && !passwordBox(el) ? String(el.value || '').slice(0, 256) : '';
+        var typed = rect && judged.name && !secrets.has(el) && !passwordBox(el) && !secretish(el) ? String(el.value || '').slice(0, 256) : '';
         // A frame the caret has left says nothing: where it went speaks,
         // and would be talked over.
         if (framed && !rect && !document.hasFocus()) return;
@@ -1471,7 +1482,10 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       window.addEventListener('scroll', moved, true);
       window.addEventListener('resize', moved);
       // Typing in a box for the account's name: the list narrows as it goes.
-      document.addEventListener('input', function () { if (judged.name) caret(true); }, true);
+      // A moment after the page's own listeners have run, which may draw dots
+      // over it then or from a timer or a frame of their own (50 ms: three
+      // frames, unseen in the list).
+      document.addEventListener('input', function () { if (judged.name) setTimeout(function () { caret(true); }, 50); }, true);
 
       // A page's full screen, in and out. WebKit's own state says it first
       // (Tab.immersed follows web.fullscreenState): in once WebKit has the

@@ -195,6 +195,103 @@ final class PasswordOfferShapesTests: XCTestCase {
         XCTAssertFalse(listening?.heard.contains { $0["kind"] as? String == "submit" } ?? true, "\(listening?.heard ?? [])")
     }
 
+    // MARK: - what is typed, never a password's
+
+    /// A first step's box the page takes the account's name in: one box and
+    /// a button, its words given. What is typed there narrows the list.
+    private static func step(_ box: String) -> String {
+        """
+        <!doctype html><meta charset=utf-8><title>sign in</title>
+        <form onsubmit="return false">\(box)<button id=go>Continue</button></form>
+        <script>
+          function typeInto(id, text) {
+            var el = document.getElementById(id); el.focus(); el.value = text;
+            el.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
+          }
+        </script>
+        """
+    }
+
+    /// Everything said of what is typed, empty ones left out.
+    private var said: [String] {
+        (listening?.heard ?? []).compactMap { $0["typed"] as? String }.filter { !$0.isEmpty }
+    }
+
+    /// The same page's box with plain words: what is typed is said, so the
+    /// cases below are kept back by what they are, not by the page.
+    func testANameBoxSaysWhatIsTyped() async throws {
+        for box in ["<input id=b type=text name=login_name>",
+                    "<label for=b>Kullanıcı adı</label><input id=b type=text name=login_key>",
+                    "<label for=b>Tên đăng nhập</label><input id=b type=text name=login_key>",
+                    "<label for=b>اسم المستخدم</label><input id=b type=text name=login_key>"] {
+            let web = try await load(Self.step(box))
+            try await page(web, "typeInto('b', 'ana');")
+            try await Task.sleep(nanoseconds: 300_000_000)
+            XCTAssertEqual(said.last, "ana", box)
+        }
+    }
+
+    /// A PIN shown in clear: a sign-in's box, its words a PIN's.
+    func testAPINBoxNeverSaysWhatIsTyped() async throws {
+        for box in ["<input id=b type=text name=login_pin inputmode=numeric>",
+                    "<input id=b type=text name=login aria-label=\"PIN\">",
+                    "<input id=b type=text name=login placeholder=\"Passcode\">"] {
+            let web = try await load(Self.step(box))
+            try await page(web, "typeInto('b', '4821');")
+            try await Task.sleep(nanoseconds: 300_000_000)
+            XCTAssertEqual(said, [], box)
+        }
+    }
+
+    /// Dots drawn over the box only once the caret is in it, or by the
+    /// page's own listener on the first keystroke.
+    func testABoxMaskedAfterTheCaretCameNeverSaysWhatIsTyped() async throws {
+        let web = try await load(Self.step("<input id=b type=text name=login>"))
+        try await page(web, "document.getElementById('b').focus();")
+        try await Task.sleep(nanoseconds: 100_000_000)
+        try await page(web, "document.getElementById('b').style.webkitTextSecurity = 'disc'; typeInto('b', 'qzjqzj');")
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(said, [], "\(listening?.heard ?? [])")
+
+        let typing = try await load(Self.step("<input id=b type=text name=login>") + """
+            <script>
+              document.getElementById('b').addEventListener('input', function () { this.style.webkitTextSecurity = 'disc'; }, { once: true });
+            </script>
+            """)
+        try await page(typing, "typeInto('b', 'q');")
+        try await Task.sleep(nanoseconds: 300_000_000)
+        // …and stays kept back once the dots go again ("show password").
+        try await page(typing, "document.getElementById('b').style.webkitTextSecurity = 'none'; typeInto('b', 'qzj');")
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(said, [], "\(listening?.heard ?? [])")
+
+        // The page's listener drawing them from a timer, as soon as a frame later.
+        for later in ["setTimeout(mask, 0)", "setTimeout(mask, 16)"] {
+            let web = try await load(Self.step("<input id=b type=text name=login>") + """
+                <script>
+                  function mask() { document.getElementById('b').style.webkitTextSecurity = 'disc'; }
+                  document.getElementById('b').addEventListener('input', function () { \(later); }, { once: true });
+                </script>
+                """)
+            try await page(web, "typeInto('b', 'q');")
+            try await Task.sleep(nanoseconds: 300_000_000)
+            XCTAssertEqual(said, [], later)
+        }
+    }
+
+    /// A box shown in clear whose label says password in another language,
+    /// in any case, with or without its marks.
+    func testABoxLabelledPasswordInAnyLanguageNeverSaysWhatIsTyped() async throws {
+        for label in ["Şifre", "ŞİFRE", "Sifre", "Mật khẩu", "Mat khau", "كلمة المرور", "كَلِمَة المُرُور", "كلمة مرور", "كلمه مرور", "كلمة السر", "رمز العبور",
+                      "رمز عبور", "סיסמה", "Kata sandi", "Wachtwoord", "Lösenord", "Salasana", "Hasło", "Heslo",
+                      "Jelszó", "Adgangskode", "密码", "密碼", "パスワード", "비밀번호", "Κωδικός", "รหัสผ่าน", "पासवर्ड"] {
+            let web = try await load(Self.step("<label for=b>\(label)</label><input id=b type=text name=login_key>"))
+            try await page(web, "typeInto('b', 'qzjqzj');")
+            try await Task.sleep(nanoseconds: 300_000_000)
+            XCTAssertEqual(said, [], label)
+        }
+    }
+
     // MARK: - accents, exactly as typed
 
     /// Precomposed as a keyboard types them (ü from ⌥u u or the ¨ dead key
