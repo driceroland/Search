@@ -410,10 +410,23 @@ struct IconTile: View {
 }
 
 /// The speaker of a tile: small, in its bottom corner, on a disc of the
-/// column's ground so it reads over any mark. A press mutes or unmutes.
-/// A pinned square wears it too, in the column and across the top (idea 1328).
+/// column's ground so it reads over any mark. Hovering grows it a little and
+/// brightens the disc and the mark; pressing dips it, so it reads as a button
+/// of its own on a square that is one too. A press mutes or unmutes; a pinned
+/// square wears it too, in the column and across the top (idea 1328).
 struct CornerSpeaker: View {
     @ObservedObject var tab: Tab
+    @State private var hovering = false
+    /// This speaker's own name, so two of the same tab can't clear each
+    /// other's hover.
+    @State private var me = UUID()
+
+    /// The speakers under the pointer, by `me`: a left press on one leaves
+    /// its tab's glance up (PinPreview.dismisses).
+    @MainActor static var hovered: Set<UUID> = []
+
+    /// Where each speaker was drawn, for the tests' clicks (see Store.testing).
+    @MainActor static var frames: [Tab.ID: CGRect] = [:]
 
     /// Whether a tile or a square of `tab` wears it: its page plays sound,
     /// or was muted, and isn't on its way (the ring has the place then).
@@ -423,15 +436,47 @@ struct CornerSpeaker: View {
         Button(action: tab.toggleMute) {
             Image(systemName: tab.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                 .font(.system(size: 6.5))
-                .foregroundStyle(Palette.muted)
                 .frame(width: 13, height: 13)
-                .background(Palette.ground, in: Circle())
-                .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 0.5))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CornerSpeakerStyle(hovering: hovering))
         .help(tab.muted ? "Unmute Tab" : "Mute Tab")
         .offset(x: 3, y: 3)
+        .onHover { over in
+            hovering = over
+            if over { Self.hovered.insert(me) } else { Self.hovered.remove(me) }
+        }
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+            if Store.testing { Self.frames[tab.id] = frame }
+        }
+        .onDisappear {
+            Self.hovered.remove(me)
+            if Store.testing { Self.frames[tab.id] = nil }
+        }
+    }
+}
+
+/// The corner speaker's own states: its mark and the faint disc behind it
+/// deepen under the pointer, and the whole disc gives a little under the
+/// button as a tab does (Give), coming back on the settle spring.
+private struct CornerSpeakerStyle: ButtonStyle {
+    let hovering: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(configuration.isPressed ? Palette.ink
+                             : hovering ? Palette.ink.opacity(0.75) : Palette.muted)
+            .background(Palette.ground, in: Circle())
+            .overlay {
+                Circle().fill(Palette.ink.opacity(configuration.isPressed ? 0.16 : hovering ? 0.08 : 0))
+            }
+            .overlay {
+                Circle().strokeBorder(configuration.isPressed || hovering
+                                      ? Palette.ink.opacity(0.18) : Palette.hairline, lineWidth: 0.5)
+            }
+            .scaleEffect(configuration.isPressed ? 0.9 : hovering ? 1.12 : 1)
+            .animation(configuration.isPressed ? Motion.quick : Motion.settle, value: configuration.isPressed)
+            .animation(Motion.quick, value: hovering)
     }
 }
 

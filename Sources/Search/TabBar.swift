@@ -1137,12 +1137,6 @@ private struct TabPill: View, Equatable {
                 .padding(.horizontal, 7)
                 .padding(.vertical, 6)
                 .frame(width: span)
-                // Its page plays sound, or was muted: the icons-only tile's
-                // speaker, in the same corner, a press muting it (idea 1328).
-                .overlay(alignment: .bottomTrailing) {
-                    if CornerSpeaker.shows(for: tab), !lettering { CornerSpeaker(tab: tab) }
-                }
-                .animation(Motion.quick, value: CornerSpeaker.shows(for: tab))
             } else {
                 loose
             }
@@ -1190,6 +1184,15 @@ private struct TabPill: View, Equatable {
             if live { browser.beginTabEdit(tab) } else { browser.select(tab, taking: true) }
         })
         .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: !editing))
+        // Its page plays sound, or was muted: the icons-only tile's speaker,
+        // in the square's bottom corner (idea 1328). Above the tab's own
+        // gestures, which were given the square before it was: a press on
+        // the speaker mutes and does nothing else — it used to take the page
+        // from the tab you were on as well, as the press heard the square.
+        .overlay(alignment: .bottomTrailing) {
+            if pinned, CornerSpeaker.shows(for: tab), !lettering { CornerSpeaker(tab: tab) }
+        }
+        .animation(Motion.quick, value: pinned && CornerSpeaker.shows(for: tab))
         .overlay { MiddleClick(act: close) }
         .onHover { hovering = $0 }
         // The dwell starts again each time the tab becomes the one you're
