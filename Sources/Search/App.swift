@@ -836,7 +836,7 @@ struct ContentView: View {
                 BookmarksBar(browser: browser, bookmarks: browser.bookmarks, ground: rowGround)
                     .padding(.leading, sideOnRight ? farGap : side)
                     .padding(.trailing, sideOnRight ? side : farGap)
-                    .padding(.top, (rowsInCard ? Metrics.cardGap : band) + toolbarHeight)
+                    .padding(.top, chrome.height - BookmarksBar.height)
                     .transition(.opacity)
             }
         }
@@ -954,7 +954,7 @@ struct ContentView: View {
             return CGSize(width: sidebar ? columnRoom : gap,
                           height: rowsInCard ? gap + top : top > 0 ? top : gap)
         }
-        return CGSize(width: sidebar ? columnRoom : 0, height: band + top)
+        return CGSize(width: sidebar ? columnRoom : 0, height: stripHeight + top)
     }
 
     /// The column's width folded away: the room ⌘S gives the page before
@@ -1657,7 +1657,7 @@ struct ContentView: View {
 
     /// The column has its own corner for the lights, so the page beside it
     /// starts at the very top; the strip needs a band.
-    private var band: CGFloat {
+    private var stripHeight: CGFloat {
         guard fullscreenTab == nil else { return 0 }
         // Folded, the strip is out of the window and the page has its height.
         return browser.prefs.sidebar || browser.folded ? 0 : Metrics.strip
