@@ -117,26 +117,18 @@ struct DeveloperPerformanceRecordings {
 }
 
 /// Each DevTools session's recording history, kept while its Performance
-/// panel is off screen.
+/// panel is off screen, and let go when the session closes
+/// (DeveloperSessionModels): up to five recordings of 16 MB of script each
+/// stayed in memory after DevTools closed.
 @MainActor
 final class DeveloperPerformanceHistoryStore: ObservableObject {
-    private static var stores: [ObjectIdentifier: DeveloperPerformanceHistoryStore] = [:]
-
     static func of(_ session: DeveloperToolsSession) -> DeveloperPerformanceHistoryStore {
-        let key = ObjectIdentifier(session)
-        if let store = stores[key], store.session === session { return store }
-        stores = stores.filter { $0.value.session != nil }
-        let store = DeveloperPerformanceHistoryStore(session: session)
-        stores[key] = store
-        return store
+        DeveloperSessionModels.model(for: session) { _ in DeveloperPerformanceHistoryStore() }
     }
 
-    private(set) weak var session: DeveloperToolsSession?
     @Published var history = DeveloperPerformanceRecordings()
 
-    private init(session: DeveloperToolsSession) {
-        self.session = session
-    }
+    private init() {}
 }
 
 /// Performance › Save profile (⌘S) and Load profile (⌘O), as in Chrome
