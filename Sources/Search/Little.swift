@@ -385,6 +385,14 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             }
             if combo == keys.key(for: "tabs.back") { tab.back(); return true }
             if combo == keys.key(for: "tabs.forward") { tab.forward(); return true }
+            if combo == keys.key(for: "tabs.backHistory") {
+                if !event.isARepeat { Rewind.show(tab, back: true, in: window) }
+                return true
+            }
+            if combo == keys.key(for: "tabs.forwardHistory") {
+                if !event.isARepeat { Rewind.show(tab, back: false, in: window) }
+                return true
+            }
             // Previous and next tab walk the small windows, not the row
             // in the window behind this one.
             if combo == keys.key(for: "tabs.next") { step(1); return true }

@@ -173,6 +173,8 @@ enum AddressCommand: Equatable {
         if id == "view.sitePanel", !prefs.sitesInPanel { return false }
         if id == "tabs.pinRow", !prefs.showsPinRows { return false }
         if id == "tabs.sleep", browser.activeSplit != nil { return false }
+        if id == "tabs.backHistory", browser.active?.pages(back: true).isEmpty != false { return false }
+        if id == "tabs.forwardHistory", browser.active?.pages(back: false).isEmpty != false { return false }
         if id == "view.foldGroups", !browser.canFoldAllGroups { return false }
         if id == "view.unfoldGroups", !browser.canUnfoldAllGroups { return false }
         if needsPage.contains(id), browser.active?.isWeb != true { return false }

@@ -2508,6 +2508,7 @@ struct ContentView: View {
                 }
                 if event.isARepeat, command.id == Command.downloadsPanel || command.id == Command.floatingSidebar { return true }
                 if event.isARepeat, command.id == SiteDataReload.command { return true }
+                if event.isARepeat, command.id == "tabs.backHistory" || command.id == "tabs.forwardHistory" { return true }
                 command.run(browser)
                 return true
             }
