@@ -104,6 +104,29 @@ final class FloatUnseenTests: XCTestCase {
         }
     }
 
+    /// A page that writes its root's classes over whole while the video is
+    /// out, as Discord does as its window loses focus, keeps the rest of
+    /// the page hidden: the class comes back, and goes once it lands (#2379).
+    func testPageRewritingItsRootClassStaysIsolated() async throws {
+        try await withPlayer(style: .search, audible: true) { browser, owner, tab, floating in
+            browser.appLeft()
+            try await waitFor { floating() }
+            XCTAssertTrue(floating(), "leaving the app floats the video")
+            _ = try await inPage(tab, "document.documentElement.className = 'theme-dark app-blurred'; true;")
+            try await waitFor {
+                try await self.inPage(tab, "document.documentElement.classList.contains('office-floating')") as? Bool == true
+            }
+            let kept = try await inPage(tab, "document.documentElement.classList.contains('office-floating') && document.documentElement.classList.contains('theme-dark')") as? Bool
+            XCTAssertEqual(kept, true, "the float's class is back beside the page's own")
+            browser.land(covering: false)
+            try await waitFor {
+                try await self.inPage(tab, "!document.documentElement.classList.contains('office-floating')") as? Bool == true
+            }
+            let gone = try await inPage(tab, "document.documentElement.classList.contains('office-floating')") as? Bool
+            XCTAssertEqual(gone, false, "landed, the page's classes are its own again")
+        }
+    }
+
     /// A browser whose window shows a page with a video playing, a canvas's
     /// stream, floated as `style` floats one, for `body`; `floating` says
     /// whether it is out; `listed`, its site taken for a streaming site's
