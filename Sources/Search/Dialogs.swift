@@ -164,14 +164,30 @@ extension Browser {
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping () -> Void
     ) {
+        // WebKit runs a page and the pages it opened in one process, and an
+        // alert waiting for its answer stops every page in it: Google Meet,
+        // joined from Calendar's Join button, froze, picture and sound, at
+        // Calendar's reminder, held until you went to Calendar's tab. An
+        // alert has no answer to give, so with a call in its process the
+        // page goes on at once; its message is still shown as before.
+        let answered = Dialogs.stopsCall(process: WebProcess.id(of: webView), calls: Self.callProcesses)
+        if answered { completionHandler() }
+        let done: () -> Void = answered ? {} : completionHandler
         if let tab = paneAsking(webView) {
-            return askInPane(tab, frame: frame, message: message, kind: .alert) { _, _ in completionHandler() }
+            return askInPane(tab, frame: frame, message: message, kind: .alert) { _, _ in done() }
         }
         ask(from: webView, travels: true, show: {
             let alert = Dialogs.alert(from: frame, saying: message)
             alert.addButton(withTitle: "OK")
-            Dialogs.show(alert, over: webView) { _ in completionHandler() }
-        }, drop: completionHandler)
+            Dialogs.show(alert, over: webView) { _ in done() }
+        }, drop: done)
+    }
+
+    /// The WebKit processes of the pages on a call (Tab.onCall), in every
+    /// window: a page opened from another window's tab can share its process.
+    static var callProcesses: [pid_t] {
+        Browsers.all.flatMap { $0.tabs + $0.parkedTabs + [$0.peekTab].compactMap { $0 } }
+            .filter(\.onCall).compactMap { $0.built.flatMap(WebProcess.id) }
     }
 
     func webView(
@@ -525,6 +541,14 @@ extension Browser {
 }
 
 enum Dialogs {
+    /// Whether a page waiting on an alert would stop a call: one of the
+    /// pages on a call runs in its WebKit process. A page with no process to
+    /// name stops nothing that can be told.
+    static func stopsCall(process: pid_t?, calls: [pid_t]) -> Bool {
+        guard let process else { return false }
+        return calls.contains(process)
+    }
+
     /// Bad certificates that were accepted, each with its site, for this
     /// launch only. See `excuse`.
     static var excused = Set<String>()
