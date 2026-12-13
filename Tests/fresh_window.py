@@ -2,9 +2,7 @@
 """Settings › General › Start with a fresh window (#406), in a hidden probe.
 
 Build first (`./build.sh`), then `python3 Tests/fresh_window.py`. It uses the
-split suite's harness: started hidden, no window made or shown, everything
-removed afterwards. windows.json's trimming isn't run live, since a failure
-there would open a second window.
+split suite's harness: started hidden, with everything removed afterwards.
 """
 import json
 import subprocess
@@ -32,7 +30,27 @@ try:
     two = sv.sp("state")["spaceID"]
     sv.sp("space", spaceAction="go", spaceID=first); time.sleep(0.8)
     sv.sp("save"); pins_before = json.load(open(f"{sv.SUPPORT}/pins.json"))
+
+    sv.cmd({"do": "windows", "action": "new"})
+    a2 = sv.sp("open", window=2, url=f"{sv.BASE}/work-a")["resultID"]
+    b2 = sv.sp("open", window=2, url=f"{sv.BASE}/work-b")["resultID"]
+    named = sv.sp("open", window=2, url=f"{sv.BASE}/second-named")["resultID"]
+    sv.sp("name", window=2, id=named, name="Reference")
+    sv.sp("open", window=2, url=f"{sv.BASE}/second-loose")
+    sv.cmd({"do": "group", "window": 2, "id": a2, "new": True, "name": "Work"})
+    sv.cmd({"do": "group", "window": 2, "id": b2, "name": "Work"})
+    sv.cmd({"do": "group", "window": 2, "name": "Work", "colour": 2})
+    groups = sv.cmd({"do": "group", "window": 2, "name": "Work", "fold": True})["groups"]
+    work = {key: groups[0][key] for key in ("id", "name", "colour", "collapsed")}
+    sv.cmd({"do": "windows", "action": "new"})
+    sv.sp("open", window=3, url=f"{sv.BASE}/third-loose")
     sv.quit()
+
+    # The group is present at quit; it must survive the fresh-start cleanup.
+    records = json.loads(Path(sv.SUPPORT, "windows.json").read_text())
+    saved_work = records[1]["rows"][first]["groups"]
+    t.ok("quit: the second window's group reached disk", len(records) == 3 and
+         saved_work[0]["id"].lower().startswith(work["id"]), saved_work)
     subprocess.run(["defaults", "write", sv.SUITE, "start.fresh", "-bool", "true"])
     sv.launch()
     st = sv.sp("state")
@@ -46,6 +64,20 @@ try:
     t.ok("fresh: the pair of loose tabs is gone", st["splits"] == [], st["splits"])
     pins_after = json.load(open(f"{sv.SUPPORT}/pins.json"))
     t.ok("fresh: the pins file untouched (letters, homes, ids)", pins_after == pins_before)
+    windows = sv.cmd({"do": "windows"})["windows"]
+    t.ok("fresh: the window with a group comes back; the loose-only window doesn't", len(windows) == 2, windows)
+    if len(windows) >= 2:
+        st = sv.sp("state", window=2)
+        groups = sv.cmd({"do": "group", "window": 2})["groups"]
+        restored = [{key: group[key] for key in work} for group in groups]
+        t.ok("fresh: the second window's group keeps its identity, name, colour and fold", restored == [work], restored)
+        by_id = {tab["id"]: tab["url"] for tab in st["tabs"]}
+        members = [by_id[member] for group in groups for member in group["tabs"]]
+        t.ok("fresh: the grouped tabs come back in order and the loose one doesn't",
+             members == [f"{sv.BASE}/work-a", f"{sv.BASE}/work-b"] and f"{sv.BASE}/second-loose" not in urls(st), st["tabs"])
+        t.ok("fresh: the second window's named tab stays too", f"{sv.BASE}/second-named" in urls(st), urls(st))
+        t.ok("fresh: the second window also starts on an empty tab",
+             any(tab["id"] == st["activeID"] and tab["blank"] for tab in st["tabs"]), st["tabs"])
     sv.sp("space", spaceAction="go", spaceID=two); time.sleep(1); st = sv.sp("state")
     t.ok("fresh: another space keeps its pin, not its tabs", f"{sv.BASE}/notes" in urls(st) and not any(u.endswith("/x") for u in urls(st)), urls(st))
     # Gone to, it opens on an empty tab beside its pin, as the first space
