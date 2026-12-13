@@ -2778,6 +2778,86 @@ struct PinBorder: View {
     }
 }
 
+/// A tab whose site is kept awake on its card, holding its page behind
+/// another tab: a thin ring of its icon's colours round its mark in the
+/// column, or round a pinned square, where the square you're on has its
+/// solid ground (PinBorder). Drawn from the icon's border, made once per
+/// icon, so the column shows which tabs are staying loaded and which were
+/// put down.
+struct PinRing: View {
+    let icon: NSImage?
+    /// The ring's corner radius and line width, in points: the pinned
+    /// square's own proportions, or a row mark's smaller ones.
+    let radius: CGFloat
+    var line: CGFloat = 1
+
+    var body: some View {
+        if let icon {
+            Colours(icon: icon, border: IconBackdrop.entry(for: icon), radius: radius, line: line)
+        } else {
+            Self.grey(radius, line)
+        }
+    }
+
+    /// A letter, a template symbol or Search's own page: a quiet edge, as the
+    /// live square's border is grey for one.
+    static func grey(_ radius: CGFloat, _ line: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .strokeBorder(Palette.ink.opacity(0.2), lineWidth: line)
+    }
+
+    /// Watches its own icon's border only, and makes it where it is seen
+    /// (pageInSight), as PinBorder does.
+    private struct Colours: View {
+        let icon: NSImage
+        @ObservedObject var border: IconBackdrop.Border
+        let radius: CGFloat
+        let line: CGFloat
+        @Environment(\.pageInSight) private var inSight
+
+        var body: some View {
+            switch border.state {
+            case .made(let picture?):
+                Canvas { context, size in
+                    let frame = CGRect(origin: .zero, size: size)
+                    var ring = RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: frame)
+                    ring.addPath(RoundedRectangle(cornerRadius: max(0, radius - line), style: .continuous)
+                        .path(in: frame.insetBy(dx: line, dy: line)))
+                    context.clip(to: ring, style: FillStyle(eoFill: true))
+                    context.opacity = 0.55
+                    context.draw(Image(decorative: picture, scale: 1).resizable(), in: frame)
+                }
+                .allowsHitTesting(false)
+            case .made(nil):
+                PinRing.grey(radius, line)
+            case .idle, .making:
+                if inSight {
+                    Color.clear.task(id: icon) { _ = await IconBackdrop.border(of: icon) }
+                }
+            }
+        }
+    }
+}
+
+/// A column row's mark, ringed when its site is kept awake on its card.
+struct KeptAwakeMark: ViewModifier {
+    let icon: NSImage?
+    /// The mark's own size; the ring stands 2 points off it on every side.
+    let size: CGFloat
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if shown {
+                PinRing(icon: icon, radius: (size + 4) * 0.26, line: 1.25)
+                    .frame(width: size + 4, height: size + 4)
+                    .transition(.opacity)
+            }
+        }
+        .animation(Motion.quick, value: shown)
+    }
+}
+
 /// A pinned tab as a cell in the block at the top of the column — as wide as
 /// its row asks for, but never taller than the classic square, so a row with
 /// room to spare turns into a wide, short button rather than a bigger icon.
@@ -2872,6 +2952,17 @@ private struct PinSquare: View, Equatable {
     /// full strength.
     private var dimmed: Bool { tab.looksAsleep && !colours }
 
+    /// Marked **Keep This Site Awake** on its site card, and holding its page
+    /// now: the pin the column shows as kept awake. A site's choice follows
+    /// its host, and a pin waiting since launch or put down holds no page.
+    private var keptAwake: Bool { !tab.asleep && browser.keepsAwake(tab) }
+
+    /// The icon whose colours the square's edge takes: the one drawn, when
+    /// it is. A letter, a template symbol or Search's own page gives grey.
+    private var edgeIcon: NSImage? {
+        prefs.glyph == .icons && tab.icon?.isTemplate == false ? tab.icon : nil
+    }
+
     var body: some View {
         Group {
             if lettering, !inMap {
@@ -2914,8 +3005,7 @@ private struct PinSquare: View, Equatable {
                         // The border under Increase contrast's edge, which marks the live square.
                         .overlay {
                             if colours {
-                                PinBorder(icon: prefs.glyph == .icons && tab.icon?.isTemplate == false ? tab.icon : nil,
-                                          scale: scale, hovering: hovering)
+                                PinBorder(icon: edgeIcon, scale: scale, hovering: hovering)
                             }
                         }
                         .overlay { if !glass { LiveContrastEdge(radius: scale * 9 / 34) } }
@@ -2924,9 +3014,21 @@ private struct PinSquare: View, Equatable {
                     RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous)
                         .fill(selected ? greys.wash :
                               hovering ? greys.tileHover : greys.tile)
+                        // A pin whose site is kept awake, holding its page
+                        // behind another tab: a thin ring of its icon's
+                        // colours, on its own grey, where the one you're on
+                        // has its solid ground. Picked with ⌘, the selection's
+                        // edge is enough.
+                        .overlay {
+                            if keptAwake, !selected {
+                                PinRing(icon: edgeIcon, radius: scale * 9 / 34, line: scale * 1.25 / 34)
+                                    .transition(.opacity)
+                            }
+                        }
                 }
             }
             .animation(Motion.quick, value: live)
+            .animation(Motion.quick, value: keptAwake)
         }
         .overlay {
             if selected {
@@ -3178,6 +3280,16 @@ private struct SideRow: View, Equatable {
     /// Any other tab asleep, with Settings › Tabs › Dim sleeping tabs on:
     /// faded until the pointer is on it.
     private var dim: Bool { prefs.dimsSleepingTabs && tab.looksAsleep && !live && !hovering && !putAway }
+    /// Its site marked Keep This Site Awake on its card, while it holds a
+    /// page behind another tab: the row the column rings. Any tab, pinned
+    /// or loose.
+    private var keptAwake: Bool { !tab.asleep && browser.keepsAwake(tab) }
+    /// The icon whose colours the ring takes: the one drawn, when it is.
+    private var keptAwakeIcon: NSImage? {
+        prefs.glyph == .icons && tab.icon?.isTemplate == false ? tab.icon : nil
+    }
+    /// The mark's size, shared by the mark and the ring round it.
+    private var markSize: CGFloat { prefs.roomyTabs ? 17 : 15 }
 
     var body: some View {
         if compact {
@@ -3206,8 +3318,13 @@ private struct SideRow: View, Equatable {
                     // The site's icon, or with Letters its letter: beside the
                     // title either way, as Settings says (#919).
                     if !tab.isBlank {
-                        Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: prefs.roomyTabs ? 17 : 15,
+                        Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: markSize,
                              dim: putAway || dim, contrast: prefs.highContrastText)
+                            // A tab whose site is kept awake on its card,
+                            // holding its page: its icon's colours round the
+                            // mark.
+                            .modifier(KeptAwakeMark(icon: keptAwakeIcon, size: markSize,
+                                                    shown: keptAwake && !live && !editing))
                             .modifier(SleepMoon(visible: interactive && tab.showsSleepMoon))
                             // A coding agent at work here: a dot on the
                             // icon's corner, the row as it was. A speaker
