@@ -610,6 +610,9 @@ struct DownloadsPanel: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
+            // Its link clicked again while it comes in: this one (idea 512).
+            .background(Palette.ink.opacity(entry.spotlit ? 0.07 : 0))
+            .animation(.easeOut(duration: 0.3), value: entry.spotlit)
             .contentShape(Rectangle())
             .contextMenu { if let address = entry.address { CopyAddress(address: address) } }
         }
