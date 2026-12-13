@@ -56,6 +56,7 @@ in [ROADMAP.md](ROADMAP.md).
 - Going into and out of full screen is macOS's own animation again: Search's own zoom of the window (1.0.25, #2081) laid the page out at every step, so it caught up in jumps, torn for a frame, back, forward and reload slid under the window's buttons, and the buttons went in one frame at the end. `swift test --filter FullScreenTransitionTests` Thanks [@kauax2000](https://github.com/kauax2000) ([#2374](https://github.com/driceroland/Search/pull/2374))
 - Developer Tools: a cookie you edit is kept if the new one can't be saved, instead of being deleted first, which signed you out when it was a session cookie. `swift build`. Thanks [@beatsbypedro](https://github.com/beatsbypedro) ([#2354](https://github.com/driceroland/Search/pull/2354))
 - A tab woken from sleep no longer keeps a copy of its page's saved storage (up to 512 KB) after the page has loaded, or after the tab is closed. `swift build`. Thanks [@beatsbypedro](https://github.com/beatsbypedro) ([#2353](https://github.com/driceroland/Search/pull/2353))
+- Clear History also removes the half-written copy a file can leave when Search quits in the middle of saving it (a `.writing` file beside it), once it has gone untouched for a minute; one being written right now is left to finish. `swift test --filter BackupsWipeStrayTests` Thanks [@beatsbypedro](https://github.com/beatsbypedro) ([#2350](https://github.com/driceroland/Search/pull/2350))
 
 ### Held back
 
