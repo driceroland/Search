@@ -4405,7 +4405,7 @@ final class PageView: WKWebView, NSTextContent {
         // panel, which puts the peek away (see Peek.swift); under the column
         // it is nobody's.
         if underCover(event, press: true) {
-            if let browser, browser.peekInFront, browser.peekTab?.built !== self { browser.closePeek() }
+            if let browser, browser.peekInFront { browser.dismissPeek() }
             return
         }
         onTouch?()

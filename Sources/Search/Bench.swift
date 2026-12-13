@@ -1719,8 +1719,10 @@ final class Bench {
             out["peekFrom"] = browser.peekFrom?.uuidString ?? ""
             // The peeks waiting on tabs that aren't in front, by the tab
             // each belongs to (see Peek.swift).
-            out["parkedPeeks"] = browser.parkedPeeks.map { from, page in
-                ["from": from.uuidString, "url": page.address?.absoluteString ?? ""]
+            out["parkedPeeks"] = browser.parkedPeeks.map { from, pages in
+                ["from": from.uuidString,
+                 "url": pages.last?.address?.absoluteString ?? "",
+                 "urls": pages.map { $0.address?.absoluteString ?? "" }]
             }
             // Over the page now, or hidden while its tab is not (see peekInFront).
             out["peekShown"] = browser.peekInFront

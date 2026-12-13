@@ -486,7 +486,7 @@ extension Browser {
         guard let found = livePage(of: tab) else { return nil }
         let live = found.tab
         // A peek over it there, in front or waiting, comes with it: it is
-        // the same tab here.
+        // the same tab here, and its whole stack comes with it.
         let peek = found.browser.handOverPeek(for: live.id)
         // On screen there, that window goes on showing the page as it was,
         // under a word saying where it went (Stage.swift).
@@ -506,7 +506,7 @@ extension Browser {
         if activeID == tab.id { activeID = nil }
         swap(tab, for: live)
         takeQuestions(held, for: live.id)
-        if let peek { takePeek(peek.page, held: peek.held, over: live) }
+        if let peek { takePeek(peek, over: live) }
         return live
     }
 
