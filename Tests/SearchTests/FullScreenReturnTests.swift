@@ -105,6 +105,8 @@ final class FullScreenReturnTests: XCTestCase {
         // Just past the gap since the last time: again.
         XCTAssertTrue(FullScreenReturn.landing(front: fullScreen, key: browserWindow, clicked: false, keepsWindow: false,
                                                sinceLast: FullScreenReturn.gap, fills: fills) === fullScreen)
+        XCTAssertNil(FullScreenReturn.landing(front: fullScreen, key: browserWindow, clicked: false, keepsWindow: false,
+                                             fullScreenInWindow: true, sinceLast: .infinity, fills: fills))
     }
 
     func testLandingOtherwiseLeftAsItIs() {
