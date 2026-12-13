@@ -309,6 +309,22 @@ enum WhatsNew {
 
     /// Newest first. A release fills in its counts, settings and lines.
     static let releases: [Release] = [
+        Release(version: "1.0.29", changes: 0, fixes: 3,
+                settings: [],
+                lines: [
+                    "The bookmarks bar is under the tabs across the top again.",
+                    "With only the site in the address bar, the site stays in the middle.",
+                ],
+                highlights: [
+                    Highlight(symbol: "bookmark", title: "Bookmarks bar back in place",
+                              text: "With the tabs across the top, the bookmarks bar sits under them again instead of covering them."),
+                    Highlight(symbol: "macwindow", title: "In full screen too",
+                              text: "The tabs and the window's buttons stay clickable, in a window and in full screen."),
+                    Highlight(symbol: "text.aligncenter", title: "The site stays centred",
+                              text: "With Show only the site in the address bar, the site no longer slides right or gets cut off."),
+                    Highlight(symbol: "heart", title: "Thanks",
+                              text: "To everyone who wrote in about the bookmarks bar and sent a fix."),
+                ]),
         Release(version: "1.0.28", changes: 5, fixes: 3,
                 settings: ["tabs.closeGroupedTabs"],
                 lines: [
@@ -601,6 +617,16 @@ enum WhatsNew {
 
     /// Newest first.
     static let notes: [Notes] = [
+        Notes(
+            version: "1.0.29", date: "13 December 2026",
+            headline: "The bookmarks bar back under the tabs across the top.",
+            new: [],
+            better: [],
+            fixed: [
+                "The bookmarks bar covering the tabs across the top and the window's buttons since 1.0.27.",
+                "With only the site in the address bar, the site pushed right and cut off at the bar's end.",
+            ]
+        ),
         Notes(
             version: "1.0.28", date: "9 December 2026",
             headline: "Search opens again on macOS 14 Sonoma, and your fixes.",
