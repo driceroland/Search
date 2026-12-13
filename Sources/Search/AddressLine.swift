@@ -65,6 +65,11 @@ struct AddressLine: View {
     /// The room after it, before the tabs across the top.
     static let after: CGFloat = 8
 
+    /// The words as last drawn and the width they ask for, and the line
+    /// round them, in the window. Test runs only.
+    @MainActor static var drawn: (label: CGRect, wants: CGFloat)?
+    @MainActor static var drawnLine: CGRect?
+
     var body: some View {
         // The tab says when its address changes; the browser only which tab.
         if let tab = tab ?? browser.active {
@@ -87,6 +92,8 @@ struct AddressLine: View {
         @State private var hovered = false
         /// Where the site's room is, for centring it on the window.
         @State private var middle: CGRect = .zero
+        /// How wide the site and its link are, in that room.
+        @State private var site: CGFloat = 0
         @State private var clicks: Any?
         /// The line and its site button, for the site card to hang under.
         @State private var line = ViewAnchor.Box()
@@ -110,14 +117,28 @@ struct AddressLine: View {
                 .foregroundStyle(address.isEmpty ? Palette.faint : bare ? Palette.ink : Palette.muted)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                // Where it is drawn, for the bench (`columnscroll`). Test runs only.
+                .background {
+                    if Store.testing {
+                        Color.clear
+                            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { label in
+                                let wants = NSAttributedString(string: address.isEmpty ? "Search or enter address" : shown,
+                                                               attributes: [.font: NSFont.systemFont(ofSize: bare ? 13 : 12, weight: bare ? .medium : .regular)]).size().width
+                                AddressLine.drawn = (label, wants)
+                            }
+                    }
+                }
         }
 
         /// How far the site moves to sit at the window's middle, no further
-        /// than a quarter of its room either way.
+        /// than a quarter of its room either way, nor past the room's edge:
+        /// in the column, the window's middle is off past the line's end
+        /// (#2339).
         private var toCentre: CGFloat {
             guard let width = line.view?.window?.contentView?.bounds.width, middle.width > 0 else { return 0 }
             let shift = width / 2 - middle.midX
-            return min(max(shift, -middle.width / 4), middle.width / 4)
+            let most = min(middle.width / 4, max(0, (middle.width - site) / 2))
+            return min(max(shift, -most), most)
         }
 
         private var editing: Bool { browser.editingInline && (!pane || browser.activeID == tab.id) }
@@ -140,6 +161,7 @@ struct AddressLine: View {
                             }
                             label
                         }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { site = $0 }
                         .frame(maxWidth: .infinity)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { middle = $0 }
                         .offset(x: pane ? 0 : toCentre)
@@ -188,7 +210,10 @@ struct AddressLine: View {
                         .offset(y: height + 4)
                 }
             }
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                frame = $0
+                if Store.testing { AddressLine.drawnLine = $0 }
+            }
             .onChange(of: editing, initial: true) { _, on in watch(on) }
             .onDisappear { watch(false) }
         }
