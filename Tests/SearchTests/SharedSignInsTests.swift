@@ -323,6 +323,36 @@ final class SharedSignInsTests: XCTestCase {
         }
     }
 
+    /// A sign-out made while a space was closed stays a sign-out: the
+    /// space's old cookies for the shared site are taken out when its first
+    /// page loads, not kept to be published back to every space.
+    func testASignOutWhileASpaceWasClosedStaysASignOut() async throws {
+        let profile = UUID()
+        let away = Space(id: UUID(), name: "Away", colour: 0, sharesSignIns: false, profile: profile)
+        Spaces.known[away.id] = away
+        defer {
+            SharedSignIns.forget(profile: profile)
+            Spaces.known[away.id] = nil
+            Store.settings.removeObject(forKey: "signins.sharedSites." + profile.uuidString.lowercased())
+        }
+        let canonical = Profiles.store(profile)
+        // Shared, then signed out in the profile's store while this space's
+        // store still held the old cookie and had not been seeded this run.
+        SharedSignIns.setShared(true, site: "example.com", profile: profile)
+        let stale = Spaces.store(for: away.id)
+        await stale.httpCookieStore.setCookie(cookie("sid", value: "old", domain: "example.com"))
+        await stale.httpCookieStore.setCookie(cookie("keep", value: "x", domain: "other.com"))
+        let before = await canonical.httpCookieStore.allCookies()
+        XCTAssertFalse(before.contains { $0.name == "sid" })
+
+        let ready = expectation(description: "the space's page may load")
+        SharedSignIns.beforeLoad(in: stale) { ready.fulfill() }
+        await fulfillment(of: [ready], timeout: 10)
+        let all = await stale.httpCookieStore.allCookies()
+        XCTAssertFalse(all.contains { $0.name == "sid" }, "the old sign-in doesn't come back")
+        XCTAssertTrue(all.contains { $0.name == "keep" }, "another site's cookies are left alone")
+    }
+
     private func waitFor(_ what: String, _ condition: @escaping () async -> Bool) async throws {
         for _ in 0..<100 {
             if await condition() { return }

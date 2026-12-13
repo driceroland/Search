@@ -93,7 +93,6 @@ enum SettingsIndex {
         .init(id: "spaces", page: .spaces, title: "Spaces and profiles", icon: "rectangle.3.group"),
         .init(id: "pins", page: .spaces, title: "Pins", icon: "pin"),
         .init(id: "opening", page: .spaces, title: "Opening and starting", icon: "command"),
-        .init(id: "signins", page: .signIns, title: "Sign-ins", icon: "person.badge.key"),
 
         .init(id: "passwords", page: .passwords, title: "Your passwords", icon: "key"),
         .init(id: "apple", page: .passwords, title: "Apple Passwords", icon: "lock.rectangle.stack"),
@@ -911,12 +910,13 @@ enum SettingsIndex {
               title: "When Search opens", detail: "On a New Tab page, pins, groups and named tabs still come back; last time's others don't",
               keys: [Preferences.freshKey], words: ["restore", "session", "startup", "fresh window", "continue where you left off", "new tab page"]),
 
-        // Sign-ins
-        .init(id: "signins.manage", group: "signins", icon: "person.badge.key",
+        // Spaces › Shared sign-ins: a line in the Spaces row, opening the
+        // Sign-Ins page (SharedSignInsSettings), which has no rail row.
+        .init(id: "signins.manage", group: "spaces", icon: "person.badge.key",
               title: "Shared sign-ins", detail: "Choose which sites' sign-ins follow every space",
               more: "A list of the sites with cookies, and a switch for each: on, its sign-in is kept in step with every space; off, it stays in the space it was signed in. Signing out in one space signs out of that site in all of them. Only cookies follow: storage such as localStorage stays in each space, so a site that keeps its sign-in there won't be shared. Private tabs never share.",
               words: ["sign in", "sign-in", "signins", "cookies", "share", "sharing", "spaces", "github", "google", "session", "login"],
-              kind: .note, findOnly: true),
+              within: "spaces"),
 
         // Passwords
         .init(id: "passwords.open", group: "passwords", icon: "key.viewfinder",
@@ -1318,7 +1318,7 @@ enum SettingsIndex {
         case "toolbar.left", "tabs.compact": return !prefs.sidebar
         case "address.paneToolbars": return prefs.toolbar && prefs.splitView
         case "profiles.oneWindow": return Profiles.shared.several
-        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab": return prefs.usesSpaces
+        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab", "signins.manage": return prefs.usesSpaces
         case "spaces.dots", "spaces.plus": return prefs.showsSpaceButtons
         case "spaces.spreadPages": return prefs.usesSpaces && prefs.spreadDoor
         case "tabs.frontBeside", "tabs.newAfterCurrent": return prefs.newTabPlace == .next
@@ -1370,7 +1370,7 @@ enum SettingsIndex {
         case "tabs.clickKeepsName": return "Only with the address bar always shown, titles in the column or tabs across the top, and Double click to rename off"
         case "tabs.clickRenames": return "Only with titles in the column or tabs across the top"
         case "profiles.oneWindow": return "Only with more than one profile"
-        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab": return "Only with Spaces on"
+        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab", "signins.manage": return "Only with Spaces on"
         case "spaces.dots", "spaces.plus": return "Only with One button per space on"
         case "spaces.spreadPages": return "Only with Every space side by side on"
         case "sidebar.player": return "Only with titles in the sidebar"

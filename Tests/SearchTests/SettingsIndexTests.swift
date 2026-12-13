@@ -164,9 +164,12 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertEqual(SettingsPanel.Page.named("sign-ins"), .signIns)
         XCTAssertEqual(SettingsPanel.Page.named("signins"), .signIns)
         XCTAssertEqual(SettingsPanel.Page.named("sign ins"), .signIns)
-        XCTAssertEqual(SettingsIndex.item("signins.manage")?.page, .signIns)
+        // Reached from a line in the Spaces row, not a rail row of its own.
+        XCTAssertEqual(SettingsIndex.item("signins.manage")?.page, .spaces)
+        XCTAssertEqual(SettingsIndex.item("signins.manage")?.within, "spaces")
         XCTAssertTrue(SettingsIndex.find("shared sign-ins").contains { $0.id == "signins.manage" })
-        XCTAssertTrue(SettingsPanel.Page.blocks.flatMap { $0 }.contains(.signIns))
+        XCTAssertFalse(SettingsPanel.Page.blocks.flatMap { $0 }.contains(.signIns))
+        XCTAssertEqual(SettingsPanel.Page.signIns.railPage, .spaces)
     }
 
     func testDefaultsForUntouchedKeys() {

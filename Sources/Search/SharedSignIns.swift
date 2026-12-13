@@ -116,6 +116,15 @@ final class SharedSignIns {
     }
 
     private var slots: [Slot: State] = [:]
+    /// Sites being turned on (`copySite`), by profile and site: until the
+    /// first sign-in found is in the profile's store, no store's read of the
+    /// site is taken as a change, nor a store seeded from it, or a closed
+    /// space's store made to look for that sign-in could be emptied first.
+    private var copying: Set<String> = []
+
+    private static func copyKey(_ site: String, _ profile: UUID) -> String {
+        profile.uuidString.lowercased() + " " + site
+    }
 
     private init() {}
 
@@ -194,8 +203,11 @@ final class SharedSignIns {
     /// A page about to load into STORE. A signed-out space's shared sites are
     /// put in before its page asks for them, after both stores' session
     /// cookies of the last run have been set back (SessionCookies), at most
-    /// the second that takes either. A profile's store, and a private tab's,
-    /// are left to SessionCookies alone.
+    /// the second that takes either, and the copy itself at most another
+    /// second. Only the first load of a space's store after a site is shared
+    /// waits for that: once seeded, and with no site shared at all (everyone
+    /// who never turns it on), it is SessionCookies' wait alone, unchanged. A
+    /// profile's store, and a private tab's, are left to SessionCookies too.
     static func beforeLoad(in store: WKWebsiteDataStore, _ go: @escaping @MainActor () -> Void) {
         guard store.isPersistent, let key = storeKey(store) else {
             return SessionCookies.beforeLoad(in: store, go)
@@ -205,17 +217,28 @@ final class SharedSignIns {
         }
         let profile = profile(of: key)
         let sharedSites = sites(of: profile)
-        guard !sharedSites.isEmpty else {
+        guard sharedSites.contains(where: { shared.slots[Slot(store: key, site: $0)]?.seeded != true }) else {
             return SessionCookies.beforeLoad(in: store, go)
         }
         let canonical = Profiles.store(profile)
         var left = 2
+        var went = false
+        let once: @MainActor () -> Void = {
+            guard !went else { return }
+            went = true
+            go()
+        }
         let ready: @MainActor () -> Void = {
             left -= 1
             guard left == 0 else { return }
+            // The copy is a few cookie calls; a network process that doesn't
+            // answer can't hold the page past a second. The seed still ends.
+            DispatchQueue.main.asyncAfter(deadline: .now() + SessionCookies.restoreWait) {
+                MainActor.assumeIsolated { once() }
+            }
             Task { @MainActor in
                 await Self.shared.seedBeforeLoad(store, key: key, profile: profile, sites: sharedSites)
-                go()
+                once()
             }
         }
         SessionCookies.beforeLoad(in: canonical, ready)
@@ -258,7 +281,7 @@ final class SharedSignIns {
             let slot = Slot(store: key, site: site)
             let current = Self.matching(parsed, site)
             var state = slots[slot] ?? State(seeded: isProfileStore, known: [])
-            guard !state.syncing else { continue }
+            guard !state.syncing, !copying.contains(Self.copyKey(site, profile)) else { continue }
             // A space's store not seeded yet (its first read came before a
             // page load could seed it): fill it from the profile's store, and
             // don't take what it held before as a change to share.
@@ -361,10 +384,14 @@ final class SharedSignIns {
     // MARK: - filling a space's store
 
     /// Fills a space's store from the profile's for the sites it doesn't have
-    /// yet. A site the profile's store has no cookies for is left as it is:
-    /// unsharing doesn't erase, and turning sharing on with nobody signed in
-    /// shouldn't wipe a sign-in another closed space still has. Once the
-    /// profile's store gets one, it is published to every space.
+    /// yet. The profile's store is the copy every space follows, so a site it
+    /// has no cookies for is taken out of the space's too: a sign-out made
+    /// while this space was closed (or in an earlier run) stays a sign-out,
+    /// rather than the space's old cookies coming back and being published
+    /// to every space at their next change. Turning sharing on already looked
+    /// for a sign-in in every space, closed ones included (`source`), and put
+    /// it in the profile's store, so no sign-in that was meant to follow is
+    /// lost here.
     private func seedNow(_ store: WKWebsiteDataStore, key: StoreKey, profile: UUID, sites: [String]) async {
         let canonical = Profiles.store(profile)
         guard store !== canonical else {
@@ -373,20 +400,23 @@ final class SharedSignIns {
             }
             return
         }
+        // Its session cookies of the last run first, or a session-cookie
+        // sign-in would read as a sign-out (a second at most).
+        await Self.restored(canonical)
         let all = await canonical.httpCookieStore.allCookies()
         for site in sites {
             guard Self.isShared(site, of: profile) else { continue }
             let wanted = Self.cookies(all, in: site)
-            if !wanted.isEmpty {
-                await Self.copy(wanted, of: site, into: store)
-                guard Self.isShared(site, of: profile) else { continue }
-                slots[Slot(store: key, site: site)] = State(seeded: true, known: wanted)
-            } else {
-                let mine = await store.httpCookieStore.allCookies()
-                guard Self.isShared(site, of: profile) else { continue }
-                let present = Self.cookies(mine, in: site)
+            // Being turned on: the profile's store may not have the sign-in
+            // yet. Leave the space's own cookies; copySite writes them.
+            if wanted.isEmpty, copying.contains(Self.copyKey(site, profile)) {
+                let present = Self.cookies(await store.httpCookieStore.allCookies(), in: site)
                 slots[Slot(store: key, site: site)] = State(seeded: true, known: present)
+                continue
             }
+            await Self.copy(wanted, of: site, into: store)
+            guard Self.isShared(site, of: profile) else { continue }
+            slots[Slot(store: key, site: site)] = State(seeded: true, known: wanted)
         }
     }
 
@@ -451,6 +481,9 @@ final class SharedSignIns {
     private func copySite(_ site: String, from store: WKWebsiteDataStore, profile: UUID) async {
         let canonical = Profiles.store(profile)
         guard Self.isShared(site, of: profile) else { return }
+        let marker = Self.copyKey(site, profile)
+        copying.insert(marker)
+        defer { copying.remove(marker) }
         guard let (source, cookies) = await source(for: site, in: store, profile: profile) else {
             // Nobody is signed in anywhere. The site is marked shared; the
             // next sign-in in any space is the one that follows.

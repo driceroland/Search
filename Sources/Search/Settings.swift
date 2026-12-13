@@ -122,8 +122,11 @@ struct SettingsPanel: View {
             }
         }
         /// The rail's three blocks: the browser, your data and tools, About.
+        /// The rail's row a page lights: Sign-Ins has none of its own, it is
+        /// reached from Spaces & Pins › Spaces › Shared sign-ins.
+        var railPage: Page { self == .signIns ? .spaces : self }
         static var blocks: [[Page]] {
-            [[.whatsNew, .general, .appearance, .themes, .tabs, .browsing, .spaces, .signIns],
+            [[.whatsNew, .general, .appearance, .themes, .tabs, .browsing, .spaces],
              [.passwords, .privacy] + (AI.shipped ? [.ai] : []) + [.extensions, .keyboard],
              [.about]]
         }
@@ -252,9 +255,9 @@ struct SettingsPanel: View {
                     Rectangle().fill(Palette.hairline).frame(height: 1)
                         .padding(.horizontal, 10).padding(.vertical, 7)
                 }
-                ForEach(block.filter { $0 != .signIns || prefs.usesSpaces }) { item in
-                    PageRow(page: item, on: !searching && (whiteAt ?? page) == item,
-                            under: !searching && (whiteAt ?? page) == item,
+                ForEach(block) { item in
+                    PageRow(page: item, on: !searching && (whiteAt ?? page).railPage == item,
+                            under: !searching && (whiteAt ?? page).railPage == item,
                             count: searching ? counts[item] ?? 0 : nil,
                             dot: item == .whatsNew && newsDot) {
                         query = ""
@@ -267,7 +270,7 @@ struct SettingsPanel: View {
         }
         .backgroundPreferenceValue(RowSpots.self) { spots in
             GeometryReader { geo in
-                if let spot = spots[whiteAt ?? page] {
+                if let spot = spots[(whiteAt ?? page).railPage] {
                     let frame = geo[spot]
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Palette.ground)
@@ -1266,6 +1269,7 @@ struct SettingsPanel: View {
                 .disabled(!arcHere)
                 .opacity(arcHere ? 1 : 0.4)
         case "spaces": Switch(on: $prefs.usesSpaces)
+        case "signins.manage": Pill("Choose…") { query = ""; page = .signIns }
         case "spaces.commandNumbers": Switch(on: $prefs.spacesOnCommand)
         case "profiles": Pill("New Profile…") { ProfileMenu.askNew() }
         case "profiles.oneWindow": Switch(on: $prefs.profilesInOneWindow)
