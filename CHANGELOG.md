@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Settings › Tabs › Advanced › Clicks on and beside the tabs › **Copy selected tab addresses**, off unless turned on. Pick several tabs with ⌘- or ⇧-click, then use Tab › Copy Address (⇧⌘C) to copy their URLs in tab order, one per line. With fewer than two selected URLs, it still copies the page in front. `swift test --filter 'TabSelectionTests|SettingsIndexTests'` ([#2337](https://github.com/driceroland/Search/issues/2337)) Thanks [@Shreyasdbz](https://github.com/Shreyasdbz) ([#2338](https://github.com/driceroland/Search/pull/2338))
+
 ### Fixed
 
 - With the tabs across the top and the bookmarks bar on, the bar is under the tabs again, in a window and in full screen, not drawn over the tabs and the window's buttons with only the tabs' lower edge showing (1.0.27): a value added for the row above the page took the name the bar used for the tabs' strip, so the bar got nought and went to the window's top. `swift test --filter BookmarksBarUnderStripTests`, `python3 Tests/bookmarks_bar_under_tabs.py`. Thanks [@bhargavdwadasi](https://github.com/bhargavdwadasi) ([#2329](https://github.com/driceroland/Search/pull/2329)), [@frostiverc1](https://github.com/frostiverc1) ([#2356](https://github.com/driceroland/Search/pull/2356)) and [@hummusaki](https://github.com/hummusaki) ([#2415](https://github.com/driceroland/Search/pull/2415)) (fixes [#2325](https://github.com/driceroland/Search/issues/2325), [#2331](https://github.com/driceroland/Search/issues/2331), [#2345](https://github.com/driceroland/Search/issues/2345), [#2376](https://github.com/driceroland/Search/issues/2376), [#2393](https://github.com/driceroland/Search/issues/2393), [#2413](https://github.com/driceroland/Search/issues/2413))

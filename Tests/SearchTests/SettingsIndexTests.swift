@@ -17,7 +17,7 @@ final class SettingsIndexTests: XCTestCase {
                            "newtab.floating", "search.shift", "search.shiftCustom", "tabs.swipeBackCloses",
                            "tabs.memory", "tabs.pullRequestStatus", "fold.loadingLine", "pins.colours", "pins.sameTab",
                            "passwords.apple", "passwords.apple.keep", "window.glass", "layout.cards", "markdown.local",
-                           "tabs.closeGroupedTabs"]
+                           "tabs.closeGroupedTabs", "tabs.copySelectedAddresses"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -63,6 +63,18 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(Preferences().closesGroupedTabs)
             prefs.closesGroupedTabs = false
             XCTAssertFalse(Preferences().closesGroupedTabs)
+        }
+    }
+
+    func testCopySelectedTabAddressesIsFindableAndOptIn() {
+        let key = "tabs.copySelectedAddresses"
+        XCTAssertTrue(SettingsIndex.find("copy multiple tabs").contains { $0.id == key && $0.page == .tabs })
+        fresh {
+            let prefs = Preferences()
+            XCTAssertFalse(prefs.copiesSelectedTabAddresses)
+            XCTAssertNil(Store.settings.object(forKey: key))
+            prefs.copiesSelectedTabAddresses = true
+            XCTAssertTrue(Preferences().copiesSelectedTabAddresses)
         }
     }
 
