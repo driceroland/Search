@@ -278,7 +278,10 @@ enum Crx {
             let field = key >> 3, wire = key & 7
             switch wire {
             case 2:
-                guard let length = varint(), i + length <= b.count else { return out }
+                // Compared without adding: a nine-byte length reads
+                // up to 2^63 - 1, and `i + length` trapped rather than
+                // refusing it.
+                guard let length = varint(), length <= b.count - i else { return out }
                 out.append((field, Array(b[i..<(i + length)])))
                 i += length
             case 0: _ = varint()
