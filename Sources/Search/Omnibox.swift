@@ -22,6 +22,7 @@ final class FieldState: ObservableObject {
 struct Omnibox: View {
     @ObservedObject var browser: Browser
     @ObservedObject private var typing: FieldState
+    @ObservedObject private var prefs: Preferences
     /// Raised over a page by ⌘L, rather than standing on an empty tab.
     let over: Bool
 
@@ -29,6 +30,7 @@ struct Omnibox: View {
     /// that `field` lays out — so the list can sit below it without being
     /// stacked with it.
     private static let fieldHeight: CGFloat = 22 + 14 * 2
+    private static let centrePadding: CGFloat = 60
 
     @State private var shake: CGFloat = 0
     @State private var refused = false
@@ -58,6 +60,7 @@ struct Omnibox: View {
         self.squareTop = squareTop
         self.browser = browser
         self.typing = browser.typing
+        self.prefs = browser.prefs
         self.over = over
         self.fitted = fitted
         self.tab = tab
@@ -65,18 +68,16 @@ struct Omnibox: View {
     }
 
     var body: some View {
+        let tuning = !over && listOnly == nil ? Self.themedTuning(prefs, high: high) : nil
         Group {
             if let width = listOnly {
                 if browser.fieldShowing, !browser.offers.isEmpty || browser.siteOffer != nil || browser.switcherNote != nil {
                     list.frame(width: width)
                 }
-            } else if fitted {
+            } else if fitted || high || tuning != nil {
                 GeometryReader { geometry in
-                    content(width: Self.width(in: geometry.size.width))
-                }
-            } else if high {
-                GeometryReader { geometry in
-                    content(width: Self.width(in: geometry.size.width), top: geometry.size.height * 0.24)
+                    let layout = Self.fieldLayout(in: geometry.size, tuning: tuning, high: high)
+                    content(width: layout.width, top: layout.top, scale: layout.scale)
                 }
             } else {
                 content(width: Metrics.fieldWidth)
@@ -85,10 +86,24 @@ struct Omnibox: View {
         .allowsHitTesting(browser.fieldShowing)
     }
 
+    static func themedTuning(_ prefs: Preferences, high: Bool) -> HomeTuning? {
+        !high && HomeBackground.behind(prefs) ? prefs.homeTuning : nil
+    }
+
+    /// The field and the bottom edge the grid and tiles hang from.
+    static func fieldLayout(in page: CGSize, tuning: HomeTuning?, high: Bool = false)
+    -> (width: CGFloat, top: CGFloat?, bottom: CGFloat, scale: CGFloat) {
+        let scale = tuning?.fieldSize.scale ?? 1
+        let height = fieldHeight * scale
+        let top = high || tuning?.fieldPosition == .upper ? page.height * 0.24 : nil
+        let bottom = top.map { $0 + height } ?? (page.height - centrePadding + height) / 2
+        return (width(in: page.width, scale: scale), top, bottom, scale)
+    }
+
     /// The field's width in room that wide: its usual width, or the room
     /// less a margin on either side when that is narrower.
-    static func width(in room: CGFloat) -> CGFloat {
-        min(Metrics.fieldWidth, max(0, room - 28))
+    static func width(in room: CGFloat, scale: CGFloat = 1) -> CGFloat {
+        min(Metrics.fieldWidth * scale, max(0, room - 28))
     }
 
     /// Centred on a window that wide, the field and its list stand clear of
@@ -100,7 +115,7 @@ struct Omnibox: View {
 
     /// `top`: the field that far down from the top, rather than a little
     /// above the middle.
-    private func content(width: CGFloat, top: CGFloat? = nil) -> some View {
+    private func content(width: CGFloat, top: CGFloat? = nil, scale: CGFloat = 1) -> some View {
         ZStack(alignment: top == nil ? .center : .top) {
             // Keep the container mounted: only the field scales, while the
             // page's cover fades without pulling its edges into view. Not
@@ -133,7 +148,7 @@ struct Omnibox: View {
                 let showsList = !browser.offers.isEmpty || browser.siteOffer != nil || browser.switcherNote != nil
                 let showsTiles = over && HomeTiles.showing(browser)
 
-                field
+                field(scale: scale)
                     .frame(width: width)
                 // The list hangs below the field rather than stacking with it,
                 // so a list that grows never lifts the field out from under
@@ -155,13 +170,13 @@ struct Omnibox: View {
                                     .transition(.opacity)
                             }
                         }
-                        .offset(y: Self.fieldHeight + (showsList ? 8 : 12))
+                        .offset(y: Self.fieldHeight * scale + (showsList ? 8 : 12))
                     }
                 }
                 // Lifted a little above centre: dead centre reads as low,
                 // because the strip at the top isn't part of what the eye is
                 // measuring.
-                .padding(.bottom, top == nil ? 60 : 0)
+                .padding(.bottom, top == nil ? Self.centrePadding : 0)
                 .padding(.top, top ?? 0)
                 .transition(.scale(scale: 0.97).combined(with: .opacity))
                 // The list's arrival and its leaving are animated from here,
@@ -174,21 +189,22 @@ struct Omnibox: View {
                 .animation(Motion.settle, value: refused)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: top == nil || high ? .center : .top)
     }
 
-    private var field: some View {
-        HStack(spacing: 8) {
+    private func field(scale: CGFloat) -> some View {
+        let clarity = over ? 0 : Self.themedTuning(prefs, high: high)?.fieldClarity ?? 0
+        return HStack(spacing: 8) {
             if let site = browser.siteChip {
                 SiteChip(site: site)
                     .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
             }
-            AddressField(browser: browser, tab: tab)
+            AddressField(browser: browser, tab: tab, size: 15.5 * scale)
         }
             .animation(Motion.quick, value: browser.siteChip)
-            .frame(height: 22)
-            .padding(.horizontal, 22)
-            .padding(.vertical, 14)
+            .frame(height: 22 * scale)
+            .padding(.horizontal, 22 * scale)
+            .padding(.vertical, 14 * scale)
             .background {
                 ZStack {
                     // A slow, almost invisible breath under the field. It is
@@ -199,18 +215,23 @@ struct Omnibox: View {
                     // picture as a white or dark smudge (idea 952).
                     UnlessThemed(over: over) { Breath() }
 
-                    PanelGround(glassy: browser.glassy, style: browser.prefs.glassStyle, cornerRadius: 14)
+                    // Settings › Themes › Transparency: never past 70%, so
+                    // what is typed on it still reads over any picture.
+                    PanelGround(glassy: browser.glassy, style: browser.prefs.glassStyle, cornerRadius: 14 * scale)
+                        .opacity(1 - clarity * 0.7)
                 }
             }
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: 14 * scale, style: .continuous)
                     .strokeBorder(
                         refused ? Color.red.opacity(0.35) : Palette.hairline,
                         lineWidth: 1
                     )
                     .allowsHitTesting(false)
             )
-            .shadow(color: .black.opacity(0.06), radius: 24, y: 8)
+            // Under a see-through field the shadow would show through as a smudge.
+            .shadow(color: .black.opacity(0.06 * (1 - clarity)), radius: 24, y: 8)
+            .animation(Motion.settle, value: clarity)
             .modifier(Shake(travel: shake))
             .onAppear {
                 shake = 0
@@ -724,7 +745,9 @@ struct AddressField: NSViewRepresentable {
         }
 
         let words = Self.placeholderWords(for: browser)
-        if coordinator.placeheld != words {
+        let resized = field.font?.pointSize != size
+        if resized { field.font = .systemFont(ofSize: size) }
+        if resized || coordinator.placeheld != words {
             coordinator.placeheld = words
             field.placeholderAttributedString = Self.placeholder(words, size: size)
             field.setAccessibilityLabel(Self.accessibilityName(for: browser))
