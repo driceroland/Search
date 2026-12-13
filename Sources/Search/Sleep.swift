@@ -202,13 +202,36 @@ extension Browser {
     /// looked at once more a little later.
     func sleepShut(again: Bool = true) {
         guard prefs.sleepsTabs, shut else { return }
-        var loading = false
-        for tab in tabs + parkedTabs {
-            if awake(because: tab) == "still loading" { loading = true }
-            sleep(tab)
-        }
+        let all = tabs + parkedTabs
+        let loading = all.contains { awake(because: $0) == "still loading" }
+        // One after another, as sleepIdle goes, not all at once: each is
+        // pictured at the screen's pixels first. A call while they're going
+        // (Windows.closing's, 2 s on, or the one for pages still loading)
+        // adds what isn't queued yet, and the window back stops it.
+        let going = shutting != nil
+        shutting = (shutting ?? []) + all.filter { tab in !tab.asleep && shutting?.contains { $0 === tab } != true }
+        if !going { sleepNextShut() }
         guard again, loading else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in self?.sleepShut(again: false) }
+    }
+
+    /// The next of `shutting`, once the one before has gone to sleep or has
+    /// had a few seconds to; a page that never answers holds up the rest
+    /// for a moment at most.
+    private func sleepNextShut() {
+        guard shut, let tab = shutting?.first else {
+            shutting = nil
+            return
+        }
+        shutting?.removeFirst()
+        var moved = false
+        let onward = { [weak self] in
+            guard !moved else { return }
+            moved = true
+            self?.sleepNextShut()
+        }
+        sleep(tab) { _ in onward() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { onward() }
     }
 
     /// The window back after `sleepShut`: the tabs it shows wake, the others
