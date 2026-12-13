@@ -169,7 +169,8 @@ enum FullAutomation {
             guard let session = session() else { return ["error": "not open"] }
             session.select(.sources)
             _ = await wait(10) { !session.resources.isEmpty }
-            return ["files": session.resources.map(\.url)]
+            // And the authored files of the maps loaded so far (SourceMapStallTests).
+            return ["files": session.resources.map(\.url), "authored": session.sourceMaps.authoredResources.map(\.url)]
         case "sources.breakpoint":
             guard let session = session(), let url = arguments["url"] as? String, let line = arguments["line"] as? Int,
                   let resource = session.resources.first(where: { $0.url == url }) else { return ["error": "no file"] }
