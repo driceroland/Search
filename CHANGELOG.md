@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+- In the list under the bookmark button, ⌘-click opens a bookmark in a new tab and leaves the list open and the existing middle click. a plain click still opens the bookmark here and closes the list ([#2367](https://github.com/driceroland/Search/issues/2367))
+
+
 ### Added
 
 - Warn before downloading a file again. Clicking the link of a file that is still downloading no longer starts a second copy: Downloads opens with that row lit. One already downloaded, and still where it was saved, asks first: Download Again, Show in Finder or Cancel. Matched on the address the Completed list keeps, for plain links only (a form may answer with another file); never in private windows, nor with Ask where to save on, whose sheet already asks. On by default; Settings › Downloads › Advanced › Warn before downloading a file again turns it off. `swift test --filter 'DownloadTwiceTests|DownloadLifecycleTests'`, `python3 Tests/download_twice.py` (idea 512). Thanks [@bhargavdwadasi](https://github.com/bhargavdwadasi) ([#2340](https://github.com/driceroland/Search/pull/2340), fixes [#829](https://github.com/driceroland/Search/issues/829))
