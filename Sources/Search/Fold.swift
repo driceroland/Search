@@ -511,6 +511,40 @@ enum EdgeAsk {
     }
 }
 
+/// The menus open in the app: a tab's right-click menu, the column's own,
+/// a menu opened from one of them. The column stays out while one is,
+/// wherever the pointer goes on it: a menu opens beside the column, and the
+/// hand reading it has left the column, which the fold used to take as its
+/// cue to slide away — with the menu still open, or a Site Information…
+/// card left hanging from a column that had gone.
+@MainActor
+enum OpenMenus {
+    /// Menus tracking now. A submenu begins and ends within its menu's
+    /// tracking, hence a count rather than a flag.
+    private static var open = 0
+    private static var watching = false
+
+    static var isOpen: Bool { open > 0 }
+
+    /// Hears every menu begin and end, once, the first time a column asks.
+    static func watch() {
+        guard !watching else { return }
+        watching = true
+        let centre = NotificationCenter.default
+        centre.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated { open += 1 }
+        }
+        centre.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated { open = max(0, open - 1) }
+        }
+        // A menu is let go as the app goes behind, and one that doesn't say
+        // so would keep the column out for good.
+        centre.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated { open = 0 }
+        }
+    }
+}
+
 /// Over the window: the column, beside the page or folded away, and the
 /// strip while it is folded; out over the page once the pointer is at the
 /// window's chosen side, or its top edge.
@@ -776,6 +810,7 @@ struct Fold: View {
         .onAppear {
             hideLights()
             watch()
+            OpenMenus.watch()
         }
         .onDisappear {
             resetPending()
@@ -852,14 +887,17 @@ struct Fold: View {
         }
     }
 
-    /// A popover opened from a button in the column, still open: the
-    /// bookmarks list or the extensions menu. Folding the column would take
-    /// it along, so it holds the column out wherever the pointer has gone,
-    /// on the way to a bookmark over the page included (#88).
+    /// Something opened from the column, still open: the bookmarks list, an
+    /// extension's menu, the site card, or any menu in the app — a tab's
+    /// right-click menu, the column's own, or a menu opened from either.
+    /// Folding the column would take it along, or leave a card hanging from
+    /// a column that had gone, so it holds the column out wherever the
+    /// pointer goes, on the way to a menu beside it included (#88).
     private var holding: Bool {
         if browser.bookmarksOpen { return true }
         if #available(macOS 15.4, *), Extensions.shared.menuOpen { return true }
-        return false
+        if SiteCardPanel.isShown(in: browser.window) { return true }
+        return OpenMenus.isOpen
     }
 
     /// Folded, and not taken over by a page filling the screen.
