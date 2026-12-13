@@ -51,6 +51,14 @@ let package = Package(
             path: "Tests/NoWindows",
             linkerSettings: [.linkedFramework("AppKit")]
         ),
+        // The developer tools package's own logic, tested without loading
+        // the package into the app.
+        .testTarget(
+            name: "DevToolsFullUnitTests",
+            dependencies: ["DevToolsFull"],
+            path: "Tests/DevToolsFullUnitTests",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         .testTarget(
             name: "SearchTests",
             dependencies: ["Search", "NoWindows"],

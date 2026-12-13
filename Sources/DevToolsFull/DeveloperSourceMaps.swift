@@ -103,9 +103,12 @@ struct DeveloperSourceMap: Equatable {
             for section in sections {
                 guard let map = section["map"] as? [String: Any] else { continue }
                 let offset = section["offset"] as? [String: Any] ?? [:]
-                try add(map, base: base, line: line + (offset["line"] as? Int ?? 0),
-                        column: (offset["line"] as? Int ?? 0) == 0 ? column + (offset["column"] as? Int ?? 0)
-                                                                   : offset["column"] as? Int ?? 0,
+                let offsetLine = offset["line"] as? Int ?? 0, offsetColumn = offset["column"] as? Int ?? 0
+                // A position past 32 bits is no real file's, and adding one
+                // up could stop the app: the map is refused.
+                guard Self.fits(offsetLine), Self.fits(offsetColumn) else { throw ParseError.badMappings }
+                try add(map, base: base, line: line + offsetLine,
+                        column: offsetLine == 0 ? column + offsetColumn : offsetColumn,
                         depth: depth + 1)
             }
             return
@@ -154,6 +157,14 @@ struct DeveloperSourceMap: Equatable {
 
     // MARK: VLQ
 
+    /// Whether a position is one a real file could have: 0 to 2^31 − 1, as
+    /// the spec's 32-bit fields and every browser allow. With each field
+    /// held to that, no sum of them can overflow, however many there are.
+    static func fits(_ value: Int) -> Bool { (0...Int(Int32.max)).contains(value) }
+
+    /// The largest VLQ field: 31 bits and its sign bit, at most seven digits.
+    private static let largestField = Int(UInt32.max)
+
     private static let digits: [Int8] = {
         var table = [Int8](repeating: -1, count: 256)
         for (index, byte) in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".utf8.enumerated() {
@@ -169,12 +180,13 @@ struct DeveloperSourceMap: Equatable {
         var shift = 0
         for byte in text.utf8 {
             let digit = Int(digits[Int(byte)])
-            guard digit >= 0, shift <= 55 else { return nil }
+            guard digit >= 0, shift <= 30 else { return nil }
             value += (digit & 31) << shift
             if digit & 32 != 0 {
                 shift += 5
                 continue
             }
+            guard value <= largestField else { return nil }
             values.append(value & 1 == 1 ? -(value >> 1) : value >> 1)
             value = 0
             shift = 0
@@ -230,11 +242,12 @@ struct DeveloperSourceMap: Equatable {
                 column = 0
             default:
                 let digit = Int(digits[Int(byte)])
-                guard digit >= 0, shift <= 55 else { return nil }
+                guard digit >= 0, shift <= 30 else { return nil }
                 value += (digit & 31) << shift
                 if digit & 32 != 0 {
                     shift += 5
                 } else {
+                    guard value <= largestField else { return nil }
                     fields.append(value & 1 == 1 ? -(value >> 1) : value >> 1)
                     value = 0
                     shift = 0
