@@ -72,3 +72,22 @@ final class SettingsTransferTests: XCTestCase {
                        ["https://lists.example/new.txt"])
     }
 }
+
+/// A file that switches protections off says so before it is applied.
+@MainActor
+final class SettingsTransferTurnsOffTests: XCTestCase {
+    func testProtectionsTheFileTurnsOffAreNamed() {
+        TestWorld.enter()
+        // Read against what is on in this test world, changing nothing.
+        let prefs = Preferences()
+        var expected: [String] = []
+        if prefs.shielded { expected.append("Block ads and trackers") }
+        if prefs.sendsPrivacySignal { expected.append("Tell sites not to sell or share your data") }
+        let off = SettingsTransfer(blocksAdsAndTrackers: false, sendsPrivacySignal: false)
+            .turnsOff(prefs, filters: .shared)
+        XCTAssertEqual(off, expected)
+        XCTAssertEqual(SettingsTransfer(blocksAdsAndTrackers: true, sendsPrivacySignal: true)
+            .turnsOff(prefs, filters: .shared), [])
+        XCTAssertEqual(SettingsTransfer().turnsOff(prefs, filters: .shared), [])
+    }
+}

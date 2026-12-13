@@ -63,6 +63,19 @@ struct SettingsTransfer: Codable, Equatable {
              customFilters: filters.myFilters, filterSubscriptions: filters.lists)
     }
 
+    /// The protections on now that the file would turn off, named in the
+    /// question before anything is applied: a file from someone else can't
+    /// switch them off unseen.
+    @MainActor
+    func turnsOff(_ prefs: Preferences, filters: CustomFilters) -> [String] {
+        var off: [String] = []
+        if prefs.shielded, blocksAdsAndTrackers == false { off.append("Block ads and trackers") }
+        if prefs.removesClickIDs, removesClickIDs == false { off.append("Remove click trackers from links") }
+        if prefs.sendsPrivacySignal, sendsPrivacySignal == false { off.append("Tell sites not to sell or share your data") }
+        if filters.enabled, usesCustomFilters == false { off.append("your custom filters") }
+        return off
+    }
+
     func newSubscriptions(excluding existing: [String]) -> [URL] {
         var seen = Set(existing.compactMap(CustomFilters.subscriptionURL))
         return (filterSubscriptions ?? []).compactMap(CustomFilters.subscriptionURL).filter {
@@ -131,6 +144,10 @@ extension Browser {
             let alert = NSAlert()
             alert.messageText = "Import Search settings?"
             alert.informativeText = "This applies the appearance, tab, privacy and ad blocking choices in the file. Custom rules from the file replace the current custom rules."
+            let off = transfer.turnsOff(prefs, filters: filters)
+            if !off.isEmpty {
+                alert.informativeText += " It turns off: \(off.joined(separator: ", "))."
+            }
             let addLists = NSButton(checkboxWithTitle: "Add filter subscriptions", target: nil, action: nil)
             if !subscriptions.isEmpty {
                 addLists.sizeToFit()
