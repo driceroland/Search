@@ -4235,13 +4235,26 @@ enum ExtensionShims {
         }
         return r;
       };
+      // Supported if WebKit takes the widened pattern, or every piece
+      // `spread` would split it into. uBlock Origin Lite drops a refused
+      // regex before adding it, so it never reached `spread`.
+      const regexSupported = (options, original) => {
+        const ask = (o) => Promise.resolve(original(o)).then((r) => r || { isSupported: false, reason: "syntaxError" },
+          () => ({ isSupported: false, reason: "syntaxError" }));
+        if (!options || typeof options.regex !== "string") return ask(options);
+        const whole = widen(options.regex, false);
+        return ask({ ...options, regex: whole }).then((r) => {
+          if (r.isSupported || !/\||\(\?:|\{\d/.test(whole)) return r;
+          const pieces = expandRegex(whole);
+          if (!pieces || !pieces.length || pieces.length > madeStride) return r;
+          return Promise.all(pieces.map((regex) => ask({ ...options, regex })))
+            .then((all) => all.every((x) => x.isSupported) ? { isSupported: true } : r);
+        });
+      };
       if (dnr && typeof dnr.isRegexSupported === "function") {
         const original = dnr.isRegexSupported.bind(dnr);
         put(dnr, "isRegexSupported", (options, callback) => {
-          // Asked of the pattern as a rule would carry it (see `widen`).
-          if (options && typeof options.regex === "string") options = { ...options, regex: widen(options.regex, false) };
-          const p = Promise.resolve(original(options)).then((r) => r || { isSupported: false, reason: "syntaxError" },
-            () => ({ isSupported: false, reason: "syntaxError" }));
+          const p = regexSupported(options, original);
           if (typeof callback !== "function") return p;
           p.then((r) => callback(r));
         });
