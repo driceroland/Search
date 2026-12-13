@@ -399,6 +399,8 @@ enum AppleCommand: Int {
     case tabEvent = 8
     case passwordsDisabled = 9
     case reloginNeeded = 10
+    /// Brings up the Passwords app, looking up the site it is given.
+    case openApp = 13
     case hello = 14
     case codes = 16
     case codeFilled = 17
@@ -465,6 +467,14 @@ enum AppleMessages {
     /// Nothing about the page goes with it.
     static func tabEvent(tab: Int) -> [String: Any] {
         ["cmd": AppleCommand.tabEvent.rawValue, "tabId": tab, "event": 1]
+    }
+
+    /// "Open Passwords App", as Apple's extension sends it from the list
+    /// under a sign-in box: the app comes up with the site in its search
+    /// field. Unsealed, as the extension's is, and answered with nothing.
+    /// Only the page's host goes, never its path.
+    static func openApp(searching host: String) -> [String: Any] {
+        ["cmd": AppleCommand.openApp.rawValue, "searchQueryURL": "https://\(host)/"]
     }
 
     /// The opening of a pairing: the helper puts its code on screen.

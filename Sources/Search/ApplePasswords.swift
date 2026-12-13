@@ -43,6 +43,12 @@ import Security
 // - Verification codes go the same way: which accounts have one is asked for
 //   when the caret is in a box for a code, the code once you pick its account,
 //   and macOS may ask for Touch ID then. Never kept.
+// - Open Passwords App, at the foot of the list under a sign-in box once
+//   paired (and the list's only row when the site has no account kept),
+//   asks the helper to bring up the Passwords app with the page's host in
+//   its search field, as Apple's extension does: for an account kept under
+//   another of the site's names, or a login another site shares. The host
+//   goes to the helper on this Mac, nothing else, and nothing comes back.
 // - Never in a private tab, never over plain http, never in a frame (the
 //   form script is the main frame's only), and only for the site the page is
 //   on: an account the helper keeps for another site is not offered.
@@ -644,6 +650,21 @@ final class ApplePasswords: ObservableObject {
         } catch {
             dropIfSessionLost(error)
             return nil
+        }
+    }
+
+    /// The Passwords app, brought up by the helper with `host` in its
+    /// search field. False when the helper couldn't be told: not paired, or
+    /// gone.
+    @discardableResult
+    func openApp(searching host: String) -> Bool {
+        guard state == .paired, let link else { return false }
+        do {
+            try link.send(AppleMessages.openApp(searching: host))
+            return true
+        } catch {
+            Self.log.notice("Open Passwords App didn't reach the helper (\(String(describing: error), privacy: .public)): \(self.context, privacy: .public)")
+            return false
         }
     }
 

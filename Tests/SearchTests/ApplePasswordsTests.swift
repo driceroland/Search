@@ -501,6 +501,28 @@ final class ApplePasswordsTests: XCTestCase {
         XCTAssertNil(after)
     }
 
+    /// Apple's extension's Open Passwords App: the helper is asked, unsealed,
+    /// to look up the page's host, and nothing of the page past its host
+    /// goes. Not before pairing, as the extension never offers it then.
+    func testOpenPasswordsAppAsksTheHelperForTheHostAlone() async {
+        let fake = FakeHelper(code: "246810")
+        let apple = ApplePasswords(makeLink: { fake })
+        XCTAssertFalse(apple.openApp(searching: "auth.example.test"), "nothing to tell before pairing")
+        await apple.connect()
+        XCTAssertFalse(apple.openApp(searching: "auth.example.test"))
+        XCTAssertEqual(fake.opened.count, 0)
+        await apple.enter("246810")
+        XCTAssertTrue(apple.openApp(searching: "auth.example.test"))
+        XCTAssertEqual(fake.opened.count, 1)
+        let sent = try? XCTUnwrap(fake.opened.first)
+        XCTAssertEqual(sent?["cmd"] as? Int, 13)
+        XCTAssertEqual(sent?["searchQueryURL"] as? String, "https://auth.example.test/")
+        XCTAssertEqual(Set(sent?.keys.map { $0 } ?? []), ["cmd", "searchQueryURL"], "no tab, no path, nothing sealed")
+        XCTAssertEqual(apple.state, .paired, "no answer is waited for")
+        apple.disconnect()
+        XCTAssertFalse(apple.openApp(searching: "auth.example.test"))
+    }
+
     func testAHelperThatDoesntFillCodesIsNotAskedForThem() async {
         let fake = FakeHelper(code: "246810")
         fake.fillsCodes = false
@@ -1857,6 +1879,8 @@ private final class FakeHelper: AppleLink {
     private(set) var stopped = false
     /// The tab events sent, as they were.
     private(set) var tabEvents: [[String: Any]] = []
+    /// "Open Passwords App" as sent, unsealed.
+    private(set) var opened: [[String: Any]] = []
     /// Answers every question with this status instead, if set.
     var status: Int?
     /// Hears questions about a site and never answers them, as a helper
@@ -1899,6 +1923,8 @@ private final class FakeHelper: AppleLink {
             ended = true
         case 8:
             tabEvents.append(message)
+        case 13:
+            opened.append(message)
         case 2:
             let msg = json(message["msg"])
             let pake = (try? JSONSerialization.jsonObject(with: Data(base64Encoded: msg["PAKE"] as! String)!)) as! [String: Any]
