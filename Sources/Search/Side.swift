@@ -2738,7 +2738,7 @@ private struct PinSquare: View, Equatable {
         lettering = browser.editingPin == tab.id
         selected = browser.selectedTabIDs.contains(tab.id)
         pickedAmongOthers = browser.isPickedAmongOthers(tab)
-        peek = browser.peekFrom == tab.id ? browser.peekTab : nil
+        peek = browser.peekPage(for: tab)
         let found = pair ?? browser.split(for: tab).map { split in
             (split, split.tabs.compactMap { id in browser.tabs.first { $0.id == id } })
         }
@@ -3034,7 +3034,7 @@ private struct SideRow: View, Equatable {
         editing = interactive && browser.editingTab == tab.id
         selected = browser.selectedTabIDs.contains(tab.id)
         pickedAmongOthers = browser.isPickedAmongOthers(tab)
-        peek = browser.peekFrom == tab.id ? browser.peekTab : nil
+        peek = browser.peekPage(for: tab)
         refusals = browser.refusals
         // Another space's row in the map says itself: the browser knows
         // only this space's groups.
@@ -3063,9 +3063,9 @@ private struct SideRow: View, Equatable {
     /// the pointer, and takes none. A speaker is a corner on the mark
     /// (CornerSpeaker), out of the row's way.
     private var status: Bool { !editing && nav.loading }
-    /// A pinned row with a peek opened from it: the peek's icon at its end,
-    /// as on a square's corner.
-    private var peeking: Bool { !editing && tab.pin != nil && peek != nil }
+    /// A row with a peek opened from it: the peek's icon at its end, as on
+    /// a square's corner.
+    private var peeking: Bool { !editing && peek != nil }
     /// Where the page is, said on the row you're on (Settings › Tabs › Show
     /// the address on the tab you're on).
     private var rest: AtRest? { live && !editing ? AtRest.said(tab.restAddress, always: prefs.showsAddress) : nil }

@@ -6,7 +6,7 @@ every window and its line Move the page to the window you're using on.
 Build first (`./build.sh debug`), then `python3 Tests/live_peek.py`. Same
 harness as live_pins.py: started hidden, in a world of its own, driven
 through ./bench's socket, everything removed afterwards. Run twice, with
-Peek stays with its tab off (as it is unless turned on) and on.
+Peek stays with its tab off and on (on unless turned off).
 
 - a peek over a pin in window 1, the pin picked in window 2: the peek is
   there, over the pin, the same page (nothing loaded again), and gone from

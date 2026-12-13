@@ -290,7 +290,7 @@ struct IconTile: View {
             } else if tab.capture.camera == .active || tab.capture.microphone == .active {
                 // The camera or the microphone live (CaptureSign.swift).
                 CaptureDot(tab: tab)
-            } else if browser.peekFrom == tab.id, let page = browser.peekTab {
+            } else if let page = browser.peekPage(for: tab) {
                 PeekBadge(page: page, size: 12).padding(1)
             }
         }
