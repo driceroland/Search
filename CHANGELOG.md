@@ -13,6 +13,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Added
 
+- **Manage Profiles…** in the profile badge's menu, Switch to Profile and File › Profile opens Settings › Spaces & Pins at the profiles list, `search://settings/profiles` goes there too, and Find a setting matches delete, remove, rename or manage for Profiles and shows the profiles list with Rename… and Delete… right in the results. `swift test --filter 'ProfilesTests|SettingsIndexTests'` ([#2403](https://github.com/driceroland/Search/issues/2403)) Thanks [@adhiya-r](https://github.com/adhiya-r) ([#2404](https://github.com/driceroland/Search/pull/2404))
 - Settings › Tabs › Advanced › Clicks on and beside the tabs › **Copy selected tab addresses**, off unless turned on. Pick several tabs with ⌘- or ⇧-click, then use Tab › Copy Address (⇧⌘C) to copy their URLs in tab order, one per line. With fewer than two selected URLs, it still copies the page in front. `swift test --filter 'TabSelectionTests|SettingsIndexTests'` ([#2337](https://github.com/driceroland/Search/issues/2337)) Thanks [@Shreyasdbz](https://github.com/Shreyasdbz) ([#2338](https://github.com/driceroland/Search/pull/2338))
 
 ### Fixed

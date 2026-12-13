@@ -126,6 +126,7 @@ final class SettingsIndexTests: XCTestCase {
     func testOldSectionNames() {
         XCTAssertEqual(SettingsPanel.Page.named("shortcuts"), .keyboard)
         XCTAssertEqual(SettingsPanel.Page.named("downloads"), .general)
+        XCTAssertEqual(SettingsPanel.Page.named("profiles"), .spaces)
         XCTAssertEqual(SettingsPanel.Page.named("privacy"), .privacy)
     }
 
@@ -625,6 +626,12 @@ final class SettingsIndexTests: XCTestCase {
     func testSpacesAreFoundByReorderOrArrange() {
         for words in ["reorder", "order", "arrange"] {
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == "spaces" }, words)
+        }
+    }
+
+    func testProfilesAreFoundByDeleteRenameOrManage() {
+        for words in ["delete profile", "remove profile", "rename profile", "manage profiles"] {
+            XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == "profiles" }, words)
         }
     }
 }
