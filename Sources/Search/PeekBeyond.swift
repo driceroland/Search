@@ -29,6 +29,13 @@ struct BeyondPage {
 }
 
 extension Browser {
+    /// Whether another profile's space is drawn past either end for a
+    /// swipe (#2171). Off: a swipe to another profile is #2026's again,
+    /// with nothing of that profile in sight before the fingers let go.
+    /// Drawn and then let go, its rows went out and came back at once.
+    /// OneWindowSwipeTests fails if it is drawn again.
+    static let drawsBeyond = false
+
     /// The page `step`'s way past this window's spaces (-1 before the
     /// first, 1 after the last), when another profile's space is there.
     func beyondPage(_ step: Int) -> BeyondPage? {
@@ -36,11 +43,38 @@ extension Browser {
         return page
     }
 
+    /// The window of the profile past this window's first or last space,
+    /// made out of sight and laid out as a stroke sets off from that end,
+    /// if it isn't made yet. Made as the fingers let go, the first switch to
+    /// each profile stood still through it, the column empty, before its
+    /// tabs came in at once; the switches after, to a window already there,
+    /// were smooth. Nothing is made for a stroke from a space in the middle.
+    /// OneWindowSwipeTests holds this.
+    func makeBeyond() {
+        guard merges, showsSpaces, !retired,
+              let at = spaces.firstIndex(where: { $0.id == spaceID }) else { return }
+        for step in [-1, 1] where step < 0 ? at == 0 : at == spaces.count - 1 {
+            // A window of that profile already, merged or standing on its
+            // own: nothing made, and one on its own joins only on a switch
+            // (Browsers.sibling), never for a stroke that may not get there.
+            guard let profile = profileBeyond(step),
+                  !Browsers.all.contains(where: { $0.profileID == profile && $0.regularWindow && ($0.isOpen || $0.tucked) }),
+                  let space = spaceBeyond(step) else { continue }
+            // Made at this window's frame (Browsers.sibling); its first
+            // layout now too, at the size it will come in at.
+            Browsers.sibling(of: self, in: profile, at: space).window?.contentView?.layoutSubtreeIfNeeded()
+        }
+    }
+
     /// The rows past this window's first and last space, read again where
     /// they could have changed, and the map drawn again if they did. Called
     /// as a stroke begins: reading a file then is a few milliseconds, before
     /// the stroke has gone the few points that tell which way it goes.
     func lookBeyond() {
+        // Not drawn (drawsBeyond): past the last space the stroke shows
+        // nothing, as before #2171, and letting go slides the column out and
+        // glides that profile's tabs in (#2026).
+        guard Browser.drawsBeyond else { return }
         var found: [Int: BeyondPage] = [:]
         for step in [-1, 1] {
             guard let profile = profileBeyond(step) else { continue }

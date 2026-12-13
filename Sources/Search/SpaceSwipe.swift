@@ -19,7 +19,7 @@ import SwiftUI
 final class SpaceSwipe {
     static let shared = SpaceSwipe()
 
-    private weak var browser: Browser?
+    private(set) weak var browser: Browser?
     private var monitor: Any?
     private var buttons: Any?
     private var interrupts: Any?
@@ -98,7 +98,10 @@ final class SpaceSwipe {
     }
 
     func start(for browser: Browser) {
-        self.browser = browser
+        // Not a window made out of sight (Browser.makeBeyond): its column,
+        // appearing mid-stroke, took the stroke from the window on screen,
+        // whose rows stayed out and its colour mixed (OneWindowSwipeTests).
+        if !browser.tucked || self.browser == nil { self.browser = browser }
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
             MainActor.assumeIsolated { SpaceSwipe.shared.turnsRun(event) || SpaceSwipe.shared.takes(event) } ? nil : event
@@ -244,8 +247,8 @@ final class SpaceSwipe {
         browser.spaceStep = step
         resting = Date().addingTimeInterval(SpaceSwipe.rest)
         lastStep = step
-        let arrived = { (inPlace: Bool) in
-            SpaceSwipe.switchProfile(browser, to: space, arriving: step, inPlace: inPlace)
+        let arrived = {
+            SpaceSwipe.switchProfile(browser, to: space, arriving: step)
             guard let next = Browsers.front, next !== browser, next.spaceID == space else { return }
             self.browser = next
             // Drawn ready for the next stroke on from there.
@@ -254,34 +257,26 @@ final class SpaceSwipe {
         // In full screen the column slides out on Core Animation, through
         // the switch's long turn; the switch a turn later, once it is on screen.
         if ColumnCarry.start(browser, step: step, speed: letGoSpeed) {
-            ColumnCarry.afterTurn(browser) { arrived(false) }
+            ColumnCarry.afterTurn(browser, arrived)
             return
         }
-        // Its rows drawn beside these (PeekBeyond): carried into place here,
-        // as another space's of this profile are, and its window then comes
-        // in with its rows just there, with nothing left to glide. Its
-        // colour comes with them, as a space's does (glide).
-        let drawn = browser.prefs.sidebar && browser.beyondPage(step)?.space.id == space
-        if drawn, !Motion.reduced { withAnimation(Motion.quick) { browser.spaceHeading = space } }
-        carry(browser, to: CGFloat(-step) * width) { arrived(drawn) }
+        // These rows slide out and that profile's tabs glide in once its
+        // window has taken this one's place (#2026). Carried into place
+        // beside these (PeekBeyond), its window came in with nothing left
+        // to glide and the switch read as a jump (Browser.drawsBeyond,
+        // OneWindowSwipeTests).
+        carry(browser, to: CGFloat(-step) * width, then: arrived)
     }
 
     /// `browser` gone to another profile's space `space`, its rows `step`'s
     /// way, with no animation: the rows leaving back in place, unless they
     /// stay out (rowsStayOut).
-    /// `inPlace`: its rows were drawn beside these and carried where its
-    /// own will be (PeekBeyond), so they come in standing there.
-    static func switchProfile(_ browser: Browser, to space: UUID, arriving step: Int, inPlace: Bool = false) {
+    static func switchProfile(_ browser: Browser, to space: UUID, arriving step: Int) {
         var still = Transaction()
         still.disablesAnimations = true
         withTransaction(still) {
             let window = browser.window
-            browser.switchSpace(to: space, arriving: inPlace ? nil : step)
-            if inPlace, let next = Browsers.front, next !== browser, next.spaceID == space {
-                // The icon at the foot turns over the way the rows went.
-                next.spaceStep = step
-                next.spaceSwipe = 0
-            }
+            browser.switchSpace(to: space, arriving: step)
             let revealing = window.flatMap(Browsers.slot(of:))?.revealing == true
             if !rowsStayOut(tucked: browser.tucked, revealing: revealing) { browser.spaceSwipe = 0 }
         }
@@ -693,9 +688,12 @@ final class SpaceSwipe {
         tracking = true
         dropRing()
         // Another profile's space past either end, drawn for the fingers to
-        // bring in (PeekBeyond): read now, while the stroke is still
-        // deciding which way it goes.
+        // bring in when Browser.drawsBeyond is on (PeekBeyond): read now,
+        // while the stroke is still deciding which way it goes.
         browser?.lookBeyond()
+        // That profile's window, made out of sight now rather than as the
+        // fingers let go (Browser.makeBeyond).
+        DispatchQueue.main.async { [weak browser] in browser?.makeBeyond() }
     }
 
     /// The ring gone, and the stroke's count of it started again.
