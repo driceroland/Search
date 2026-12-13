@@ -110,9 +110,15 @@ final class CustomFilters: ObservableObject {
     }
 
     func add(_ url: URL) {
-        guard let value = Self.subscriptionURL(url.absoluteString)?.absoluteString,
-              !lists.contains(value) else { return }
-        lists.append(value)
+        add([url])
+    }
+
+    func add(_ urls: [URL]) {
+        var seen = Set(lists)
+        let new = urls.compactMap { Self.subscriptionURL($0.absoluteString)?.absoluteString }
+            .filter { seen.insert($0).inserted }
+        guard !new.isEmpty else { return }
+        lists.append(contentsOf: new)
         settings.set(lists, forKey: "shield.lists")
         compile()
         update(force: false)

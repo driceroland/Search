@@ -59,6 +59,10 @@ in [ROADMAP.md](ROADMAP.md).
 - Clear History also removes the half-written copy a file can leave when Search quits in the middle of saving it (a `.writing` file beside it), once it has gone untouched for a minute; one being written right now is left to finish. `swift test --filter BackupsWipeStrayTests` Thanks [@beatsbypedro](https://github.com/beatsbypedro) ([#2350](https://github.com/driceroland/Search/pull/2350))
 - With Settings › Tabs › Same tabs in every window off, File › Export Spaces… now saves the tabs and groups of every window on a space, in both the bookmarks page and the spaces file, not only the first window's. `swift test --filter SpacesExportTests` Thanks [@arjunfrog](https://github.com/arjunfrog) ([#2411](https://github.com/driceroland/Search/pull/2411))
 
+### Added
+
+- Settings › Bring Things Over › Export Settings… saves appearance, tabs, privacy and ad blocking choices in a JSON file. Open it with File… on another Mac to bring those choices in; filter subscriptions can be added when you confirm the import. `swift test --filter SettingsTransferTests` ([#763](https://github.com/driceroland/Search/issues/763))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
