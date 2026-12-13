@@ -190,6 +190,26 @@ struct PinFolderHeading: View {
                     .disabled(folder.parent == entry.folder.id || !PinTree.canMove(folder.id, into: entry.folder.id, in: folders))
             }
         }
+        if browser.showsSpaces && browser.prefs.showsPinFolders {
+            Menu("Move Folder to Space") {
+                ForEach(browser.spaces.filter { $0.id != browser.spaceID }) { space in
+                    Button {
+                        browser.move(pinFolder: folder.id, toSpace: space.id)
+                    } label: {
+                        Label(space.name, systemImage: space.symbol)
+                    }
+                }
+                if browser.spaces.count > 1 { Divider() }
+                Button("New Space…") {
+                    browser.askForSpace { space in
+                        browser.move(pinFolder: folder.id, toSpace: space.id) {
+                            browser.switchSpace(to: space.id)
+                        }
+                    }
+                }
+            }
+            .help("Pages moved to a Space with different sign-ins reopen there.")
+        }
         Divider()
         Button("Delete Folder") { browser.deletePinFolder(folder.id) }
         if !folder.isLive && browser.hasPins(inFolder: folder.id) {
