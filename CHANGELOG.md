@@ -57,6 +57,7 @@ in [ROADMAP.md](ROADMAP.md).
 - Developer Tools: a cookie you edit is kept if the new one can't be saved, instead of being deleted first, which signed you out when it was a session cookie. `swift build`. Thanks [@beatsbypedro](https://github.com/beatsbypedro) ([#2354](https://github.com/driceroland/Search/pull/2354))
 - A tab woken from sleep no longer keeps a copy of its page's saved storage (up to 512 KB) after the page has loaded, or after the tab is closed. `swift build`. Thanks [@beatsbypedro](https://github.com/beatsbypedro) ([#2353](https://github.com/driceroland/Search/pull/2353))
 - Clear History also removes the half-written copy a file can leave when Search quits in the middle of saving it (a `.writing` file beside it), once it has gone untouched for a minute; one being written right now is left to finish. `swift test --filter BackupsWipeStrayTests` Thanks [@beatsbypedro](https://github.com/beatsbypedro) ([#2350](https://github.com/driceroland/Search/pull/2350))
+- With Settings › Tabs › Same tabs in every window off, File › Export Spaces… now saves the tabs and groups of every window on a space, in both the bookmarks page and the spaces file, not only the first window's. `swift test --filter SpacesExportTests` Thanks [@arjunfrog](https://github.com/arjunfrog) ([#2411](https://github.com/driceroland/Search/pull/2411))
 
 ### Held back
 
