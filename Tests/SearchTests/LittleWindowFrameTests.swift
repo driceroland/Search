@@ -59,6 +59,44 @@ final class LittleWindowFrameTests: XCTestCase {
         XCTAssertTrue(window.collectionBehavior.contains(.fullScreenAuxiliary))
     }
 
+    /// Closed, a small window opened over another app for a link hands the
+    /// front back to that app, rather than leave the Mac to bring the
+    /// browser's window over it (reported by email) — unless the browser
+    /// was used meanwhile, another small window is still on screen, or it
+    /// isn't the window in use.
+    func testClosingHandsTheFrontBackToTheAppItCameOver() throws {
+        let own = ProcessInfo.processInfo.processIdentifier
+        XCTAssertEqual(LittleWindow.handBack(cameOver: 4242, own: own, inUse: true, othersShown: false), 4242)
+        XCTAssertNil(LittleWindow.handBack(cameOver: nil, own: own, inUse: true, othersShown: false))
+        XCTAssertNil(LittleWindow.handBack(cameOver: 4242, own: own, inUse: false, othersShown: false))
+        XCTAssertNil(LittleWindow.handBack(cameOver: 4242, own: own, inUse: true, othersShown: true))
+        XCTAssertNil(LittleWindow.handBack(cameOver: own, own: own, inUse: true, othersShown: false))
+
+        // Its button closes it: the app it came over is handed the front.
+        let browser = Browser(record: WindowRecord())
+        let (little, _) = try preview(for: browser)
+        little.came(over: 4242)
+        little.close()
+        XCTAssertEqual(LittleWindow.handedBack, 4242)
+        XCTAssertFalse(LittleWindow.all.contains { $0 === little })
+    }
+
+    func testClosingAfterTheBrowserWasUsedLeavesSearchInFront() throws {
+        let browser = Browser(record: WindowRecord())
+        let (little, _) = try preview(for: browser)
+        defer { little.close() }
+        let now = ProcessInfo.processInfo.systemUptime
+        little.came(over: 4343, at: now)
+        // The browser's window made key as the small window comes in: kept.
+        LittleWindow.browserWindowBecameKey(now: now + 0.2)
+        XCTAssertEqual(little.cameOver, 4343)
+        // Made key later, by the person going to it: closing leaves Search be.
+        LittleWindow.browserWindowBecameKey(now: now + StayBehind.window + 1)
+        XCTAssertNil(little.cameOver)
+        XCTAssertNil(LittleWindow.handBack(cameOver: little.cameOver, own: ProcessInfo.processInfo.processIdentifier,
+                                           inUse: true, othersShown: false))
+    }
+
     /// Brought forward alone (idea 1675): the app's activation brought
     /// every window of it, a browser window over the app the link came
     /// from, which seemed gone.
