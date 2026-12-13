@@ -196,7 +196,13 @@ if [ "$STEP" = "devtools" ]; then
 fi
 
 swift build "${SWIFTFLAGS[@]}" --product Search
-BINARY="$(swift build "${SWIFTFLAGS[@]}" --show-bin-path)/Search"
+# [savannah] begin: reuse SwiftPM's .build/$CONFIG/$NAME symlink on native arch instead of invoking swift build a second time
+if [ "$ARCH" = "$(uname -m)" ] && [ -x ".build/$CONFIG/$NAME" ]; then
+  BINARY=".build/$CONFIG/$NAME"
+else
+  BINARY="$(swift build "${SWIFTFLAGS[@]}" --show-bin-path)/$NAME"
+fi
+# [savannah] end
 [ "$(lipo -archs "$BINARY")" = "$ARCH" ] || { echo "$BINARY is not a $ARCH binary" >&2; exit 1; }
 
 rm -rf "$APP"
@@ -238,21 +244,30 @@ ICONDOC="Icon/AppIcon.icon"
 cp Icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # [savannah] end
 ICONNAME=""
-ICONCAR="build/AppIcon.car"
-rm -rf "$ICONCAR"
-mkdir -p "$ICONCAR"
-# Full paths: actool hands the document to a helper that runs elsewhere, and
-# with "build/…" it finds nothing ("Icon export exited with status 255").
-if xcrun actool "$PWD/$ICONDOC" --compile "$PWD/$ICONCAR" --platform macosx \
-     --minimum-deployment-target "$MINIMUM" --app-icon AppIcon --optimization space \
-     --output-partial-info-plist "$PWD/$ICONCAR/partial.plist" > /dev/null 2>&1 \
-   && [ -f "$ICONCAR/Assets.car" ]; then
-  cp "$ICONCAR/Assets.car" "$APP/Contents/Resources/Assets.car"
-  ICONNAME="<key>CFBundleIconName</key><string>AppIcon</string>"
-else
-  echo "note: actool from Xcode 26 didn't compile the icon — no Dark or Tinted style this time" >&2
+# [savannah] begin: cache the compiled Assets.car in .build so actool only runs when Icon/AppIcon.icon changes
+CACHED_CAR=".build/savannah-AppIcon-$MINIMUM.car"
+if [ ! -f "$CACHED_CAR" ] || [ -n "$(find "$ICONDOC" -newer "$CACHED_CAR" -print -quit 2>/dev/null)" ]; then
+  ICONCAR="build/AppIcon.car"
+  rm -rf "$ICONCAR"
+  mkdir -p "$ICONCAR"
+  # Full paths: actool hands the document to a helper that runs elsewhere, and
+  # with "build/…" it finds nothing ("Icon export exited with status 255").
+  if xcrun actool "$PWD/$ICONDOC" --compile "$PWD/$ICONCAR" --platform macosx \
+       --minimum-deployment-target "$MINIMUM" --app-icon AppIcon --optimization space \
+       --output-partial-info-plist "$PWD/$ICONCAR/partial.plist" > /dev/null 2>&1 \
+     && [ -f "$ICONCAR/Assets.car" ]; then
+    mkdir -p .build
+    cp "$ICONCAR/Assets.car" "$CACHED_CAR"
+  else
+    echo "note: actool from Xcode 26 didn't compile the icon — no Dark or Tinted style this time" >&2
+  fi
+  rm -rf "$ICONCAR" # [savannah] Search: and "$ICONDOC", a build file there
 fi
-rm -rf "$ICONCAR" # [savannah] Search: and "$ICONDOC", a build file there
+if [ -f "$CACHED_CAR" ]; then
+  cp "$CACHED_CAR" "$APP/Contents/Resources/Assets.car"
+  ICONNAME="<key>CFBundleIconName</key><string>AppIcon</string>"
+fi
+# [savannah] end
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

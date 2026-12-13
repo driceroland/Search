@@ -12,10 +12,14 @@
 #   ./savannah.sh merge       fetch Search (the `upstream` remote), merge its
 #                             main on a branch of its own, merge-search-<version>,
 #                             and list what conflicts, with PATCHES.md's rule
+#   ./savannah.sh test [flt]  build SearchTests (skipping DevTools) and run
+#                             Savannah's unit tests (or <flt>) in parallel
+#   ./savannah.sh test-all    run the full SearchTests suite in parallel
 #
 # Search's files are everything outside what savannah adds: the Savannah/
 # and savannah/ folders, PATCHES.md, SAVANNAH.md, CHANGELOG-savannah.md,
-# AGENTS.md, CLAUDE.md, this script, and the icon.
+# README-Search.md (Search's README, copied), AGENTS.md, CLAUDE.md, this
+# script, and the icon.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -25,7 +29,7 @@ UPSTREAM_BRANCH="$UPSTREAM_REMOTE/main"
 # Savannah's own files: never counted as changes to Search.
 OURS=(
   ':!Sources/Search/Savannah' ':!Tests/SearchTests/Savannah' ':!Tests/savannah'
-  ':!PATCHES.md' ':!SAVANNAH.md' ':!CHANGELOG-savannah.md' ':!AGENTS.md' ':!CLAUDE.md'
+  ':!PATCHES.md' ':!SAVANNAH.md' ':!README-Search.md' ':!CHANGELOG-savannah.md' ':!AGENTS.md' ':!CLAUDE.md'
   ':!savannah.sh' ':!Icon/AppIcon.icon' ':!Icon/AppIcon.icns'
 )
 
@@ -159,9 +163,30 @@ merge() {
   fi
 }
 
+test_savannah() {
+  local filter="${1:-}"
+  if [ -z "$filter" ]; then
+    filter="$(grep -hE '^(final class|struct) [A-Za-z0-9_]+Tests' Tests/SearchTests/Savannah/*.swift \
+      | sed -E 's/^(final class|struct) ([A-Za-z0-9_]+).*/\2/' \
+      | paste -sd '|' -)"
+  fi
+  swift build --target SearchTests
+  swift test --skip-build --parallel --filter "$filter"
+}
+
+test_all() {
+  if [ "$#" -gt 0 ]; then
+    swift test --parallel --filter "$1"
+  else
+    swift test --parallel
+  fi
+}
+
 case "${1:-}" in
   footprint) footprint ;;
   untagged) untagged ;;
   merge) merge ;;
+  test) shift; test_savannah "${1:-}" ;;
+  test-all) shift; test_all "$@" ;;
   *) sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

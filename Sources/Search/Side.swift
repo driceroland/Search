@@ -1916,12 +1916,22 @@ struct SideBar: View {
             // left drew rows of this one nobody sees (twice the rows made as
             // a space came in), so only that tab's neighbours until the scroll
             // says where it is.
+            // [savannah] begin: one band of spare rows on either side of the viewport.
+            // The quantised offset can trail the scroll by a band, so keep
+            // one further band below it. A distant selection needs its own
+            // viewport ready, centred as scrollTo places it and clamped at
+            // the ends of the list.
             if let band, band.space == space {
-                ranges.append((CGFloat(band.at) * step - room / 2, CGFloat(band.at) * step + room * 3 / 2 + step))
+                let top = CGFloat(band.at) * step
+                ranges.append((top - step, top + room + 2 * step))
             } else if active == nil {
-                ranges.append((-room / 2, room * 3 / 2 + step))
+                ranges.append((0, room + 2 * step))
             }
-            if let active { ranges.append((active.minY - room, active.maxY + room)) }
+            if let active {
+                let top = min(max(0, active.midY - room / 2), max(0, plan.total - room))
+                ranges.append((top - step, top + room + step))
+            }
+            // [savannah] end
             return plan.units.filter { unit in
                 ranges.contains { unit.y + unit.height >= $0.0 && unit.y <= $0.1 }
             }

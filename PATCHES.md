@@ -53,7 +53,8 @@ Overlaps kept on savannah's side at Search 1.0.26, to look at again:
 | Anything Search doesn't have | `Sources/Search/Savannah/` |
 | Its unit tests | `Tests/SearchTests/Savannah/` |
 | Its probes (Python, against a built app) | `Tests/savannah/` |
-| Its notes | `SAVANNAH.md`, `CHANGELOG-savannah.md`, this file |
+| Its notes | `README.md`, `SAVANNAH.md`, `CHANGELOG-savannah.md`, this file |
+| Search's README, as Search writes it | `README-Search.md`: at each merge, copy Search's new `README.md` over it (`git show upstream/main:README.md > README-Search.md`) and keep savannah's `README.md` |
 | Its icon | `Icon/AppIcon.icon`, `Icon/AppIcon.icns` |
 
 Search's own files (everything else) keep Search's code and comments. Where
@@ -158,6 +159,7 @@ much of Search savannah changes, file by file.
 | The live pinned square's corners | — | LiquidTab (`LiveLensMark.corner`, the pane's radius), Side (`LiveMatch`'s corner, the pinned square's own) | Search's pane is 9 round for rows and squares alike |
 | Settings switch to VoiceOver, Settings in a narrow tab | SettingsFit.swift | Settings (`Switch`: its toggle role, On or Off, Space flips it, named after its `SettingRow`; the tab measured at its pane's width, its sections in a menu over the pane when too narrow for the rail, Find keeping its words and the keys as the rail comes and goes, `SettingRow`'s control under its words in a very narrow tab), Plate (`Line`: its switch named, its control under its words too), ExtensionsUI (an extension's switch named) | Search's own control, made a toggle to assistive technology and the keyboard as SwiftUI's Toggle is |
 | Updates off | — | Updater (`enabled`, off by the Info.plist's `SearchAllowsUpstreamUpdates`), Settings and the menu leave Updates out | savannah has no update feed of its own |
+| Sidebar row visibility | — | Side (`ColumnWindow.shown`) | Search's row plan and drag geometry are the base; savannah reduces the offscreen buffer and prepares a viewport around the selected tab |
 
 ## Merging a new Search
 

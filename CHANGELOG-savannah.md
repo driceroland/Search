@@ -38,6 +38,8 @@ a patch listed in [PATCHES.md](PATCHES.md).
   it; a click searches them in a new tab. It goes with the selection, or on
   a click, a key or a scroll, and leaves words in a field alone. Settings ›
   Links › Search button on selected words. `swift test --filter SelectionSearchTests`
+- The tab column keeps fewer offscreen rows mounted when scrolling large
+  tab lists or switching spaces.
 - No more asks for Search's iPhone beta: not under the version in About, in
   Help, on a blank tab, as the welcome's last page, or in What's New.
   (Settings › About keeps its field, in case you want it.)
@@ -92,6 +94,9 @@ a patch listed in [PATCHES.md](PATCHES.md).
 
 ### Changed
 
+- The README is savannah's: what savannah adds, what it doesn't do, its
+  keys, how to build it and how it's kept on top of Search. Search's own
+  README is kept word for word in README-Search.md.
 - Dark welcome pages use brighter text and a deeper glass pane for the import, iCloud, and setup controls.
 - The space colour picker's dots each have VoiceOver controls (their
   hue round in steps, more or less colour), and Grain no longer changes a
