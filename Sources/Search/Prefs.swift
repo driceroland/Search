@@ -2200,7 +2200,7 @@ final class Preferences: ObservableObject {
         newTabPlace = store.string(forKey: "tabs.newPlace").flatMap(NewTabPlace.init(rawValue:)) ?? .next
         startsFresh = store.bool(forKey: Preferences.freshKey)
         confirmsQuit = store.bool(forKey: Preferences.confirmQuitKey)
-        localMarkdown = store.bool(forKey: "markdown.local")
+        localMarkdown = store.object(forKey: "markdown.local") as? Bool ?? true
         findCenters = store.bool(forKey: Preferences.findCenterKey)
         engineSuggests = store.bool(forKey: "search.suggest")
         siteNotifications = store.object(forKey: "notifications.ask") as? Bool ?? true

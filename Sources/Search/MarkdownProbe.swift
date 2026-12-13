@@ -68,7 +68,7 @@ enum MarkdownProbe {
         case "state":
             var state: [String: Any] = [
                 "world": Store.world ?? "", "home": Store.folder.path,
-                "enabled": Store.settings.bool(forKey: "markdown.local"),
+                "enabled": browser.prefs.localMarkdown,
                 "document": doc != nil, "address": tab.address?.absoluteString ?? "",
                 "appearance": window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? "dark" : "light"
             ]

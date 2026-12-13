@@ -173,12 +173,21 @@ struct LocalPreviewDocument {
         } else {
             page = Markdown.Page(title: "Preview paused", html: "<p>The preview limit is 5 MiB or 50,000 lines. Your source is available in Edit.</p>")
         }
-        let title = page.title.map { "<h1>\(Markdown.escape($0))</h1>" } ?? ""
         let html = """
         <!doctype html><html><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src \(scheme):; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
         <meta name="color-scheme" content="light dark"><meta http-equiv="x-dns-prefetch-control" content="off">
-        <style>
+        <style>\(sheet(fullWidth: fullWidth))</style></head><body><main>\(body(page))</main></body></html>
+        """
+        return Self(url: pageURL, html: html, images: assets.images)
+    }
+
+    static func body(_ page: Markdown.Page) -> String {
+        (page.title.map { "<h1>\(Markdown.escape($0))</h1>" } ?? "") + page.html
+    }
+
+    static func sheet(fullWidth: Bool) -> String {
+        """
         :root { color-scheme: light dark; --line: color-mix(in srgb, CanvasText 20%, transparent);
           --panel: color-mix(in srgb, CanvasText 5%, Canvas); }
         body { margin: 0; padding: 1.5em clamp(16px, 3vw, 32px) 5em;
@@ -195,14 +204,12 @@ struct LocalPreviewDocument {
         td,th { border: 1px solid var(--line); padding: .35em .7em; } th { background: var(--panel); }
         li:has(> input[type=checkbox]:first-child) { list-style: none; } ul,ol { padding-inline-start: 1.8em; }
         .keyword { color: #7334a2; } @media(prefers-color-scheme: dark) { .keyword { color: #d0a4ef; } }
-        </style></head><body><main>\(title)\(page.html)</main></body></html>
         """
-        return Self(url: pageURL, html: html, images: assets.images)
     }
 
     /// A paste can exceed the file-open limit. Count lines before the parser
     /// allocates blocks for them, and don't truncate what the editor keeps.
-    private static func fitsPreview(_ text: String) -> Bool {
+    static func fitsPreview(_ text: String) -> Bool {
         let bytes = text.utf8
         guard bytes.count <= LocalText.largest else { return false }
         guard bytes.count >= 50_000 else { return true }
@@ -221,7 +228,7 @@ struct LocalPreviewDocument {
     private static let keywords = try! NSRegularExpression(pattern:
         #"\b(?:actor|async|await|break|case|class|const|def|else|enum|false|for|func|function|if|import|in|let|nil|null|return|struct|switch|true|var|while)\b"#)
 
-    private static func code(language: String?, text: String) -> String {
+    static func code(language: String?, text: String) -> String {
         let escaped = Markdown.escape(text)
         switch language?.lowercased() {
         case "mermaid":

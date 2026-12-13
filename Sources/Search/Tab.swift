@@ -1363,6 +1363,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var isWeb: Bool { address != nil && !showsMarkdown }
 
     @Published private(set) var markdown: MarkdownDocument?
+    var remoteMarkdownResponse: HTTPURLResponse?
     private(set) var showsMarkdown = false
     // Retain native selection and undo when SwiftUI takes the editor off stage.
     var markdownEditor: MarkdownEditor?

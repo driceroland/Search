@@ -152,7 +152,10 @@ print(String(decoding: try JSONEncoder().encode(readings), as: UTF8.self))
 
 
 def run(enabled):
-    sv.setup(**{"markdown.local": enabled, "links.little.tabs": enabled})
+    prefs = {"links.little.tabs": enabled}
+    if not enabled:
+        prefs["markdown.local"] = False
+    sv.setup(**prefs)
     fixtures = Path(sv.SUPPORT, "markdown-fixtures")
     fixtures.mkdir(parents=True)
     md = fixtures / "survey.md"
