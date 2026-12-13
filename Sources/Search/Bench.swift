@@ -4627,6 +4627,10 @@ final class Bench {
                     out["live"] = [Double(live.minY), Double(live.maxY)]
                 }
                 if let row = SideBar.newTabRow { out["newTab"] = [Double(row.minY), Double(row.maxY)] }
+                if let (label, wants) = AddressLine.drawn, let line = AddressLine.drawnLine {
+                    out["address"] = ["label": [Double(label.minX), Double(label.maxX)],
+                                      "line": [Double(line.minX), Double(line.maxX)], "wants": Double(wants)]
+                }
                 answer(out)
             }
             // "peek": the column folded away (⌘S) and out over the page, as
