@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import XCTest
 @testable import Search
 
@@ -6,6 +6,86 @@ import XCTest
 /// Search's own spaces file read back into the shape every spaces import
 /// takes (see SpacesExport.swift). Made-up spaces only.
 final class SpacesExportTests: XCTestCase {
+    override class func setUp() {
+        super.setUp()
+        TestWorld.enter()
+    }
+
+    @MainActor
+    func testExportIncludesBothWindowsInOneSpace() throws {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let mirrored = Shared.prefs.mirrorsTabs
+        Shared.prefs.mirrorsTabs = false
+        let profile = Profiles.shared.add(named: "Multi Window")
+        let one = Browser(record: WindowRecord(space: profile.home))
+        Browsers.register(one)
+        let two = Browser(record: WindowRecord(space: profile.home))
+        Browsers.register(two)
+        defer {
+            Browsers.discard(two)
+            Browsers.discard(one)
+            Profiles.shared.delete(profile.id)
+            Shared.prefs.mirrorsTabs = mirrored
+        }
+        let first = "https://example.org/first"
+        let second = "https://example.org/second"
+        try XCTUnwrap(one.tabs.first).restore(url: XCTUnwrap(URL(string: first)), title: "First")
+        let tab = try XCTUnwrap(two.tabs.first)
+        tab.restore(url: try XCTUnwrap(URL(string: second)), title: "Second")
+        let group = TabGroup(id: UUID(), name: "Research", collapsed: false)
+        two.tabGroups = [group]
+        tab.groupID = group.id
+        XCTAssertEqual(one.allRows()[profile.home.uuidString]?.tabs.map(\.url), [first])
+        XCTAssertEqual(two.allRows()[profile.home.uuidString]?.tabs.map(\.url), [second])
+
+        let result = SpacesExport.gather()
+        let roots = BookmarksFile.parse(SpacesExport.html(result))
+        let home = try XCTUnwrap(roots.first { $0.title == profile.name }?.children)
+        let open = try XCTUnwrap(home.first { $0.title == "Open Tabs" }?.children)
+        XCTAssertEqual(open.first { $0.title == "Research" }?.children?.map(\.url), [second])
+        XCTAssertEqual(open.compactMap(\.url), [first])
+
+        let json = try XCTUnwrap(SpacesExport.bundle(SpacesExport.json(result)))
+        let space = try XCTUnwrap(json.profiles.first { $0.name == profile.name }?.spaces.first)
+        XCTAssertEqual(space.tabs.map(\.url), [first, second])
+        XCTAssertEqual(space.groups.map(\.name), ["Research"])
+        XCTAssertEqual(space.tabs.last?.group, group.id.uuidString)
+    }
+
+    @MainActor
+    func testMirroredTabsAndGroupsAppearOnceButSeparateTabsAtTheSameAddressStay() {
+        let space = Space(id: UUID(), name: "Work", colour: 0)
+        let group = TabGroup(id: UUID(), name: "Reading", collapsed: false)
+        let shared = Session.Entry(url: "https://example.org/", title: "Shared", groupID: group.id, twinID: UUID())
+        let pin = Session.Entry(url: "https://mail.example.org/", title: "Mail", pin: "M")
+        let one = Session.Shape(tabs: [pin, shared, .init(url: shared.url, title: "First")], active: 1, groups: [group])
+        let two = Session.Shape(tabs: [pin, shared, .init(url: shared.url, title: "Second")], active: 1, groups: [group])
+        let exported = SpacesExport.gather(space, rows: [one, two])
+        XCTAssertEqual(exported.tabs.map(\.title), ["Shared", "First", "Second"])
+        XCTAssertEqual(exported.groups.map(\.id), [group.id.uuidString])
+    }
+
+    @MainActor
+    func testPrivateWindowsAndPopupsDoNotHideASpacesSavedTabs() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let profile = Profiles.shared.add(named: "Saved")
+        let page = Session.Entry(url: "https://example.org/saved", title: "Saved")
+        Session.write(now: true, space: profile.home, .init(tabs: [page], active: 0))
+        let secret = Browser(record: WindowRecord(space: profile.home), privateWindow: true)
+        let popup = Browser(record: WindowRecord(space: profile.home), websitePopup: true)
+        Browsers.register(secret)
+        Browsers.register(popup)
+        defer {
+            Browsers.discard(popup)
+            Browsers.discard(secret)
+            Profiles.shared.delete(profile.id)
+        }
+        let saved = SpacesExport.gather().profiles.first { $0.name == profile.name }
+        XCTAssertEqual(saved?.spaces.first?.tabs.map(\.url), [page.url])
+    }
+
     private func sample() -> SpacesExport.Bundle {
         var work = SpacesExport.Space(name: "Work & <Play>", colour: 1, icon: "briefcase")
         work.pins = [
