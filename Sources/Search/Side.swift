@@ -172,6 +172,11 @@ struct SideBar: View {
     /// Back, forward and reload in a row of their own under the lights: the
     /// column too narrow for them beside the lights (SideBar.helmBelow).
     private var helmBelow: Bool { !icons && SideBar.helmBelow(width, lightsAway: browser.lightsAway, prefs: prefs) }
+    /// Back, forward and reload spaced out across the lights' row, in full
+    /// screen (SideBar.spreadsUp).
+    private var spreadUp: Bool {
+        SideBar.spreadsUp(width, lightsAway: browser.lightsAway, fold: fold, doorsTop: doorsTop, prefs: prefs)
+    }
     /// What of the lights' row back, forward and reload take: nothing, gone
     /// down to their own row.
     private var rowHelm: CGFloat { helmBelow ? 0 : Metrics.helm(prefs) }
@@ -247,6 +252,19 @@ struct SideBar: View {
     @MainActor static func helmBelow(_ width: CGFloat, lightsAway: Bool, prefs: Preferences) -> Bool {
         let doors = Metrics.helmDoors(prefs)
         return !lightsAway && doors > 0 && width - 20 - doors < lightsBeside
+    }
+    /// Whether back, forward and reload space out across the lights' row
+    /// when Settings asks (#2335), as they do across their own row under the
+    /// lights. Only in full screen, where the lights are gone and the doors
+    /// keep that row rather than go down, and as narrow as the column is
+    /// where beside the lights they would. Not with the fold door at the
+    /// row's start, Buttons at the top's buttons at its end, or the doors
+    /// up above the page with the address: the row isn't theirs to share
+    /// out then. Narrower than the fold door fits (folds), it gives way, and
+    /// they spread.
+    @MainActor static func spreadsUp(_ width: CGFloat, lightsAway: Bool, fold: Bool, doorsTop: Bool, prefs: Preferences) -> Bool {
+        prefs.evenHelm && lightsAway && !prefs.toolbar && !fold && !doorsTop
+            && helmBelow(width, lightsAway: false, prefs: prefs)
     }
     /// Back, forward and reload's doors as the lights' row has them: none
     /// when they have gone down under it.
@@ -360,8 +378,8 @@ struct SideBar: View {
                         // Gone up to the row above the page, with the address,
                         // or down to its own row under the lights: it fades
                         // between the two as the rows move.
-                        if !prefs.toolbar, !helmBelow { Helm(browser: browser).transition(.opacity) }
-                        Spacer(minLength: 0)
+                        if !prefs.toolbar, !helmBelow { Helm(browser: browser, spread: spreadUp).transition(.opacity) }
+                        if !spreadUp { Spacer(minLength: 0) }
                     }
                     .frame(height: Metrics.strip)
                     // The fold door coming and going, and the room the lights
@@ -369,6 +387,11 @@ struct SideBar: View {
                     // went at once and the lights with it, a step under a
                     // pointer that was still moving.
                     .animation(Motion.glide, value: fold)
+                    // In full screen, the doors spreading out across the
+                    // row as the edge is pulled under 176, or past where the
+                    // fold door gives way, and back, on the same glide: at
+                    // once, reload jumped half the row under the pointer.
+                    .animation(Motion.glide, value: spreadUp)
                     // At the column's far end, fading out as the foot rises,
                     // and back (settleDoors). Laid over the row, the width
                     // let go at, not the one held: sized to the edge as it
@@ -388,8 +411,10 @@ struct SideBar: View {
                     // rows' first edge, as a narrow toolbar wraps.
                     if helmBelow {
                         HStack(spacing: 0) {
-                            Helm(browser: browser)
-                            Spacer(minLength: 0)
+                            // Or, when Settings asks, each in an equal share
+                            // of the row, over the pinned squares (#2335).
+                            Helm(browser: browser, spread: prefs.evenHelm)
+                            if !prefs.evenHelm { Spacer(minLength: 0) }
                         }
                         .frame(height: SideBar.helmRow, alignment: .top)
                         // In from under the lights, as the rows make room.

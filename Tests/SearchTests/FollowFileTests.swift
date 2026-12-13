@@ -78,6 +78,8 @@ final class FollowFileTests: XCTestCase {
             "roomySquares",
             // Arc's address bar: only the site, and a row on each page of a split.
             "siteOnlyAddress", "paneToolbars", "floatingAddressOnClick",
+            // Back, forward and reload spaced out in their own row (#2335).
+            "evenHelm",
         ])
     }
 
