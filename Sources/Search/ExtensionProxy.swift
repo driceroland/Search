@@ -13,12 +13,12 @@ import Network
 // the system's choosing) that reads the extension's rules for each
 // connection — its fixed_servers and bypass list — and goes out
 // directly, through an HTTP proxy with CONNECT, or through a SOCKS5 one, as
-// they say. The relay is here, going out directly only: a way out through
-// a proxy is refused (502) until the change that speaks HTTP CONNECT and
-// SOCKS5 to it, never taken directly instead. Nothing points stores at it
-// yet, and pages still go straight out. This Mac itself (localhost,
-// 127.0.0.0/8, ::1) stays direct, as Chrome keeps it, unless the bypass
-// list says "<-loopback>".
+// they say. The relay is here, but nothing points stores at it yet (the
+// next change does): for now a proxy Search couldn't follow is refused when
+// set, and pages still go straight out. A proxy that asks for a sign-in
+// (407) isn't answered yet: its 407 is passed on. This Mac itself
+// (localhost, 127.0.0.0/8, ::1) stays direct, as Chrome keeps it, unless
+// the bypass list says "<-loopback>".
 //
 // The relay is a way into whatever the extension's proxy reaches, and
 // 127.0.0.1 is open to every app on this Mac. So it takes only requests
@@ -440,6 +440,10 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         // No rules is no way out, not direct: the relay is only listened to
         // while an extension's proxy is followed.
         let routes = await rules?.routes(url: head.url, host: head.host) ?? []
+        // A plain http:// page (port 80) goes to an HTTP proxy through a
+        // tunnel with CONNECT, like any other port, not as Chrome sends it.
+        // Some HTTP proxies refuse CONNECT to port 80; such a page then
+        // gets a 502.
         var upstream: NWConnection?
         var refusal = "502 Bad Gateway"
         for route in routes {
@@ -467,7 +471,8 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         join(client, upstream)
     }
 
-    /// What the client is answered when no way out opens.
+    /// A proxy's answer the client should see instead of a 502: a proxy
+    /// that wants a sign-in is a 407.
     struct Refusal: Error { let status: String }
 
     private func open(_ route: ProxyRoute, to head: Head) async throws -> NWConnection {
@@ -476,11 +481,48 @@ final class ExtensionProxyRelay: @unchecked Sendable {
             let connection = NWConnection(to: try Self.endpoint(head.host, head.port), using: .tcp)
             do { try await connection.ready(on: queue) } catch { connection.cancel(); throw error }
             return connection
-        case .http, .socks5:
-            // Through the extension's proxy: not yet. Refused, never taken
-            // directly in its place.
-            throw Refusal(status: "502 Bad Gateway")
+        case .socks5(let host, let port):
+            let connection = NWConnection(to: try Self.endpoint(host, port), using: .tcp)
+            do {
+                try await connection.ready(on: queue)
+                try await answered(connection) { try await Self.socks5(connection, to: head.host, port: head.port) }
+                return connection
+            } catch {
+                connection.cancel()
+                throw error
+            }
+        case .http(let host, let port):
+            let target = ProxyRoute.authority(head.host, head.port)
+            let connection = NWConnection(to: try Self.endpoint(host, port), using: .tcp)
+            do {
+                try await connection.ready(on: queue)
+                var answer = Data()
+                try await answered(connection) {
+                    try await connection.sendAll(Data("CONNECT \(target) HTTP/1.1\r\nHost: \(target)\r\n\r\n".utf8))
+                    (answer, _) = try await connection.readHead()
+                }
+                let status = Self.status(answer)
+                if (200..<300).contains(status) { return connection }
+                connection.cancel()
+                // Nobody is asked for a sign-in: the proxy's 407 is passed on.
+                throw Refusal(status: status == 407 ? "407 Proxy Authentication Required" : "502 Bad Gateway")
+            } catch {
+                connection.cancel()
+                throw error
+            }
         }
+    }
+
+    /// A proxy that takes the connection and then says nothing would hold
+    /// the page, and both connections, for good. It has as long to answer
+    /// as a client has to ask; past that it is let go and the route fails.
+    private func answered(_ connection: NWConnection, _ talk: () async throws -> Void) async throws {
+        let late = Once()
+        queue.asyncAfter(deadline: .now() + headTime) { late.run { connection.cancel() } }
+        try await talk()
+        var inTime = false
+        late.run { inTime = true }
+        guard inTime else { throw NWConnection.Closed() }
     }
 
     /// Where a connection goes. Port 0, which Network reads as any port,
@@ -488,6 +530,43 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     static func endpoint(_ host: String, _ port: UInt16) throws -> NWEndpoint {
         guard port > 0, let port = NWEndpoint.Port(rawValue: port) else { throw Refusal(status: "502 Bad Gateway") }
         return .hostPort(host: .init(host), port: port)
+    }
+
+    static func status(_ head: Data) -> Int {
+        let line = String(data: head.prefix(64), encoding: .isoLatin1)?.split(separator: "\r\n").first ?? ""
+        let parts = line.split(separator: " ")
+        return parts.count >= 2 ? Int(parts[1]) ?? 0 : 0
+    }
+
+    /// RFC 1928, no sign-in, the name sent as it is so the proxy resolves it.
+    static func socks5(_ connection: NWConnection, to host: String, port: UInt16) async throws {
+        try await connection.sendAll(Data([5, 1, 0]))
+        let greeting = try await connection.readExactly(2)
+        guard greeting == Data([5, 0]) else { throw Refusal(status: "502 Bad Gateway") }
+        var request = Data([5, 1, 0])
+        if let address = ExtensionProxyRules.CIDR.address(host) {
+            request.append(address.count == 4 ? 1 : 4)
+            request.append(contentsOf: address)
+        } else {
+            let name = Array(host.utf8)
+            guard name.count < 256 else { throw Refusal(status: "502 Bad Gateway") }
+            request.append(3)
+            request.append(UInt8(name.count))
+            request.append(contentsOf: name)
+        }
+        request.append(UInt8(port >> 8))
+        request.append(UInt8(port & 0xff))
+        try await connection.sendAll(request)
+        let reply = try await connection.readExactly(4)
+        guard reply[reply.startIndex] == 5, reply[reply.startIndex + 1] == 0 else { throw Refusal(status: "502 Bad Gateway") }
+        switch reply[reply.startIndex + 3] {
+        case 1: _ = try await connection.readExactly(4 + 2)
+        case 4: _ = try await connection.readExactly(16 + 2)
+        case 3:
+            let length = try await connection.readExactly(1)
+            _ = try await connection.readExactly(Int(length[length.startIndex]) + 2)
+        default: throw Refusal(status: "502 Bad Gateway")
+        }
     }
 
     /// Both ways at once until both ends are done; an end that closes is
