@@ -5637,9 +5637,10 @@ final class Browser: NSObject, ObservableObject {
             suggesting = nil
             looked = nil
             editing = false
-            typed = ""
+            typed = tab.isBlank ? tab.draft : ""
             activeID = tab.id
             tab.touch()
+            if tab.isBlank { focusRequest += 1 }
             rememberSession()
         } else {
             select(tab)
@@ -6396,6 +6397,7 @@ final class Browser: NSObject, ObservableObject {
         rememberSession()
         editing = false
         typed = tab.isBlank ? tab.draft : ""
+        if tab.isBlank { focusRequest += 1 }
     }
 
     /// ⌘W closes what is in front: a peek, then a card over the page (What's
@@ -10583,6 +10585,7 @@ final class Browser: NSObject, ObservableObject {
         if inlineEdit, active?.isBlank == true {
             editing = false
             typed = ""
+            focusRequest += 1
             return
         }
         // A blank tab has nothing behind the field to go back to.
