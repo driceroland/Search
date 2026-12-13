@@ -219,7 +219,15 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// full screen or into Split View itself, where it stopped answering;
     /// the green button zooms it, and Open in Search (⌘O) is the way to a
     /// whole window.
-    nonisolated static let behavior: NSWindow.CollectionBehavior = [.fullScreenAuxiliary, .fullScreenDisallowsTiling]
+    ///
+    /// It moves to the desktop you are on whenever it is made active, not
+    /// only for the moment it is ordered in (reported by email): Search is
+    /// made the app in front a moment after the window is ordered in, and
+    /// by then OneWindow.onActiveSpace had already taken the move back, so
+    /// over an app in full screen that activation slid you to another
+    /// desktop to show it. With the move kept, being made active never
+    /// switches desktops: the window comes to the one on screen.
+    nonisolated static let behavior: NSWindow.CollectionBehavior = [.fullScreenAuxiliary, .fullScreenDisallowsTiling, .moveToActiveSpace]
 
     /// The card the switcher is on, or the one clicked: a small window
     /// forward, or a tab in its browser window.

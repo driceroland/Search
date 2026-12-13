@@ -31,10 +31,32 @@ final class LittleWindowFrameTests: XCTestCase {
         XCTAssertTrue(window.collectionBehavior.contains(.fullScreenDisallowsTiling))
         XCTAssertFalse(window.collectionBehavior.contains(.fullScreenPrimary))
         XCTAssertFalse(window.collectionBehavior.contains(.canJoinAllSpaces))
-        // Ordered in, it joins the desktop on screen, and keeps its own after.
+        // Ordered in, it joins the desktop on screen.
         let joining = OneWindow.joiningActiveSpace(LittleWindow.behavior)
         XCTAssertTrue(joining.contains(.moveToActiveSpace))
         XCTAssertTrue(joining.contains(.fullScreenAuxiliary))
+    }
+
+    /// Made active a moment after it is ordered in, it still comes to the
+    /// desktop on screen rather than sliding you to another one: the move
+    /// to the active desktop is its own, not only the order-in's, so
+    /// onActiveSpace has nothing to take back once the window is placed
+    /// (reported by email: a link from an app in full screen switched
+    /// desktops).
+    func testMadeActiveItMovesToTheDesktopOnScreenRatherThanSwitching() throws {
+        let browser = Browser(record: WindowRecord())
+        let (little, window) = try preview(for: browser)
+        defer { little.close() }
+        XCTAssertTrue(window.collectionBehavior.contains(.moveToActiveSpace))
+        XCTAssertFalse(window.collectionBehavior.contains(.stationary))
+        XCTAssertEqual(OneWindow.joiningActiveSpace(LittleWindow.behavior), LittleWindow.behavior)
+        // What onActiveSpace puts back once macOS has placed it keeps the move.
+        OneWindow.onActiveSpace(window, after: nil) {}
+        let restored = expectation(description: "put back")
+        DispatchQueue.main.async { restored.fulfill() }
+        wait(for: [restored], timeout: 1)
+        XCTAssertTrue(window.collectionBehavior.contains(.moveToActiveSpace))
+        XCTAssertTrue(window.collectionBehavior.contains(.fullScreenAuxiliary))
     }
 
     /// Brought forward alone (idea 1675): the app's activation brought
