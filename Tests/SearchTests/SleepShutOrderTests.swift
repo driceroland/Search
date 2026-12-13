@@ -48,8 +48,11 @@ final class SleepShutOrderTests: XCTestCase {
         browser.shut = true
         browser.sleepShut(again: false)
         let queued = try XCTUnwrap(browser.shutting, "going one at a time")
+        // The browser's own blank tab comes first and may be the one going,
+        // or have been passed over already: at most one page is under way.
         let going = pages.filter { page in !page.asleep && !queued.contains { $0 === page } }
-        XCTAssertEqual(going.count, 1, "one page is being put to sleep, the rest wait their turn")
+        XCTAssertLessThanOrEqual(going.count, 1, "one page at most is being put to sleep, the rest wait their turn")
+        XCTAssertGreaterThanOrEqual(queued.filter { tab in pages.contains { $0 === tab } }.count, pages.count - 1)
         XCTAssertEqual(pages.filter(\.asleep).count, 0, "none asleep in the same moment")
         browser.sleepShut(again: false)
         let again = try XCTUnwrap(browser.shutting)
