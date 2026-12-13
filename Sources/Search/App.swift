@@ -1414,9 +1414,8 @@ struct ContentView: View {
             // is pressed the page is on its way, and the field is not what
             // there is to watch.
             .animation(browser.fieldShowing ? Motion.settle : Motion.quick, value: browser.fieldShowing)
-            // The menu bar brought down in full screen takes the top: the bars
-            // start under it (see FullScreenReveal), unless Settings has it
-            // lie over them, the page kept still (#2112).
+            // Follow the native title bar in full screen. The page stays in
+            // place when the menu bar overlays it or the buttons sit beside the tabs.
             .padding(.top, browser.revealPush)
             .ignoresSafeArea()
             .background(windowSetup)
@@ -1508,6 +1507,7 @@ struct ContentView: View {
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
                 if let window = ours(note) {
                     browser.fullScreen = window.styleMask.contains(.fullScreen)
+                    if browser.fullScreen { FullScreenReveal.of(window, browser: browser).entering() }
                     browser.paintGround(window)
                 }
             }

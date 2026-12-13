@@ -8,10 +8,10 @@ the window (bench `probe`, "ownLights"). In the column with titles, the
 column of icons and the tabs across the top: with Settings › Window buttons
 beside the tabs in full screen off, there are none (the control); on, there
 are three, close and zoom taking a click and minimize not, exactly where
-macOS's stand with the window out of full screen, and none while the menu
-bar's reveal is down, macOS's own coming down with it (#2135). Out of full
-screen there are none again. How they look and that a click closes the window or leaves full
-screen is checked by hand on a release candidate (idea 1679).
+macOS's stand with the window out of full screen. They stay in place when
+the menu bar comes down (#2135). Out of full screen there are none again.
+How they look and that a click closes the window or leaves full screen is
+checked by hand on a release candidate (idea 1679).
 """
 import sys
 import time
@@ -56,10 +56,10 @@ def main():
                     t.ok(f"{label}: close and zoom take a click, minimize doesn't",
                          [b["enabled"] for b in row] == [True, False, True], row)
                     sv.cmd({"do": "ui", "reveal": float(REVEAL)}); time.sleep(1.2)
-                    t.ok(f"{label}: none of Search's own with the menu bar down, macOS's come with it",
-                         own() == [], own())
+                    down = own()
+                    t.ok(f"{label}: Search's buttons stay in place with the menu bar down", down == rows, down)
                     sv.cmd({"do": "ui", "reveal": 0.0}); time.sleep(0.8)
-                    t.ok(f"{label}: back with the menu bar away", len(own()) == 1, own())
+                    t.ok(f"{label}: same buttons with the menu bar away", own() == rows, own())
                 sv.cmd({"do": "ui", "fullscreen": False}); time.sleep(1)
                 t.ok(f"{label}: out of full screen again, none of Search's own", own() == [], own())
                 sv.quit()

@@ -71,4 +71,38 @@ final class FullScreenLightsTests: XCTestCase {
         XCTAssertEqual(stacked[0].y, Lights.stackTop, accuracy: 1)
         XCTAssertEqual(stacked[2].y - stacked[0].y, 40, accuracy: 1)
     }
+
+    func testHoverShowsCloseAndExitFullScreenGlyphsWithoutInterceptingClicks() throws {
+        func event(_ type: NSEvent.EventType, at point: CGPoint) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.enterExitEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
+                                               windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+        }
+
+        for vertical in [false, true] {
+            let row = FullScreenLights.Row(vertical: vertical)
+            row.frame = NSRect(x: 0, y: 0, width: 100, height: 100)
+            row.layout()
+
+            let glyphs = row.subviews.compactMap { $0 as? NSImageView }
+            XCTAssertEqual(glyphs.count, 2)
+            XCTAssertTrue(glyphs.allSatisfy { $0.isHidden && $0.image != nil })
+            XCTAssertEqual(glyphs.map(\.frame), [row.buttons[0].frame, row.buttons[2].frame])
+
+            let first = row.buttons[0].frame, second = row.buttons[1].frame
+            let gap = CGPoint(x: (first.midX + second.midX) / 2, y: (first.midY + second.midY) / 2)
+            XCTAssertFalse(first.contains(gap))
+            XCTAssertFalse(second.contains(gap))
+            XCTAssertTrue(row.trackingAreas.contains { $0.owner === row && $0.rect.contains(gap) })
+
+            row.mouseEntered(with: try event(.mouseEntered, at: gap))
+            XCTAssertTrue(glyphs.allSatisfy { !$0.isHidden })
+            for glyph in glyphs {
+                XCTAssertNil(glyph.hitTest(CGPoint(x: glyph.frame.midX, y: glyph.frame.midY)))
+            }
+            XCTAssertEqual(row.buttons.map(\.isEnabled), [true, false, true])
+
+            row.mouseExited(with: try event(.mouseExited, at: .zero))
+            XCTAssertTrue(glyphs.allSatisfy(\.isHidden))
+        }
+    }
 }
