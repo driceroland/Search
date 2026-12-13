@@ -57,12 +57,16 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
             case "form":
                 tab?.foundSignIn()
             case "submit":
-                tab?.sentSignIn(
+                guard let tab, let web = message.webView, tab.built === web,
+                      Self.sameOrigin(message.frameInfo.securityOrigin, as: tab.pageAddress) else { return }
+                tab.sentSignIn(
                     user: body["user"] as? String ?? "",
                     password: body["password"] as? String ?? ""
                 )
             case "name":
-                tab?.gaveName(body["user"] as? String ?? "")
+                guard let tab, let web = message.webView, tab.built === web,
+                      Self.sameOrigin(message.frameInfo.securityOrigin, as: tab.pageAddress) else { return }
+                tab.gaveName(body["user"] as? String ?? "")
             case "settled":
                 tab?.settleSignIn(navigated: false)
             case "focus":

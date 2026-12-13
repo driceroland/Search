@@ -16,7 +16,7 @@ final class SettingsIndexTests: XCTestCase {
                            "swipe.history", "tabs.address", "links.show", "float.flicks", "spaces", "pins.list",
                            "newtab.floating", "search.shift", "search.shiftCustom", "tabs.swipeBackCloses",
                            "tabs.memory", "tabs.pullRequestStatus", "fold.loadingLine", "pins.colours", "pins.sameTab",
-                           "passwords.apple", "passwords.apple.keep", "window.glass", "layout.cards", "markdown.local",
+                           "passwords.apple", "passwords.apple.keep", "passwords.apple.save", "window.glass", "layout.cards", "markdown.local",
                            "tabs.closeGroupedTabs", "tabs.copySelectedAddresses", "find.center"]
 
     private func fresh(_ body: () -> Void) {
@@ -248,6 +248,23 @@ final class SettingsIndexTests: XCTestCase {
         let apple = try XCTUnwrap(SettingsIndex.item("passwords.apple"))
         let fill = try XCTUnwrap(SettingsIndex.item("passwords.fill"))
         XCTAssertTrue(apple.detail.contains(fill.title), "the row should name the setting that controls suggestions")
+    }
+
+    func testApplePasswordSavingIsAnOptInUnderPasswords() throws {
+        let id = "passwords.apple.save"
+        let row = try XCTUnwrap(SettingsIndex.item(id))
+        fresh {
+            let prefs = Preferences()
+            XCTAssertFalse(prefs.savesToApplePasswords)
+            XCTAssertFalse(SettingsIndex.applies(row, prefs))
+            prefs.applePasswords = true
+            if #available(macOS 15.4, *) { XCTAssertTrue(SettingsIndex.applies(row, prefs)) }
+            prefs.savesToApplePasswords = true
+            XCTAssertTrue(Preferences().savesToApplePasswords)
+            XCTAssertEqual(row.page, .passwords)
+            XCTAssertEqual(row.within, "passwords.apple")
+            XCTAssertTrue(SettingsIndex.find("save apple passwords").contains { $0.id == id })
+        }
     }
 
     /// Stay connected after Search quits (#1515): No unless chosen, with
