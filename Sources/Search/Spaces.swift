@@ -1483,6 +1483,9 @@ struct SpaceButtons: View {
     /// Narrower than 26 each, down to 20, where the row has less room than
     /// that: the column's foot, narrowed (idea 1010).
     var squeezes = false
+    /// The + after the last space drawn here; the column's foot draws it
+    /// on its own instead, at the far corner from Every space side by side.
+    var plus = true
 
     /// How many buttons are drawn, for the foot to make room for them:
     /// one per space and the + after the last (#2305). One space still has
@@ -1538,7 +1541,7 @@ struct SpaceButtons: View {
                 }
                 // After the last space, or under it in the column of icons:
                 // New Space…, as in the space's menu, its card coming in (#2305).
-                if browser.prefs.spacePlus { NewSpaceButton(browser: browser, squeezes: squeezes) }
+                if plus, browser.prefs.spacePlus { NewSpaceButton(browser: browser, squeezes: squeezes) }
             }
             .coordinateSpace(name: Self.row)
         }
@@ -1633,8 +1636,10 @@ struct SpaceButtons: View {
 }
 
 /// The + after the spaces' buttons: a new space, as New Space… in a
-/// space's menu does, the same size as the buttons beside it (#2305).
-private struct NewSpaceButton: View {
+/// space's menu does, the same size as the buttons beside it (#2305). At
+/// the column's foot it stands apart, in the corner opposite Every space
+/// side by side, so the spaces between the two are centred.
+struct NewSpaceButton: View {
     @Environment(\.greys) private var greys
     let browser: Browser
     var squeezes = false

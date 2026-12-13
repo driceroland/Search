@@ -31,6 +31,10 @@ in [ROADMAP.md](ROADMAP.md).
 - Settings › Passwords can offer to save new accounts to Apple Passwords after a sign-in or sign-up on an HTTPS site. Turn on **Save new passwords to Apple Passwords** and connect Apple Passwords to use it. Existing Apple Passwords accounts are skipped. `swift test --filter "ApplePasswordsTests|SettingsIndexTests"`. Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2357](https://github.com/driceroland/Search/pull/2357), [#1750](https://github.com/driceroland/Search/issues/1750), [#2232](https://github.com/driceroland/Search/issues/2232), idea 612)
 - macOS can suggest a verification code from Messages at the focused field in a regular HTTPS tab, including a code field that masks its digits. Click to fill or press Esc to dismiss. Off unless turned on in **Settings › Passwords › Fill in sign-ins › Offer codes from Messages**. `swift test --filter "MessageCodeTargetTests|FormFieldCorpusTests|CertificateExceptionTests|SettingsIndexTests"`. Thanks [@Shreyasdbz](https://github.com/Shreyasdbz) ([#2409](https://github.com/driceroland/Search/pull/2409), [#2378](https://github.com/driceroland/Search/issues/2378))
 
+### Changed
+
+- With One button per space on, the + for a new space stands on its own at the far corner of the column's foot, opposite Every space side by side, the spaces' buttons centred between the two. In the column of icons, the toolbar and the row beside the lights it still follows the last space.
+
 ### Fixed
 
 - Closing the small window a link from another app opened in puts you back in that app, instead of Search's window jumping in front of it: the Mac gave the front to Search's next window as the small one closed. The app you were in is now handed the front again, unless you went to a browser window meanwhile or another small window is still open. `swift test --filter LittleWindowFrameTests`

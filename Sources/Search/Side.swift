@@ -2463,7 +2463,7 @@ private struct SideFoot: View {
                 if browser.showsSpaces && !buttonsShown { SpaceDot(browser: browser) }
                 if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: !prefs.hidesExtensionsDoor, live: live, rows: 2) }
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
-                if buttonsShown { SpaceButtons(browser: browser, squeezes: true) }
+                if buttonsShown { SpaceButtons(browser: browser, squeezes: true, plus: false) }
                 // Only while a download is running, and a moment after.
                 FetchDoor(browser: browser, gauge: gauge, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
                 // With a button per space the row is centred under the
@@ -2472,6 +2472,9 @@ private struct SideFoot: View {
                 if !buttonsShown { Spacer(minLength: 0) }
                 }
                 .frame(maxWidth: .infinity)
+                // A new space: pinned to the foot's far corner, opposite
+                // Every space side by side, the spaces centred between.
+                if plusShown { NewSpaceButton(browser: browser, squeezes: true) }
             }
             // The column's width and never more: wider, with a button per
             // space, the column took the row's width, and centred slid its
@@ -2511,6 +2514,12 @@ private struct SideFoot: View {
     /// as the column now goes down to Metrics.sideMin, the dot stands for
     /// them all, as with the buttons turned off: squeezed past that, they ran
     /// off both ends of the column.
+    /// The + for a new space, at the foot's far corner, with the spaces'
+    /// buttons (SpaceButtons draws it after them everywhere else).
+    private var plusShown: Bool {
+        buttonsShown && prefs.spacePlus && SpaceButtons.count(for: browser) > 0
+    }
+
     private var buttonsShown: Bool {
         guard prefs.showsSpaceButtons else { return false }
         guard !vertical, !up else { return true }
