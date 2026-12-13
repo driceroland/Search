@@ -21,6 +21,9 @@ enum DownloadsFloat {
     private static weak var owner: Browser?
     private static weak var anchor: NSView?
     private static var edge: Edge = .bottom
+    /// Beside a button in the window's top half: hanging from the button's
+    /// top rather than standing on its bottom (see hangs(button:in:)).
+    private static var hanging = false
     private static var watches: [Any] = []
     /// The list changing while the card is in: it grows or shrinks to it.
     private static var listening: [AnyCancellable] = []
@@ -35,9 +38,11 @@ enum DownloadsFloat {
         owner = browser
         anchor = button
         self.edge = edge
+        hanging = hangs(button: window.convertToScreen(button.convert(button.bounds, to: nil)),
+                        in: window.convertToScreen(window.contentLayoutRect))
 
         let presence = Presence()
-        let host = FirstClick(rootView: content(browser, edge: edge, presence: presence))
+        let host = FirstClick(rootView: content(browser, edge: edge, hanging: hanging, presence: presence))
         let panel = Panel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                           backing: .buffered, defer: false)
         panel.contentView = host
@@ -142,13 +147,24 @@ enum DownloadsFloat {
         hide(animated: animated)
     }
 
-    /// The card's corner nearest the button, which it grows from.
-    static func corner(_ edge: Edge) -> UnitPoint {
+    /// The card's corner nearest the button, which it grows from. `hanging`:
+    /// beside a button high in the window, its top corner on that side.
+    static func corner(_ edge: Edge, hanging: Bool = false) -> UnitPoint {
         switch edge {
         case .bottom: return .topTrailing
-        case .trailing: return .bottomLeading
-        case .leading, .top: return .bottomTrailing
+        case .trailing: return hanging ? .topLeading : .bottomLeading
+        case .leading: return hanging ? .topTrailing : .bottomTrailing
+        case .top: return .bottomTrailing
         }
+    }
+
+    /// Whether a card beside `button` hangs from its top: the button is in
+    /// the window's top half, as the doors are in the column of icons under
+    /// the lights. Stood on its bottom there, the card rose past the button,
+    /// was pushed back down by the window's top and grew from a corner far
+    /// below the button. Under or over a button in a row, nothing changes.
+    static func hangs(button: NSRect, in window: NSRect) -> Bool {
+        button.midY > window.midY
     }
 
     /// Room around the card, inside its window, for its shadow and for it
@@ -184,9 +200,10 @@ enum DownloadsFloat {
         if let screen = window.screen?.visibleFrame { room = room.intersection(screen) }
         let windowHeight = window.contentLayoutRect.height
         let widest = layout(edge: edge, button: button, room: room, width: owner.prefs.sidePanelWidth,
-                            windowHeight: windowHeight)
+                            windowHeight: windowHeight, hanging: hanging)
         let spot = layout(edge: edge, button: button, room: room, width: owner.prefs.sidePanelWidth,
-                          windowHeight: windowHeight, content: height(of: owner, width: widest.card.width))
+                          windowHeight: windowHeight, content: height(of: owner, width: widest.card.width),
+                          hanging: hanging)
         move(panel, to: spot.window, animated: animated)
     }
 
@@ -218,9 +235,11 @@ enum DownloadsFloat {
     /// screen points. Apart from the window so the rule — never over the
     /// button — can be checked for every edge and every squeeze. `content`:
     /// how tall the card would be to show everything (nil: as tall as it
-    /// may be).
+    /// may be). `hanging`: beside the button, level with its top and going
+    /// down, instead of level with its bottom and going up.
     static func layout(edge: Edge, button: NSRect, room: NSRect, width asked: CGFloat,
-                       windowHeight: CGFloat, content: CGFloat? = nil) -> (card: NSRect, window: NSRect) {
+                       windowHeight: CGFloat, content: CGFloat? = nil,
+                       hanging: Bool = false) -> (card: NSRect, window: NSRect) {
         let gap = nearGap
         let least: CGFloat = 120
         var width = min(asked, max(240, room.width))
@@ -240,11 +259,13 @@ enum DownloadsFloat {
             card.origin.x = max(min(card.minX, room.maxX - width), room.minX)
         case .trailing:
             width = max(least, min(width, room.maxX - button.maxX - gap))
-            card = NSRect(x: button.maxX + gap, y: button.minY, width: width, height: height)
+            card = NSRect(x: button.maxX + gap, y: hanging ? button.maxY - height : button.minY,
+                          width: width, height: height)
             card.origin.y = max(min(card.minY, room.maxY - height), room.minY)
         case .leading:
             width = max(least, min(width, button.minX - gap - room.minX))
-            card = NSRect(x: button.minX - gap - width, y: button.minY, width: width, height: height)
+            card = NSRect(x: button.minX - gap - width, y: hanging ? button.maxY - height : button.minY,
+                          width: width, height: height)
             card.origin.y = max(min(card.minY, room.maxY - height), room.minY)
         }
         let edges = insets(edge)
@@ -256,8 +277,8 @@ enum DownloadsFloat {
 
     /// What the card's window shows: the card, grown and faded by
     /// `presence`, inside the window's margin.
-    static func content(_ browser: Browser, edge: Edge, presence: Presence) -> AnyView {
-        AnyView(Arrival(presence: presence, edge: edge) { card(browser) })
+    static func content(_ browser: Browser, edge: Edge, hanging: Bool = false, presence: Presence) -> AnyView {
+        AnyView(Arrival(presence: presence, edge: edge, hanging: hanging) { card(browser) })
     }
 
     /// The side panel's Downloads, as a card.
@@ -281,12 +302,13 @@ enum DownloadsFloat {
     private struct Arrival<Card: View>: View {
         @ObservedObject var presence: Presence
         let edge: Edge
+        let hanging: Bool
         @ViewBuilder let card: () -> Card
 
         var body: some View {
             card()
                 .shadow(color: .black.opacity(0.12), radius: 9, y: 3)
-                .scaleEffect(presence.shown ? 1 : 0.9, anchor: DownloadsFloat.corner(edge))
+                .scaleEffect(presence.shown ? 1 : 0.9, anchor: DownloadsFloat.corner(edge, hanging: hanging))
                 .opacity(presence.shown ? 1 : 0)
                 .padding(DownloadsFloat.insets(edge))
         }

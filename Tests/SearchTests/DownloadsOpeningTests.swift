@@ -188,6 +188,36 @@ final class DownloadsOpeningTests: XCTestCase {
         XCTAssertEqual(spot.card.height, 200)
     }
 
+    /// Beside a button high in the window, as the doors are in the column of
+    /// icons under the lights, the card hangs from the button's top and grows
+    /// from its top corner; beside one low in the window, as before.
+    func testTheFloatingCardHangsFromAButtonHighUp() {
+        let frame = NSRect(x: 0, y: 0, width: 1180, height: 780)
+        let room = frame.insetBy(dx: Metrics.cardGap, dy: Metrics.cardGap)
+        let high = NSRect(x: 9, y: 700, width: 26, height: 26)
+        let low = NSRect(x: 9, y: 40, width: 26, height: 26)
+        XCTAssertTrue(DownloadsFloat.hangs(button: high, in: frame))
+        XCTAssertFalse(DownloadsFloat.hangs(button: low, in: frame))
+        for edge in [Edge.trailing, .leading] {
+            let button = edge == .trailing ? high : high.offsetBy(dx: frame.width - 44, dy: 0)
+            let spot = DownloadsFloat.layout(edge: edge, button: button, room: room, width: 380,
+                                             windowHeight: frame.height, content: 200, hanging: true)
+            XCTAssertEqual(spot.card.maxY, button.maxY, "level with the button's top: \(edge)")
+            XCTAssertEqual(spot.card.height, 200)
+            XCTAssertFalse(spot.window.intersects(button), "its window over the button: \(edge)")
+        }
+        XCTAssertEqual(DownloadsFloat.corner(.trailing, hanging: true), .topLeading)
+        XCTAssertEqual(DownloadsFloat.corner(.leading, hanging: true), .topTrailing)
+        XCTAssertEqual(DownloadsFloat.corner(.trailing), .bottomLeading, "low in the window, as before")
+        XCTAssertEqual(DownloadsFloat.corner(.bottom, hanging: true), .topTrailing, "a row's button: unchanged")
+        // Near the window's top, a tall card stays inside it, still level
+        // with the button's top.
+        let tall = DownloadsFloat.layout(edge: .trailing, button: high, room: room, width: 380,
+                                         windowHeight: frame.height, content: 900, hanging: true)
+        XCTAssertGreaterThanOrEqual(tall.card.minY, room.minY)
+        XCTAssertEqual(tall.card.maxY, high.maxY)
+    }
+
     /// The card's own height is what it holds: more downloads, a taller card.
     func testTheCardIsMeasuredByWhatItHolds() throws {
         let browser = Browser(record: WindowRecord())
