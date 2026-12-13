@@ -111,16 +111,29 @@ extension Plate where Foot == EmptyView {
 
 /// A group of lines in one hairline box.
 struct Card<Content: View>: View {
+    /// Cut at the card's rounded edge. False for a card a row may cross out
+    /// of (Settings › Sign-Ins, whose rows never touch the corners).
+    var clips = true
     @ViewBuilder let content: () -> Content
 
+    init(clips: Bool = true, @ViewBuilder content: @escaping () -> Content) {
+        self.clips = clips
+        self.content = content
+    }
+
     var body: some View {
-        VStack(spacing: 0) { content() }
-            .background(Palette.ground)
-            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(Palette.hairline, lineWidth: 1)
-            )
+        let edge = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        let card = VStack(spacing: 0) { content() }
+            .background(Palette.ground, in: edge)
+        if clips {
+            card
+                .clipShape(edge)
+                .overlay(edge.strokeBorder(Palette.hairline, lineWidth: 1))
+        } else {
+            // A row on its way to another card has to draw over the gap
+            // between them, where the card's own rounded edge would cut it.
+            card.overlay(edge.strokeBorder(Palette.hairline, lineWidth: 1))
+        }
     }
 }
 
