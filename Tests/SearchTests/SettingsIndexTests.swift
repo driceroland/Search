@@ -461,9 +461,7 @@ final class SettingsIndexTests: XCTestCase {
         let drawn = SettingsIndex.drawn
         let shown = drawn.filter { !$0.advanced }
         XCTAssertLessThanOrEqual(shown.count, 163 / 2, "rows on the pages")
-        // 114: two rows joined after the 112 cut and are on main already;
-        // the Sign-Ins page's only entry is search-only, so it adds none.
-        XCTAssertLessThanOrEqual(drawn.count, 114, "rows with Advanced open")
+        XCTAssertLessThanOrEqual(drawn.count, 112, "rows with Advanced open")
         // Each page's Advanced holds what it says.
         for page in SettingsPanel.Page.allCases {
             XCTAssertTrue(SettingsIndex.advanced(of: page).allSatisfy { $0.advanced && $0.page == page && $0.within == nil })
