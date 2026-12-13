@@ -68,6 +68,11 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         <!doctype html><html><head><meta charset="utf-8"><style>
         html, body { margin: 0; font: 16px sans-serif; }
         #long { width: 240px; }
+        .sr-only, .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
+        .sr-only { clip: rect(0, 0, 0, 0); }
+        .visually-hidden { width: 24px; clip-path: inset(50%); transform: scale(2); }
+        #legacy-clip { position: absolute; clip: rect(0, 0, 0, 0); }
+        #truncated { display: inline-block; width: 160px; height: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
         </style></head><body>
         <div id="seventeen">\(seventeen)</div>
         <p id="case">Alpha alpha ALPHA</p>
@@ -76,6 +81,11 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         <p id="literal">A "quote" and path\\segment</p>
         <div hidden>ghostword</div><div style="display:none">ghostword</div>
         <div style="visibility:hidden">ghostword</div><span>ghostword</span>
+        <div class="sr-only"><span>clippedword</span></div>
+        <div class="visually-hidden"><span>clippedword</span></div>
+        <div id="legacy-clip"><span>clippedword</span></div>
+        <span id="visible-clip-match">clippedword</span>
+        <span id="truncated">shortboxword followed by text that gets cut off</span>
         <div style="visibility:hidden">hiddenparent <span style="visibility:visible">shownchild</span></div>
         <p>docu&shy;mentation zero&#8203;width</p>
         <x-card id="card"><span>slottedword</span><b slot="none">unslottedword</b></x-card>
@@ -179,6 +189,12 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
 
         let hidden = await update("ghostword")
         expect(hidden, count: 1, index: 1, "Hidden, display:none, and visibility:hidden text is excluded")
+        let clipped = await update("clippedword")
+        expect(clipped, count: 1, index: 1, "Screen-reader-only text clipped by overflow, clip-path, or legacy clip is excluded")
+        let clippedMatch = (try? await evaluate("window.getSelection()?.anchorNode?.parentElement?.id")) as? String
+        check(clippedMatch == "visible-clip-match", "The only match selects the visible text")
+        let truncated = await update("shortboxword")
+        expect(truncated, count: 1, index: 1, "Visible text in a short overflow:hidden box is still found")
         let shown = await update("shownchild")
         expect(shown, count: 1, index: 1, "A child that sets visibility: visible inside a hidden parent is found")
         let parent = await update("hiddenparent")
