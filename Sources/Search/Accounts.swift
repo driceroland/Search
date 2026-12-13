@@ -319,10 +319,24 @@ extension Browser.Suggesting {
         return passkeys.count + ownLogins.count + ownApple.count
     }
 
-    private var ownLogins: [Kept] { logins.filter { Vault.belongs($0.host, to: host, wide: false) } }
-    private var siteLogins: [Kept] { logins.filter { !Vault.belongs($0.host, to: host, wide: false) } }
-    private var ownApple: [AppleLogin] { apple.filter { owns($0) } }
-    private var siteApple: [AppleLogin] { apple.filter { !owns($0) } }
+    private var ownLogins: [Kept] { logins.filter { Vault.belongs($0.host, to: host, wide: false) && fits($0.user) } }
+    private var siteLogins: [Kept] { logins.filter { !Vault.belongs($0.host, to: host, wide: false) && fits($0.user) } }
+    private var ownApple: [AppleLogin] { apple.filter { owns($0) && fits($0.user) } }
+    private var siteApple: [AppleLogin] { apple.filter { !owns($0) && fits($0.user) } }
+
+    /// Whether an account goes with what is typed in the box: its name
+    /// starts with it, whatever the case or accents, as in Safari. Nothing
+    /// typed, every account. Passkeys, codes and the rows about Apple
+    /// Passwords stay whatever is typed.
+    private func fits(_ user: String) -> Bool {
+        Self.narrows(user, to: typed)
+    }
+
+    static func narrows(_ user: String, to typed: String) -> Bool {
+        let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else { return true }
+        return user.range(of: typed, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil
+    }
 
     private func owns(_ login: AppleLogin) -> Bool {
         appleHost.map { ApplePasswords.belongs(login.sites, to: $0, wide: false) } ?? false
