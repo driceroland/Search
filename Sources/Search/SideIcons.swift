@@ -409,11 +409,27 @@ struct IconTile: View {
     }
 }
 
-/// The speaker of a tile: small, in its bottom corner, on a disc of the
-/// column's ground so it reads over any mark. A press mutes or unmutes.
-/// A pinned square wears it too, in the column and across the top (idea 1328).
+/// The speaker of a tab: small, in its mark's bottom corner, on a disc of
+/// the ground so it reads over any icon. Hovering grows it a little and
+/// brightens the disc and the mark; pressing dips it, so it reads as a button
+/// of its own on a tab that is one too. A press mutes or unmutes. A pinned
+/// square, a row and an icons-only tile all wear it (idea 1328).
 struct CornerSpeaker: View {
     @ObservedObject var tab: Tab
+    /// 13 on a pinned square's 16-point mark; 11 on a row's 15-point one,
+    /// where the disc is a corner tag rather than a second mark.
+    var size: CGFloat = 13
+    @State private var hovering = false
+
+    /// The tabs whose speaker is under the pointer: a left press on one
+    /// leaves its tab's glance up (PinPreview.dismisses) and doesn't count
+    /// as a press on the tab (TabPress, OneClick).
+    @MainActor static var hovered: Set<Tab.ID> = []
+
+    /// Where each speaker was drawn, for the tests' clicks (see Store.testing).
+    /// Kept as the view goes: a tab drawn again in a space's map would clear
+    /// the place the row wrote.
+    @MainActor static var frames: [Tab.ID: CGRect] = [:]
 
     /// Whether a tile or a square of `tab` wears it: its page plays sound,
     /// or was muted, and isn't on its way (the ring has the place then).
@@ -422,16 +438,47 @@ struct CornerSpeaker: View {
     var body: some View {
         Button(action: tab.toggleMute) {
             Image(systemName: tab.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                .font(.system(size: 6.5))
-                .foregroundStyle(Palette.muted)
-                .frame(width: 13, height: 13)
-                .background(Palette.ground, in: Circle())
-                .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 0.5))
+                .font(.system(size: size / 2))
+                .frame(width: size, height: size)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CornerSpeakerStyle(hovering: hovering))
         .help(tab.muted ? "Unmute Tab" : "Mute Tab")
-        .offset(x: 3, y: 3)
+        .offset(x: size * 3 / 13, y: size * 3 / 13)
+        .onHover { over in
+            hovering = over
+            if over { Self.hovered.insert(tab.id) } else { Self.hovered.remove(tab.id) }
+        }
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+            if Store.testing { Self.frames[tab.id] = frame }
+        }
+        .onDisappear {
+            Self.hovered.remove(tab.id)
+        }
+    }
+}
+
+/// The corner speaker's own states: its mark and the faint disc behind it
+/// deepen under the pointer, and the whole disc gives a little under the
+/// button as a tab does (Give), coming back on the settle spring.
+private struct CornerSpeakerStyle: ButtonStyle {
+    let hovering: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(configuration.isPressed ? Palette.ink
+                             : hovering ? Palette.ink.opacity(0.75) : Palette.muted)
+            .background(Palette.ground, in: Circle())
+            .overlay {
+                Circle().fill(Palette.ink.opacity(configuration.isPressed ? 0.16 : hovering ? 0.08 : 0))
+            }
+            .overlay {
+                Circle().strokeBorder(configuration.isPressed || hovering
+                                      ? Palette.ink.opacity(0.18) : Palette.hairline, lineWidth: 0.5)
+            }
+            .scaleEffect(configuration.isPressed ? 0.9 : hovering ? 1.12 : 1)
+            .animation(configuration.isPressed ? Motion.quick : Motion.settle, value: configuration.isPressed)
+            .animation(Motion.quick, value: hovering)
     }
 }
 

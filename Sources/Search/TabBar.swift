@@ -1150,9 +1150,6 @@ private struct TabPill: View, Equatable {
         if tab.translation != nil { room -= Metrics.tabSign + Metrics.tabSpacing }
         return room
     }
-    /// A speaker to press at the end of the pill: the page plays sound, or
-    /// was muted. The ring, while the page is still coming, goes first.
-    private var speaker: Bool { !editing && !nav.loading && (tab.noisy || tab.muted) }
     /// Where the page is, said on the tab you're on (Settings › Tabs › Show
     /// the address on the tab you're on).
     /// Where there is room for the site's name beside its lock and port:
@@ -1213,12 +1210,6 @@ private struct TabPill: View, Equatable {
                 .padding(.horizontal, 7)
                 .padding(.vertical, 6)
                 .frame(width: span)
-                // Its page plays sound, or was muted: the icons-only tile's
-                // speaker, in the same corner, a press muting it (idea 1328).
-                .overlay(alignment: .bottomTrailing) {
-                    if CornerSpeaker.shows(for: tab), !lettering { CornerSpeaker(tab: tab) }
-                }
-                .animation(Motion.quick, value: CornerSpeaker.shows(for: tab))
             } else {
                 loose
             }
@@ -1254,11 +1245,11 @@ private struct TabPill: View, Equatable {
                   PinDouble.goesHome(clicks: 2, live: live, opened: opened, wandered: PinDouble.wandered(tab)) else { return }
             browser.clearTabSelection()
             browser.goHome(tab)
-        }) {
+        }, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
             browser.clearTabSelection()
             browser.select(tab, taking: true)
         })
-        .modifier(OneClick(double: false) {
+        .modifier(OneClick(double: false, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
             guard !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
             // A pinned square is already its page: a click on it does no more.
             guard !(live && pinned) else { return }
@@ -1266,6 +1257,15 @@ private struct TabPill: View, Equatable {
             if live { browser.beginTabEdit(tab) } else { browser.select(tab, taking: true) }
         })
         .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: !editing))
+        // Its page plays sound, or was muted: the icons-only tile's speaker,
+        // in the square's bottom corner (idea 1328). Above the tab's own
+        // gestures, which were given the square before it was: a press on
+        // the speaker mutes and does nothing else — it used to take the page
+        // from the tab you were on as well, as the press heard the square.
+        .overlay(alignment: .bottomTrailing) {
+            if pinned, CornerSpeaker.shows(for: tab), !lettering { CornerSpeaker(tab: tab) }
+        }
+        .animation(Motion.quick, value: pinned && CornerSpeaker.shows(for: tab))
         .overlay { MiddleClick(act: close) }
         .onHover { hovering = $0 }
         // The dwell starts again each time the tab becomes the one you're
@@ -1316,7 +1316,13 @@ private struct TabPill: View, Equatable {
                     Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: 15, dim: tab.looksAsleep,
                          contrast: prefs.highContrastText)
                         .modifier(SleepMoon(visible: tab.showsSleepMoon))
-                        .overlay(alignment: .bottomTrailing) { AgentMark(tab: tab) }
+                        .overlay(alignment: .bottomTrailing) {
+                            if CornerSpeaker.shows(for: tab) {
+                                CornerSpeaker(tab: tab, size: 11)
+                            } else {
+                                AgentMark(tab: tab)
+                            }
+                        }
                 }
             }
             .frame(width: 16, height: 16)
@@ -1344,7 +1350,13 @@ private struct TabPill: View, Equatable {
                     Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: Metrics.tabMark, dim: dim,
                          contrast: prefs.highContrastText)
                         .modifier(SleepMoon(visible: tab.showsSleepMoon))
-                        .overlay(alignment: .bottomTrailing) { AgentMark(tab: tab) }
+                        .overlay(alignment: .bottomTrailing) {
+                            if CornerSpeaker.shows(for: tab) {
+                                CornerSpeaker(tab: tab, size: 11)
+                            } else {
+                                AgentMark(tab: tab)
+                            }
+                        }
                 }
                 if tab.bench, !tab.agent {
                     // A script's tab, not yours.
@@ -1384,56 +1396,45 @@ private struct TabPill: View, Equatable {
                 TabShortcutNumber(number: number)
             }
 
-            // The speaker, which can be pressed, is at the end of the pill on
-            // its own, and one place in under the pointer, beside the cross
-            // and clear of its reach.
-            HStack(spacing: 0) {
-                if speaker {
-                    Speaker(tab: tab)
-                        .padding(.trailing, hovering ? 8 : 0)
+            // Pinned to the right-hand end of the pill, not trailing the title.
+            // One slot doing two jobs: the cross when the pointer is here, the
+            // ring while the page is still coming, never both. The slot stays
+            // whether either shows, so the title doesn't move when one does.
+            ZStack {
+                if hovering {
+                    Image(systemName: crossSymbol)
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: 15, height: 15)
+                        .background(Palette.ink.opacity(0.07), in: Circle())
+                        .help(crossHelp)
                         .transition(.opacity)
+                } else if nav.loading {
+                    Ring().transition(.opacity)
                 }
-
-                // Pinned to the right-hand end of the pill, not trailing the title.
-                // One slot doing two jobs: the cross when the pointer is here, the
-                // ring while the page is still coming, never both.
-                ZStack {
-                    if hovering {
-                        Image(systemName: crossSymbol)
-                            .font(.system(size: 8, weight: .semibold))
-                            .foregroundStyle(Palette.muted)
-                            .frame(width: 15, height: 15)
-                            .background(Palette.ink.opacity(0.07), in: Circle())
-                            .help(crossHelp)
-                            .transition(.opacity)
-                    } else if nav.loading {
-                        Ring().transition(.opacity)
-                    }
-                }
-                .frame(width: editing || (speaker && !hovering) ? 0 : Metrics.tabCloseSlot, height: 15)
-                .opacity(editing ? 0 : 1)
-                // The cross is 15 points across because that is how big it should
-                // look. What you have to hit is the whole right-hand end of the
-                // tab: an overlay is not laid out, so it can reach past its own
-                // frame without moving anything that is.
-                //
-                // A view of AppKit's own takes the click there, while the
-                // cross shows (see CloseClick).
-                .overlay {
-                    if !editing {
-                        CloseClick(armed: hovering, tab: tab.id, act: close)
-                            .frame(width: 30, height: 28)
-                    }
-                }
-                .animation(nil, value: hovering)
-                .animation(Motion.quick, value: nav.loading)
             }
+            .frame(width: editing ? 0 : Metrics.tabCloseSlot, height: 15)
+            .opacity(editing ? 0 : 1)
+            // The cross is 15 points across because that is how big it should
+            // look. What you have to hit is the whole right-hand end of the
+            // tab: an overlay is not laid out, so it can reach past its own
+            // frame without moving anything that is.
+            //
+            // A view of AppKit's own takes the click there, while the
+            // cross shows (see CloseClick).
+            .overlay {
+                if !editing {
+                    CloseClick(armed: hovering, tab: tab.id, act: close)
+                        .frame(width: 30, height: 28)
+                }
+            }
+            .animation(nil, value: hovering)
+            .animation(Motion.quick, value: nav.loading)
         }
         .padding(.leading, Metrics.tabLead)
         .padding(.trailing, editing ? Metrics.tabLead : Metrics.tabTrail)
         .padding(.vertical, 6)
         .frame(width: span, alignment: .leading)
-        .animation(Motion.quick, value: speaker)
         .animation(Motion.quick, value: tab.blockedPopups.isEmpty)
         .animation(Motion.quick, value: tab.translation == nil)
     }
@@ -2517,6 +2518,8 @@ struct TabPress: ViewModifier {
     /// the first press makes the tab the one on screen and draws it anew,
     /// and a tap counting to two lost its first tap there.
     var again: ((Bool) -> Void)? = nil
+    /// A press that is a control's, not the tab's: a speaker in the row.
+    var standsAside: () -> Bool = { false }
     let act: () -> Void
 
     /// How far the hand may go before the press gives way to the row's
@@ -2560,7 +2563,7 @@ struct TabPress: ViewModifier {
             // A press on the tab's cross closes it, and never brings it
             // forward first (#1783).
             guard enabled, TabClick.flags.intersection([.command, .control, .shift, .option]).isEmpty,
-                  !TabPress.otherButton, !CloseClick.holds else { return }
+                  !TabPress.otherButton, !CloseClick.holds, !standsAside() else { return }
             if let again, TabClick.clicks == 2 {
                 selected = false
                 again(opened)
@@ -2683,6 +2686,8 @@ enum TabClick {
 /// One gesture or the other, never the two together.
 struct OneClick: ViewModifier {
     let double: Bool
+    /// A click that is a control's, not the tab's: a speaker in the row.
+    var standsAside: () -> Bool = { false }
     let act: () -> Void
 
     /// One gesture whose count changes, not two in turn: a pin becomes
@@ -2691,7 +2696,7 @@ struct OneClick: ViewModifier {
     /// dropped the drag that had picked it up.
     func body(content: Content) -> some View {
         // Never a click on a cross in it, which closes and does no more.
-        content.onTapGesture(count: double ? 2 : 1) { if !CloseClick.holds { act() } }
+        content.onTapGesture(count: double ? 2 : 1) { if !CloseClick.holds, !standsAside() { act() } }
     }
 }
 

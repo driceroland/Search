@@ -181,13 +181,23 @@ enum PinPreview {
         }
         self.panel = panel
 
-        // Away at any click or key, and as Search goes to the back.
+        // Away at any click or key, and as Search goes to the back — save a
+        // press on a corner speaker, which is the tab's own button: the card
+        // is a glance the pointer hasn't left, not a menu the press dismisses.
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]) { event in
-            MainActor.assumeIsolated { hide() }
+            MainActor.assumeIsolated { if dismisses(event) { hide() } }
             return event
         }
         resign = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil,
                                                         queue: .main) { _ in MainActor.assumeIsolated { hide() } }
+    }
+
+    /// Whether a local event takes a shown card away. The monitor hands it
+    /// only the press, key and scroll kinds; a left press on a corner
+    /// speaker is the tab's own button, and the pointer is still on the tab,
+    /// so it leaves the glance up.
+    static func dismisses(_ event: NSEvent) -> Bool {
+        event.type != .leftMouseDown || CornerSpeaker.hovered.isEmpty
     }
 
     /// Whether a card hanging from `from` is the one that goes with `window`.

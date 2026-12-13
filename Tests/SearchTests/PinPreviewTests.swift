@@ -70,4 +70,24 @@ final class PinPreviewTests: XCTestCase {
         XCTAssertFalse(PinPreview.hangs(from: other, in: peek))
         XCTAssertFalse(PinPreview.hangs(from: nil, in: peek))
     }
+
+    /// A press on a corner speaker mutes the tab, and the glance the pointer
+    /// is still resting on stays up: the press isn't a dismissal of it.
+    func testAPressOnASpeakerLeavesTheGlanceUp() throws {
+        let was = CornerSpeaker.hovered
+        defer { CornerSpeaker.hovered = was }
+        let press = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        CornerSpeaker.hovered = []
+        XCTAssertTrue(PinPreview.dismisses(press), "any other press puts the card away")
+        CornerSpeaker.hovered.insert(UUID())
+        XCTAssertFalse(PinPreview.dismisses(press), "the pointer is on the speaker, and still on its tab")
+        let key = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+            characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0
+        ))
+        XCTAssertTrue(PinPreview.dismisses(key), "a key still puts the card away")
+    }
 }

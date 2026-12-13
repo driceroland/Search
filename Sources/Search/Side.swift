@@ -2864,12 +2864,6 @@ private struct PinSquare: View, Equatable {
             }
         }
         .animation(Motion.quick, value: peek?.id)
-        // Its page plays sound, or was muted: the icons-only tile's speaker,
-        // in the same corner, a press muting it (idea 1328).
-        .overlay(alignment: .bottomTrailing) {
-            if CornerSpeaker.shows(for: tab), !lettering { CornerSpeaker(tab: tab) }
-        }
-        .animation(Motion.quick, value: CornerSpeaker.shows(for: tab))
         .contentShape(RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous))
         .modifier(TabPress(enabled: !lettering && !pickedAmongOthers, active: live, selected: $selectedOnPress, again: { opened in
             // A double-click: home, from this square or another (PinDouble).
@@ -2889,6 +2883,14 @@ private struct PinSquare: View, Equatable {
             browser.select(tab, taking: true)
         })
         .modifier(ModifiedTabClick(browser: browser, tab: tab, allowsOptionActions: !lettering))
+        // Its page plays sound, or was muted: the icons-only tile's speaker,
+        // in the square's bottom corner, above the square's own gestures
+        // (idea 1328): a press on the speaker mutes and does nothing else —
+        // it used to take the page from the pin you were on as well.
+        .overlay(alignment: .bottomTrailing) {
+            if CornerSpeaker.shows(for: tab), !lettering { CornerSpeaker(tab: tab) }
+        }
+        .animation(Motion.quick, value: CornerSpeaker.shows(for: tab))
         // Put down, like ⌘W: close() is what knows a pin isn't removed.
         .overlay { MiddleClick { browser.close(tab) } }
         .onHover { on in
@@ -3056,13 +3058,11 @@ private struct SideRow: View, Equatable {
     /// rested here (Settings › Tabs › Memory).
     @State private var memory: String?
 
-    /// The ring or the speaker, which stay for as long as the page loads or
-    /// plays (or is muted) and so keep a place of their own at the end of the
-    /// row. The cross is only there under the pointer, and takes none.
-    private var status: Bool { !editing && (nav.loading || speaker) }
-    /// The speaker, which can be pressed, and so steps in beside the cross
-    /// under the pointer rather than hiding beneath it as the ring does.
-    private var speaker: Bool { !nav.loading && (tab.noisy || tab.muted) }
+    /// The ring, which stays for as long as the page loads and so keeps a
+    /// place of its own at the end of the row. The cross is only there under
+    /// the pointer, and takes none. A speaker is a corner on the mark
+    /// (CornerSpeaker), out of the row's way.
+    private var status: Bool { !editing && nav.loading }
     /// A pinned row with a peek opened from it: the peek's icon at its end,
     /// as on a square's corner.
     private var peeking: Bool { !editing && tab.pin != nil && peek != nil }
@@ -3074,8 +3074,8 @@ private struct SideRow: View, Equatable {
     /// Its cross, which deletes it (idea 1453), still has something to do.
     private var closable: Bool { RowCross.shows(pinned: tab.pin != nil, asleep: tab.asleep, deletes: prefs.pinCrossDeletes) }
     /// Keep the badge before the hover mask. A number has its own trailing
-    /// padding, and a loading ring or speaker disables the mask. A peek
-    /// reserves its 16 points, the 8-point gap and 7-point row inset.
+    /// padding, and a loading ring disables the mask. A peek reserves its 16
+    /// points, the 8-point gap and 7-point row inset.
     private static let crossFade: CGFloat = 16
     private static let crossEnd: CGFloat = 26
     private var badgeClearance: CGFloat {
@@ -3128,8 +3128,16 @@ private struct SideRow: View, Equatable {
                              dim: putAway || dim, contrast: prefs.highContrastText)
                             .modifier(SleepMoon(visible: interactive && tab.showsSleepMoon))
                             // A coding agent at work here: a dot on the
-                            // icon's corner, the row as it was.
-                            .overlay(alignment: .bottomTrailing) { AgentMark(tab: tab) }
+                            // icon's corner, the row as it was. A speaker
+                            // takes that corner while the page plays, as it
+                            // does on a pinned square (CornerSpeaker).
+                            .overlay(alignment: .bottomTrailing) {
+                                if interactive, CornerSpeaker.shows(for: tab) {
+                                    CornerSpeaker(tab: tab, size: 11)
+                                } else {
+                                    AgentMark(tab: tab)
+                                }
+                            }
                             // A pinned row away from its page: the icon takes
                             // it back (PinIconHome).
                             .modifier(PinIconHome(browser: browser, tab: tab, enabled: interactive))
@@ -3191,14 +3199,15 @@ private struct SideRow: View, Equatable {
             .padding(.trailing, status || peeking ? 0 : 10)
             .frame(height: prefs.sideRow)
             .contentShape(Rectangle())
-            .modifier(TabPress(enabled: interactive && !editing && !pickedAmongOthers, active: live, selected: $selectedOnPress, pressing: $pressed) {
+            .modifier(TabPress(enabled: interactive && !editing && !pickedAmongOthers, active: live, selected: $selectedOnPress,
+                               pressing: $pressed, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
                 browser.clearTabSelection()
                 browser.select(tab, taking: true)
             })
 
             if peeking, let page = peek {
                 // Under the pointer the cross takes its place, unless the
-                // ring or the speaker already holds the end of the row.
+                // ring already holds the end of the row.
                 PeekBadge(page: page, size: 16)
                     .opacity(hovering && !status ? 0 : 1)
             }
@@ -3209,18 +3218,12 @@ private struct SideRow: View, Equatable {
             }
 
             if status {
-                ZStack {
-                    if nav.loading {
-                        Ring().transition(.opacity)
-                    } else {
-                        Speaker(tab: tab).transition(.opacity)
-                    }
-                }
-                .frame(width: 15, height: 15)
-                // The cross takes this place while the pointer is here; the
-                // speaker moves one place in, clear of the cross's reach.
-                .opacity(hovering && !speaker ? 0 : 1)
-                .padding(.trailing, hovering && speaker ? 23 : 0)
+                // The ring while the page is still coming; the cross takes
+                // its place under the pointer.
+                Ring()
+                    .transition(.opacity)
+                    .frame(width: 15, height: 15)
+                    .opacity(hovering ? 0 : 1)
             }
         }
         .padding(.trailing, status || peeking ? 7 : 0)
@@ -3270,7 +3273,6 @@ private struct SideRow: View, Equatable {
             }
         }
         .animation(Motion.quick, value: nav.loading)
-        .animation(Motion.quick, value: speaker)
         .animation(Motion.quick, value: tab.blockedPopups.isEmpty)
         .animation(Motion.quick, value: tab.translation == nil)
         .animation(Motion.quick, value: peeking)
@@ -3285,7 +3287,7 @@ private struct SideRow: View, Equatable {
         .modifier(Shake(travel: shake))
         .modifier(Give(pressed: pressed && prefs.tabsGive))
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .modifier(OneClick(double: false) {
+        .modifier(OneClick(double: false, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
             guard interactive, !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
             browser.clearTabSelection()
             if live { browser.beginTabEdit(tab) } else { browser.select(tab, taking: true) }
