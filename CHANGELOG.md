@@ -63,10 +63,6 @@ in [ROADMAP.md](ROADMAP.md).
 - With Settings › Tabs › Same tabs in every window off, File › Export Spaces… now saves the tabs and groups of every window on a space, in both the bookmarks page and the spaces file, not only the first window's. `swift test --filter SpacesExportTests` Thanks [@arjunfrog](https://github.com/arjunfrog) ([#2411](https://github.com/driceroland/Search/pull/2411))
 - The accounts under a sign-in's name box narrow as you type, as in Safari: only those whose name starts with what is in the box stay, whatever the case or accents, Apple Passwords' as well as Search's own. Typing used to change nothing, so a site with many accounts kept every one of them under the box. A letter taken away brings them back; with none left the list steps aside, and Escape, ↓ and Return are the page's. Only the name box's text is read, never a password box's (nor one that shows its password, or turns into a password box as you type), and it stays in the app. `swift test --filter 'AccountListKeysTests|PasswordOfferShapesTests'`, `python3 Tests/accounts_narrow_typing.py` Thanks [@Yadui](https://github.com/Yadui) ([#2242](https://github.com/driceroland/Search/pull/2242))
 
-### Added
-
-- Settings › Bring Things Over › Export Settings… saves appearance, tabs, privacy and ad blocking choices in a JSON file. Open it with File… on another Mac to bring those choices in; filter subscriptions can be added when you confirm the import. `swift test --filter SettingsTransferTests` ([#763](https://github.com/driceroland/Search/issues/763))
-
 ### Held back
 
 Not in this version, kept on main for a later one:
