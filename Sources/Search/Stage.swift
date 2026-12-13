@@ -318,6 +318,10 @@ private struct HistoryList: View {
 struct WebStage: NSViewRepresentable {
     let page: NSView?
     var corner: CGFloat = 0
+    /// How far the page's top lies under a line drawn over it (LittleView),
+    /// which WebKit keeps the page's start out from under. Set by every
+    /// stage that shows the page, so one that has none (0) takes it back off.
+    var top: CGFloat = 0
 
     // The hosted page's previous bounds are not an ideal size for this layout.
     // Accept the offered room so a window can shrink around its browser chrome.
@@ -332,6 +336,9 @@ struct WebStage: NSViewRepresentable {
     func updateNSView(_ view: StageView, context: Context) {
         view.corner = corner
         view.show(page)
+        if #available(macOS 26, *), let web = page as? WKWebView, web.obscuredContentInsets.top != top {
+            web.obscuredContentInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0)
+        }
     }
 }
 
