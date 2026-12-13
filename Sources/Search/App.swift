@@ -798,8 +798,11 @@ struct ContentView: View {
             // The band a column hidden for good keeps free at its edge, for
             // the pointer to bring it out: the row above the page runs on
             // over it to the window's edge, as Arc's does.
-            let band = browser.folded && browser.prefs.sideHides ? Fold.hiddenEdge : 0
-            let side = chrome.width + band
+            // Not `band`, the strip's own height, which the bookmarks bar
+            // below still goes under: named so, it hid that one here, and
+            // with the tabs across the top the bar was drawn over them (#2325).
+            let hiddenEdge = browser.folded && browser.prefs.sideHides ? Fold.hiddenEdge : 0
+            let side = chrome.width + hiddenEdge
 
             // The address above the page, with back, forward, reload and the
             // extensions (Toolbar.swift): beside the column's top row, inside
@@ -819,8 +822,8 @@ struct ContentView: View {
             if toolbarShown {
                 Toolbar(browser: browser, prefs: browser.prefs, ground: rowGround,
                         air: rowsInCard ? 8 : cards && !edgeToEdge ? 0 : 10)
-                    .padding(.leading, sideOnRight ? farGap : side - band)
-                    .padding(.trailing, sideOnRight ? side - band : farGap)
+                    .padding(.leading, sideOnRight ? farGap : side - hiddenEdge)
+                    .padding(.trailing, sideOnRight ? side - hiddenEdge : farGap)
                     .padding(.top, rowsInCard ? Metrics.cardGap : 0)
                     .transition(.opacity)
                     // Over the bookmarks bar under it: the address's
