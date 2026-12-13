@@ -2312,6 +2312,11 @@ struct ContentView: View {
             }
             // The same panels in the same order as ⌘W (Browser.closeFront).
             if browser.closePanel() { return true }
+            if let page = event.window?.firstResponder as? PageView,
+               page.handleMessageCodeEscape(event) {
+                browser.dropChoice()
+                return true
+            }
             if browser.suggestionShown != nil {
                 browser.dropChoice()
                 return true
