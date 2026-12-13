@@ -39,6 +39,31 @@ enum ExtensionShims {
     /// Search's passkey patch, put first in every script an extension runs in
     /// a page's own world (see Passkeys.swift, and `first` in the script).
     nonisolated static let passkeys = "search-passkeys.js"
+    /// Written after the passkey patch in an extension's copy of it, so a
+    /// page's own world gets it only where an extension runs a script there.
+    /// WebKit has no requestIdleCallback (reverted, bug 287681), Chrome gives
+    /// every page one, and the isolated worlds' fallback in `script` never
+    /// reaches this world: Video Speed Controller's page script hands each
+    /// DOM change to it, and threw on every one (#2442).
+    nonisolated static let pageIdle = """
+    (function () {
+      if (typeof window.requestIdleCallback === 'function') return;
+      var pending = new Set();
+      window.requestIdleCallback = function (callback) {
+        var id = setTimeout(function () {
+          pending.delete(id);
+          var start = Date.now();
+          callback({ didTimeout: false, timeRemaining: function () { return Math.max(0, 50 - (Date.now() - start)); } });
+        }, 1);
+        pending.add(id);
+        return id;
+      };
+      window.cancelIdleCallback = function (id) {
+        if (pending.delete(id)) clearTimeout(id);
+      };
+    })();
+
+    """
     /// Put before a file an extension injects with scripting.executeScript
     /// in its isolated world, where no shim runs: only `storageGuard`.
     nonisolated static let guardFile = "search-guard.js"
@@ -59,7 +84,7 @@ enum ExtensionShims {
     /// extensions prepared before are prepared again.
     nonisolated private static let preparation = "9"
     nonisolated static let version: String = {
-        SHA256.hash(data: Data((script + PasskeyRelay.page + preparation).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() + (Store.testing ? "-test" : "")
+        SHA256.hash(data: Data((script + PasskeyRelay.page + pageIdle + preparation).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() + (Store.testing ? "-test" : "")
     }()
 
     /// Chrome's least for a Manifest V3 extension's own pages, whatever its
@@ -126,7 +151,7 @@ enum ExtensionShims {
         let script = shim(for: folder).replacingOccurrences(of: "__SEARCH_WORKER_GENERATION__", with: String(workerGeneration))
         try script.write(to: folder.appendingPathComponent(file), atomically: true, encoding: .utf8)
         try contentShim(script).write(to: folder.appendingPathComponent(contentFile), atomically: true, encoding: .utf8)
-        try PasskeyRelay.page.write(to: folder.appendingPathComponent(passkeys), atomically: true, encoding: .utf8)
+        try (PasskeyRelay.page + "\n" + pageIdle).write(to: folder.appendingPathComponent(passkeys), atomically: true, encoding: .utf8)
         try (storageGuard + "\"\(guardMark)\";\n").write(to: folder.appendingPathComponent(guardFile), atomically: true, encoding: .utf8)
         if ExtensionDevtools.page(in: manifest) != nil {
             try withShim(ExtensionDevtools.probePage).write(to: folder.appendingPathComponent(ExtensionDevtools.probeFile),
