@@ -763,8 +763,11 @@ enum SettingsIndex {
               more: "For videos with the browser's own controls. Players a site draws itself, as on YouTube, keep their own keys.",
               keys: ["video.keys"], words: ["space bar", "spacebar", "arrow keys", "seek", "pause", "play", "keyboard", "video"], kind: .note, findOnly: true),
         .init(id: "fullscreen.extras", group: "video", icon: "arrow.up.left.and.arrow.down.right",
-              title: "Full screen", detail: "Esc twice to leave, and the window kept in use on its own desktop",
+              title: "Full screen", detail: "Where videos go full screen and how Esc leaves it",
               kind: .wide, advanced: true),
+        .init(id: InWindowFullScreen.key, group: "video", icon: "macwindow",
+              title: "Take the browser window full screen with the video", detail: "The whole window moves to a full-screen desktop",
+              keys: [InWindowFullScreen.key], words: ["fullscreen", "video", "desktop", "space", "in-window"], advanced: true, within: "fullscreen.extras"),
         .init(id: "fullscreen.escapeTwice", group: "video", icon: "escape",
               title: "Press Esc twice to leave full screen", detail: "The first press shows a reminder, as in Arc",
               keys: ["fullscreen.escapeTwice"], words: ["escape", "full screen"], advanced: true, within: "fullscreen.extras"),
@@ -1900,6 +1903,9 @@ extension SettingsIndex {
         case "media.click":
             guard let choice = (value as? String).flatMap(AutoplayChoice.init) else { return false }
             prefs.autoplay = choice
+        case InWindowFullScreen.key:
+            guard let on = value as? Bool else { return false }
+            prefs.fullScreenInWindow = on
         case "arc.setup":
             LikeArc.shared.setUp(prefs)
         case "arc.undo":

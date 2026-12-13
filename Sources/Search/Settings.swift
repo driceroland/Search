@@ -1261,6 +1261,9 @@ struct SettingsPanel: View {
             .fixedSize()
         case "fullscreen.escapeTwice": Switch(on: $prefs.escapeTwice)
         case "fullscreen.keepsWindow": Switch(on: $prefs.keepsWindow)
+        case InWindowFullScreen.key:
+            if InWindowFullScreen.available { Switch(on: $prefs.fullScreenInWindow) }
+            else { Text("Unavailable on this Mac").foregroundStyle(Palette.muted) }
         case "translate.target":
             if PageTranslator.available { TranslateTargetPicker(prefs: prefs) }
             else { Text("Requires macOS 15").foregroundStyle(Palette.muted) }

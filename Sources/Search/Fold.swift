@@ -357,6 +357,7 @@ extension Browser {
     /// be used beside the video.
     func fillsHere(_ tab: Tab) -> Bool {
         guard tab.immersed else { return false }
+        if tab.built?.usesInWindowFullScreen == true { return true }
         guard prefs.keepsWindow, let window, tab.built?.fullscreenState == .inFullscreen else { return true }
         return !window.isOnActiveSpace
     }
