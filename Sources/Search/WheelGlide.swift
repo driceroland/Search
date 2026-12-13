@@ -78,7 +78,9 @@ final class WheelGlide: NSObject {
         }
     }
 
-    private weak var view: PageView?
+    private weak var view: NSView?
+    /// Where a made step goes: straight to what scrolls, past this glide.
+    private let send: (NSEvent) -> Void
     /// The notch the steps are made from: its window, place and flags.
     private var template: CGEvent?
     private var spring = Spring()
@@ -88,8 +90,9 @@ final class WheelGlide: NSObject {
     /// For the bench: steps sent since the last notch.
     private(set) var steps = 0
 
-    init(_ view: PageView) {
+    init(_ view: NSView, send: @escaping (NSEvent) -> Void) {
         self.view = view
+        self.send = send
     }
 
     /// Takes a mouse wheel's notch, or says no and leaves it to the page.
@@ -156,9 +159,9 @@ final class WheelGlide: NSObject {
         last = now
 
         let (step, settled) = spring.step(dt: dt)
-        if step.dx != 0 || step.dy != 0, let event = make(step.dx, step.dy), let view {
+        if step.dx != 0 || step.dy != 0, let event = make(step.dx, step.dy), view != nil {
             steps += 1
-            view.glide(event)
+            send(event)
         }
         if settled || view == nil {
             stop()
