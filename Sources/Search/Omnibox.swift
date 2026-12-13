@@ -292,6 +292,8 @@ struct Omnibox: View {
                         }
                     case .command(.openBlankTab):
                         symbol("return")
+                    case .command(.extensionButton):
+                        symbol("puzzlepiece.extension")
                     case .command:
                         symbol("command")
                     case .searched:
