@@ -377,9 +377,21 @@ enum Backups {
         // And the files set aside for not reading (Store.quarantine): they
         // hold the same rows.
         for name in (try? FileManager.default.contentsOfDirectory(atPath: Store.folder.path)) ?? []
-        where unreadable(name) != nil {
+        where unreadable(name) != nil || stray(name) {
             try? FileManager.default.removeItem(at: Store.file(name))
         }
+    }
+
+    // A write killed before its rename (Disk.write) leaves
+    // `.<name>.<turn>.writing` with the same rows, and Clear History should
+    // take it too. One untouched for a minute is a dead run's: a
+    // write of this one fills its own in well under that, and losing it
+    // would lose the write.
+    private static func stray(_ name: String) -> Bool {
+        guard name.hasSuffix(".writing"),
+              let changed = (try? FileManager.default.attributesOfItem(atPath: Store.file(name).path))?[.modificationDate] as? Date
+        else { return false }
+        return changed < Date().addingTimeInterval(-60)
     }
 
     /// History cleared from `cutoff` on (#1835): the day folders from the
