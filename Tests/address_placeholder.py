@@ -8,8 +8,8 @@ window shown or brought forward, everything removed afterwards.
 
 Always show the address bar on, in the Sidebar, on a new tab: "Search or
 enter address" is drawn whole and inside the line, with Show only the site
-on and, as the control, off. With it on, the words are still moved towards
-the window's middle, and a site's name is still drawn inside the line. Read
+on and, as the control, off. With it on, the words sit in the line's middle
+(#2394), and a site's name is still drawn inside the line. Read
 through the bench's `columnscroll`: the words as drawn, the line round them
 and the width the words ask for, from the window's left.
 """
@@ -54,9 +54,10 @@ def case(site_only):
     a = inside(f"{word}, new tab", drawn())
     if a: t.ok(f"{word}, new tab: the words whole", a["label"][1] - a["label"][0] >= a["wants"] - 1, a)
     if a and site_only:
-        # Still moved towards the window's middle, off past the line's end.
+        # In the column the words sit in the line's middle, not leaning
+        # towards the window's, which is off past the line's end (#2394).
         (lo, hi), (left, right) = a["label"], a["line"]
-        t.ok(f"{word}, new tab: moved towards the window's middle", (lo + hi) / 2 > (left + right) / 2 + 10, a)
+        t.ok(f"{word}, new tab: in the line's middle", abs((lo + hi) / 2 - (left + right) / 2) <= 2, a)
     if site_only:
         sv.page("site")
         inside(f"{word}, a page", drawn())

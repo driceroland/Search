@@ -55,6 +55,11 @@ struct AddressLine: View {
     @ObservedObject var browser: Browser
     /// A tab's height in the column; the row's across the top.
     var height: CGFloat = 28
+    /// With Show only the site, the site leans towards the window's middle,
+    /// as Arc's does above the page. Not in the column, where the window's
+    /// middle is off past the line's end: there it sits in the line's
+    /// middle and stays there (#2339, #2394).
+    var towardsWindow = true
     var trailing: AnyView? = nil
     /// The site card under the button's end of the line rather than its
     /// start: across the top, where the line is a row's width (#1967).
@@ -74,7 +79,7 @@ struct AddressLine: View {
         // The tab says when its address changes; the browser only which tab.
         if let tab = tab ?? browser.active {
             Shown(browser: browser, prefs: browser.prefs, tab: tab, pane: self.tab != nil,
-                  height: height, trailing: trailing, cardAtEnd: cardAtEnd).id(tab.id)
+                  height: height, trailing: trailing, cardAtEnd: cardAtEnd, towardsWindow: towardsWindow).id(tab.id)
         }
     }
 
@@ -87,6 +92,7 @@ struct AddressLine: View {
         let height: CGFloat
         let trailing: AnyView?
         let cardAtEnd: Bool
+        let towardsWindow: Bool
         @Environment(\.greys) private var greys
         @State private var frame: CGRect = .zero
         @State private var hovered = false
@@ -135,7 +141,10 @@ struct AddressLine: View {
         /// in the column, the window's middle is off past the line's end
         /// (#2339).
         private var toCentre: CGFloat {
-            guard let width = line.view?.window?.contentView?.bounds.width, middle.width > 0 else { return 0 }
+            // Read when the body is, so a stale answer stood until the
+            // pointer came over the line and moved the site then (#2394):
+            // in the column, no lean at all.
+            guard towardsWindow, let width = line.view?.window?.contentView?.bounds.width, middle.width > 0 else { return 0 }
             let shift = width / 2 - middle.midX
             let most = min(middle.width / 4, max(0, (middle.width - site) / 2))
             return min(max(shift, -most), most)
