@@ -536,10 +536,11 @@ extension Browser {
         // white page with a button on it — unless it keeps dying (see
         // recoverFromCrash). Behind another tab: the moment you come back to it.
         // A small window is on screen whenever it's open, and a peek whenever
-        // it isn't hidden behind another tab (peekInFront; followPeek brings
-        // a hidden one back when it's in front again).
+        // it isn't hidden behind another tab (peekInFront) or waiting on its
+        // tab (parkedPeeks); followPeek brings either back when it's in front.
         let onScreen = visibleTabIDs.contains(tab.id)
-            || (anyTab(for: webView) == nil && (tab !== peekTab || peekInFront))
+            || (anyTab(for: webView) == nil && (tab === peekTab ? peekInFront
+                                                : !parkedPeeks.values.contains { $0 === tab }))
         let outcome: String
         if onScreen, !tab.isBlank {
             outcome = tab.recoverFromCrash(end) ? "loaded again" : "kept dying, left for Try again"
