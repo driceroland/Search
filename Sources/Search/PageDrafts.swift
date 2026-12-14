@@ -36,6 +36,10 @@ final class PageDrafts: NSObject, WKScriptMessageHandler {
     static let script = """
     (() => {
       if (globalThis.__officeDrafts) return;
+      // Keeping an editor alive can retain its entire former view on a
+      // single-page site. Track the editor weakly. The marker in Search's
+      // world keeps its wrapper identifiable while the field is on the page.
+      const marker = Symbol();
       const fields = new Set();
       let registered = false;
       function eligible(el) {
@@ -49,15 +53,17 @@ final class PageDrafts: NSObject, WKScriptMessageHandler {
       }
       document.addEventListener('input', event => {
         const el = event.target;
-        if (!event.isTrusted || !el || fields.has(el)) return;
+        if (!event.isTrusted || !el || fields.has(el[marker])) return;
         if (!eligible(el)) return;
-        for (const old of fields) if (!old.isConnected) fields.delete(old);
-        fields.add(el);
+        for (const old of fields) if (!old.deref()?.isConnected) fields.delete(old);
+        el[marker] = new WeakRef(el);
+        fields.add(el[marker]);
         register();
       }, true);
       globalThis.__officeDrafts = () => {
-        for (const el of fields) {
-          if (!el.isConnected || !eligible(el)) continue;
+        for (const ref of fields) {
+          const el = ref.deref();
+          if (!el?.isConnected || !eligible(el)) continue;
           if (el.isContentEditable ? el.textContent.trim() :
               el.value.trim() && el.value !== el.defaultValue) return true;
         }
