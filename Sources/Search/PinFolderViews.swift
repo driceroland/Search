@@ -267,18 +267,6 @@ enum PinFolderMenu {
     }
 }
 
-/// Where a carried pin would go beside another: a thin line over or under
-/// that row.
-struct PinFolderMark: View {
-    var body: some View {
-        Capsule()
-            .fill(Color.accentColor)
-            .frame(height: 2)
-            .padding(.horizontal, 6)
-            .allowsHitTesting(false)
-    }
-}
-
 /// Where each line of the pinned rows was drawn, for where a pin let go
 /// among them goes. Kept outside SwiftUI's state: measuring redraws nothing.
 final class PinLineFrames {
