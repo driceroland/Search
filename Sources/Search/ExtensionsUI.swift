@@ -111,7 +111,7 @@ struct ExtensionsPage: View {
                     }
                 }
 
-                FromSafariApps(extensions: extensions)
+                FromSafariApps(extensions: extensions, profiles: profiles)
             }
         }
 
@@ -140,6 +140,8 @@ struct ExtensionsPage: View {
     @available(macOS 15.4, *)
     private struct FromSafariApps: View {
         @ObservedObject var extensions: Extensions
+        @ObservedObject var profiles: Profiles
+        @State private var destination: UUID?
         @State private var on = SafariApps.on
         @State private var found: [SafariApps.Found] = []
 
@@ -153,19 +155,10 @@ struct ExtensionsPage: View {
                         if found.isEmpty {
                             Rule()
                             Nothing("No Safari extensions in your apps.")
-                        }
-                        ForEach(found, id: \.id) { item in
-                            Rule()
-                            Line(item.name, "In \(item.app)") {
-                                if extensions.installed.contains(where: { $0.id == item.id }) {
-                                    Text("Added").font(.system(size: 12)).foregroundStyle(Palette.muted)
-                                } else if let twin = SafariApps.twin(of: item.name, id: item.id, among: extensions.installed) {
-                                    // The same extension, added another way: adding it again ran it twice.
-                                    Text(twin.fromStore ? "Added from the Chrome Web Store" : "Added already")
-                                        .font(.system(size: 12)).foregroundStyle(Palette.muted)
-                                } else {
-                                    Pill("Add") { SafariApps.add(item, to: extensions) }
-                                }
+                        } else {
+                            ExtensionImportProfile(profiles: profiles, current: extensions.profile, choice: $destination)
+                            if let target = Extensions.importTarget(destination, from: extensions.profile) {
+                                SafariChoices(extensions: target, found: found)
                             }
                         }
                     }
@@ -179,9 +172,34 @@ struct ExtensionsPage: View {
         }
 
         private func look() {
+            // A test window lists only its fixture apps, never the user's.
+            let places = Store.testing ? [Store.folder.appendingPathComponent("Applications")] : SafariApps.places
             Task.detached(priority: .userInitiated) {
-                let all = SafariApps.scan()
+                let all = SafariApps.scan(in: places)
                 await MainActor.run { found = all }
+            }
+        }
+    }
+
+    @available(macOS 15.4, *)
+    private struct SafariChoices: View {
+        @ObservedObject var extensions: Extensions
+        let found: [SafariApps.Found]
+
+        var body: some View {
+            ForEach(found, id: \.id) { item in
+                Rule()
+                Line(item.name, "In \(item.app)") {
+                    if extensions.installed.contains(where: { $0.id == item.id }) {
+                        Text("Added").font(.system(size: 12)).foregroundStyle(Palette.muted)
+                    } else if let twin = SafariApps.twin(of: item.name, id: item.id, among: extensions.installed) {
+                        // The same extension, added another way: adding it again ran it twice.
+                        Text(twin.fromStore ? "Added from the Chrome Web Store" : "Added already")
+                            .font(.system(size: 12)).foregroundStyle(Palette.muted)
+                    } else {
+                        Pill("Add") { SafariApps.add(item, to: extensions) }
+                    }
+                }
             }
         }
     }
@@ -606,6 +624,36 @@ struct HomePageLine: View {
             return askers.count == 1
                 ? "New tabs open blank. \(askers[0].name) asked to show its page instead"
                 : "New tabs open blank. \(askers.count) extensions asked to show their page instead"
+        }
+    }
+}
+
+/// A browser's source profile and the Search profile that receives its
+/// extensions are independent choices. Only the latter is shared with Safari.
+@available(macOS 15.4, *)
+struct ExtensionImportProfile: View {
+    @ObservedObject var profiles: Profiles
+    let current: UUID
+    @Binding var choice: UUID?
+
+    var body: some View {
+        let missing = !profiles.list.contains { $0.id == (choice ?? current) }
+        if Extensions.separate && (profiles.several || missing) {
+            Rule()
+            Line("Add extensions to", "Only extensions go to the selected Search profile.") {
+                Picker("Search profile", selection: Binding(
+                    get: { choice ?? current },
+                    set: { choice = $0 }
+                )) {
+                    if missing { Text("Choose a profile…").tag(choice ?? current) }
+                    ForEach(profiles.list) { profile in
+                        Text(profile.name).tag(profile.id)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .frame(maxWidth: 170)
+            }
         }
     }
 }

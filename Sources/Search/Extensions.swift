@@ -102,6 +102,15 @@ final class Extensions: NSObject, ObservableObject {
         return owner
     }
 
+    /// A choice belongs to this import only. A deleted destination must
+    /// never silently install into Personal or the front window.
+    static func importTarget(_ choice: UUID?, from current: UUID) -> Extensions? {
+        guard separate else { return shared }
+        let id = choice ?? current
+        guard Profiles.shared.list.contains(where: { $0.id == id }) else { return nil }
+        return of(id)
+    }
+
     static func owner(of context: WKWebExtensionContext) -> Extensions? {
         context.webExtensionController?.delegate as? Extensions
     }
@@ -1152,7 +1161,7 @@ final class Extensions: NSObject, ObservableObject {
         // A store id, and nothing else, goes into the request and the folder
         // names below, whoever called.
         guard id.count == 32, id.allSatisfy({ ("a"..."p").contains($0) }) else { return }
-        guard busy.insert(id).inserted else { return }
+        guard !retired, busy.insert(id).inserted else { return }
         defer { busy.remove(id) }
         guard !installed.contains(where: { $0.id == id }) else { return }
         let staged = stagingFolder(for: id)
@@ -1182,6 +1191,7 @@ final class Extensions: NSObject, ObservableObject {
     }
 
     func installFolder(at source: URL, confirm: Bool = true, fromApp: String? = nil) {
+        guard !retired else { return }
         guard FileManager.default.fileExists(atPath: source.appendingPathComponent("manifest.json").path) else {
             browser?.announce("That folder has no manifest.json")
             return
@@ -1564,6 +1574,7 @@ final class Extensions: NSObject, ObservableObject {
         let found = try await WKWebExtension(resourceBaseURL: staged)
         let name = found.displayName ?? id
         let wants = Extensions.describe(found, in: staged)
+        guard !retired else { return }
         let accepted = confirm ? await ask(install: name, wants: wants, icon: found.icon(for: CGSize(width: 64, height: 64)), fromApp: fromApp,
                                            twin: SafariApps.twin(of: name, id: id, among: installed)) : true
         guard !retired, accepted, !installed.contains(where: { $0.id == id }) else { return }
@@ -1581,6 +1592,13 @@ final class Extensions: NSObject, ObservableObject {
         installed.removeAll { $0.id == id }
         installed.append(item)
         save()
+        // A destination picked in another profile need not have opened yet.
+        // Its first window will load the saved copy, including its worker.
+        if Self.separate && !startingUp && !started {
+            installing.insert(id)
+            Browsers.front?.announce("\(name) was added to \(Profiles.shared.profile(profile).name)")
+            return
+        }
         // Loaded in WebKit's first five seconds, a new extension would be
         // told the browser started, and never that it was installed.
         let early = 5.5 - Date().timeIntervalSince(controllerMade)
@@ -2281,8 +2299,9 @@ final class Extensions: NSObject, ObservableObject {
 
     func ask(install name: String, wants: [String], icon: NSImage?, updating: Bool = false, fromApp: String? = nil,
              twin: Installed? = nil) async -> Bool {
-        await ask(
-            "Add “\(name)” to Search?",
+        let destination = Self.separate ? "“\(Profiles.shared.profile(profile).name)”" : "Search"
+        return await ask(
+            "Add “\(name)” to \(destination)?",
             detail: (fromApp.map { "From the Safari extension in “\($0)”.\n\n" } ?? "")
                 + (twin.map { SafariApps.twinLine($0) + "\n\n" } ?? "")
                 + (wants.isEmpty ? "It doesn't ask for anything special." : "It will be able to:\n• " + wants.joined(separator: "\n• ")),

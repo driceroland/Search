@@ -7946,7 +7946,17 @@ final class Bench {
                 let folder = URL(fileURLWithPath: add, isDirectory: true)
                 let item = SafariApps.scan(in: places ?? SafariApps.places).first { $0.folder.path == add }
                     ?? SafariApps.Found(app: "?", appPath: "", name: "?", folder: folder, id: Crx.unpackedID(for: folder))
-                SafariApps.add(item, to: extensions, confirm: !skip)
+                var destination: UUID?
+                if Store.testing, let name = request["destination"] as? String {
+                    guard let profile = Profiles.shared.list.first(where: { $0.name == name }) else {
+                        answer(["error": "no such profile"]); return
+                    }
+                    destination = profile.id
+                }
+                guard let target = Extensions.importTarget(destination, from: browser.profileID) else {
+                    answer(["error": "no such profile"]); return
+                }
+                SafariApps.add(item, to: target, confirm: !skip)
                 answer(["adding": item.id])
                 return
             }

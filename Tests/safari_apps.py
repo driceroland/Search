@@ -189,7 +189,7 @@ def main():
     kit = make_apps(apps)
     before = tree(apps)
     try:
-        sv.setup()
+        sv.setup(spaces=True, **{"profiles.extensions": True})
         sv.launch()
         began = time.time()
         got = sv.cmd({"do": "ext-safari", "in": [str(apps)]})
@@ -207,6 +207,30 @@ def main():
         t.ok("nothing of Odd.app (unsigned, changed, /dev/zero, pipe, 3 GB, side door)",
              not any(f["app"] == "Odd" for f in found), found)
         t.ok("the look through takes under 10 s", time.time() - began < 10)
+
+        # From Personal, choose a Search profile that has no window yet.
+        destination = sv.cmd({"do": "profile", "action": "new", "name": "Work"})["id"]
+        sv.cmd({"do": "ext-safari", "in": [str(apps)], "add": kitweb["folder"],
+                "destination": "Work", "yes": True})
+        installed = Path(sv.SUPPORT) / "ProfileExtensions" / destination / "installed.json"
+        deadline = time.monotonic() + 20
+        while not installed.exists() and time.monotonic() < deadline:
+            time.sleep(.2)
+        t.ok("the Safari extension was saved in Work", installed.exists() and
+             [item["id"] for item in json.loads(installed.read_text())] == [kitweb["id"]])
+        t.ok("Personal stays empty", not sv.cmd({"do": "extensions"})["extensions"])
+        sv.cmd({"do": "profile", "action": "window", "name": "Work"})
+        windows = sv.cmd({"do": "windows"})["windows"]
+        index = next(i for i, w in enumerate(windows, 1) if w["profile"] == "Work")
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            items = sv.cmd({"do": "extensions", "window": index})["extensions"]
+            if any(x["id"] == kitweb["id"] and x["loaded"] for x in items):
+                break
+            time.sleep(.2)
+        t.ok("opening Work loads its copy", any(x["id"] == kitweb["id"] and x["loaded"] for x in items))
+        sv.cmd({"do": "profile", "action": "delete", "name": "Work"})
+        t.ok("deleting Work removes its copy", not installed.exists())
 
         added = sv.cmd({"do": "ext-safari", "in": [str(apps)], "add": kitweb["folder"], "yes": True})
         t.ok("Add takes it", added.get("adding") == kitweb["id"], added)
