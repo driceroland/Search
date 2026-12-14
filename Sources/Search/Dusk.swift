@@ -194,7 +194,8 @@ final class Dusk: ObservableObject {
     }
 
     private static func page(_ config: String) -> String {
-        "(\(whole))(\(config));"
+        let engine = ClearPages.on ? whole.replacingOccurrences(of: DuskColours.glassSlot, with: "true") : whole
+        return "(\(engine))(\(config));"
     }
 
     /// The page script with the colour engine in its place (see DuskColours.swift).
@@ -775,7 +776,8 @@ final class DuskRelay: NSObject, WKScriptMessageHandler {
                     DuskRelay.tell(frame, on, in: web) { gone in if gone { tab.duskFrames.removeAll { $0 === frame } } }
                 }
             }
-            web.underPageBackgroundColor = on ? Dusk.underPage : nil
+            // On the glass the shade under the page stays clear (ClearPages).
+            web.underPageBackgroundColor = ClearPages.on ? .clear : (on ? Dusk.underPage : nil)
         }
     }
 
