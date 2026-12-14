@@ -1327,6 +1327,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// kept in a file, so the hundreds a long run leaves cost the app none of
     /// its memory (see KeptPicture).
     private var picture: KeptPicture?
+    /// The switcher can check a cached thumbnail without reading the
+    /// full-size picture from disk on the main thread.
+    var hasKeptPicture: Bool { picture != nil }
     /// For the bench.
     var keptPicture: Data? { picture?.bytes }
     /// That picture, over the stage while the page is rebuilt underneath it:

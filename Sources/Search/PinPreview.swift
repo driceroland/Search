@@ -113,7 +113,7 @@ enum PinPreview {
     private static func show(_ tab: Tab, in browser: Browser, anchor: NSView?) {
         let why = refusal(tab, in: browser, anchor: anchor)
         last = ["tab": tab.id.uuidString, "shown": why == nil, "why": why ?? "",
-                "unread": glance(tab) ?? "", "picture": tab.keptPicture != nil || !tab.asleep]
+                "unread": glance(tab) ?? "", "picture": !tab.asleep || tab.hasKeptPicture]
         guard why == nil else { return }
         if shownTab === tab, panel != nil { return }
         // The picture first, so the card comes in at its size: the one
