@@ -6,8 +6,8 @@ import WebKit
 //
 // A content rule list is enforced inside WebKit's networking, before a request
 // is made and before a stylesheet is applied, so this costs nothing at run time
-// in the way a JavaScript blocker does. The optional empty JSON response
-// for a paired custom rule runs only on the named host (FilterResponses).
+// in the way a JavaScript blocker does. Local responses for custom rules
+// are installed only on matching sites (FilterResponses).
 
 @MainActor
 final class Shield: ObservableObject {
