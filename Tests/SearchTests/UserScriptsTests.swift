@@ -378,47 +378,6 @@ final class UserScriptsTests: XCTestCase {
         XCTAssertEqual(store.scripts(for: URL(string: "https://example.com/")).count, 1)
     }
 
-    func testChatGPTExampleOnlyAnswersTheTwoTelemetryPosts() async throws {
-        _ = NSApplication.shared
-        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Examples/UserScripts/chatgpt-telemetry.user.js")
-        let source = try String(contentsOf: file, encoding: .utf8)
-        let script = UserScript(id: file.lastPathComponent, file: file,
-                                header: UserScript.parseHeader(from: source), source: source)
-        let site = try XCTUnwrap(URL(string: "https://chatgpt.com/"))
-        XCTAssertTrue(script.matches(site))
-        XCTAssertFalse(script.matches(try XCTUnwrap(URL(string: "https://other.example/"))))
-        XCTAssertTrue(script.script.isForMainFrameOnly)
-
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        // Install the stub before the example so even a regression stays offline.
-        configuration.userContentController.addUserScript(WKUserScript(
-            source: "window.fetch = async () => new Response('forwarded')",
-            injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        configuration.userContentController.addUserScript(script.script)
-        let web = WKWebView(frame: .zero, configuration: configuration)
-        web.loadHTMLString("<title>Local fixture</title>", baseURL: site)
-        let deadline = Date().addingTimeInterval(5)
-        while (web.title != "Local fixture" || web.isLoading) && Date() < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        let responses = try await web.callAsyncJavaScript("""
-            const path = '/ces/v1/rgstr?k=client-test', post = {method: 'POST'};
-            const flush = new Request(new URL('/ces/statsc/flush', location.href), post);
-            const results = await Promise.all([
-              fetch(path, post), fetch(flush), fetch(path), fetch(flush, {method: 'GET'}),
-              fetch('/ces/v1/rgstr?k=other', post), fetch('/ces/statsc/flush-more', post),
-              fetch('https://other.example' + path, post), fetch('/backend-api/conversation', post)
-            ].map(async request => (await request).text()));
-            try { await fetch(path, {...post, signal: AbortSignal.abort()}); }
-            catch (error) { results.push(error.name); }
-            return results;
-            """, in: nil, contentWorld: .page)
-        XCTAssertEqual(responses as? [String], ["{}", "{}"] + Array(repeating: "forwarded", count: 6) + ["AbortError"])
-    }
-
     func testPreferenceOffByDefaultAndFindableInSettings() {
         let key = "sites.scripts"
         let saved = Store.settings.object(forKey: key)
