@@ -103,10 +103,6 @@ enum Swipe {
       if (window.visualViewport) {
         window.visualViewport.addEventListener('scroll', function () { mark(document.documentElement); }, { passive: true });
       }
-      // The boxes under the pointer that scroll that way and are at their
-      // edge: free only if they were resting there.
-      var edges = [];
-
       function rootCanScroll() {
         var html = getComputedStyle(document.documentElement).overflowX;
         var body = document.body ? getComputedStyle(document.body).overflowX : 'visible';
@@ -114,7 +110,7 @@ enum Swipe {
         return effective !== 'hidden' && effective !== 'clip';
       }
 
-      function taken(e) {
+      function taken(e, edges) {
         var el = e.target;
         if (el && el.nodeType !== 1) el = el.parentElement;
         while (el) {
@@ -194,16 +190,17 @@ enum Swipe {
       };
       function onWheel(e) {
         if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
-        edges = [];
         if (rootHolds()) return say(true);
-        if (taken(e)) return say(true);
-        var those = edges;
+        // Keep edge boxes just for this event's delayed check. Holding
+        // the last ones between gestures kept a removed view alive.
+        var edges = [];
+        if (taken(e, edges)) return say(true);
         // A whiteboard or a map pans with its own wheel handler and nothing
         // under it has overflow to scroll. Its preventDefault is its claim,
         // as Safari and Chrome read it; it can only be seen once every
         // handler has run, and this one runs first. A box's scroll event
         // comes with the next frame, so that is waited for too.
-        setTimeout(function () { say(e.defaultPrevented || !resting(those)); }, 50);
+        setTimeout(function () { say(e.defaultPrevented || !resting(edges)); }, 50);
       }
     })();
     """
