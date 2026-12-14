@@ -63,6 +63,14 @@ def check(label, loose, first):
     c = settle(lambda c: c["offset"] + c["visible"] >= c["content"] - 80)
     t.ok(f"{label}: the last tab, gone to, is scrolled into sight",
          c["offset"] + c["visible"] >= c["content"] - 80, c)
+    # A video's full screen, in and out (faked, as in fullscreen_exit.py):
+    # the column is made anew and comes back on the tab in front, not at
+    # the top of the list.
+    for on in (True, False):
+        sv.cmd({"do": "layouts", "id": loose[-1], "immerse": on, "seconds": 0.6})
+    c = settle(lambda c: c["scrolls"] and c["offset"] + c["visible"] >= c["content"] - 80)
+    t.ok(f"{label}: back from a video's full screen, the last tab is still in sight",
+         c["scrolls"] and c["offset"] + c["visible"] >= c["content"] - 80, c)
     # All the way back up to the folders, with the wheel.
     c = col(wheel=-(c["content"] + 200))
     t.ok(f"{label}: the wheel takes the column back to its top", abs(c["offset"]) < 2, c)
