@@ -367,6 +367,10 @@ enum SettingsIndex {
               title: "Glass", detail: "You see what is behind the window, blurred, through the tabs and the frame",
               more: "As in Arc and Zen. The glass takes the space's colour; how see-through it is, and its grain, are in the space's menu › Colour…. Not in full screen.",
               keys: ["window.glass"], words: ["glass", "translucent", "transparent", "blur", "frosted", "vibrancy", "see through", "arc", "zen"]),
+        .init(id: "window.glass.pages", group: "window", icon: "doc.on.doc",
+              title: "Pages on the glass", detail: "Pages leave out the ground they draw under themselves",
+              more: "Where a site, or an extension's styles, leaves its own background out, the glass shows through the page. Most sites paint their own background and look the same.",
+              keys: ["window.glass.pages"], words: ["glass", "transparent", "see through", "page", "background", "zen internet", "fluentfox"], parent: "window.glass"),
         .init(id: "window.glass.style", group: "window", icon: "drop",
               title: "Glass style", detail: "Frosted, or the Mac's Liquid Glass",
               keys: ["window.glass.style"], words: ["liquid glass", "liquid", "frosted", "glass", "tahoe"], parent: "window.glass"),
@@ -1366,6 +1370,7 @@ enum SettingsIndex {
         case "tabs.liquid": return LiquidTab.available && !(prefs.sidebar && prefs.sideIcons)
         case "tabs.liquid.pins": return LiquidTab.available && prefs.liquidTabs && !(prefs.sidebar && prefs.sideIcons)
         case "window.glass.style": return prefs.glass && GlassStyle.liquidAvailable
+        case "window.glass.pages": return prefs.glass
         // With spaces on they are in the space's Colour…, beside its colour.
         case "window.glass.clear", "window.glass.grain": return prefs.glass && !prefs.usesSpaces
         case "pins.folders", "pins.slash", "pins.listedTiles": return prefs.sidebar && prefs.listsPins
