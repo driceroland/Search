@@ -9,6 +9,7 @@ import XCTest
 final class PlayerTests: XCTestCase {
     private var browser: Browser!
     private var sidebar = false
+    private var shows = false
 
     override class func setUp() {
         TestWorld.enter()
@@ -19,13 +20,14 @@ final class PlayerTests: XCTestCase {
         _ = NSApplication.shared
         browser = Browser(record: WindowRecord())
         sidebar = browser.prefs.sidebar
+        shows = browser.prefs.showsPlayer
         browser.prefs.sidebar = true
         browser.prefs.showsPlayer = true
     }
 
     override func tearDown() {
         browser.closeAll()
-        browser.prefs.showsPlayer = false
+        browser.prefs.showsPlayer = shows
         browser.prefs.sidebar = sidebar
         browser = nil
     }
@@ -56,6 +58,43 @@ final class PlayerTests: XCTestCase {
         XCTAssertTrue(browser.player === a, "The newest gone quiet: the one before")
         a.noisy = false
         XCTAssertNil(browser.player, "Nothing plays")
+    }
+
+    func testTwoRequestsForOneTabHoldItsRowUntilBothAnswer() {
+        var holds = PlayerHolds()
+        let a = UUID(), b = UUID()
+        holds.begin(a)
+        holds.begin(a)
+        holds.begin(b)
+        holds.end(a)
+        XCTAssertTrue(holds.held(a))
+        holds.end(b)
+        XCTAssertFalse(holds.held(b), "Another tab need not wait")
+        holds.end(a)
+        XCTAssertFalse(holds.held(a))
+    }
+
+    /// The page has sound but no video. While WebKit looks, the music
+    /// already playing in another tab keeps its row.
+    func testAudioGetsItsRowWhenThereIsNothingToFloat() async throws {
+        let prefs = browser.prefs
+        let saved = (prefs.floatsOnLeave, prefs.floatStyle)
+        defer { (prefs.floatsOnLeave, prefs.floatStyle) = saved }
+        prefs.floatsOnLeave = true
+        prefs.floatStyle = .search
+        let music = tab("https://music.example"), audio = tab("https://audio.example"), other = tab("https://other.example")
+        browser.activeID = audio.id
+        music.noisy = true
+        audio.noisy = true
+        browser.select(other)
+        XCTAssertTrue(browser.playerHolds.held(audio.id))
+        XCTAssertEqual(browser.players.map(\.id), [music.id], "Only the tab just left waits")
+        for _ in 0..<150 {
+            if browser.player === audio { break }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        XCTAssertEqual(browser.players.map(\.id), [audio.id, music.id], "Both heard, newest first")
+        XCTAssertNil(browser.floating)
     }
 
     func testPausedFromThePlayerStays() {

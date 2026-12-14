@@ -33,6 +33,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- The player at the foot of the sidebar no longer flashes up when a video floats as you switch tabs or spaces. Music playing in other tabs keeps its place. `swift test --filter 'PlayerTests|SharedPinReuseTests'`
 - Closing the small window a link from another app opened in puts you back in that app, instead of Search's window jumping in front of it: the Mac gave the front to Search's next window as the small one closed. The app you were in is now handed the front again, unless you went to a browser window meanwhile or another small window is still open. `swift test --filter LittleWindowFrameTests`
 - A link from another app opens its small window over the app you are in when that app is in full screen, instead of macOS switching to another desktop to show it: the small window moved to the desktop on screen only as it was ordered in, and Search, made the app in front a moment later, slid you to the desktop the window had been given. It now moves to the desktop on screen whenever it is made active. `swift test --filter LittleWindowFrameTests`
 - With Sleep tabs you aren't using on (the default), closing the last window puts its tabs to sleep one after another, as idle tabs go, instead of every one in the same instant: a burst of work and memory right as the window closed, before anything was given back. The window back stops the rest. `swift test --filter SleepShutOrderTests`. Thanks [@beatsbypedro](https://github.com/beatsbypedro) ([#2355](https://github.com/driceroland/Search/issues/2355))
