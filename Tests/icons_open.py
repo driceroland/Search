@@ -98,6 +98,24 @@ try:
     t.ok("closed: every tile in the same place again", not moved,
          [(x, shut[x], back.get(x)) for x in moved])
     t.ok("closed: no titles left", not r["titles"] and not r["pinTitles"], (r["titles"], r["pinTitles"]))
+
+    # One pill per tab (Settings › Appearance › Advanced › The column ›
+    # ⌘S makes the column icons only › Opened icons as one pill per tab),
+    # off unless turned on: turned on, the opened icons are one pill a
+    # tab, tile and title together with the tab's controls at its end —
+    # and still every tile, title and pinned square stands where it stood
+    # with the switch off, the pill drawn over them.
+    r = sv.cmd({"do": "settings", "set": "sidebar.icons.pills", "value": True})
+    t.ok("pills: the switch is there to turn on", r["values"].get("sidebar.icons.pills") is True, r.get("values"))
+    r = icons(opened=True)
+    t.ok("pills: the tiles are where they were", frames(r["tiles"]) == shut, frames(r["tiles"]))
+    t.ok("pills: each title still right of its tile, level with its middle",
+         frames(r["titles"]) == titles, frames(r["titles"]))
+    t.ok("pills: the pinned square's name beside its square", frames(r["pinTitles"]) == pins, frames(r["pinTitles"]))
+    sv.cmd({"do": "settings", "set": "sidebar.icons.pills", "value": False})
+    time.sleep(0.4)
+    r = icons(opened=True)
+    t.ok("pills off again: the titles beside the tiles as before", frames(r["titles"]) == titles, frames(r["titles"]))
 finally:
     sv.finish()
 t.done()
