@@ -30,6 +30,10 @@ extension Browser {
     /// Whether this window is glass right now.
     var glassy: Bool { prefs.glass && !fullScreen }
 
+    /// Settings › Glass › Pages on the glass, and the glass on now: the
+    /// stage under the pages is left clear, as for a Home background.
+    var pagesOnGlass: Bool { glassy && prefs.glassPages }
+
     /// Whether the column lies on the glass, and so leaves out a ground of
     /// its own: not while it is folded, when it is out over the page
     /// whenever it shows, sliding out or back in included.
@@ -90,7 +94,7 @@ extension Browser {
         } else {
             window.backgroundColor = asCards ? Palette.NS.frame : Palette.NS.ground
         }
-        ClearPages.on = glassy && prefs.glassPages
+        ClearPages.on = pagesOnGlass
         for tab in tabs { if let web = tab.built { ClearPages.apply(web) } }
     }
 }
