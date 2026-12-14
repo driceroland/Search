@@ -105,13 +105,13 @@ struct AddressLine: View {
         @State private var line = ViewAnchor.Box()
         @State private var options = ViewAnchor.Box()
 
-        private var address: String { tab.page?.url.absoluteString ?? tab.address?.absoluteString ?? "" }
+        private var pageURL: URL? { tab.page?.url ?? tab.address }
+        private var address: String { pageURL?.absoluteString ?? "" }
 
         /// With Show only the site: the host without www., for a web page;
         /// anything else as it is.
         private var shown: String {
-            guard prefs.siteOnlyAddress, tab.isWeb, let host = URL(string: address)?.host(), !host.isEmpty else { return address }
-            return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+            pageURL.map { Address.displayed($0, siteOnly: prefs.siteOnlyAddress && tab.isWeb) } ?? ""
         }
 
         /// Arc's line: only the site, with no field around it at rest.

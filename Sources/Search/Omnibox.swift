@@ -642,12 +642,16 @@ struct AddressField: NSViewRepresentable {
         field.pasteAndGo = { [weak coordinator = context.coordinator] url in
             coordinator?.browser.submit(address: url)
         }
+        field.copyExpandedAddress = { [weak coordinator = context.coordinator] text, selection in
+            coordinator?.browser.copiedFieldAddress(text, selection: selection)
+        }
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
         field.font = .systemFont(ofSize: size)
         field.textColor = Palette.NS.ink
         field.lineBreakMode = .byClipping
+        field.cell?.baseWritingDirection = .leftToRight
         field.cell?.usesSingleLineMode = true
         field.cell?.wraps = false
         // Scrolls with the caret, so a long address can be read and edited
@@ -1138,6 +1142,7 @@ class WebsiteAddressField: RoomyField {
         // This initializer builds the text storage and layout machinery.
         let editor = AddressEditor(frame: .zero)
         editor.isFieldEditor = true
+        editor.baseWritingDirection = .leftToRight
         editor.field = self
         return editor
     }()

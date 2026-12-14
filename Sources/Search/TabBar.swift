@@ -1988,6 +1988,7 @@ struct TabAddressField: NSViewRepresentable {
         let field = browser.renamingTab ? RoomyField() : WebsiteAddressField()
         field.delegate = context.coordinator
         if let addressField = field as? WebsiteAddressField {
+            addressField.cell?.baseWritingDirection = .leftToRight
             addressField.canPasteAndGo = { [weak coordinator = context.coordinator] in
                 guard let coordinator, let tab = coordinator.tab else { return false }
                 return coordinator.browser.editingTab == tab && !coordinator.browser.renamingTab

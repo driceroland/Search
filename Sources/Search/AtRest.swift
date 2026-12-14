@@ -164,6 +164,9 @@ enum Hosts {
     static func display(_ ascii: String) -> String {
         let labels = ascii.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         guard labels.contains(where: { $0.hasPrefix("xn--") }) else { return ascii }
+        if InternationalDomain.canCheckDisplay {
+            return InternationalDomain.displayed(ascii) ?? ascii
+        }
         var shown: [String] = []
         for label in labels {
             guard label.hasPrefix("xn--") else { shown.append(label); continue }
