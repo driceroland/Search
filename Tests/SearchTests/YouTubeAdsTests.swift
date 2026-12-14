@@ -518,6 +518,88 @@ final class YouTubeAdsTests: XCTestCase {
         XCTAssertEqual(run(c, "sent[0].body === plain").toBool(), true)
     }
 
+    /// SPA clicks and playlist next-video transitions call /youtubei/v1/get_watch
+    /// with a nested playerRequest whose params may be percent-encoded (%3D),
+    /// and receive an array/object containing playerResponse.playabilityStatus.
+    func testGetWatchRequestRephrasesNestedPlayerRequestAndPercentEncodedParams() {
+        let c = askingContext()
+        c.evaluateScript("""
+        function watchReq(id, params) {
+          var pr = {
+            videoId: id,
+            playbackContext: { contentPlaybackContext: { referer: 'https://www.youtube.com/watch?v=a' } }
+          };
+          if (params !== undefined) pr.params = params;
+          return JSON.stringify({
+            context: { client: { clientName: 'WEB', clientVersion: '2.2' } },
+            playerRequest: pr,
+            watchNextRequest: { videoId: id }
+          });
+        }
+        function watchReply(status, playability) {
+          var text = JSON.stringify([{ playerResponse: { responseContext: {}, playabilityStatus: { status: playability } } }]);
+          return { status: status, ok: status >= 200 && status < 300, text_: text,
+                   clone: function () { var t = this.text_; return { text: function () { return Promise.resolve(t); } }; } };
+        }
+        answers = [watchReply(200, 'OK')];
+        window.fetch('/youtubei/v1/get_watch?prettyPrint=false', { method: 'POST', body: watchReq('gw1', '8gEBYQ%3D%3D') }).then(function (r) { got = r; });
+        """)
+        XCTAssertEqual(run(c, "sent.length").toInt32(), 1)
+        c.evaluateScript("var gw = JSON.parse(sent[0].body);")
+        XCTAssertEqual(run(c, "gw.playerRequest.params").toString(), "8gEBYaABAaIGAS4%3D", "percent-encoded params keep their encoding with ask appended")
+        XCTAssertEqual(run(c, "gw.playerRequest.playbackContext.contentPlaybackContext.referer").toString(), "https://www.youtube.com/watch?v=a#reloadxhr")
+        XCTAssertEqual(run(c, "gw.watchNextRequest.videoId").toString(), "gw1")
+        // Unplayable get_watch response resends the original request untouched.
+        c.evaluateScript("""
+        answers = [watchReply(200, 'LOGIN_REQUIRED'), watchReply(200, 'LOGIN_REQUIRED')];
+        var gated = watchReq('gw2', '8gEDYWJj');
+        window.fetch('/youtubei/v1/get_watch?prettyPrint=false', { method: 'POST', body: gated }).then(function (r) { got = r; });
+        """)
+        XCTAssertEqual(run(c, "sent.length").toInt32(), 3)
+        XCTAssertEqual(run(c, "sent[2].body === gated").toBool(), true)
+    }
+
+    /// A held playlist video restarts via playVideoAt(idx) so the queue stays
+    /// intact; loadVideoById is never called, and ?t= or mismatched indices
+    /// are left alone.
+    func testHeldPlaylistVideoRestartsWithPlayVideoAtWithoutDroppingQueue() {
+        let c = context(host: "www.youtube.com")
+        c.evaluateScript("""
+        location.pathname = '/watch'; location.search = '?v=p2&list=PL1&index=2';
+        function URLSearchParams(q) { var m = {}; String(q).replace(/^\\?/, '').split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) m[p[0]] = p[1] || ''; }); this.m = m; }
+        URLSearchParams.prototype.get = function (k) { return k in this.m ? this.m[k] : null; };
+        var timers = [], clock = 1e12;
+        Date.now = function () { return clock; };
+        function setTimeout(f) { timers.push(f); }
+        function tick() { clock += 100; var now = timers; timers = []; now.forEach(function (f) { f(); }); }
+        function wait(ms) { for (var i = 0; i < ms / 100; i++) tick(); }
+        var loads = [], playedAt = [], shown = 'p2', list = ['p1', 'p2', 'p3'], idx = 1;
+        var video = { paused: false, readyState: 0, currentTime: 0, videoWidth: 0 };
+        var player = {
+          getVideoData: function () { return { video_id: shown }; },
+          getPlaylist: function () { return list; },
+          getPlaylistIndex: function () { return idx; },
+          playVideoAt: function (i) { playedAt.push(i); },
+          loadVideoById: function (id) { loads.push(id); },
+          querySelector: function () { return video; }
+        };
+        var document = { getElementById: function (id) { return id === 'movie_player' ? player : null; },
+                         addEventListener: function () {} };
+        function answer(id) {
+          return JSON.stringify({ responseContext: {}, playabilityStatus: { status: 'OK' }, adPlacements: [{ a: 1 }], videoDetails: { videoId: id } });
+        }
+        """)
+        c.evaluateScript(YouTubeAds.page(hosts: YouTubeAds.hosts))
+        c.evaluateScript("JSON.parse(answer('p2')); wait(1500);")
+        XCTAssertEqual(run(c, "playedAt.join(',')").toString(), "1", "held playlist item restarts with playVideoAt(idx)")
+        XCTAssertEqual(run(c, "loads.length").toInt32(), 0, "loadVideoById is never called on a playlist")
+
+        // With ?t= set, playVideoAt would lose the timestamp: skipped.
+        c.evaluateScript("location.search = '?v=p3&list=PL1&t=30'; shown = 'p3'; idx = 2; JSON.parse(answer('p3')); wait(1500);")
+        XCTAssertEqual(run(c, "playedAt.join(',')").toString(), "1")
+        XCTAssertEqual(run(c, "loads.length").toInt32(), 0)
+    }
+
     func testRulesBlockAdPathsAndNeverTheVideo() throws {
         let filters = YouTubeAds.rules
             .filter { ($0["action"] as? [String: Any])?["type"] as? String == "block" }
