@@ -370,7 +370,7 @@ enum SettingsIndex {
         .init(id: "window.glass.pages", group: "window", icon: "doc.on.doc",
               title: "Pages on the glass", detail: "Pages leave out the ground they draw under themselves",
               more: "Where a site, or an extension's styles, leaves its own background out, the glass shows through the page. Most sites paint their own background and look the same.",
-              keys: ["window.glass.pages"], words: ["glass", "transparent", "see through", "page", "background", "zen internet", "fluentfox"], parent: "window.glass"),
+              keys: ["window.glass.pages"], words: ["glass", "transparent", "see through", "page", "background", "zen internet", "extension"], within: "window.glass"),
         .init(id: "window.glass.style", group: "window", icon: "drop",
               title: "Glass style", detail: "Frosted, or the Mac's Liquid Glass",
               keys: ["window.glass.style"], words: ["liquid glass", "liquid", "frosted", "glass", "tahoe"], parent: "window.glass"),
