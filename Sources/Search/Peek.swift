@@ -56,7 +56,7 @@ extension Browser {
     func followPeek() {
         guard let page = peekTab else { return }
         let shown = peekInFront
-        if #available(macOS 15.4, *) { Extensions.shared.peekChanged(in: self) }
+        if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
         if let web = page.built {
             web.setAllMediaPlaybackSuspended(!shown) {}
             // A view out of its window goes on capturing (see Tab.close).
@@ -87,7 +87,7 @@ extension Browser {
         // same sign-ins as the tab it came from rather than the front
         // window's; a private tab's peek is private, with a store of its own.
         let page = Tab(shy: tab.shy,
-                       configuration: tab.shy ? Web.configuration(shy: true) : Web.configuration(space: spaceID))
+                       configuration: Web.configuration(shy: tab.shy, space: spaceID))
         prepare(page)
         page.go(to: url)
         withAnimation(Motion.settle) {
@@ -97,8 +97,8 @@ extension Browser {
         // Not in the row, so extensions are told of it here (see openedAside),
         // once it is up: in front, it is its window's tab in front to them.
         if #available(macOS 15.4, *) {
-            Extensions.shared.openedAside(page)
-            Extensions.shared.peekChanged(in: self)
+            Extensions.of(profileID).openedAside(page)
+            Extensions.of(profileID).peekChanged(in: self)
         }
     }
 
@@ -189,8 +189,8 @@ extension Browser {
             peekFrom = tab.id
         }
         if #available(macOS 15.4, *) {
-            Extensions.shared.openedAside(page)
-            Extensions.shared.peekChanged(in: self)
+            Extensions.of(profileID).openedAside(page)
+            Extensions.of(profileID).peekChanged(in: self)
         }
         return page
     }
@@ -230,7 +230,7 @@ extension Browser {
             peekTab = nil
             peekFrom = nil
         }
-        if notify, #available(macOS 15.4, *) { Extensions.shared.peekChanged(in: self) }
+        if notify, #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
     }
 
     /// A tab come back in front with a peek waiting on it: the peek shown
@@ -331,7 +331,7 @@ extension Browser {
             peekFrom = nil
         }
         closePeekPage(page)
-        if #available(macOS 15.4, *) { Extensions.shared.peekChanged(in: self) }
+        if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
     }
 
     /// Its tab's page gone to another window, picked there (see
@@ -361,7 +361,7 @@ extension Browser {
         if let web = page.built { cancelDisplay(for: web) }
         let held = handOverQuestions(for: page.id)
         if wasInFront {
-            if #available(macOS 15.4, *) { Extensions.shared.peekChanged(in: self) }
+            if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
         }
         return (page, held)
     }
@@ -374,7 +374,7 @@ extension Browser {
         takeQuestions(held, for: page.id)
         peekTab = page
         peekFrom = tab.id
-        if #available(macOS 15.4, *) { Extensions.shared.peekChanged(in: self) }
+        if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
     }
 
     /// A pinch spread past the line: the panel grows to the page's size,
@@ -416,7 +416,7 @@ extension Browser {
             peekFrom = nil
             peekFill = false
         }
-        if #available(macOS 15.4, *) { Extensions.shared.peekChanged(in: self) }
+        if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
         insert(page, at: place)
         if beside, prefs.splitView, let from, canJoin(page, beside: from) {
             pair(page, with: from, onLeft: false)

@@ -7214,7 +7214,7 @@ final class Bench {
                 // A real click in the panel's page, as the event watcher
                 // records one (Extensions.touched). Test runs only.
                 guard Store.testing else { answer(["error": "sidepanel touch only works on a --test run"]); return }
-                if #available(macOS 15.4, *), case .page(let id, _, _) = browser.sidePanel { Extensions.touched[id] = Date() }
+                if #available(macOS 15.4, *), case .page(let id, _, _) = browser.sidePanel { Extensions.touched[Extensions.of(browser.profileID).scoped(id)] = Date() }
                 answer(state)
             case "close":
                 guard Store.testing else { answer(["error": "sidepanel close only works on a --test run"]); return }
@@ -7543,7 +7543,7 @@ final class Bench {
                   let index = request["index"] as? Int
             else { answer(["error": "split insert needs URL and index"]); return }
             // Its window's store, not the space last in front's (#2276).
-            let page = browser.privateWindow ? Tab(shy: true) : Tab(configuration: Web.configuration(space: browser.spaceID))
+            let page = Tab(shy: browser.privateWindow, configuration: Web.configuration(shy: browser.privateWindow, space: browser.spaceID))
             browser.prepare(page)
             browser.insert(page, at: index)
             page.go(to: url)
@@ -7890,11 +7890,11 @@ final class Bench {
     /// in a test run given `yes` — a real browser can't be made to skip it.
     @available(macOS 15.4, *)
     private func extensionCommand(_ verb: String, _ request: [String: Any], browser: Browser, _ answer: @escaping ([String: Any]) -> Void) {
-        let extensions = Extensions.shared
+        let extensions = Extensions.of(browser.profileID)
         let skip = Store.testing && (request["yes"] as? Bool ?? false)
         switch verb {
         case "extensions":
-            answer(["started": extensions.started, "busy": extensions.busy.sorted(), "watching": ExtensionWatch.status, "extensions": extensions.installed.map { item -> [String: Any] in
+            answer(["started": extensions.started, "busy": extensions.busy.sorted(), "watching": ExtensionWatch.status(in: extensions.groupWatch), "extensions": extensions.installed.map { item -> [String: Any] in
                 let context = extensions.contexts[item.id]
                 let action = context.flatMap { $0.action(for: extensions.activeAdapter(for: $0)) }
                 return [
@@ -8017,7 +8017,7 @@ final class Bench {
             // else (an address that refuses, for a failed check). Answers
             // once the round is over, with what is planned next.
             guard Store.testing else { answer(["error": "ext-check only works on a --test run"]); return }
-            let settings = Store.settings
+            let settings = extensions.defaults
             if let base = request["base"] as? String { Crx.updateBase = base }
             if let age = request["age"] as? Double {
                 for key in [Extensions.checkedKey, Extensions.retryKey] {

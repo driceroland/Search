@@ -8,7 +8,7 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     private static var documents: [String: ExtensionOffscreen] = [:]
 
     static func create(_ path: String, reasons: [String] = [], for context: WKWebExtensionContext) async throws {
-        let id = context.uniqueIdentifier
+        let id = Extensions.owner(of: context)?.scoped(context.uniqueIdentifier) ?? context.uniqueIdentifier
         guard documents[id] == nil else {
             throw ExtensionShims.Unsupported(what: "Only a single offscreen document may be created.")
         }
@@ -191,7 +191,7 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
 
     private init(context: WKWebExtensionContext, url: URL, reasons: Set<String>, configuration: WKWebViewConfiguration) {
         extensionContext = context
-        extensionID = context.uniqueIdentifier
+        extensionID = Extensions.owner(of: context)?.scoped(context.uniqueIdentifier) ?? context.uniqueIdentifier
         self.url = url
         self.reasons = reasons
         web = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
@@ -300,7 +300,7 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        guard records, let browser = Browsers.front else { return decisionHandler(.deny) }
+        guard records, let browser = Extensions.owner(of: extensionContext)?.browser else { return decisionHandler(.deny) }
         browser.askedForCapture(webView, origin: origin, frame: frame, type: type, decisionHandler: decisionHandler)
     }
 

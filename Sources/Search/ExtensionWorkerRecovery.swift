@@ -5,7 +5,6 @@ import WebKit
 @available(macOS 15.4, *)
 @MainActor
 final class ExtensionWorkerRecovery {
-    static let shared = ExtensionWorkerRecovery()
     private let controllers = NSHashTable<WKUserContentController>.weakObjects()
     private var handlers: [String: Handler] = [:]
     private var contexts: [String: WeakContext] = [:]
@@ -119,8 +118,9 @@ final class ExtensionWorkerRecovery {
         let background = Background(view)
         backgrounds[id] = background
         // The worker before this one is gone, and its hosts with it.
-        ExtensionNative.stopWorkerHosts(of: id)
-        ExtensionWatch.workerGone(of: id)
+        let scope = Extensions.owner(of: context)?.scoped(id) ?? id
+        ExtensionNative.stopWorkerHosts(of: scope)
+        ExtensionWatch.workerGone(of: scope)
         createdWorker(id, lifetime: background.lifetime)
     }
 
@@ -144,7 +144,7 @@ final class ExtensionWorkerRecovery {
     @MainActor
     private final class Handler: NSObject, WKScriptMessageHandlerWithReply {
         let id: String
-        unowned let owner: ExtensionWorkerRecovery
+        weak var owner: ExtensionWorkerRecovery?
         let world: WKContentWorld
         /// Beside it in the same world, with the same life: a content
         /// script's own script that a page's policy refused (see
@@ -176,7 +176,7 @@ final class ExtensionWorkerRecovery {
                                    replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
             guard let request = message.body as? [String: Any], let token = request["token"] as? String,
                   !token.isEmpty, token.count <= 128 else { replyHandler(nil, "Invalid observer"); return }
-            guard owner.handlers[id] === self else {
+            guard let owner, owner.handlers[id] === self else {
                 replyHandler(nil, "Extension registration was replaced")
                 return
             }
