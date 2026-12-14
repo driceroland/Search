@@ -16,7 +16,7 @@ final class SettingsIndexTests: XCTestCase {
                            "swipe.history", "tabs.address", "links.show", "float.flicks", "spaces", "pins.list",
                            "newtab.floating", "search.shift", "search.shiftCustom", "tabs.swipeBackCloses",
                            "tabs.memory", "tabs.pullRequestStatus", "fold.loadingLine", "pins.colours", "pins.sameTab",
-                           "passwords.apple", "passwords.apple.keep", "passwords.apple.save", "window.glass", "layout.cards", "markdown.local",
+                           "passwords.apple", "passwords.apple.keep", "passwords.messages", "passwords.apple.save", "window.glass", "layout.cards", "markdown.local",
                            "tabs.closeGroupedTabs", "tabs.copySelectedAddresses", "find.center"]
 
     private func fresh(_ body: () -> Void) {
@@ -45,6 +45,21 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertFalse(Preferences().localMarkdown)
             prefs.localMarkdown = true
             XCTAssertTrue(Preferences().localMarkdown)
+        }
+    }
+
+    func testMessageCodesDefaultOffAndRememberAnExplicitChoice() {
+        fresh {
+            let prefs = Preferences()
+            XCTAssertFalse(prefs.offersMessageCodes)
+            XCTAssertNil(Store.settings.object(forKey: "passwords.messages"))
+            for term in ["SMS", "iMessage", "OTP"] {
+                XCTAssertTrue(SettingsIndex.find(term).contains { $0.id == "passwords.messages" }, term)
+            }
+            prefs.offersMessageCodes = true
+            XCTAssertTrue(Preferences().offersMessageCodes)
+            prefs.offersMessageCodes = false
+            XCTAssertFalse(Preferences().offersMessageCodes)
         }
     }
 
@@ -146,6 +161,15 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertEqual(SettingsPanel.Page.named("downloads"), .general)
         XCTAssertEqual(SettingsPanel.Page.named("profiles"), .spaces)
         XCTAssertEqual(SettingsPanel.Page.named("privacy"), .privacy)
+        XCTAssertEqual(SettingsPanel.Page.named("sign-ins"), .signIns)
+        XCTAssertEqual(SettingsPanel.Page.named("signins"), .signIns)
+        XCTAssertEqual(SettingsPanel.Page.named("sign ins"), .signIns)
+        // Reached from a line in the Spaces row, not a rail row of its own.
+        XCTAssertEqual(SettingsIndex.item("signins.manage")?.page, .spaces)
+        XCTAssertEqual(SettingsIndex.item("signins.manage")?.within, "spaces")
+        XCTAssertTrue(SettingsIndex.find("shared sign-ins").contains { $0.id == "signins.manage" })
+        XCTAssertFalse(SettingsPanel.Page.blocks.flatMap { $0 }.contains(.signIns))
+        XCTAssertEqual(SettingsPanel.Page.signIns.railPage, .spaces)
     }
 
     func testDefaultsForUntouchedKeys() {

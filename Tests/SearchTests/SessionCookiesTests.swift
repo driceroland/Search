@@ -1,4 +1,5 @@
 import Foundation
+import WebKit
 import XCTest
 @testable import Search
 
@@ -6,6 +7,11 @@ import XCTest
 /// relaunch (SessionCookies.swift): which cookies are kept, what the file
 /// holds, what is brought back and when it is too old.
 final class SessionCookiesTests: XCTestCase {
+    override class func setUp() {
+        TestWorld.enter()
+        super.setUp()
+    }
+
     private func cookie(_ name: String, expires: Date? = nil, secure: Bool = false, httpOnly: Bool = false,
                         domain: String = "example.com", path: String = "/", sameSite: String? = nil) -> HTTPCookie {
         var properties: [HTTPCookiePropertyKey: Any] = [.name: name, .value: "v-\(name)", .domain: domain, .path: path]
@@ -99,6 +105,26 @@ final class SessionCookiesTests: XCTestCase {
         ]
         let restored = SavedCookies.missing(back, from: present).map { "\($0.name)@\($0.domain)\($0.path)" }
         XCTAssertEqual(restored, ["ROT@othervideo.test/", "pref@shop.test.example/", "visit@.video.test/"])
+    }
+
+    /// Separating a shared site: its session cookies leave this store's
+    /// file, and every other site's stay.
+    @MainActor
+    func testForgettingOneSiteLeavesTheRestOfTheSavedSessionCookies() async throws {
+        let id = UUID()
+        let store = WKWebsiteDataStore(forIdentifier: id)
+        SessionCookies.keep(store)
+        let file = Store.file("session-cookies-\(id.uuidString.lowercased()).json")
+        defer { SessionCookies.forget(identifier: id) }
+        let site = cookie("sid")
+        let other = cookie("other", domain: "other.com")
+        XCTAssertTrue(SessionCookies.write(.keeping([site, other]), to: file))
+        await store.httpCookieStore.setCookie(site)
+        await store.httpCookieStore.setCookie(other)
+        await SessionCookies.forget(site: "example.com", in: store)
+        let saved = try JSONDecoder().decode(SavedCookies.self, from: Data(contentsOf: file))
+        XCTAssertEqual(saved.cookies.map(\.domain), ["other.com"])
+        try? await WKWebsiteDataStore.remove(forIdentifier: id)
     }
 
     /// Paths side by side are two cookies; one under the other is one.

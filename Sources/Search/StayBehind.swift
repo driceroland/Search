@@ -24,6 +24,19 @@ enum StayBehind {
     /// before the window is made.
     static let window: TimeInterval = 1.5
 
+    /// The app the last small window came over, and when: taken by the
+    /// small window as it comes forward (LittleWindow.cameOver).
+    private static var cameOver: (pid: pid_t, at: TimeInterval)?
+
+    /// The app a small window coming forward now came over, if it just
+    /// came: once, so a later one brought forward from inside Search
+    /// doesn't take it.
+    static func takeCameOver() -> pid_t? {
+        defer { cameOver = nil }
+        guard let cameOver, ProcessInfo.processInfo.systemUptime - cameOver.at < window else { return nil }
+        return cameOver.pid
+    }
+
     static func start() {
         guard watching.isEmpty else { return }
         let own = ProcessInfo.processInfo.processIdentifier
@@ -56,8 +69,10 @@ enum StayBehind {
         } else {
             other = now - becameActive < window ? lastOther : nil
         }
-        guard let other, other != own,
-              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        guard let other, other != own else { return }
+        // The app to hand the front back to once the small window closes.
+        cameOver = (other, now)
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[String: Any]],
               let cover = frontWindow(of: other, in: list)
         else { return }

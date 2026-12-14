@@ -1169,6 +1169,11 @@ final class Preferences: ObservableObject {
     @Published var fillsPasswords: Bool {
         didSet { store.set(fillsPasswords, forKey: "passwords.fill") }
     }
+    /// Mark the focused verification field so macOS can suggest a code from
+    /// Messages there (#2409). Off unless turned on.
+    @Published var offersMessageCodes: Bool {
+        didSet { store.set(offersMessageCodes, forKey: "passwords.messages") }
+    }
     /// Touch ID, or the Mac's password, before one of Search's own kept
     /// passwords goes into a page (Vault.FillProof, idea 993). Off unless
     /// turned on.
@@ -2284,6 +2289,7 @@ final class Preferences: ObservableObject {
         warnsDownloadingTwice = store.object(forKey: "downloads.twice") as? Bool ?? true
         savesPasswords = store.object(forKey: "passwords.save") as? Bool ?? true
         fillsPasswords = store.object(forKey: "passwords.fill") as? Bool ?? true
+        offersMessageCodes = store.object(forKey: "passwords.messages") as? Bool ?? false
         asksBeforeFilling = store.bool(forKey: "passwords.fill.prove")
         applePasswords = store.bool(forKey: "passwords.apple")
         savesToApplePasswords = store.bool(forKey: "passwords.apple.save")

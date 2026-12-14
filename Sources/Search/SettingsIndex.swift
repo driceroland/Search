@@ -910,6 +910,14 @@ enum SettingsIndex {
               title: "When Search opens", detail: "On a New Tab page, pins, groups and named tabs still come back; last time's others don't",
               keys: [Preferences.freshKey], words: ["restore", "session", "startup", "fresh window", "continue where you left off", "new tab page"]),
 
+        // Spaces › Shared sign-ins: a line in the Spaces row, opening the
+        // Sign-Ins page (SharedSignInsSettings), which has no rail row.
+        .init(id: "signins.manage", group: "spaces", icon: "person.badge.key",
+              title: "Shared sign-ins", detail: "Choose which sites' sign-ins follow every space",
+              more: "A list of the sites with cookies, and a switch for each: on, its sign-in is kept in step with every space; off, it stays in the space it was signed in. Signing out in one space signs out of that site in all of them. Only cookies follow: storage such as localStorage stays in each space, so a site that keeps its sign-in there won't be shared. Private tabs never share.",
+              words: ["sign in", "sign-in", "signins", "cookies", "share", "sharing", "spaces", "github", "google", "session", "login"],
+              within: "spaces"),
+
         // Passwords
         .init(id: "passwords.open", group: "passwords", icon: "key.viewfinder",
               title: "Your passwords", detail: "Kept safe on your Mac, shown with Touch ID", words: ["keychain"]),
@@ -924,6 +932,11 @@ enum SettingsIndex {
               more: "Once you've said yes, Search doesn't ask again for a minute, until your Mac sleeps or locks. Apple Passwords and extensions ask in their own way.",
               keys: ["passwords.fill.prove"], words: ["touch id", "authenticate", "autofill", "lock", "biometric", "fingerprint", "password", "secure"],
               parent: "passwords.fill"),
+        .init(id: "passwords.messages", group: "passwords", icon: "message",
+              title: "Offer codes from Messages", detail: "Choose a code suggested by macOS to fill a verification field",
+              more: "In regular tabs on HTTPS sites. Search doesn’t read your conversations. For SMS, the text must arrive in Messages on this Mac.",
+              keys: ["passwords.messages"], words: ["iMessage", "SMS", "OTP", "2FA", "autofill", "verification code"],
+              within: "passwords.fill"),
         .init(id: "passkeys", group: "passwords", icon: "person.badge.key",
               title: "Offer passkeys", detail: "Sign in with Touch ID, on sites that offer passkeys",
               keys: ["passkeys"], words: ["webauthn", "touch id"]),
@@ -1305,7 +1318,7 @@ enum SettingsIndex {
         case "toolbar.left", "tabs.compact": return !prefs.sidebar
         case "address.paneToolbars": return prefs.toolbar && prefs.splitView
         case "profiles.oneWindow": return Profiles.shared.several
-        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab": return prefs.usesSpaces
+        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab", "signins.manage": return prefs.usesSpaces
         case "spaces.dots", "spaces.plus": return prefs.showsSpaceButtons
         case "spaces.spreadPages": return prefs.usesSpaces && prefs.spreadDoor
         case "tabs.frontBeside", "tabs.newAfterCurrent": return prefs.newTabPlace == .next
@@ -1357,7 +1370,7 @@ enum SettingsIndex {
         case "tabs.clickKeepsName": return "Only with the address bar always shown, titles in the column or tabs across the top, and Double click to rename off"
         case "tabs.clickRenames": return "Only with titles in the column or tabs across the top"
         case "profiles.oneWindow": return "Only with more than one profile"
-        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab": return "Only with Spaces on"
+        case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab", "signins.manage": return "Only with Spaces on"
         case "spaces.dots", "spaces.plus": return "Only with One button per space on"
         case "spaces.spreadPages": return "Only with Every space side by side on"
         case "sidebar.player": return "Only with titles in the sidebar"

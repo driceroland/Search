@@ -96,6 +96,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         // On the desktop you are on, another app's full screen too (see
         // `behavior`), never a switch to the desktop Search last had.
         OneWindow.onActiveSpace(little.window, after: nil) { little.window.makeKeyAndOrderFront(nil) }
+        little.came(over: StayBehind.takeCameOver())
         // Asked again if the app in front didn't hand the front over: the
         // address field from any app is a panel that never made Search the
         // app in front, so a plain activate() left the window behind (#1494).
@@ -207,7 +208,67 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         guard !Store.testing else { return LittleWindow.fronted = tab.id }
         if window.isMiniaturized { window.deminiaturize(nil) }
         OneWindow.onActiveSpace(window, after: nil) { window.makeKeyAndOrderFront(nil) }
+        if let app = StayBehind.takeCameOver() { came(over: app) }
         Links.comeForward(alone: true)
+    }
+
+    /// The app it was opened over for a link, to hand the front back to
+    /// when it closes (reported by email): closed, the Mac made the
+    /// browser's window key and brought it over the app you were in. Nil
+    /// once a browser window has been used meanwhile, and for one opened
+    /// from inside Search: closing it then leaves Search as it is.
+    private(set) var cameOver: pid_t?
+    private var cameOverAt: TimeInterval = 0
+
+    /// Opened over `app`, now or at `at` (the bench's clock).
+    func came(over app: pid_t?, at: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        cameOver = app
+        cameOverAt = at
+    }
+
+    /// A browser window made key: the person went to the browser, so a
+    /// small window closed after that leaves Search in front. Not in the
+    /// moment the small window comes in, when macOS may make the browser's
+    /// window key on its way (see StayBehind).
+    static func browserWindowBecameKey(now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        for little in open where little.cameOver != nil && now - little.cameOverAt >= StayBehind.window {
+            little.cameOver = nil
+        }
+    }
+
+    /// Whom closing a small window hands the front back to: the app it came
+    /// over, when it is the window in use (in front, with the keys), no
+    /// other small window is on screen to take the keys, and the browser
+    /// wasn't used meanwhile (`cameOver` is nil then). Nil leaves the
+    /// front to the Mac, which gives it to Search's next window.
+    nonisolated static func handBack(cameOver: pid_t?, own: pid_t, inUse: Bool, othersShown: Bool) -> pid_t? {
+        guard let cameOver, cameOver != own, inUse, !othersShown else { return nil }
+        return cameOver
+    }
+
+    /// The app handed the front on a test run, which activates nothing —
+    /// for the bench.
+    private(set) static var handedBack: pid_t?
+
+    /// Closed by its button, ⌘W, Escape or a swipe back (not Open in
+    /// Search): the app it came over goes back in front, before the Mac
+    /// can bring the browser's window over it.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        let others = LittleWindow.open.contains { $0 !== self && $0.window.isVisible && !$0.window.isMiniaturized }
+        let inUse = Store.testing || (NSApp.isActive && window.isKeyWindow)
+        guard let pid = LittleWindow.handBack(cameOver: cameOver, own: ProcessInfo.processInfo.processIdentifier,
+                                              inUse: inUse, othersShown: others)
+        else { return true }
+        cameOver = nil
+        guard !Store.testing else {
+            LittleWindow.handedBack = pid
+            return true
+        }
+        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return true }
+        // Its own front window only, as it was: never all of its windows.
+        if #available(macOS 14, *) { NSApp.yieldActivation(to: app) }
+        app.activate(options: [])
+        return true
     }
 
     /// How it sits among the Mac's desktops (idea 1557): over whatever is
@@ -219,7 +280,15 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// full screen or into Split View itself, where it stopped answering;
     /// the green button zooms it, and Open in Search (⌘O) is the way to a
     /// whole window.
-    nonisolated static let behavior: NSWindow.CollectionBehavior = [.fullScreenAuxiliary, .fullScreenDisallowsTiling]
+    ///
+    /// It moves to the desktop you are on whenever it is made active, not
+    /// only for the moment it is ordered in (reported by email): Search is
+    /// made the app in front a moment after the window is ordered in, and
+    /// by then OneWindow.onActiveSpace had already taken the move back, so
+    /// over an app in full screen that activation slid you to another
+    /// desktop to show it. With the move kept, being made active never
+    /// switches desktops: the window comes to the one on screen.
+    nonisolated static let behavior: NSWindow.CollectionBehavior = [.fullScreenAuxiliary, .fullScreenDisallowsTiling, .moveToActiveSpace]
 
     /// The card the switcher is on, or the one clicked: a small window
     /// forward, or a tab in its browser window.
@@ -256,6 +325,14 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         watching.append(NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
         ) { _ in MainActor.assumeIsolated { switcher.cancel() } })
+        watching.append(NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
+        ) { note in
+            guard let window = note.object as? NSWindow else { return }
+            MainActor.assumeIsolated {
+                if Browsers.isBrowserWindow(window) { browserWindowBecameKey() }
+            }
+        })
     }
 
     private init(tab: Tab, browser: Browser, space: UUID?, loaded: UUID) {

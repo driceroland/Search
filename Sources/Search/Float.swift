@@ -1715,6 +1715,18 @@ enum Isolate {
       sheet.textContent = dress(size, shown);
       document.documentElement.classList.add('office-floating');
 
+      // And so does the page's own class list. Discord writes the root's
+      // classes over whole as the window loses focus, which is as the
+      // video floats out: the mark went with them, nothing was hidden any
+      // more, and the little window showed the whole of Discord (#2379).
+      // Put back the moment it goes, until the page lands (off unwatches
+      // before it takes the class away itself).
+      var keepRoot = new MutationObserver(function () {
+        var root = document.documentElement;
+        if (!root.classList.contains('office-floating')) root.classList.add('office-floating');
+      });
+      keepRoot.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
       // The mark has to be defended.
       //
       // Everything but the marked element is hidden, so the moment a player
@@ -1793,6 +1805,7 @@ enum Isolate {
       }
       window.__officeFloatUnwatch = function () {
         changes.disconnect();
+        keepRoot.disconnect();
         clearTimeout(queued);
         clearTimeout(fitting);
         removeEventListener('resize', refit);

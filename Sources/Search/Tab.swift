@@ -178,6 +178,29 @@ enum Web {
         }
     }
 
+    /// Ends `web`'s page process if WebKit says it has stopped answering
+    /// (its own responsiveness timer, the one behind Safari's "This webpage
+    /// is not responding"). True if it was ended. Pages of the same site
+    /// sharing that process were stuck with it, and come back as theirs is
+    /// next shown (Browser.pageProcessEnded). `responsive` is for tests.
+    @MainActor static var responsiveInTest: ((WKWebView) -> Bool)?
+    @MainActor static func endIfHung(_ web: WKWebView, responsive: ((WKWebView) -> Bool)? = nil) -> Bool {
+        let ask = "_webProcessIsResponsive", end = NSSelectorFromString("_killWebContentProcessAndResetState")
+        guard web.responds(to: end), !closed(web) else { return false }
+        let answering: Bool
+        if let responsive {
+            answering = responsive(web)
+        } else {
+            guard web.responds(to: NSSelectorFromString(ask)) else { return false }
+            answering = web.value(forKey: ask) as? Bool ?? true
+        }
+        guard !answering else { return false }
+        // Not _killWebContentProcess, which on macOS 27 leaves the process
+        // running.
+        web.perform(end)
+        return true
+    }
+
     /// Whether a view's page has been closed: it has no process any more.
     /// For the bench (Tests/closed_process.py).
     @MainActor static func closed(_ web: WKWebView) -> Bool {
@@ -510,6 +533,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     func didCommit() {
         documentGeneration &+= 1
+        codeFieldID = nil
+        built?.clearMessageCodeHint()
         clearPullRequestStatus()
         if let page = built, page.navigationRevision != 0 { page.navigationMode = nil }
         lastHeard = nil
@@ -983,6 +1008,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// last said: the list under it keeps the accounts whose name starts
     /// with it. Empty in any other box. In memory only.
     private(set) var fieldTyped = ""
+    var codeFieldID: String?
+    var onCodeFocus: ((Tab, WKFrameInfo, String?) -> Void)?
     /// A box that takes something other than a sign-in.
     enum Fill: Equatable {
         /// A detail on your own card in Contacts (MeCard): its kind, as
@@ -2537,7 +2564,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                     return true
                 }
             }
-            SessionCookies.beforeLoad(in: tab.store) { ready() }
+            SharedSignIns.beforeLoad(in: tab.store) { ready() }
             Shield.shared.whenReady { ready() }
         }
     }
@@ -2871,10 +2898,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         let store = view.configuration.websiteDataStore
         if waking {
             whenExternalReady(for: url, token: token) { tab in
-                SessionCookies.beforeLoad(in: store) { [weak tab] in tab.map(load) }
+                SharedSignIns.beforeLoad(in: store) { [weak tab] in tab.map(load) }
             }
         } else {
-            SessionCookies.beforeLoad(in: store) { [weak self] in self.map(load) }
+            SharedSignIns.beforeLoad(in: store) { [weak self] in self.map(load) }
         }
     }
 
@@ -3083,6 +3110,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // the reload.
         guard !wake(), waitingForExternal != loadGeneration else { return }
         reader = false
+        // A page whose process has stopped answering: a reload is one more
+        // message it never reads, and only quitting Search brought YouTube
+        // back (#2419). Its process is ended, as Safari's Reload does on a
+        // page that isn't responding, and the page loads in a new one.
+        if let built, let again = address ?? built.url, Web.endIfHung(built, responsive: Web.responsiveInTest) {
+            failure = nil
+            loadAndVerify(again)
+            return
+        }
         // Try again where it failed, not the page underneath (idea 1080).
         // The failure stays up until that load arrives or fails again.
         if let failedAt, failure != nil, built != nil {
@@ -3777,7 +3813,88 @@ final class MiddleRelay: NSObject, WKScriptMessageHandler {
 }
 
 /// A web view that reads the two-finger swipe for itself.
-final class PageView: WKWebView {
+final class PageView: WKWebView, NSTextContent {
+    // WKWebView is itself the AppKit text-input client while a DOM input is
+    // focused. Annotate that responder; never move the caret to a second field.
+    private var requestedContentType: NSTextContentType?
+    private var currentCodeFocus: (() -> Bool)?
+    private var codeTarget: MessageCodeTarget?
+    private var codeFrame: WKFrameInfo?
+    private var codeCheck: Task<Void, Never>?
+
+    @objc dynamic var contentType: NSTextContentType? {
+        get {
+            guard requestedContentType == .oneTimeCode else { return requestedContentType }
+            return hasCodeFocus ? .oneTimeCode : nil
+        }
+        set { requestedContentType = newValue }
+    }
+
+    private var hasCodeFocus: Bool {
+        guard let window, window.isKeyWindow, window.firstResponder === self,
+              window.attachedSheet == nil else { return false }
+        return currentCodeFocus?() == true
+    }
+
+    func clearMessageCodeHint(untilRefocus: Bool = false) {
+        guard let previous = codeTarget else { return }
+        codeCheck?.cancel()
+        codeCheck = nil
+        contentType = nil
+        currentCodeFocus = nil
+        callAsyncJavaScript("window.__officeForms?.disarmCode(field);",
+                            arguments: ["field": previous.field], in: codeFrame, in: Web.world) { _ in }
+        // A scroll or mouse-up reports the same field again. After Escape it
+        // stays dismissed; a fresh focus gets a new field token.
+        if !untilRefocus {
+            codeTarget = nil
+            codeFrame = nil
+        }
+        inputContext?.invalidateCharacterCoordinates()
+    }
+
+    /// Give the original key to WebKit once, as in a normal text field.
+    /// Calling inputContext.handleEvent directly consumes even an ordinary
+    /// Escape with no menu, bypassing the site's keydown handler.
+    func handleMessageCodeEscape(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, event.keyCode == 53,
+              event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+              event.window === window, hasCodeFocus else { return false }
+        let composing = inputContext?.client.hasMarkedText() == true
+        keyDown(with: event)
+        if !composing { clearMessageCodeHint(untilRefocus: true) }
+        return true
+    }
+
+    func updateMessageCodeHint(_ target: MessageCodeTarget?, frame: WKFrameInfo,
+                               checkTrust: @escaping (PageView, URL) async -> Bool = { web, page in
+                                   guard let host = page.host(), let trust = web.serverTrust else { return false }
+                                   return await MessageCodeTarget.trusts(trust, host: host)
+                               }, current: @escaping () -> Bool) {
+        guard target != codeTarget else { return }
+        clearMessageCodeHint()
+        guard let target else { return }
+        codeTarget = target
+        codeFrame = frame
+        currentCodeFocus = current
+        codeCheck = Task { [weak self] in
+            guard let self else { return }
+            let trusted = await checkTrust(self, target.page)
+            guard !Task.isCancelled else { return }
+            guard trusted, current() else { clearMessageCodeHint(); return }
+            let armed = await withCheckedContinuation { continuation in
+                self.callAsyncJavaScript("return !!window.__officeForms?.armCode(field);",
+                                    arguments: ["field": target.field], in: frame, in: Web.world) { result in
+                    continuation.resume(returning: (try? result.get()) as? Bool == true)
+                }
+            }
+            guard !Task.isCancelled else { return }
+            guard current(), armed else { clearMessageCodeHint(); return }
+            contentType = .oneTimeCode
+            inputContext?.invalidateCharacterCoordinates()
+        }
+    }
+
     /// Before WebKit can load anything into its store (Store.network).
     override init(frame: CGRect, configuration: WKWebViewConfiguration) {
         Store.network()

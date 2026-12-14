@@ -12,8 +12,8 @@ what such extensions keep, from its worker and from its page:
 
 - chrome.storage.local, chrome.storage.session;
 - an IndexedDB record, plain, and one holding a CryptoKey (the worker's is
-  refused by Search's shim since 1.0.21, idea 439: WebKit deadlocks sealing
-  it; the page's is stored);
+  refused by Search's shim, idea 439: this background uses the worker's
+  activate event and can't run as a document; the page's key is stored);
 - a cookie a fetch with credentials got from a site it has access to.
 
 Each is read back after WebKit unloads the idle worker and starts it again,
@@ -94,6 +94,8 @@ FILES = {
                                  "background": {"service_worker": "sw.js"},
                                  "permissions": ["storage"], "host_permissions": [SITE + "/*"]}),
     "sw.js": COMMON + """
+// Use a worker lifecycle event, so Search keeps this background a worker.
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 const born = Date.now();
 chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (m === "born") { reply(born); return; }
@@ -171,6 +173,8 @@ def main():
                  "page": run(p, "return await write('page');")}
         sv.cmd({"do": "close", "id": p})
         print("  written:", json.dumps(wrote))
+        t.ok("a background that needs worker APIs still refuses keys without hanging",
+             isinstance(wrote["worker"], dict) and wrote["worker"].get("key") == "DataCloneError", wrote["worker"])
         first = snapshot(id)
         show("at once", first)
         want = {"local": "%s", "session": "%s", "plain": '{"where":"%s"}', "cookie": "kept=yes"}
