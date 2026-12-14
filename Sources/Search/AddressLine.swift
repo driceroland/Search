@@ -117,7 +117,17 @@ struct AddressLine: View {
         /// Arc's line: only the site, with no field around it at rest.
         private var bare: Bool { prefs.siteOnlyAddress && tab.isWeb && !address.isEmpty }
 
-        private var label: some View {
+        /// The words, and dragged out, the page's link (#2447). Nothing to
+        /// drag on Search's own pages or in a tab with nothing in it.
+        @ViewBuilder private var label: some View {
+            if let link = Browser.draggedLink(URL(string: address), named: Browser.ownTitle(of: tab)) {
+                words.onDrag { link }
+            } else {
+                words
+            }
+        }
+
+        private var words: some View {
             Text(address.isEmpty ? "Search or enter address" : shown)
                 .font(.system(size: bare ? 13 : 12, weight: bare ? .medium : .regular))
                 .foregroundStyle(address.isEmpty ? Palette.faint : bare ? Palette.ink : Palette.muted)
