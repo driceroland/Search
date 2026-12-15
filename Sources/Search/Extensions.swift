@@ -266,6 +266,8 @@ final class Extensions: NSObject, ObservableObject {
         let read = InstalledList.read(Extensions.list)
         installed = read.items
         listWritable = read.writable
+        // An extension that held the proxy at quit holds it again, as in Chrome.
+        BrowserProxy.shared.extensionsChanged(self)
     }
 
     /// False when installed.json was there but didn't read and couldn't be
@@ -1515,10 +1517,12 @@ final class Extensions: NSObject, ObservableObject {
         SiteAccess.forget(id)
         clickGrants[id] = nil
         Store.settings.removeObject(forKey: "extensions.kept.\(id)")
+        BrowserProxy.forgetDeclined(id)
         ExtensionPopup.forget(id)
         if pinnedOrder.contains(id) { pinnedOrder.removeAll { $0 == id } }
         installed.removeAll { $0.id == id }
         save()
+        BrowserProxy.shared.extensionsChanged(self)
         try? FileManager.default.removeItem(at: Extensions.folder(for: id))
         var left = Store.settings.stringArray(forKey: Extensions.forgettingKey) ?? []
         if !left.contains(id) { left.append(id) }
@@ -1676,6 +1680,7 @@ final class Extensions: NSObject, ObservableObject {
             unload(id)
             ExtensionCapture.forget(id)
         }
+        BrowserProxy.shared.extensionsChanged(self)
     }
 
     func openOptions(_ id: String) {
@@ -2066,6 +2071,7 @@ final class Extensions: NSObject, ObservableObject {
     func setPrivate(_ id: String, _ on: Bool) {
         guard let context = contexts[id] else { return }
         Store.settings.set(on, forKey: "extensions.private.\(id)")
+        BrowserProxy.shared.extensionsChanged(self)
         let allowed = Extensions.mayGoPrivate(context)
         guard context.hasAccessToPrivateData != allowed else { return }
         context.hasAccessToPrivateData = allowed
@@ -2146,6 +2152,8 @@ final class Extensions: NSObject, ObservableObject {
         ("readingList", "Read and change your reading list"), ("downloads.open", "Open files it downloads"),
         ("desktopCapture", "Record your screen or a window, when you choose what to share"),
         ("tabCapture", "Record a tab, when you ask it to"),
+        // Chrome counts it as reading everything on every site.
+        ("proxy", "Send what you browse through a proxy it chooses (video calls go around it)"),
     ]
 
     /// What an extension wants, in words.
@@ -2188,6 +2196,24 @@ final class Extensions: NSObject, ObservableObject {
                 + (wants.isEmpty ? "It doesn't ask for anything special." : "It will be able to:\n• " + wants.joined(separator: "\n• ")),
             icon: icon, yes: "Add Extension", no: "Cancel", updating: updating
         )
+    }
+
+    /// For an extension that set a proxy before Search asked about it.
+    func ask(proxy name: String, id: String) async -> Bool {
+        await ask(
+            "Let “\(name)” send what you browse through a proxy?",
+            detail: "It set a proxy before Search asked about this. Whoever runs that proxy can see which sites you visit, and anything not encrypted. Video calls go around it: WebRTC sends its own traffic, so a call can still show a site your address.\n\nUntil you allow it, Search doesn't use its proxy.",
+            icon: contexts[id]?.webExtension.icon(for: CGSize(width: 64, height: 64)), yes: "Allow", no: "Don't Allow"
+        )
+    }
+
+    /// The yes to `ask(proxy:)`, kept with what it was allowed.
+    func allowProxy(_ id: String) {
+        guard let index = installed.firstIndex(where: { $0.id == id }),
+              !installed[index].permissions.contains("search:proxy") else { return }
+        installed[index].permissions.append("search:proxy")
+        installed[index].permissions.sort()
+        save()
     }
 
     /// An extension asking, through permissions.request, for one of the
