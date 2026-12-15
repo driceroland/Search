@@ -86,8 +86,9 @@ final class PageFind {
             }
 
             if status == "stale" { return Self.staleResult }
-            // "cut" is a page too big to walk with nothing in the part read:
-            // WebKit's own find looks past where the walk stopped.
+            // "cut" is a page too big to walk with nothing in the part read,
+            // or with nothing found and a frame on screen this world can't
+            // read: WebKit's own find looks past where the walk stopped.
             if status == "pdf" || status == "cut" {
                 guard !wholeWords else {
                     return Result(
@@ -334,10 +335,27 @@ final class PageFind {
                     if (box.width === 0 || box.height === 0) return;
                 }
                 if (doc && doc.body) found.push({ win, doc });
+                if (doc) sealedFrames(doc);
                 for (let i = 0; i < win.frames.length; i++) visit(win.frames[i]);
             } catch (_) {}
         }
+        // A frame on screen whose page this world can't read (another
+        // origin, or sandboxed without allow-same-origin, as Claude's
+        // artifacts are): nothing found here may still be in it, so WebKit's
+        // own find, which reaches every frame, gets to look.
+        let sealed = false;
+        function sealedFrames(doc) {
+            if (sealed) return;
+            for (const element of doc.querySelectorAll("iframe, frame")) {
+                let readable = false;
+                try { readable = !!element.contentDocument; } catch (_) {}
+                if (readable) continue;
+                const box = element.getBoundingClientRect();
+                if (box.width > 0 && box.height > 0) { sealed = true; return; }
+            }
+        }
         visit(window);
+        found.sealed = sealed;
         return found;
     }
 
@@ -1205,8 +1223,9 @@ final class PageFind {
         state.savedSelections = [];
         state.index = -1;
         // A page too big to read through within the budget may hold
-        // it past where the walk stopped; WebKit's own find looks there.
-        return answer(state.cut ? "cut" : "ok", 0, 0);
+        // it past where the walk stopped, or a frame this world can't read
+        // may hold it; WebKit's own find looks there.
+        return answer(state.cut || currentContexts.sealed ? "cut" : "ok", 0, 0);
     }
 
     let target;

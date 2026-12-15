@@ -230,6 +230,7 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         await checkLongHitScrollsIntoView()
         await checkCenteredRangeScrolling()
         await checkCutWalkFallsBackToWebKit()
+        await checkSealedFrameFallsBackToWebKit()
     }
 
     /// Text in an open shadow tree, and light text slotted into it, is found
@@ -259,6 +260,28 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
 
     /// Past the walk's element budget, a word in the part not read is left
     /// to WebKit's own find rather than reported missing.
+    /// A sandboxed frame without allow-same-origin, as Claude's artifacts
+    /// are, can't be read from Search's world: a word only in it is left to
+    /// WebKit's find, and a word in the page itself is still counted.
+    private func checkSealedFrameFallsBackToWebKit() async {
+        web.loadHTMLString("""
+            <!doctype html><body><p>outsideword</p>
+            <iframe sandbox="allow-scripts" style="width:300px;height:120px" srcdoc="<p>sealedword</p>"></iframe>
+            </body>
+            """, baseURL: URL(string: "https://find-tests.invalid/sealed")!)
+        for _ in 0..<200 {
+            if (try? await evaluate("document.readyState === 'complete' && !!document.querySelector('iframe')")) as? Bool == true { break }
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        try? await Task.sleep(for: .milliseconds(300))
+        let outside = await update("outsideword")
+        expect(outside, count: 1, index: 1, "A word in the page beside a sealed frame is counted as before")
+        let sealed = await update("sealedword")
+        check(sealed.found && sealed.nativeFallback, "A word only in a sealed frame is found by WebKit's find (got \(describe(sealed)))")
+        let absent = await update("nowhereword")
+        check(!absent.found && absent.available, "A word on no part of the page or frame still reports no match")
+    }
+
     private func checkCutWalkFallsBackToWebKit() async {
         let rows = String(repeating: "<div><span>row</span></div>", count: 35_000)
         web.loadHTMLString("<!doctype html><body><p>startword</p>\(rows)<p>pastbudgetword</p></body>",
