@@ -130,7 +130,7 @@ struct SideBar: View {
     /// with it (PinSquare draws everything off its shorter edge). Bigger
     /// pinned squares turned off, roomy rows keep the classic 34 (idea 1484).
     static func square(roomy: Bool, squares: Bool = true) -> CGFloat { roomy && squares ? 44 : 34 }
-    private static let pinGap: CGFloat = 4
+    static let pinGap: CGFloat = 4
 
     private var onRight: Bool { prefs.sidePosition == .right }
     /// Icons only (SideIcons.swift): tiles for rows, a fixed width, the
@@ -1496,10 +1496,14 @@ struct SideBar: View {
         // Opened from icons, the squares keep the icons' cells: their names
         // are drawn beside them (pinned), not in a wider grid that would
         // move every row under them.
-        let room = laidRoom
-        let gap = SideBar.pinGap
-        let square = prefs.pinSquare
-        let fits = Int((room + gap) / (square + gap))
+        SideBar.pinCells(count, room: laidRoom, square: prefs.pinSquare, wide: prefs.pinSize.wide)
+    }
+
+    /// `wide`: the narrowest a square is laid out, as a share of its height
+    /// (PinSize). Large fits fewer per row so each tile is wider (#2524).
+    static func pinCells(_ count: Int, room: CGFloat, square: CGFloat, gap: CGFloat = SideBar.pinGap,
+                         wide: CGFloat = 1) -> [CGRect] {
+        let fits = Int((room + gap) / (square * max(1, wide) + gap))
         let rows = SideBar.pinRows(count, most: min(4, max(1, fits)))
         // A row of fewer than three keeps three places.
         let slots = rows.map { rows.count == 1 ? max($0, min(3, fits)) : $0 }
@@ -2707,6 +2711,9 @@ extension EnvironmentValues {
     /// (SwipeShift). What may start work only where seen, as a live
     /// square's border.
     @Entry var pageInSight = true
+    /// A pinned square's corner radius as a share of its shorter edge
+    /// (Preferences.pinCorner). Rounded (9/34) unless chosen.
+    @Entry var pinCorner: CGFloat = PinCorner.rounded.ratio
 }
 
 /// A live pinned square's border with Pinned squares in colour: its icon's
@@ -2718,25 +2725,26 @@ struct PinBorder: View {
     let icon: NSImage?
     let scale: CGFloat
     var hovering = false
+    @Environment(\.pinCorner) private var corner
 
     var body: some View {
         if let icon {
             Colours(icon: icon, border: IconBackdrop.entry(for: icon), scale: scale, hovering: hovering)
         } else {
-            Self.grey(scale, hovering)
+            Self.grey(scale, hovering, corner: corner)
         }
     }
 
-    static func grey(_ scale: CGFloat, _ hovering: Bool) -> some View {
-        veiled(RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous).fill(Palette.ink.opacity(0.35)),
-               scale, hovering)
+    static func grey(_ scale: CGFloat, _ hovering: Bool, corner: CGFloat) -> some View {
+        veiled(RoundedRectangle(cornerRadius: scale * corner, style: .continuous).fill(Palette.ink.opacity(0.35)),
+               scale, hovering, corner: corner)
     }
 
     /// Animated here: the square turns its own hover's animation off.
-    static func veiled(_ field: some View, _ scale: CGFloat, _ hovering: Bool) -> some View {
+    static func veiled(_ field: some View, _ scale: CGFloat, _ hovering: Bool, corner: CGFloat) -> some View {
         let line = scale * 1.5 / 34
         return field.overlay {
-            RoundedRectangle(cornerRadius: max(0, scale * 9 / 34 - line), style: .continuous)
+            RoundedRectangle(cornerRadius: max(0, scale * corner - line), style: .continuous)
                 .fill(Palette.ground)
                 .padding(line)
                 .opacity(hovering ? 0.85 : 1)
@@ -2753,6 +2761,7 @@ struct PinBorder: View {
         let scale: CGFloat
         let hovering: Bool
         @Environment(\.pageInSight) private var inSight
+        @Environment(\.pinCorner) private var corner
 
         var body: some View {
             switch border.state {
@@ -2763,12 +2772,12 @@ struct PinBorder: View {
                 // swipe carried the square out of it.
                 PinBorder.veiled(Canvas { context, size in
                     let frame = CGRect(origin: .zero, size: size)
-                    context.clip(to: RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous).path(in: frame))
+                    context.clip(to: RoundedRectangle(cornerRadius: scale * corner, style: .continuous).path(in: frame))
                     context.opacity = 0.65
                     context.draw(Image(decorative: picture, scale: 1).resizable(), in: frame)
-                }, scale, hovering)
+                }, scale, hovering, corner: corner)
             case .made(nil):
-                PinBorder.grey(scale, hovering)
+                PinBorder.grey(scale, hovering, corner: corner)
             case .idle, .making:
                 if inSight {
                     Color.clear.task(id: icon) { _ = await IconBackdrop.border(of: icon) }
@@ -2788,6 +2797,7 @@ private struct PinSquare: View, Equatable {
     /// editing): its letter is never changed there.
     @Environment(\.inSpaceMap) private var inMap
     @Environment(\.liquidTabs) private var liquid
+    @Environment(\.pinCorner) private var corner
     let browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject var tab: Tab
@@ -2909,7 +2919,7 @@ private struct PinSquare: View, Equatable {
                     // Darker than the resting squares' grey by as much as a live
                     // row is darker than the white it sits on (Drice: the live
                     // pin barely showed among the others).
-                    RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous)
+                    RoundedRectangle(cornerRadius: scale * corner, style: .continuous)
                         .fill(glass ? Color.clear : liveGround)
                         // The border under Increase contrast's edge, which marks the live square.
                         .overlay {
@@ -2918,10 +2928,10 @@ private struct PinSquare: View, Equatable {
                                           scale: scale, hovering: hovering)
                             }
                         }
-                        .overlay { if !glass { LiveContrastEdge(radius: scale * 9 / 34) } }
+                        .overlay { if !glass { LiveContrastEdge(radius: scale * corner) } }
                         .modifier(LiveMatch(id: LivePill.id(browser), in: pill, tab: glass ? tab.id : nil))
                 } else {
-                    RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous)
+                    RoundedRectangle(cornerRadius: scale * corner, style: .continuous)
                         .fill(selected ? greys.wash :
                               hovering ? greys.tileHover : greys.tile)
                 }
@@ -2930,7 +2940,7 @@ private struct PinSquare: View, Equatable {
         }
         .overlay {
             if selected {
-                RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous)
+                RoundedRectangle(cornerRadius: scale * corner, style: .continuous)
                     .strokeBorder(Palette.ink.opacity(0.35), lineWidth: 1)
                     .allowsHitTesting(false)
             }
@@ -2946,7 +2956,7 @@ private struct PinSquare: View, Equatable {
             }
         }
         .animation(Motion.quick, value: peek?.id)
-        .contentShape(RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: scale * corner, style: .continuous))
         .modifier(TabPress(enabled: !lettering && !pickedAmongOthers, active: live, selected: $selectedOnPress, again: { opened in
             // A double-click: home, from this square or another (PinDouble).
             guard PinDouble.goesHome(clicks: 2, live: live, opened: opened, wandered: PinDouble.wandered(tab)) else { return }

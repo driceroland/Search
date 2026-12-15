@@ -96,6 +96,57 @@ enum NewTabPlace: String {
     case next, top, end
 }
 
+/// How wide pinned squares lay out (Settings › Appearance › Roomier tabs ›
+/// Pinned square size): as many as fit at the square's own width, or fewer
+/// and wider, as Zen lays them out. Compact is today's look.
+enum PinSize: String, CaseIterable, Identifiable {
+    case compact, large
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .compact: return "Compact"
+        case .large: return "Large"
+        }
+    }
+
+    /// The narrowest a square is laid out, as a share of its height.
+    var wide: CGFloat {
+        switch self {
+        case .compact: return 1
+        case .large: return 2
+        }
+    }
+}
+
+/// How round a pinned square's corners are (Settings › Appearance › Roomier
+/// tabs › Pinned square corners): a share of the square's shorter edge.
+/// Rounded is today's radius (9/34).
+enum PinCorner: String, CaseIterable, Identifiable {
+    case sharp, boxy, rounded, round
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .sharp: return "Sharp"
+        case .boxy: return "Boxy"
+        case .rounded: return "Rounded"
+        case .round: return "Round"
+        }
+    }
+
+    var ratio: CGFloat {
+        switch self {
+        case .sharp: return 2 / 34
+        case .boxy: return 5 / 34
+        case .rounded: return 9 / 34
+        case .round: return 13 / 34
+        }
+    }
+}
+
 /// Where Downloads opens: a tab of its own, as it always has; the side
 /// panel's card floating by the downloads button; or the side panel,
 /// beside the page.
@@ -419,6 +470,16 @@ final class Preferences: ObservableObject {
     @Published var roomySquares: Bool {
         didSet { store.set(roomySquares, forKey: "sidebar.roomy.squares") }
     }
+    /// How round pinned squares' corners are. Rounded unless chosen.
+    @Published var pinCorner: PinCorner {
+        didSet { store.set(pinCorner.rawValue, forKey: Preferences.pinCornerKey) }
+    }
+    nonisolated static let pinCornerKey = "pins.corner"
+    /// How wide pinned squares lay out. Compact unless chosen (#2524).
+    @Published var pinSize: PinSize {
+        didSet { store.set(pinSize.rawValue, forKey: Preferences.pinSizeKey) }
+    }
+    nonisolated static let pinSizeKey = "pins.size"
     /// The foot's doors — spaces, extensions, bookmarks, downloads — up in
     /// the lights' row, right of back, forward and reload, and no foot.
     /// Only where they fit; a column too narrow keeps them at the bottom.
@@ -2131,6 +2192,8 @@ final class Preferences: ObservableObject {
         roomyTabs = store.bool(forKey: "sidebar.roomy")
         showsGroupColourBelowTabs = store.bool(forKey: "tabs.groupColourBelow")
         roomySquares = store.object(forKey: "sidebar.roomy.squares") as? Bool ?? true
+        pinCorner = store.string(forKey: Preferences.pinCornerKey).flatMap(PinCorner.init) ?? .rounded
+        pinSize = store.string(forKey: Preferences.pinSizeKey).flatMap(PinSize.init) ?? .compact
         doorsUp = store.bool(forKey: "sidebar.doorsUp")
         evenHelm = store.bool(forKey: "sidebar.evenHelm")
         columnStill = store.bool(forKey: "sidebar.still")
@@ -2567,6 +2630,8 @@ final class Preferences: ObservableObject {
         take(\.roomyTabs, store.bool(forKey: "sidebar.roomy"))
         take(\.showsGroupColourBelowTabs, store.bool(forKey: "tabs.groupColourBelow"))
         take(\.roomySquares, "sidebar.roomy.squares", store.object(forKey: "sidebar.roomy.squares") as? Bool, or: true)
+        take(\.pinCorner, Preferences.pinCornerKey, store.string(forKey: Preferences.pinCornerKey).flatMap(PinCorner.init), or: .rounded)
+        take(\.pinSize, Preferences.pinSizeKey, store.string(forKey: Preferences.pinSizeKey).flatMap(PinSize.init), or: .compact)
         take(\.doorsUp, store.bool(forKey: "sidebar.doorsUp"))
         take(\.evenHelm, store.bool(forKey: "sidebar.evenHelm"))
         take(\.columnStill, store.bool(forKey: "sidebar.still"))

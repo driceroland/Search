@@ -374,6 +374,14 @@ enum SettingsIndex {
               title: "Bigger pinned squares", detail: "The pinned squares grow with the rows; off, they keep their usual size",
               keys: ["sidebar.roomy.squares"], words: ["pins", "pinned", "squares", "small", "smaller", "favorites", "arc", "laptop"],
               within: "sidebar.roomy"),
+        .init(id: "pins.corner", group: "tablook", icon: "square.on.square",
+              title: "Pinned square corners", detail: "From sharp, boxy corners to round ones",
+              keys: [Preferences.pinCornerKey], words: ["radius", "rounded", "round", "boxy", "square", "corners", "pins", "pinned", "tiles", "zen"],
+              within: "sidebar.roomy"),
+        .init(id: "pins.size", group: "tablook", icon: "square.grid.2x2",
+              title: "Pinned square size", detail: "As many to a row as fit, or fewer and wider",
+              keys: [Preferences.pinSizeKey], words: ["bigger", "larger", "wide", "wider", "pins", "pinned", "tiles", "grid", "zen", "per row", "essentials"],
+              within: "sidebar.roomy"),
         .init(id: "sidebar.doorsUp", group: "tablook", icon: "rectangle.topthird.inset.filled",
               title: "Buttons at the top", detail: "Bookmarks, extensions and downloads beside back, forward and reload, when they fit",
               keys: ["sidebar.doorsUp"], words: ["minimal", "toolbar", "footer", "bottom", "icons", "clean"], advanced: true, within: "window.column"),
@@ -1299,6 +1307,7 @@ enum SettingsIndex {
         // one alone never goes down to a row of its own (it would under 116).
         case "sidebar.evenHelm": return prefs.sidebar && !prefs.sideIcons && !prefs.toolbar && prefs.helmDoors >= 2
         case "sidebar.roomy.squares": return prefs.sidebar && !prefs.sideIcons && prefs.roomyTabs
+        case "pins.corner", "pins.size": return prefs.sidebar && !prefs.sideIcons
         case "tabs.sleep.selfSaving": return prefs.sleepsTabs
         case "downloads.twice": return !prefs.asksWhereToSave
         case "sidebar.hides", "sidebar.slides", "layout.cards", "pins.list": return prefs.sidebar
@@ -1376,6 +1385,7 @@ enum SettingsIndex {
         case "sidebar.roomy", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons": return "Only with titles in the column"
         case "sidebar.evenHelm": return "Only with titles in the column and two or more of back, forward and reload in it"
         case "sidebar.roomy.squares": return "Only with Roomier tabs on and titles in the column"
+        case "pins.corner", "pins.size": return "Only with titles in the column"
         case "extensions.atAddress": return "Only with the address in the column"
         case "address.floatingOnCommand", "address.floatingOnClick": return "Only with Always show the address bar on"
         case "tabs.livePages": return "Only with Same tabs in every window on"
