@@ -1341,6 +1341,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// kept in a file, so the hundreds a long run leaves cost the app none of
     /// its memory (see KeptPicture).
     private var picture: KeptPicture?
+    /// The waking page needs these even if a different window puts its tabs to sleep.
+    var sleepingSession: String?
+    var sleepingPlace: String?
     /// The switcher can check a cached thumbnail without reading the
     /// full-size picture from disk on the main thread.
     var hasKeptPicture: Bool { picture != nil }
@@ -3296,6 +3299,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Called when the tab is thrown away. Without it the view keeps running
     /// whatever the page left behind — timers, video, sockets.
     func close() {
+        sleepingSession = nil
+        sleepingPlace = nil
         // Background operations (removing a space, retiring a window) can
         // reach teardown without going through Close Tab or windowShouldClose.
         // Move the actual draft, even if its file no longer exists.

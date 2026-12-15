@@ -448,8 +448,8 @@ extension Browser {
                         }
                         if typed, keepsTyped(tab) { done?(Browser.typedReason); return }
                         if let reason = self.awake(because: tab, byHand: byHand) { done?(reason); return }
-                        KeptSession.remember(storage, for: tab, in: self)
-                        KeptPlace.remember(place, for: tab, in: self)
+                        tab.sleepingSession = storage
+                        tab.sleepingPlace = place
                         tab.sleep(picture: picture, showingConfirmation: byHand)
                         done?("asleep")
                     }
@@ -544,9 +544,6 @@ final class KeptPicture: @unchecked Sendable {
 // functions used, and storage is the same in every world.
 @MainActor
 enum KeptSession {
-    /// What each sleeping tab's page had: `[origin, [[key, value], …]]` as JSON.
-    private static var kept: [UUID: String] = [:]
-
     /// Past this, a page's storage isn't kept: about half a megabyte.
     static let cap = 512 * 1024
 
@@ -571,17 +568,10 @@ enum KeptSession {
         }
     }
 
-    /// Publish the captured state only if the tab actually goes to sleep.
-    static func remember(_ storage: String?, for tab: Tab, in browser: Browser) {
-        let open = Set((browser.tabs + browser.parkedTabs).map(\.id))
-        kept = kept.filter { open.contains($0.key) }
-        kept[tab.id] = storage
-    }
-
     /// For the woken tab's next document (Tab.arm), ahead of its scripts:
     /// only for the same origin, and only into a session that's still empty.
     static func script(for tab: Tab) -> String? {
-        guard let json = kept[tab.id] else { return nil }
+        guard let json = tab.sleepingSession else { return nil }
         return """
             (() => {
               try {
@@ -597,8 +587,8 @@ enum KeptSession {
     /// answer says the tab should arm again without it. A blank page on the
     /// way there doesn't count.
     static func committed(_ tab: Tab) -> Bool {
-        guard kept[tab.id] != nil, let url = tab.built?.url, url.absoluteString != "about:blank" else { return false }
-        kept[tab.id] = nil
+        guard tab.sleepingSession != nil, let url = tab.built?.url, url.absoluteString != "about:blank" else { return false }
+        tab.sleepingSession = nil
         return true
     }
 }
@@ -620,9 +610,6 @@ enum KeptSession {
 // in the tab (dropped as it commits, like KeptSession). Held in memory only.
 @MainActor
 enum KeptPlace {
-    /// Each sleeping tab's `[address, path, classes, top, left]` as JSON.
-    private static var kept: [UUID: String] = [:]
-
     private static let read = """
         (() => {
           try {
@@ -669,15 +656,9 @@ enum KeptPlace {
         }
     }
 
-    static func remember(_ place: String?, for tab: Tab, in browser: Browser) {
-        let open = Set((browser.tabs + browser.parkedTabs).map(\.id))
-        kept = kept.filter { open.contains($0.key) }
-        kept[tab.id] = place
-    }
-
     /// For the woken tab's next document (Tab.arm), from its start.
     static func script(for tab: Tab) -> String? {
-        guard let json = kept[tab.id] else { return nil }
+        guard let json = tab.sleepingPlace else { return nil }
         return """
             (() => {
               try {
@@ -725,8 +706,8 @@ enum KeptPlace {
     /// The woken page committed (Tab.didCommit): its copy goes, and the
     /// answer says the tab should arm again without it.
     static func committed(_ tab: Tab) -> Bool {
-        guard kept[tab.id] != nil, let url = tab.built?.url, url.absoluteString != "about:blank" else { return false }
-        kept[tab.id] = nil
+        guard tab.sleepingPlace != nil, let url = tab.built?.url, url.absoluteString != "about:blank" else { return false }
+        tab.sleepingPlace = nil
         return true
     }
 }
