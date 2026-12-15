@@ -18,7 +18,7 @@ final class SettingsIndexTests: XCTestCase {
                            "tabs.memory", "tabs.pullRequestStatus", "fold.loadingLine", "pins.colours", "pins.sameTab",
                            "passwords.apple", "passwords.apple.keep", "passwords.messages", "passwords.apple.save", "window.glass", "layout.cards", "markdown.local",
                            "tabs.closeGroupedTabs", "tabs.copySelectedAddresses", "tabs.groupColourBelow", "find.center",
-                           "float.style", YouTubePiPSkip.key]
+                           "float.style", YouTubePiPSkip.key, "tabs.keepAwakeRing"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -399,6 +399,31 @@ final class SettingsIndexTests: XCTestCase {
             for word in ["arc", "border", "ring", "dim"] {
                 XCTAssertTrue(SettingsIndex.find(word).contains { $0.id == "pins.colours" }, word)
             }
+        }
+    }
+
+    /// Ring kept-awake tabs: off by default with nothing written until
+    /// turned on, a line under Tab titles and indicators in Tabs ›
+    /// Advanced, and found by the words a person would type.
+    func testKeepAwakeRingIsOptInAndFindable() throws {
+        let key = "tabs.keepAwakeRing"
+        let row = try XCTUnwrap(SettingsIndex.item(key))
+        XCTAssertEqual(row.keys, [key])
+        XCTAssertEqual(row.group, "tabbar")
+        XCTAssertEqual(row.page, .tabs)
+        XCTAssertTrue(row.advanced)
+        XCTAssertEqual(row.within, "tabs.marks")
+        for words in ["ring", "kept awake", "icon colours", "keep this site awake"] {
+            XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == key }, words)
+        }
+        fresh {
+            let prefs = Preferences()
+            XCTAssertFalse(prefs.ringsKeptAwakeTabs)
+            XCTAssertNil(Store.settings.object(forKey: key), "nothing written for the default")
+            prefs.ringsKeptAwakeTabs = true
+            XCTAssertTrue(Preferences().ringsKeptAwakeTabs, "turned on by hand, it stays on")
+            prefs.ringsKeptAwakeTabs = false
+            XCTAssertFalse(Preferences().ringsKeptAwakeTabs)
         }
     }
 

@@ -88,6 +88,8 @@ final class FollowFileTests: XCTestCase {
             "wheelZoom",
             // Pinned squares' size and corners (#2524).
             "pinCorner", "pinSize",
+            // A ring on kept-awake tabs (#2453).
+            "ringsKeptAwakeTabs",
         ])
     }
 
