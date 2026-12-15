@@ -373,6 +373,28 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
                 looks: ["lum('#a','backgroundColor') < 0.05", "lum('#a','color') > 0.4", "lum('#a >>> .in','backgroundColor') < 0.05",
                         "lum('#b >>> .in','backgroundColor') < 0.05", "lum('#b >>> .in','color') > 0.4",
                         "lum('#c >>> .in','backgroundColor') < 0.05"], settle: 2.0),
+        // The same host returns with new rules. Its own adopted sheet must
+        // survive, and the new black text must be made readable.
+        Fixture(name: "returning-shadow", html: """
+            <style>body{background:#fff}</style><div id=host></div>
+            <script>
+            const host = document.querySelector('#host'), root = host.attachShadow({mode:'open'});
+            const own = new CSSStyleSheet();
+            own.replaceSync('p{padding:7px}');
+            root.adoptedStyleSheets = [own];
+            root.innerHTML = '<style>p{background:white}</style><p>Inside</p>';
+            setTimeout(() => {
+              host.remove();
+              document.head.append(document.createElement('style'));
+              setTimeout(() => {
+                root.querySelector('style').textContent = 'p{background:black;color:black}';
+                document.body.append(host);
+              }, 200);
+            }, 500);
+            </script>
+            """, dark: false, shown: true,
+                looks: ["lum('#host >>> p','color') > 0.4",
+                        "getComputedStyle(find('#host >>> p')).paddingTop === '7px'"], settle: 2.5),
         // A sheet from another origin can't be read: what it colours is read
         // off the elements, and taken dark, with nothing asked for again.
         Fixture(name: "colours-unreadable-sheet", html: """

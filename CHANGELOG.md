@@ -45,6 +45,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- With Settings › Appearance › Darken pages that stay light on, a page picks up new colours when a site puts a web component back with different styles, instead of keeping the old ones. `Tests/DuskHarness.swift` (returning-shadow) Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2515](https://github.com/driceroland/Search/pull/2515))
 - A sleeping tab comes back to its place in a bottom-up list or a right-to-left scrolling panel, which scroll from zero the other way and were put back at their start. `swift test --filter SignedScrollTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2511](https://github.com/driceroland/Search/pull/2511))
 - With many tabs open, ⌃Tab stops choosing cards as soon as it has the ten it can show. `swift test --filter TabSwitcherTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2513](https://github.com/driceroland/Search/pull/2513))
 - Clearing a time range in History updates the list once even when it removes thousands of pages: the remaining sites are counted once, not after every page. `swift test --filter ClearHistorySpanTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2512](https://github.com/driceroland/Search/pull/2512))
