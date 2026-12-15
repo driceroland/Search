@@ -2671,7 +2671,10 @@ struct LiveMatch: ViewModifier {
     /// stays, as on a pinned square in colour.
     let tab: AnyHashable?
 
-    init(id: String, in space: Namespace.ID, tab: AnyHashable? = nil) {
+    let reading: Bool
+
+    init(id: String, in space: Namespace.ID, tab: AnyHashable? = nil, reading: Bool = false) {
+        self.reading = reading
         self.id = id
         self.space = space
         self.tab = tab
@@ -2681,9 +2684,13 @@ struct LiveMatch: ViewModifier {
         if inMap {
             content
         } else if liquid, let tab {
-            content
-                .matchedGeometryEffect(id: id, in: space)
-                .anchorPreference(key: LiveLensKey.self, value: .bounds) { [LiveLensMark(tab: tab, anchor: $0)] }
+            // The glass has its own spring. Only the reading fill still
+            // needs the old glide; otherwise the ground is clear.
+            Group {
+                if reading { content.matchedGeometryEffect(id: id, in: space) }
+                else { content }
+            }
+            .anchorPreference(key: LiveLensKey.self, value: .bounds) { [LiveLensMark(tab: tab, anchor: $0)] }
         } else {
             content.matchedGeometryEffect(id: id, in: space)
         }
@@ -3426,7 +3433,7 @@ private struct SideRow: View, Equatable {
             }
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .shadow(color: .black.opacity(greys.bold && !liquid ? 0.12 : 0), radius: 2, y: 1)
-            .modifier(LiveMatch(id: LivePill.id(browser), in: pill, tab: tab.id))
+            .modifier(LiveMatch(id: LivePill.id(browser), in: pill, tab: tab.id, reading: prefs.showsReading))
         } else if selected {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(greys.wash)

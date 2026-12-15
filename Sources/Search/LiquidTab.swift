@@ -77,7 +77,7 @@ struct LiveLensMark {
 
 /// Every live ground in a row of tabs, the one on screen among them. A
 /// space swiped in brings its own live tab along for a moment; the lens
-/// keeps to the window's (LiveLens.active).
+/// keeps to the window's (liveLens).
 struct LiveLensKey: PreferenceKey {
     static let defaultValue: [LiveLensMark] = []
     static func reduce(value: inout [LiveLensMark], nextValue: () -> [LiveLensMark]) {
@@ -95,88 +95,70 @@ extension View {
     func liveLens(_ browser: Browser, motion: LensMotion, spills: Axis.Set = []) -> some View {
         backgroundPreferenceValue(LiveLensKey.self) { marks in
             if !marks.isEmpty {
-                LiveLens(marks: marks, active: browser.activeID, space: browser.spaceID, motion: motion, spills: spills)
+                GeometryReader { geo in
+                    let active: AnyHashable? = browser.activeID
+                    if let mark = marks.first(where: { $0.tab == active }) ?? marks.first {
+                        let aim = LensAim(rect: geo[mark.anchor], tab: mark.tab, space: browser.spaceID)
+                        LiquidPane(motion: motion, over: false)
+                            .onAppear { motion.aim(aim.rect, tab: aim.tab, space: aim.space) }
+                            .onChange(of: aim) { _, now in motion.aim(now.rect, tab: now.tab, space: now.space) }
+                    }
+                }
+                .lensClip(spills)
             }
         }
         .overlayPreferenceValue(LiveLensKey.self) { marks in
             if !marks.isEmpty {
-                LiveLens(marks: marks, active: browser.activeID, space: browser.spaceID, motion: motion, over: true,
-                         spills: spills)
+                LiquidPane(motion: motion, over: true)
+                    .lensClip(spills)
             }
         }
+    }
+
+    /// A rectangular clip is enough. Include the rim in the clip, then
+    /// give the rows their original size back.
+    private func lensClip(_ spills: Axis.Set) -> some View {
+        let edges = LiquidTab.reach(spills)
+        return padding(edges, LiquidTab.spill)
+            .clipped()
+            .padding(edges, -LiquidTab.spill)
+            .allowsHitTesting(false)
     }
 }
 
-/// A pane, laid under the rows or over them.
-private struct LiveLens: View {
-    let marks: [LiveLensMark]
-    /// The window's live tab, and its space.
-    let active: AnyHashable?
+private struct LensAim: Equatable {
+    let rect: CGRect
+    let tab: AnyHashable
     let space: AnyHashable
-    /// The row's spring, which both panes follow.
-    @ObservedObject var motion: LensMotion
-    /// Over the rows: there only while the glass moves. The pane under them
-    /// is the one that aims the spring.
-    var over = false
-    /// The ways it may reach past the room (liveLens).
-    var spills: Axis.Set = []
-
-    private struct Aim: Equatable {
-        let rect: CGRect
-        let tab: AnyHashable
-        let space: AnyHashable
-    }
-
-    var body: some View {
-        GeometryReader { geo in
-            if let mark = marks.first(where: { $0.tab == active }) ?? marks.first,
-               !over || motion.moving > 0 {
-                let aim = Aim(rect: geo[mark.anchor], tab: mark.tab, space: space)
-                LiquidPane(cornerRadius: 9, motion: over ? nil : motion)
-                    .frame(width: max(0, motion.frame.width), height: max(0, motion.frame.height))
-                    .scaleEffect(x: motion.stretch.width, y: motion.stretch.height)
-                    .position(x: motion.frame.midX, y: motion.frame.midY)
-                    .opacity(motion.frame == .zero ? 0 : (over ? motion.moving : 1))
-                    .onAppear { if !over { motion.aim(aim.rect, tab: aim.tab, space: aim.space) } }
-                    .onChange(of: aim) { _, now in if !over { motion.aim(now.rect, tab: now.tab, space: now.space) } }
-            }
-        }
-        .mask { Rectangle().padding(LiquidTab.reach(spills), -LiquidTab.spill) }
-        .allowsHitTesting(false)
-    }
 }
 
 /// The glass's spring: its middle and its size, each pulled toward where the
 /// live tab is, with a speed of its own. One for each row of tabs.
 @MainActor
-final class LensMotion: NSObject, ObservableObject {
-    @Published private(set) var frame: CGRect = .zero
-    /// Along the way it goes and across it: a little longer and a little
-    /// narrower the faster it goes.
-    @Published private(set) var stretch = CGSize(width: 1, height: 1)
-    /// How much it is moving, nought to one: how much of the pane over the
-    /// rows shows.
-    @Published private(set) var moving = 0.0
+final class LensMotion: NSObject {
+    /// Both panes follow the same tick. Moving their glass directly keeps
+    /// the spring out of SwiftUI's layout of the rows and their anchors.
+    fileprivate weak var overlay: LensRoom?
     /// The pane's own view, for a clock from the screen it is on. A pane
     /// made anew mid-glide (the rows grown into a scroll) takes the clock
     /// along once it is in the window: left on the old pane, gone from the
     /// window, it never ticked again, and the glass waited on it for good,
     /// standing where it was while the rows scrolled under it (#1514).
-    weak var view: NSView? {
+    fileprivate weak var underlay: LensRoom? {
         didSet {
-            guard view !== oldValue, link != nil else { return }
-            link?.invalidate()
-            link = nil
-            start()
+            guard underlay !== oldValue else { return }
+            stop()
+            if underlay != nil, !settled { start() }
         }
     }
 
     private var tab: AnyHashable?
     private var space: AnyHashable?
     /// midX, midY, width, height: where it is, where it is going, how fast.
-    private var at = [Double](repeating: 0, count: 4)
-    private var to = [Double](repeating: 0, count: 4)
-    private var speed = [Double](repeating: 0, count: 4)
+    private var at = SIMD4<Double>.zero
+    private var to = SIMD4<Double>.zero
+    private var speed = SIMD4<Double>.zero
+    private var settled: Bool { at == to && speed == .zero }
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
 
@@ -188,32 +170,36 @@ final class LensMotion: NSObject, ObservableObject {
     private static let damping = 27.0
 
     func aim(_ rect: CGRect, tab: AnyHashable, space: AnyHashable) {
-        let target = [Double(rect.midX), Double(rect.midY), Double(rect.width), Double(rect.height)]
-        let glides = self.tab != nil && self.space == space && !Motion.reduced
-            && (link != nil || self.tab != tab)
+        let target = SIMD4(Double(rect.midX), Double(rect.midY), Double(rect.width), Double(rect.height))
+        let changedTab = self.tab != nil && self.tab != tab
+        let sameSpace = self.space == space
         self.tab = tab
         self.space = space
+        if link == nil, to == target, settled { return }
         to = target
-        // The first time, the same tab carried by a scroll or a resize while
-        // the glass stands still, another space, or anything at all under
-        // Reduce Motion: it is simply there.
-        guard glides else {
-            link?.invalidate()
-            link = nil
-            at = target
-            speed = [0, 0, 0, 0]
-            show()
-            return
+        // A scroll or resize carries a resting pane with it. During a
+        // glide it changes the destination without losing the velocity.
+        if sameSpace, changedTab || link != nil, underlay != nil, !Motion.reduced {
+            if link == nil { start() }
+        } else {
+            settle()
         }
-        if link == nil { start() }
+    }
+
+    private func stop() {
+        link?.invalidate()
+        link = nil
+    }
+
+    private func settle() {
+        stop()
+        at = to
+        speed = .zero
+        show()
     }
 
     private func start() {
-        guard let view else {
-            at = to
-            show()
-            return
-        }
+        guard let view = underlay else { return }
         last = 0
         let link = view.displayLink(target: self, selector: #selector(step(_:)))
         link.add(to: .main, forMode: .common)
@@ -224,94 +210,163 @@ final class LensMotion: NSObject, ObservableObject {
         let now = link.timestamp
         let dt = last == 0 ? 1.0 / 120 : min(1.0 / 30, now - last)
         last = now
-        var resting = true
-        for i in 0..<4 {
-            let pulled = Self.pull * (to[i] - at[i]) - Self.damping * speed[i]
-            speed[i] += pulled * dt
-            at[i] += speed[i] * dt
-            if abs(to[i] - at[i]) > 0.25 || abs(speed[i]) > 4 { resting = false }
-        }
-        if resting {
-            at = to
-            speed = [0, 0, 0, 0]
-            link.invalidate()
-            self.link = nil
-        }
-        show()
+        advance(by: dt)
     }
 
-    private func show() {
-        frame = CGRect(x: at[0] - at[2] / 2, y: at[1] - at[3] / 2, width: at[2], height: at[3])
+    func advance(by dt: TimeInterval) {
+        guard link != nil else { return }
+        speed += (Self.pull * (to - at) - Self.damping * speed) * dt
+        at += speed * dt
+        for i in 0..<4 {
+            if abs(to[i] - at[i]) > 0.25 || abs(speed[i]) > 4 {
+                show()
+                return
+            }
+        }
+        settle()
+    }
+
+    fileprivate func show() {
+        let frame = CGRect(x: at[0] - at[2] / 2, y: at[1] - at[3] / 2, width: at[2], height: at[3])
         let fast = (speed[0] * speed[0] + speed[1] * speed[1]).squareRoot()
         let s = min(0.12, fast / 10000)
-        moving = min(1, fast / 600)
-        stretch = abs(speed[1]) >= abs(speed[0])
+        let moving = min(1, fast / 600)
+        let stretch = abs(speed[1]) >= abs(speed[0])
             ? CGSize(width: 1 - s * 0.6, height: 1 + s)
             : CGSize(width: 1 + s, height: 1 - s * 0.6)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        underlay?.place(frame, stretch: stretch, opacity: 1)
+        overlay?.place(frame, stretch: stretch, opacity: moving)
+        CATransaction.commit()
     }
 }
 
-/// One pane of Liquid Glass, clear so the title over it still reads. Only
-/// ever asked for where there is Liquid Glass (ContentView's liquidTabs).
-private struct LiquidPane: View {
-    let cornerRadius: CGFloat
-    /// The spring the pane under the rows lends its view to, for its clock.
-    let motion: LensMotion?
-
+private struct LiquidPane: NSViewRepresentable {
+    let motion: LensMotion
+    let over: Bool
     @Environment(\.colorScheme) private var scheme
 
-    var body: some View {
-        if #available(macOS 26, *) {
-            // Clear glass on a light column all but vanished: in light mode
-            // the pane under the rows gets a faint tint and a hairline edge,
-            // as dark mode's glass already reads by its own (idea 843).
-            let light = scheme == .light && motion != nil
-            LiquidPaneView(cornerRadius: cornerRadius, motion: motion, light: light)
-                .overlay {
-                    if light {
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5)
-                    }
-                }
-        }
+    func makeNSView(context: Context) -> LensRoom {
+        let room = LensRoom()
+        room.motion = motion
+        room.over = over
+        room.light = !over && scheme == .light
+        return room
+    }
+
+    func updateNSView(_ room: LensRoom, context: Context) {
+        room.light = !over && scheme == .light
     }
 }
 
-@available(macOS 26, *)
-private struct LiquidPaneView: NSViewRepresentable {
-    let cornerRadius: CGFloat
-    let motion: LensMotion?
-    var light = false
+/// A fixed room in the rows' coordinates. Only its pane travels. The room
+/// above the titles is empty at rest, so it never bends the live title.
+private final class LensRoom: NSView {
+    weak var motion: LensMotion?
+    var over = false
+    var light = false {
+        didSet { if light != oldValue { tint() } }
+    }
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    private var pane: NSView?
+    private var rim: CAShapeLayer?
+    private let radius: CGFloat = 9
 
-    func makeNSView(context: Context) -> Glass {
-        let view = Glass()
-        view.style = .clear
-        view.cornerRadius = cornerRadius
-        view.tintColor = light ? LiquidPaneView.lightTint : nil
-        view.motion = motion
-        return view
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        if let window { rim?.contentsScale = window.backingScaleFactor }
     }
 
-    func updateNSView(_ view: Glass, context: Context) {
-        view.cornerRadius = cornerRadius
-        view.tintColor = light ? LiquidPaneView.lightTint : nil
-        view.motion = motion
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // A new room is made before the old one leaves. Only take the
+        // clock on arrival, never on update or departure (#1514).
+        guard let motion else { return }
+        guard window != nil else {
+            // A view's display link stops ticking off screen but keeps
+            // its target alive. Leave a successor's clock alone.
+            if motion.underlay === self { motion.underlay = nil }
+            if motion.overlay === self { motion.overlay = nil }
+            return
+        }
+        if over { motion.overlay = self } else { motion.underlay = self }
+        motion.show()
     }
 
-    /// The pane lends itself to the spring as it comes into the window, not
-    /// as it is made or updated: a new pane is made before it is in one,
-    /// and the old one, still there a moment longer, was updated after it
-    /// and took the clock back with it as it went.
-    final class Glass: NSGlassEffectView {
-        weak var motion: LensMotion?
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if window != nil { motion?.view = self }
+    private func tint() {
+        guard #available(macOS 26, *), let glass = pane as? NSGlassEffectView else { return }
+        glass.tintColor = light ? NSColor(white: 0, alpha: 0.07) : nil
+        if light {
+            // Above AppKit's material, at the window's scale: the same
+            // half-point strokeBorder as the light tab wore in SwiftUI.
+            let rim = CAShapeLayer()
+            self.rim = rim
+            rim.contentsScale = window?.backingScaleFactor ?? 1
+            rim.zPosition = 1
+            rim.fillColor = nil
+            rim.strokeColor = NSColor(white: 0, alpha: 0.12).cgColor
+            rim.lineWidth = 0.5
+            glass.layer?.addSublayer(rim)
+            outline(glass.bounds)
+        } else {
+            rim?.removeFromSuperlayer()
+            rim = nil
         }
     }
 
-    /// A breath of grey, under the glass's own light: the tab stands out of
-    /// a white column without becoming the old grey pill.
-    static let lightTint = NSColor(white: 0, alpha: 0.07)
+    private func outline(_ bounds: CGRect) {
+        guard let rim else { return }
+        rim.frame = bounds
+        rim.path = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .inset(by: rim.lineWidth / 2).path(in: bounds).cgPath
+    }
+
+    func place(_ frame: CGRect, stretch: CGSize, opacity: CGFloat) {
+        guard #available(macOS 26, *) else { return }
+        guard !frame.isEmpty, opacity > 0 else {
+            // Keep the spare pane for the next glide, out of the view
+            // hierarchy so it costs no backdrop or filter at rest.
+            if pane?.superview != nil { pane?.removeFromSuperview() }
+            return
+        }
+        if pane == nil {
+            let glass = NSGlassEffectView(frame: frame)
+            glass.wantsLayer = true
+            glass.style = .clear
+            glass.cornerRadius = radius
+            addSubview(glass)
+            pane = glass
+            tint()
+        }
+        guard let pane else { return }
+        if pane.superview == nil {
+            pane.frame = frame
+            addSubview(pane)
+        }
+        guard let layer = pane.layer else { return }
+        // A new frame asks AppKit to lay the glass out again. Between
+        // equal-sized tabs the whole glide fits in the same transform as
+        // the stretch. Settle on the actual frame, also used when scrolling.
+        let current = pane.frame
+        let resized = current.size != frame.size
+        let resting = stretch == CGSize(width: 1, height: 1)
+        if resized || (resting && current.origin != frame.origin) {
+            pane.frame = frame
+            if resized { outline(pane.bounds) }
+        }
+        if layer.opacity != Swift.Float(opacity) { layer.opacity = Swift.Float(opacity) }
+        if resting {
+            if !layer.affineTransform().isIdentity { layer.setAffineTransform(.identity) }
+            return
+        }
+        let origin = resized ? frame.origin : current.origin
+        // AppKit owns the anchor. Stretch around the centre just as
+        // scaleEffect does, even when the layer is anchored at a corner.
+        let dx = (0.5 - layer.anchorPoint.x) * frame.width * (1 - stretch.width)
+        let dy = (0.5 - layer.anchorPoint.y) * frame.height * (1 - stretch.height)
+        layer.setAffineTransform(CGAffineTransform(a: stretch.width, b: 0, c: 0, d: stretch.height,
+                                                  tx: frame.minX - origin.x + dx, ty: frame.minY - origin.y + dy))
+    }
 }
