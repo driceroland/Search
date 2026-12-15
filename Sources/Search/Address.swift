@@ -107,6 +107,23 @@ enum Address {
         return parts.url
     }
 
+    /// Bare youtube.com redirects every GET to www.youtube.com, and after that
+    /// redirect YouTube can render the homepage as signed out (showing the EU
+    /// cookie consent dialog until Reject forwards to www.youtube.com, where
+    /// the session is signed in). Opening www.youtube.com directly avoids the
+    /// redirect for bookmarks, pins, Home tiles, links and typed addresses.
+    /// Only the bare apex host — subdomains (music., m., studio., accounts.)
+    /// are left untouched.
+    static func canonical(_ url: URL) -> URL? {
+        guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              url.host()?.lowercased() == "youtube.com", url.port == nil,
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return nil }
+        parts.scheme = "https"
+        parts.host = "www.youtube.com"
+        return parts.url
+    }
+
     private static func looksLikeHost(_ host: String) -> Bool {
         if host == "localhost" { return true }
 

@@ -11046,6 +11046,8 @@ final class Browser: NSObject, ObservableObject {
             target = offers[picked].url
         } else if ending != nil {
             target = History.finishedPlace(completed, among: offers) ?? Address.url(from: completed)
+        } else if siteChip == nil, let matched = History.finishedPlace(typed, among: offers) {
+            target = matched
         } else {
             target = destination(for: typed)
         }
@@ -11369,10 +11371,13 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         }
 
         // 0.0.0.0, as a dev server prints it: this Mac, as localhost (see
-        // Address.reachable). Only the page itself; a frame goes nowhere.
-        if action.targetFrame?.isMainFrame == true, let local = Address.reachable(url) {
+        // Address.reachable). Bare youtube.com goes straight to www.youtube.com
+        // (see Address.canonical). Only the page itself; a frame goes nowhere.
+        if action.targetFrame?.isMainFrame == true,
+           let rewritten = Address.reachable(url)
+            ?? ((action.request.httpMethod ?? "GET").uppercased() == "GET" ? Address.canonical(url) : nil) {
             decisionHandler(.cancel)
-            webView.load(URLRequest(url: local))
+            webView.load(URLRequest(url: rewritten))
             return
         }
 

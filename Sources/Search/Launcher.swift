@@ -482,7 +482,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         } else if let ending {
             url = History.finishedPlace(typed + ending, among: offers) ?? Address.url(from: typed + ending)
         } else {
-            url = target.destination(for: typed)
+            url = History.finishedPlace(typed, among: offers) ?? target.destination(for: typed)
         }
         guard let url else {
             refusals += 1

@@ -311,7 +311,9 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     /// still being set back at launch: after them, a second at most (#1953).
     static func beforeLoad(in store: WKWebsiteDataStore, _ go: @escaping @MainActor () -> Void) {
         guard store.isPersistent else { return go() }
-        shared.bringBackIfRestarted(Self.key(store), then: go)
+        Store.whenCookiesReady(in: store) {
+            shared.bringBackIfRestarted(Self.key(store), then: go)
+        }
     }
 
     /// The longest a page waits for a restore of its store's cookies.
