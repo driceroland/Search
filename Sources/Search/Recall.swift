@@ -574,12 +574,20 @@ struct DownloadsPanel: View {
                                 }
                                 .frame(width: 68, height: 3)
                         }
-                        // A row with three buttons has little room left: say
-                        // less rather than cut the amount out of the middle.
-                        ViewThatFits(in: .horizontal) {
-                            status("\(stateLabel) · \(bytes)")
-                            status("\(stateLabel) · \(received)")
-                            status(stateLabel)
+                        // Keep the rate visible even in the narrow side panel.
+                        if prefs.showsDownloadSpeed, let speed = entry.speedLabel {
+                            ViewThatFits(in: .horizontal) {
+                                status("\(stateLabel) · \(bytes) · \(speed)")
+                                status("\(bytes) · \(speed)")
+                                status("\(received) · \(speed)")
+                                status(speed)
+                            }
+                        } else {
+                            ViewThatFits(in: .horizontal) {
+                                status("\(stateLabel) · \(bytes)")
+                                status("\(stateLabel) · \(received)")
+                                status(stateLabel)
+                            }
                         }
                     }
                     if case .failed = entry.state {

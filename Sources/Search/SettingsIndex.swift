@@ -191,7 +191,11 @@ enum SettingsIndex {
               title: "Save to", detail: "", keys: ["downloads"], words: ["download folder", "profile"]),
         .init(id: "downloads.ask", group: "downloads", icon: "questionmark.folder",
               title: "Ask where to save each file", detail: "A save sheet for every download",
-              keys: ["downloads.ask"]),
+              keys: ["downloads.ask"], within: "downloads.folder"),
+        .init(id: "downloads.rememberFolder", group: "downloads", icon: "folder",
+              title: "Remember the last download folder", detail: "Start each save sheet in the folder you last chose in this space",
+              more: "Search forgets the folder when it quits. Private downloads always start in the configured folder.",
+              keys: ["downloads.rememberFolder"], words: ["save", "location", "directory"], within: "downloads.folder"),
         .init(id: "downloads.extras", group: "downloads", icon: "arrow.down.to.line",
               title: "Downloads and local files", detail: "Downloads button, screenshots and Markdown previews",
               kind: .wide, advanced: true),
@@ -210,6 +214,9 @@ enum SettingsIndex {
         .init(id: "downloads.icons", group: "downloads", icon: "folder",
               title: "Icons for a download's buttons", detail: "Show in Finder, Resume and Remove as a folder, ▶ and a red ✕",
               keys: ["downloads.icons"], words: ["show in finder", "resume", "play", "remove", "icon", "icons", "x", "cross", "delete", "buttons", "symbols"], advanced: true, within: "downloads.extras"),
+        .init(id: "downloads.speed", group: "downloads", icon: "speedometer",
+              title: "Show download speed", detail: "Show KB/s or MB/s beside each download's progress",
+              keys: ["downloads.speed"], words: ["transfer rate", "bandwidth"], advanced: true, within: "downloads.extras"),
         .init(id: "downloads.twice", group: "downloads", icon: "doc.on.doc",
               title: "Warn before downloading a file again", detail: "Ask first when a file is already in Downloads",
               more: "A file still downloading is shown in Downloads instead of starting again. Not with Ask where to save on, whose sheet already asks, nor in private windows.",
@@ -1322,6 +1329,7 @@ enum SettingsIndex {
         case "pins.corner", "pins.size": return prefs.sidebar && !prefs.sideIcons
         case "tabs.sleep.selfSaving": return prefs.sleepsTabs
         case "downloads.twice": return !prefs.asksWhereToSave
+        case "downloads.rememberFolder": return prefs.asksWhereToSave
         case "sidebar.hides", "sidebar.slides", "layout.cards", "pins.list": return prefs.sidebar
         case "extensions.atAddress": return prefs.sidebar && !prefs.iconColumn && prefs.addressLine && !prefs.toolbar
         case "layout.cardsFullScreen": return prefs.sidebar && prefs.cards
@@ -1391,6 +1399,7 @@ enum SettingsIndex {
         switch item.id {
         case "pages.dusk": return "Only while Search isn't set to Light"
         case "inspector.dark": return "Only while Search isn't set to Dark"
+        case "downloads.rememberFolder": return "Turn on Ask where to save each file in General › Downloads"
         case "toolbar.left", "tabs.compact", "address.width", "window.top": return "Only with the tabs across the top"
         case "bookmarks.extras": return "Only with the bookmarks bar shown"
         case "tabs.click": return "Only with titles in the column or tabs across the top"
@@ -1780,9 +1789,15 @@ extension SettingsIndex {
         case "sidebar.slides":
             guard let on = value as? Bool else { return false }
             prefs.slidesColumn = on
+        case "downloads.rememberFolder":
+            guard let on = value as? Bool else { return false }
+            prefs.remembersDownloadFolder = on
         case "downloads.icons":
             guard let on = value as? Bool else { return false }
             prefs.downloadIcons = on
+        case "downloads.speed":
+            guard let on = value as? Bool else { return false }
+            prefs.showsDownloadSpeed = on
         case "sidebar.floating":
             guard let on = value as? Bool else { return false }
             prefs.floatingColumn = on

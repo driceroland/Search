@@ -1237,7 +1237,41 @@ final class Preferences: ObservableObject {
         didSet { store.set(downloads.path, forKey: "downloads") }
     }
     @Published var asksWhereToSave: Bool {
-        didSet { store.set(asksWhereToSave, forKey: "downloads.ask") }
+        didSet {
+            store.set(asksWhereToSave, forKey: "downloads.ask")
+            if !asksWhereToSave { downloadChoices.removeAll() }
+        }
+    }
+    @Published var remembersDownloadFolder: Bool {
+        didSet {
+            store.set(remembersDownloadFolder, forKey: "downloads.rememberFolder")
+            if !remembersDownloadFolder { downloadChoices.removeAll() }
+        }
+    }
+
+    /// Only for this run. A new Save to folder takes precedence over an old pick.
+    struct DownloadScope: Hashable {
+        let profile: UUID
+        let space: UUID?
+    }
+    private var downloadChoices: [DownloadScope: (base: URL, folder: URL)] = [:]
+
+    func downloadPanelFolder(for scope: DownloadScope?, defaultFolder: URL) -> URL {
+        guard asksWhereToSave, remembersDownloadFolder, let scope,
+              let choice = downloadChoices[scope] else { return defaultFolder }
+        var directory: ObjCBool = false
+        guard choice.base == defaultFolder,
+              FileManager.default.fileExists(atPath: choice.folder.path, isDirectory: &directory),
+              directory.boolValue else {
+            downloadChoices[scope] = nil
+            return defaultFolder
+        }
+        return choice.folder
+    }
+
+    func rememberDownload(_ file: URL, for scope: DownloadScope?, defaultFolder: URL) {
+        guard asksWhereToSave, remembersDownloadFolder, let scope else { return }
+        downloadChoices[scope] = (defaultFolder, file.deletingLastPathComponent())
     }
     /// Ask before downloading a file again (idea 512): one still coming
     /// in is shown in Downloads instead, one already here is asked about.
@@ -1702,6 +1736,9 @@ final class Preferences: ObservableObject {
     /// and a red ✕, not words (see DownloadsPanel). Off unless asked for.
     @Published var downloadIcons: Bool {
         didSet { store.set(downloadIcons, forKey: "downloads.icons") }
+    }
+    @Published var showsDownloadSpeed: Bool {
+        didSet { store.set(showsDownloadSpeed, forKey: "downloads.speed") }
     }
     /// Where Downloads opens, from its button, ⇧⌘J or the menu (see
     /// Browser.showDownloads). A tab unless asked for.
@@ -2388,6 +2425,7 @@ final class Preferences: ObservableObject {
             : (store.string(forKey: "downloads")).map { URL(fileURLWithPath: $0) }
                 ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
         asksWhereToSave = store.bool(forKey: "downloads.ask")
+        remembersDownloadFolder = store.bool(forKey: "downloads.rememberFolder")
         warnsDownloadingTwice = store.object(forKey: "downloads.twice") as? Bool ?? true
         savesPasswords = store.object(forKey: "passwords.save") as? Bool ?? true
         fillsPasswords = store.object(forKey: "passwords.fill") as? Bool ?? true
@@ -2514,6 +2552,7 @@ final class Preferences: ObservableObject {
         goToSelection = store.object(forKey: "menu.goToSelection") as? Bool ?? true
         alwaysShowsDownloads = store.bool(forKey: "downloads.button")
         downloadIcons = store.bool(forKey: "downloads.icons")
+        showsDownloadSpeed = store.bool(forKey: "downloads.speed")
         downloadsOpening = store.string(forKey: "downloads.open").flatMap(DownloadsOpening.init(rawValue:)) ?? .tab
         let links = store.object(forKey: "links.show") as? Bool ?? true
         showsLinks = links

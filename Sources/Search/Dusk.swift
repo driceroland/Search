@@ -261,10 +261,16 @@ final class Dusk: ObservableObject {
         if (doc.adoptedStyleSheets.indexOf(sheet) < 0) doc.adoptedStyleSheets = doc.adoptedStyleSheets.concat([sheet]);
       };
 
+      // DuskColours leaves an iframe's colour scheme alone to preserve its
+      // transparent canvas. Its media query can therefore say light even
+      // while the top page is darkened. Use the same gate for measuring
+      // and painting, including in nested frames (#2517).
+      var active = function () { return config.on && (framed ? topOn : scheme.matches); };
       var wanted = function () {
-        if (framed) return config.on && scheme.matches && topOn && native === false;
+        if (!active()) return false;
+        if (framed) return native === false;
         var chosen = ours() ? config.choice : null;
-        if (!config.on || !scheme.matches || chosen === false) return false;
+        if (chosen === false) return false;
         return chosen === true || native === false;
       };
 
@@ -652,7 +658,7 @@ final class Dusk: ObservableObject {
           watchedBody = doc.body;
           watchTheme(watchedBody);
         }
-        if (!config.on || !scheme.matches || framed && !topOn) { apply(); return; }
+        if (!active()) { apply(); return; }
         // Once the page shows in its own colours, it isn't measured again.
         // Measuring sets our sheets aside and back, which has the page's whole
         // style worked out four times over, and sites change the classes on

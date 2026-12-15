@@ -649,6 +649,50 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertTrue(browser.columnFloats, "Folded sidebar floats as a rounded card in Edge to edge mode when enabled")
     }
 
+    func testRememberedDownloadFolderIsScopedAndTemporary() throws {
+        let keys = ["downloads.ask", "downloads.rememberFolder"]
+        let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
+        defer { for (key, value) in saved { Store.settings.set(value, forKey: key) } }
+        keys.forEach(Store.settings.removeObject(forKey:))
+        let prefs = Preferences()
+        let row = try XCTUnwrap(SettingsIndex.item("downloads.rememberFolder"))
+        XCTAssertFalse(SettingsIndex.applies(row, prefs))
+        prefs.asksWhereToSave = true
+        XCTAssertTrue(SettingsIndex.applies(row, prefs))
+        XCTAssertFalse(prefs.remembersDownloadFolder)
+        XCTAssertTrue(SettingsIndex.apply(row.id, true, to: prefs))
+        let base = FileManager.default.temporaryDirectory
+        let folder = base.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("file.pdf")
+        let scope = Preferences.DownloadScope(profile: UUID(), space: UUID())
+        prefs.rememberDownload(file, for: scope, defaultFolder: base)
+        XCTAssertEqual(prefs.downloadPanelFolder(for: scope, defaultFolder: base), folder)
+        XCTAssertEqual(prefs.downloadPanelFolder(for: nil, defaultFolder: base), base)
+        let other = Preferences.DownloadScope(profile: scope.profile, space: UUID())
+        XCTAssertEqual(prefs.downloadPanelFolder(for: other, defaultFolder: base), base)
+        XCTAssertEqual(Preferences().downloadPanelFolder(for: scope, defaultFolder: base), base)
+        prefs.remembersDownloadFolder = false
+        prefs.remembersDownloadFolder = true
+        XCTAssertEqual(prefs.downloadPanelFolder(for: scope, defaultFolder: base), base)
+        prefs.rememberDownload(file, for: scope, defaultFolder: base)
+        try FileManager.default.removeItem(at: folder)
+        XCTAssertEqual(prefs.downloadPanelFolder(for: scope, defaultFolder: base), base)
+    }
+
+    func testDownloadSpeedIsOptInAndFindable() {
+        let saved = Store.settings.object(forKey: "downloads.speed")
+        defer { Store.settings.set(saved, forKey: "downloads.speed") }
+        Store.settings.removeObject(forKey: "downloads.speed")
+        let prefs = Preferences()
+        XCTAssertFalse(prefs.showsDownloadSpeed)
+        XCTAssertTrue(SettingsIndex.find("download speed").contains { $0.id == "downloads.speed" })
+        XCTAssertTrue(SettingsIndex.apply("downloads.speed", true, to: prefs))
+        XCTAssertTrue(prefs.showsDownloadSpeed)
+        XCTAssertTrue(Preferences().showsDownloadSpeed)
+    }
+
     func testDownloadIconsAreOffByDefaultAndFindable() {
         let saved = Store.settings.object(forKey: "downloads.icons")
         defer { Store.settings.set(saved, forKey: "downloads.icons") }
