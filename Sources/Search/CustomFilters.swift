@@ -208,7 +208,7 @@ final class CustomFilters: ObservableObject {
         }
 
         // Bump when conversion changes so an old WebKit list is rebuilt.
-        var format = 2
+        var format = 4
         let textHash: String
         let subscriptions: [Subscription]
     }
@@ -218,6 +218,7 @@ final class CustomFilters: ObservableObject {
         let identifiers: [String]
         let count: Int
         let skipped: Int
+        let responses: FilterResponses
     }
 
     private func inputs() -> (files: [URL], fingerprint: Fingerprint) {
@@ -249,9 +250,9 @@ final class CustomFilters: ObservableObject {
         if enabled { update(force: false) }
     }
 
-    private func install(_ lists: [WKContentRuleList], count: Int, skipped: Int) {
+    private func install(_ lists: [WKContentRuleList], count: Int, skipped: Int, responses: FilterResponses) {
         installed = Dictionary(uniqueKeysWithValues: lists.map { ($0.identifier, $0) })
-        shield.setCustomList(lists)
+        shield.setCustomList(lists, responses: responses)
         ruleCount = count
         skippedCount = skipped
         trouble = nil
@@ -265,6 +266,7 @@ final class CustomFilters: ObservableObject {
 
         let count: Int
         let skipped: Int
+        let responses: FilterResponses
         let chunks: [Chunk]
 
         init(text: String, files: [URL]) throws {
@@ -272,6 +274,7 @@ final class CustomFilters: ObservableObject {
             let result = FilterRules.convert(texts.joined(separator: "\n"))
             count = result.count
             skipped = result.skipped
+            responses = result.responses
             chunks = try result.chunks.enumerated().map { index, rules in
                 let data = try JSONSerialization.data(withJSONObject: rules, options: [.sortedKeys])
                 let identifier = CustomFilters.identifierPrefix + CustomFilters.hash(data) + "-\(index + 1)"
@@ -299,7 +302,7 @@ final class CustomFilters: ObservableObject {
                     let restored = manifest.fingerprint == fingerprint ? await restore(manifest) : nil
                     guard current == revision else { continue }
                     if let restored {
-                        install(restored, count: manifest.count, skipped: manifest.skipped)
+                        install(restored, count: manifest.count, skipped: manifest.skipped, responses: manifest.responses)
                     }
                     finishStartupLookup()
                     guard current == revision else { continue }
@@ -319,9 +322,9 @@ final class CustomFilters: ObservableObject {
                     }
                     // Keep the last working set installed until every new
                     // chunk is ready, including the copies of the exceptions.
-                    install(lists, count: prepared.count, skipped: prepared.skipped)
+                    install(lists, count: prepared.count, skipped: prepared.skipped, responses: prepared.responses)
                     let manifest = Manifest(fingerprint: fingerprint, identifiers: lists.map(\.identifier),
-                                            count: prepared.count, skipped: prepared.skipped)
+                                            count: prepared.count, skipped: prepared.skipped, responses: prepared.responses)
                     if let data = try? PropertyListEncoder().encode(manifest) {
                         settings.set(data, forKey: Self.manifestKey)
                     }

@@ -2044,6 +2044,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // have none of their own (YouTubeAmbient). Shield on or off. The
         // cookie is site-wide, so only the main frame asks for it.
         add(YouTubeAmbient.script, .atDocumentStart, mainFrameOnly: true, in: Web.world)
+        if let built, let script = Shield.shared.responseScript(for: url ?? pageAddress, in: built) {
+            scripts.append(script)
+        }
         // The few sites whose ad-blocker test Shield answers (AdWalls.swift).
         scripts += AdWalls.scripts(for: Dusk.host(of: url ?? pageAddress))
         if !css.isEmpty {

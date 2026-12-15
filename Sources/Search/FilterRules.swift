@@ -22,7 +22,9 @@ enum FilterRules {
         }
     }
 
-    static func convert(_ text: String) -> (chunks: [[Rule]], count: Int, skipped: Int) {
+    static func convert(_ text: String) -> (chunks: [[Rule]], count: Int, skipped: Int, responses: FilterResponses) {
+        var responses = FilterResponses.Builder()
+        let hasResponses = text.contains("redirect=") || text.contains("redirect-rule=")
         var groups = Array(repeating: [Rule](), count: Kind.allCases.count)
         var generic: [String] = []
         var count = 0
@@ -34,11 +36,17 @@ enum FilterRules {
         var exceptions = 0
         for raw in lines {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            guard line.hasPrefix("@@") else { continue }
+            guard line.hasPrefix("@@") else {
+                if hasResponses, line.contains("$") { responses.consider(line) }
+                continue
+            }
             if !isUnsupportedCosmetic(line), !line.contains("##"),
-               let (kind, rules) = network(line), rules.count < chunkLimit - exceptions {
+               let (kind, rules, _) = network(line), rules.count < chunkLimit - exceptions {
                 groups[kind.rawValue].append(contentsOf: rules)
                 exceptions += rules.count
+                if hasResponses, kind == .exception, let trigger = rules.first?["trigger"] as? Rule {
+                    responses.allow(line, trigger: trigger)
+                }
             } else {
                 skipped += 1
             }
@@ -73,9 +81,11 @@ enum FilterRules {
                 } else {
                     skipped += 1
                 }
-            } else if let (kind, rules) = network(line), rules.count <= limit - count {
+            } else if let (kind, rules, pattern) = network(hasResponses ? responses.block(for: line) : line),
+                      rules.count <= limit - count {
                 groups[kind.rawValue].append(contentsOf: rules)
                 count += rules.count
+                if hasResponses { responses.installed(line, pattern: pattern, rules: rules) }
             } else {
                 skipped += 1
             }
@@ -83,7 +93,7 @@ enum FilterRules {
         if !generic.isEmpty {
             groups[Kind.generic.rawValue].append(cosmetic(generic.joined(separator: ", ")))
         }
-        guard count + exceptions > 0 else { return ([], 0, skipped) }
+        guard count + exceptions > 0 else { return ([], 0, skipped, FilterResponses()) }
 
         let chunkCount = max(1, (count + capacity - 1) / capacity)
         var offsets = Array(repeating: 0, count: groups.count)
@@ -104,7 +114,8 @@ enum FilterRules {
             }
             return chunk
         }
-        return (chunks, count + exceptions, skipped)
+        let (installed, answered) = responses.finish()
+        return (chunks, count + exceptions, skipped - answered, installed)
     }
 
     private static func isUnsupportedCosmetic(_ line: String) -> Bool {
@@ -141,20 +152,25 @@ enum FilterRules {
         return includes.isEmpty ? ["unless-domain": excludes] : ["if-domain": includes]
     }
 
-    private static func validDomain(_ host: Substring) -> Bool {
+    static func validDomain(_ host: Substring) -> Bool {
         !host.isEmpty && !host.hasPrefix(".") && !host.hasSuffix(".") && !host.contains("..")
             && host.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || ".-_".contains($0)) }
     }
 
-    private static func network(_ line: String) -> (Kind, [Rule])? {
-        let exception = line.hasPrefix("@@")
-        let filter = exception ? line.dropFirst(2) : line[...]
+    static func networkParts(_ filter: Substring) -> (pattern: Substring, options: [Substring]) {
         let regexEnd = filter.hasPrefix("/") ? filter.lastIndex(of: "/") : nil
         let splitFrom = regexEnd.map { filter.index(after: $0) } ?? filter.startIndex
         let optionStart = filter[splitFrom...].firstIndex(of: "$")
         let pattern = filter[..<(optionStart ?? filter.endIndex)]
         let options = optionStart.map { filter[filter.index(after: $0)...].lowercased()
             .split(separator: ",", omittingEmptySubsequences: false) } ?? []
+        return (pattern, options)
+    }
+
+    private static func network(_ line: String) -> (Kind, [Rule], Substring)? {
+        let exception = line.hasPrefix("@@")
+        let filter = exception ? line.dropFirst(2) : line[...]
+        let (pattern, options) = networkParts(filter)
         guard let patterns = patterns(for: pattern, exception: exception) else { return nil }
 
         var trigger: Rule = [:]
@@ -196,17 +212,17 @@ enum FilterRules {
             }
             trigger["url-filter"] = ".*"
             trigger["if-top-url"] = patterns
-            return (scope, [["trigger": trigger, "action": action]])
+            return (scope, [["trigger": trigger, "action": action]], pattern)
         }
         if !types.isEmpty { trigger["resource-type"] = types.sorted() }
         return (exception ? .exception : .block, patterns.map { pattern in
             var match = trigger
             match["url-filter"] = pattern
             return ["trigger": match, "action": action]
-        })
+        }, pattern)
     }
 
-    private static func patterns(for filter: Substring, exception: Bool = false) -> [String]? {
+    static func patterns(for filter: Substring, exception: Bool = false) -> [String]? {
         guard !filter.isEmpty, filter.utf8.allSatisfy({ (32...126).contains($0) }) else { return nil }
         if filter.count > 2, filter.hasPrefix("/"), filter.hasSuffix("/") {
             let regex = String(filter.dropFirst().dropLast())
