@@ -68,17 +68,41 @@ def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         sweep()
-        # Kept from the page itself, sent in the clear: what an http page is offered.
-        for user in USERS:
-            subprocess.run(["security", "add-internet-password", "-l", LABEL, "-s", "localhost", "-a", user,
-                            "-w", "made-up", "-r", "http", "-t", "form"], check=True, capture_output=True)
+        # Import through Search so the same test build can read the
+        # selected login without a macOS keychain access prompt.
         sv.setup(); sv.launch()
+        seed = Path(sv.SUPPORT + "-accounts.csv")
+        try:
+            seed.write_text("url,username,password\n" + "".join(
+                f"http://localhost:{PORT}/,{user},made-up\n" for user in USERS))
+            sv.cmd({"do": "import-file", "path": str(seed)})
+        finally:
+            seed.unlink(missing_ok=True)
 
-        a = sv.sp("open", url=f"http://localhost:{PORT}/login")["resultID"]
-        sv.sp("select", id=a); time.sleep(1.2)
-        r = offered(a)
+        def revisit():
+            tab = sv.sp("open", url=f"http://localhost:{PORT}/login")["resultID"]
+            sv.sp("select", id=tab); time.sleep(1.2)
+            return tab, offered(tab)
+
+        a, r = revisit()
         rows = sorted(x.get("login") for x in r.get("rows", []) if "login" in x)
         t.ok("seven accounts kept for the site: all seven under its box", rows == USERS, r)
+
+        # A pick for a form the page just hid fails. Only a successful
+        # fill should move that account to the front on the next visit.
+        sv.cmd({"do": "accounts", "prove": False})
+        order = r["drawn"]
+        time.sleep(0.6)
+        sv.ev(a, "document.querySelector('form').hidden = true; true")
+        sv.cmd({"do": "accounts", "pick": 1}); time.sleep(0.5)
+        t.ok("a hidden form stays empty", sv.ev(a, "!document.getElementById('pass').value"))
+        b, after = revisit()
+        t.ok("a failed fill leaves the order alone", after.get("drawn") == order, after)
+        time.sleep(0.6)
+        sv.cmd({"do": "accounts", "pick": 1}); time.sleep(0.5)
+        t.ok("a visible form accepts the pick", sv.ev(b, "document.getElementById('user').value") == order[1])
+        _, filled = revisit()
+        t.ok("a successful fill puts the picked account first", filled.get("drawn", [])[:1] == [order[1]], filled)
     finally:
         try:
             sweep()

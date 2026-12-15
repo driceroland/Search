@@ -292,6 +292,13 @@ enum Vault {
         return SecItemAdd(fresh as CFDictionary, nil) == errSecSuccess
     }
 
+    /// A fill can finish after the item was changed or removed. Update only
+    /// the timestamp of the picked item, without writing its password back.
+    static func touch(_ kept: Kept) {
+        let fields = [kSecAttrComment as String: String(Date().timeIntervalSince1970)]
+        SecItemUpdate(identity(kept) as CFDictionary, fields as CFDictionary)
+    }
+
     /// It was just used to sign in. Lists put it first from now on.
     static func touch(_ login: Login) {
         save(host: login.host, user: login.user, password: login.password, used: Date(), clear: login.clear, http: login.http)
