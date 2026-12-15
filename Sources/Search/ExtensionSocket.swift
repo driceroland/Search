@@ -20,19 +20,19 @@ enum ExtensionSocket {
     /// The native application the shim connects to for a socket.
     static let name = ExtensionShims.application + ".socket"
 
-    /// One session for every socket; each task has its connection as its
-    /// own delegate. Made again when the proxy changes: a session holds the
-    /// configuration it was born with.
-    private static var session: URLSession {
-        ProxyNetwork.kept("extension-socket") {
+    /// One session for every socket of a profile; each task has its
+    /// connection as its own delegate. Made again when the proxy changes: a
+    /// session holds the configuration it was born with.
+    private static func session(for profile: UUID) -> URLSession {
+        ProxyNetwork.kept("extension-socket", for: profile) {
             let configuration = Self.configuration
-            ProxyNetwork.stamp(configuration)
+            ProxyNetwork.stamp(configuration, for: profile)
             return URLSession(configuration: configuration, delegate: nil, delegateQueue: .main)
         }
     }
 
     /// Nothing kept between sockets: no cookies, no cache, no saved
-    /// sign-ins. One session serves every extension and profile.
+    /// sign-ins. One session serves every extension of a profile.
     static var configuration: URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
@@ -46,8 +46,8 @@ enum ExtensionSocket {
     /// Held from the port's opening until either end lets go.
     private static var open: [ObjectIdentifier: Connection] = [:]
 
-    static func connect(_ port: WKWebExtension.MessagePort, from extensionID: String) {
-        let connection = Connection(port: port, origin: "\(Extensions.scheme)://\(extensionID)")
+    static func connect(_ port: WKWebExtension.MessagePort, from extensionID: String, profile: UUID) {
+        let connection = Connection(port: port, origin: "\(Extensions.scheme)://\(extensionID)", profile: profile)
         let key = ObjectIdentifier(connection)
         open[key] = connection
         connection.onEnd = { open[key] = nil }
@@ -61,9 +61,12 @@ enum ExtensionSocket {
         private var ended = false
         var onEnd: (() -> Void)?
 
-        init(port: WKWebExtension.MessagePort, origin: String) {
+        private let profile: UUID
+
+        init(port: WKWebExtension.MessagePort, origin: String, profile: UUID) {
             self.port = port
             self.origin = origin
+            self.profile = profile
             super.init()
             port.messageHandler = { [weak self] message, _ in
                 MainActor.assumeIsolated { self?.take(message) }
@@ -118,7 +121,7 @@ enum ExtensionSocket {
             if !protocols.isEmpty {
                 request.setValue(protocols.joined(separator: ", "), forHTTPHeaderField: "Sec-WebSocket-Protocol")
             }
-            let task = ExtensionSocket.session.webSocketTask(with: request)
+            let task = ExtensionSocket.session(for: profile).webSocketTask(with: request)
             task.delegate = self
             self.task = task
             task.resume()

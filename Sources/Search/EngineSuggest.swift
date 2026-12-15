@@ -143,9 +143,11 @@ enum EngineSuggest {
     /// One session for every question: nothing kept on disk, no cookies
     /// either way, no credentials, no cache, no referrer (a session's
     /// requests carry none), and a short timeout.
-    static var session: URLSession { ProxyNetwork.kept("suggestions", make: made) }
+    @MainActor static func session(for profile: UUID) -> URLSession {
+        ProxyNetwork.kept("suggestions", for: profile) { made(for: profile) }
+    }
 
-    private static func made() -> URLSession {
+    @MainActor private static func made(for profile: UUID) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieAcceptPolicy = .never
         configuration.httpShouldSetCookies = false
@@ -158,7 +160,7 @@ enum EngineSuggest {
         configuration.httpMaximumConnectionsPerHost = 2
         // What you type goes to the engine the way a page would, or a proxy
         // would be given every word of every address bar question.
-        ProxyNetwork.stamp(configuration)
+        ProxyNetwork.stamp(configuration, for: profile)
         return URLSession(configuration: configuration, delegate: NoRedirects.shared, delegateQueue: nil)
     }
 
@@ -195,7 +197,7 @@ final class EngineSuggester {
     private(set) var cancelled = 0
     private(set) var tooSlow = 0
 
-    func ask(_ url: URL, words: String, then answer: @escaping @MainActor ([String]) -> Void) {
+    func ask(_ url: URL, words: String, profile: UUID, then answer: @escaping @MainActor ([String]) -> Void) {
         stop()
         round += 1
         let mine = round
@@ -207,7 +209,7 @@ final class EngineSuggester {
             request.httpShouldHandleCookies = false
             request.setValue("application/json, text/javascript;q=0.9", forHTTPHeaderField: "Accept")
             do {
-                let (data, response) = try await EngineSuggest.session.data(for: request)
+                let (data, response) = try await EngineSuggest.session(for: profile).data(for: request)
                 guard !Task.isCancelled, let http = response as? HTTPURLResponse, http.statusCode == 200 else { return }
                 let words = EngineSuggest.parse(data, asked: words)
                 guard !Task.isCancelled else { return }

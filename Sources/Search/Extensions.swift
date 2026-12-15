@@ -264,6 +264,7 @@ final class Extensions: NSObject, ObservableObject {
     static func forgetProfile(_ profile: UUID) {
         guard profile != Profile.personalID else { return }
         let existing = owners.removeValue(forKey: profile)
+        BrowserProxy.shared.forget(profile: profile)
         guard existing != nil || FileManager.default.fileExists(atPath: root(profile).path) else { return }
         if let owner = existing {
             owner.retired = true
@@ -361,6 +362,8 @@ final class Extensions: NSObject, ObservableObject {
         let read = InstalledList.read(list)
         installed = read.items
         listWritable = read.writable
+        // An extension that held the proxy at quit holds it again, as in Chrome.
+        BrowserProxy.shared.extensionsChanged(self)
     }
 
     /// False when installed.json was there but didn't read and couldn't be
@@ -1266,7 +1269,7 @@ final class Extensions: NSObject, ObservableObject {
             }
             var wants: [String]?
             if let found {
-                let permissions = Extensions.grants(found, in: resource)
+                let permissions = Extensions.unasked(Extensions.grants(found, in: resource), had: original.permissions)
                 wants = permissions
                 if !Set(permissions).isSubset(of: Set(original.permissions)) {
                     let name = [found.displayName ?? original.name, found.version].compactMap { $0 }.joined(separator: " ")
@@ -1632,10 +1635,12 @@ final class Extensions: NSObject, ObservableObject {
         SiteAccess.forget(id, in: defaults)
         clickGrants[id] = nil
         defaults.removeObject(forKey: "extensions.kept.\(id)")
+        BrowserProxy.forgetDeclined(id, in: defaults)
         ExtensionPopup.forget(id)
         if pinnedOrder.contains(id) { pinnedOrder.removeAll { $0 == id } }
         installed.removeAll { $0.id == id }
         save()
+        BrowserProxy.shared.extensionsChanged(self)
         try? FileManager.default.removeItem(at: package(id))
         var left = defaults.stringArray(forKey: Extensions.forgettingKey) ?? []
         if !left.contains(id) { left.append(id) }
@@ -1795,6 +1800,7 @@ final class Extensions: NSObject, ObservableObject {
             unload(id)
             ExtensionCapture.forget(id, in: self)
         }
+        BrowserProxy.shared.extensionsChanged(self)
     }
 
     func openOptions(_ id: String) {
@@ -1913,7 +1919,7 @@ final class Extensions: NSObject, ObservableObject {
                   current.version == item.version else { return true }
             // Everything it could do, sites included, against what it was
             // allowed when it was added or last asked about.
-            let wants = Set(Extensions.grants(found, in: staged))
+            let wants = Set(Extensions.unasked(Extensions.grants(found, in: staged), had: current.permissions))
             guard wants.isSubset(of: Set(current.permissions)) else {
                 // Shown until it is answered yes: with no window to ask on,
                 // or a no, it would otherwise wait a day unseen, every day.
@@ -1985,6 +1991,14 @@ final class Extensions: NSObject, ObservableObject {
     /// every update: WebKit's permissions, the sites it reaches, and the
     /// APIs Search answers for it (history, bookmarks…) — an update that
     /// adds any of them is asked about again.
+    /// What an update or reload is compared on and kept with. The proxy is
+    /// asked about on its own (BrowserProxy.askAboutProxy), so one added
+    /// before Search asked, or told no, isn't asking for more for having it,
+    /// and isn't given it by saying yes to something else.
+    nonisolated static func unasked(_ wants: [String], had: [String]) -> [String] {
+        had.contains("search:proxy") ? wants : wants.filter { $0 != "search:proxy" }
+    }
+
     static func grants(_ found: WKWebExtension, in folder: URL) -> [String] {
         let added = Set((try? JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent(".search-added")))) as? [String] ?? [])
         let declared = ((try? JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("manifest.json")))) as? [String: Any])?["permissions"] as? [String] ?? []
@@ -2185,6 +2199,7 @@ final class Extensions: NSObject, ObservableObject {
     func setPrivate(_ id: String, _ on: Bool) {
         guard let context = contexts[id] else { return }
         defaults.set(on, forKey: "extensions.private.\(id)")
+        BrowserProxy.shared.extensionsChanged(self)
         let allowed = mayGoPrivate(context)
         guard context.hasAccessToPrivateData != allowed else { return }
         context.hasAccessToPrivateData = allowed
@@ -2265,6 +2280,8 @@ final class Extensions: NSObject, ObservableObject {
         ("readingList", "Read and change your reading list"), ("downloads.open", "Open files it downloads"),
         ("desktopCapture", "Record your screen or a window, when you choose what to share"),
         ("tabCapture", "Record a tab, when you ask it to"),
+        // Chrome counts it as reading everything on every site.
+        ("proxy", "Send what you browse through a proxy it chooses (video calls go around it)"),
     ]
 
     /// What an extension wants, in words.
@@ -2308,6 +2325,24 @@ final class Extensions: NSObject, ObservableObject {
                 + (wants.isEmpty ? "It doesn't ask for anything special." : "It will be able to:\n• " + wants.joined(separator: "\n• ")),
             icon: icon, yes: "Add Extension", no: "Cancel", updating: updating
         )
+    }
+
+    /// For an extension that set a proxy before Search asked about it.
+    func ask(proxy name: String, id: String) async -> Bool {
+        await ask(
+            "Let “\(name)” send what you browse through a proxy?",
+            detail: "It set a proxy before Search asked about this. Whoever runs that proxy can see which sites you visit, and anything not encrypted. Video calls go around it: WebRTC sends its own traffic, so a call can still show a site your address.\n\nUntil you allow it, Search doesn't use its proxy.",
+            icon: contexts[id]?.webExtension.icon(for: CGSize(width: 64, height: 64)), yes: "Allow", no: "Don't Allow"
+        )
+    }
+
+    /// The yes to `ask(proxy:)`, kept with what it was allowed.
+    func allowProxy(_ id: String) {
+        guard let index = installed.firstIndex(where: { $0.id == id }),
+              !installed[index].permissions.contains("search:proxy") else { return }
+        installed[index].permissions.append("search:proxy")
+        installed[index].permissions.sort()
+        save()
     }
 
     /// An extension asking, through permissions.request, for one of the
@@ -2828,7 +2863,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
             return
         }
         if port.applicationIdentifier == ExtensionSocket.name {
-            ExtensionSocket.connect(port, from: extensionContext.uniqueIdentifier)
+            ExtensionSocket.connect(port, from: extensionContext.uniqueIdentifier, profile: profile)
             return
         }
         if port.applicationIdentifier == ExtensionWatch.groupsPort || port.applicationIdentifier == ExtensionWatch.idlePort {

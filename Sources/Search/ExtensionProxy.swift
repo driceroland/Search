@@ -1,30 +1,42 @@
 import Foundation
 import Network
 
-// chrome.proxy.settings, checked.
+// chrome.proxy.settings, acted on.
 //
 // An extension that sets the browser's proxy (Tailchrome, a VPN's, a
 // proxy switcher) used to have the value kept and read back as its own, and
 // nothing else: every page went straight out.
 //
 // WebKit takes a proxy per data store, and only an HTTP CONNECT or SOCKS5
-// one with a fixed address: no PAC script, no rules per host. So the way to
-// follow an extension's proxy is a relay on this Mac (127.0.0.1, a port of
-// the system's choosing) that reads the extension's rules for each
-// connection — its fixed_servers and bypass list — and goes out
-// directly, through an HTTP proxy with CONNECT, or through a SOCKS5 one, as
-// they say. The relay is here, but nothing points stores at it yet (the
-// next change does): for now a proxy Search couldn't follow is refused when
-// set, and pages still go straight out. A proxy that asks for a sign-in
-// (407) isn't answered yet: its 407 is passed on. This Mac itself
-// (localhost, 127.0.0.0/8, ::1) stays direct, as Chrome keeps it, unless
-// the bypass list says "<-loopback>".
+// one with a fixed address: no PAC script, no rules per host. So when an
+// extension is in control, every store and every session Search makes is
+// pointed at a relay on this Mac (127.0.0.1, a port of the system's
+// choosing), and the relay reads the extension's rules for each connection
+// — its fixed_servers and bypass list — and goes out directly, through an
+// HTTP proxy with CONNECT, or through a SOCKS5 one, as they say. A proxy
+// that asks for a sign-in (407) isn't answered yet: its 407 is passed on.
+//
+// The proxy set in Settings › Privacy wins over an extension's: someone who
+// typed one in asked for it, and the extension is told the setting is
+// "not_controllable", as Chrome tells it when a policy holds the proxy.
+// Among extensions, the last installed of those that set one is in control,
+// as in Chrome. This Mac itself (localhost, 127.0.0.0/8, ::1) stays
+// direct, as Chrome keeps it, unless the bypass list says "<-loopback>".
 //
 // The relay is a way into whatever the extension's proxy reaches, and
-// 127.0.0.1 is open to every app on this Mac. So it takes only requests
-// signed in with a secret made at each launch, checked before anything
-// else is read, and anything else is turned away with a 407. Its port is
-// its own (no port reuse), so no other process can listen beside it.
+// 127.0.0.1 is open to every app on this Mac. So WebKit signs in to it
+// with a secret made at each launch, checked before anything else is read,
+// and anything else is turned away with a 407. Its port is its own (no port
+// reuse), so no other process can listen beside it. A private tab's store
+// has a secret of its own, so the relay knows which requests came from
+// one: private tabs go through an extension's proxy only when that
+// extension is let into them, as in Chrome, and the relay turns a private
+// tab's request away (403) otherwise. While the relay isn't listening (at
+// launch, or if it can't), stores are pointed at a port that refuses: a
+// VPN's rules are never gone around.
+//
+// A video call is not carried: WebRTC sends its own traffic over UDP, and
+// Settings says so.
 
 /// One way out for a connection, as a PAC result or fixed_servers names it.
 enum ProxyRoute: Equatable {
@@ -147,15 +159,11 @@ struct ExtensionProxyRules: @unchecked Sendable {
     }
 
     /// Checks a value chrome.proxy.settings.set is given, before it is
-    /// kept. Until Search routes an extension's proxy, fixed_servers is
-    /// refused too, even a well-formed one: kept, the extension would believe
-    /// its pages go through its proxy while they go straight out. "system",
-    /// "auto_detect" and "direct" are accepted as before (what Search does
-    /// anyway); anything else refused by read(_:) stays refused.
+    /// kept: what read(_:) refuses is refused. fixed_servers is followed
+    /// now, so a well-formed one is kept, as "system", "auto_detect" and
+    /// "direct" are.
     static func checkWhenSet(_ value: Any?) throws {
-        if case .fixed? = try read(value)?.kind {
-            throw Refused(why: "Search doesn't route an extension's proxy yet.")
-        }
+        _ = try read(value)
     }
 
     /// The ways out for one connection, in the order to try them. `url` is
@@ -273,8 +281,8 @@ struct ProxyCredentials: Equatable, Sendable {
     }
 }
 
-/// The proxy every store and session is to be pointed at while an extension
-/// holds the proxy. It speaks just enough HTTP to read where a connection is for
+/// The proxy every store and session is pointed at while an extension holds
+/// the proxy. It speaks just enough HTTP to read where a connection is for
 /// — CONNECT host:port — then asks the rules and joins the two ends.
 final class ExtensionProxyRelay: @unchecked Sendable {
     private let queue = DispatchQueue(label: "search.proxy-relay")
@@ -299,23 +307,35 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     var mostWaiting = 64
     var mostAtAll = 512
     var silentFor: TimeInterval = 1
-    /// What WebKit signs in to the relay with (see the top of this file).
+    /// What WebKit signs in to the relay with (see the top of this file):
+    /// one secret for ordinary tabs, one for private tabs.
     static let username = "search"
     let secret = UUID().uuidString
+    let privateSecret = UUID().uuidString
+    private var lettingPrivate = false
+
+    /// Whether the extension in control is let into private tabs: if not,
+    /// a request signed in with the private tabs' secret is turned away.
+    var privateLetIn: Bool {
+        get { lock.withLock { lettingPrivate } }
+        set { lock.withLock { lettingPrivate = newValue } }
+    }
 
     var rules: ExtensionProxyRules? {
         get { lock.withLock { current } }
         set { lock.withLock { current = newValue } }
     }
 
-    /// Whether a request carries Search's own sign-in.
-    func signedIn(_ head: Data) -> Bool {
+    /// Which of Search's own sign-ins a request carries: false for an
+    /// ordinary tab's, true for a private tab's, nil for neither.
+    func signedIn(_ head: Data) -> Bool? {
         let text = String(decoding: head, as: UTF8.self)
         for line in text.components(separatedBy: "\r\n") where line.lowercased().hasPrefix("proxy-authorization:") {
             let given = "Proxy-Authorization: " + line.dropFirst("proxy-authorization:".count).trimmingCharacters(in: .whitespaces)
-            if Self.same(given, ProxyCredentials(username: Self.username, password: secret).header) { return true }
+            if Self.same(given, ProxyCredentials(username: Self.username, password: secret).header) { return false }
+            if Self.same(given, ProxyCredentials(username: Self.username, password: privateSecret).header) { return true }
         }
-        return false
+        return nil
     }
 
     /// Compared byte for byte without stopping at the first difference, so
@@ -428,8 +448,14 @@ final class ExtensionProxyRelay: @unchecked Sendable {
             return
         }
         // The sign-in comes first: a stranger hears 407 whatever it sent.
-        guard signedIn(headData) else {
+        guard let inPrivate = signedIn(headData) else {
             await refuse(client, "407 Proxy Authentication Required", also: "Proxy-Authenticate: Basic realm=\"Search\"\r\n")
+            return
+        }
+        // A private tab's store is only given the relay when the extension
+        // is let into private tabs; one that comes anyway is turned away.
+        if inPrivate, !privateLetIn {
+            await refuse(client, "403 Forbidden")
             return
         }
         lock.withLock { waiting.removeAll { $0.connection === client } }

@@ -45,15 +45,11 @@ final class ExtensionProxyTests: XCTestCase {
             "proxyForHttp": ["host": "h.example", "port": 3128], "proxyForHttps": ["scheme": "https", "host": "s.example", "port": 443]]]))
     }
 
-    /// What chrome.proxy.settings.set keeps: until Search routes an
-    /// extension's proxy, even a well-formed fixed_servers is refused, so
-    /// the extension never believes its pages go through it.
-    func testFixedServersIsRefusedWhenSetUntilSearchRoutesIt() {
+    /// What chrome.proxy.settings.set keeps: a well-formed fixed_servers,
+    /// now that it is followed, and the modes Search answers itself.
+    func testFixedServersIsKeptWhenSetNowThatSearchRoutesIt() {
         let fixed: [String: Any] = ["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": 8080]]]
-        XCTAssertNoThrow(try ExtensionProxyRules.read(fixed), "well-formed")
-        XCTAssertThrowsError(try ExtensionProxyRules.checkWhenSet(fixed)) { error in
-            XCTAssertEqual(error.localizedDescription, "Search doesn't route an extension's proxy yet.")
-        }
+        XCTAssertNoThrow(try ExtensionProxyRules.checkWhenSet(fixed))
         for mode in ["system", "auto_detect", "direct"] {
             XCTAssertNoThrow(try ExtensionProxyRules.checkWhenSet(["mode": mode]), mode)
         }
@@ -231,8 +227,8 @@ final class ExtensionProxyTests: XCTestCase {
     }
 
     /// What WebKit signs in to a relay with.
-    private func signIn(_ relay: ExtensionProxyRelay) -> String {
-        ProxyCredentials(username: ExtensionProxyRelay.username, password: relay.secret).header + "\r\n"
+    private func signIn(_ relay: ExtensionProxyRelay, private inPrivate: Bool = false) -> String {
+        ProxyCredentials(username: ExtensionProxyRelay.username, password: inPrivate ? relay.privateSecret : relay.secret).header + "\r\n"
     }
 
     /// Opens a tunnel through the relay and says "ping" down it.
@@ -455,6 +451,59 @@ final class ExtensionProxyTests: XCTestCase {
         let (_, back) = try await ping(through: port, to: "127.0.0.1:\(echo.port)", signIn: signIn(relay))
         XCTAssertEqual(back, "ping", "the silent ones are let go for a newcomer")
         XCTAssertLessThan(relay.waitingCount, 8)
+    }
+
+    /// An extension's proxy is followed only once its user was told about
+    /// it: "proxy" among what they said yes to. One added before Search
+    /// asked has its setting kept and is asked about first.
+    func testAProxyIsFollowedOnlyOnceItWasAllowed() {
+        let before = Installed(id: "a", name: "A", version: "1", enabled: true, fromStore: true, permissions: ["proxy", "site:<all_urls>"])
+        let after = Installed(id: "b", name: "B", version: "1", enabled: true, fromStore: true, permissions: ["proxy", "search:proxy"])
+        XCTAssertFalse(BrowserProxy.allowed(before))
+        XCTAssertTrue(BrowserProxy.allowed(after))
+    }
+
+    /// An extension added before Search asked about the proxy hasn't
+    /// "search:proxy", so an update or reload isn't asking for more for it,
+    /// and saying yes to one doesn't turn the proxy on: the proxy question
+    /// alone does.
+    func testAnUpdateIsntHeldForTheProxyQuestion() throws {
+        guard #available(macOS 15.4, *) else { throw XCTSkip("extensions need macOS 15.4") }
+        let wants = ["proxy", "search:proxy", "site:<all_urls>"]
+        XCTAssertEqual(Extensions.unasked(wants, had: ["proxy", "site:<all_urls>"]), ["proxy", "site:<all_urls>"])
+        XCTAssertEqual(Extensions.unasked(wants, had: ["proxy", "search:proxy", "site:<all_urls>"]), wants)
+        XCTAssertEqual(Extensions.unasked(["tabs"], had: []), ["tabs"])
+    }
+
+    /// A no is kept, so the extension isn't asked at every launch, until
+    /// it is removed.
+    func testANoIsKeptUntilTheExtensionIsRemoved() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "proxy-declined-\(UUID().uuidString)"))
+        XCTAssertFalse(BrowserProxy.declined("a", in: defaults))
+        BrowserProxy.decline("a", in: defaults)
+        BrowserProxy.decline("a", in: defaults)
+        XCTAssertTrue(BrowserProxy.declined("a", in: defaults))
+        XCTAssertFalse(BrowserProxy.declined("b", in: defaults))
+        BrowserProxy.forgetDeclined("a", in: defaults)
+        XCTAssertFalse(BrowserProxy.declined("a", in: defaults))
+        XCTAssertNil(defaults.stringArray(forKey: "extensions.proxy.declined"))
+    }
+
+    /// A private tab's sign-in is only let through while the extension is
+    /// let into private tabs.
+    func testPrivateTabsGetThroughOnlyWhenLetIn() async throws {
+        let echo = try await echo()
+        let relay = ExtensionProxyRelay()
+        relay.rules = try ExtensionProxyRules.read(["mode": "direct"])
+        let port = try await start(relay)
+        defer { relay.stop() }
+        var (status, back) = try await ping(through: port, to: "127.0.0.1:\(echo.port)", signIn: signIn(relay, private: true))
+        XCTAssertTrue(status.contains("403"), status)
+        (status, back) = try await ping(through: port, to: "127.0.0.1:\(echo.port)", signIn: signIn(relay))
+        XCTAssertEqual(back, "ping", "an ordinary tab's")
+        relay.privateLetIn = true
+        (status, back) = try await ping(through: port, to: "127.0.0.1:\(echo.port)", signIn: signIn(relay, private: true))
+        XCTAssertEqual(back, "ping", status)
     }
 
     func testTheSecretIsComparedWhole() {
