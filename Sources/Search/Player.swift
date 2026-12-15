@@ -60,6 +60,23 @@ enum Player {
     """
 }
 
+/// A tab left playing is out of sight before WebKit answers whether its
+/// video can float. Its row flashed at the foot of the sidebar until the
+/// little window opened. Either pane of a split may float. Count requests
+/// for each tab, as a quick switch back and away can leave two unanswered.
+struct PlayerHolds {
+    private var counts: [Tab.ID: Int] = [:]
+
+    mutating func begin(_ id: Tab.ID) { counts[id, default: 0] += 1 }
+
+    mutating func end(_ id: Tab.ID) {
+        guard let n = counts[id] else { return }
+        counts[id] = n > 1 ? n - 1 : nil
+    }
+
+    func held(_ id: Tab.ID) -> Bool { counts[id] != nil }
+}
+
 extension Browser {
     /// The tabs the player is for: every one making a sound out of sight,
     /// pinned or not, in this space or left playing in another, the newest
@@ -89,7 +106,7 @@ extension Browser {
         guard !sounding.isEmpty else { return [] }
         let all = tabs + parkedTabs
         return sounding.reversed().compactMap { id in
-            guard !shown.contains(id), id != floating, id != pictured else { return nil }
+            guard !shown.contains(id), !playerHolds.held(id), id != floating, id != pictured else { return nil }
             guard let tab = all.first(where: { $0.id == id }), !tab.inPictureInPicture else { return nil }
             return tab
         }

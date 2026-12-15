@@ -77,10 +77,16 @@ final class SharedPinReuseTests: XCTestCase {
     func testSharedPlayerFloatsAndReturnsToItsPin() async throws {
         try await withSharedPlayer(floats: true) { scene in
             let (browser, pin, web) = (scene.browser, scene.pin, scene.web)
+            pin.noisy = true
             browser.switchSpace(to: scene.second)
             XCTAssertEqual(browser.activeID, scene.other, front(scene))
+            XCTAssertNotNil(browser.spaceFloat.pending)
+            XCTAssertTrue(browser.sounding.contains(pin.id), "Still playing in the space just left")
+            XCTAssertTrue(browser.players.isEmpty, "No sidebar flash while WebKit answers")
             try await waitFor { browser.floating == pin.id }
             XCTAssertEqual(browser.floating, pin.id, "The player floats while another tab is in front")
+            XCTAssertFalse(browser.playerHolds.held(pin.id))
+            XCTAssertTrue(browser.players.isEmpty)
             XCTAssertTrue(browser.tabs.contains { $0 === pin }, "The page came along to the second space")
 
             browser.select(pin)
@@ -112,10 +118,16 @@ final class SharedPinReuseTests: XCTestCase {
                     webkitSetPresentationMode: {value: function (mode) { this.webkitPresentationMode = mode; }}
                 }); true;
                 """)
+            pin.noisy = true
             browser.switchSpace(to: scene.second)
             XCTAssertEqual(browser.activeID, scene.other, front(scene))
+            XCTAssertNotNil(browser.spaceFloat.pending)
+            XCTAssertTrue(browser.sounding.contains(pin.id), "Still playing in the space just left")
+            XCTAssertTrue(browser.players.isEmpty, "No sidebar flash while WebKit answers")
             try await waitFor { browser.pictured == pin.id }
             XCTAssertEqual(browser.pictured, pin.id, "Leaving its space sends the video into picture in picture")
+            XCTAssertFalse(browser.playerHolds.held(pin.id))
+            XCTAssertTrue(browser.players.isEmpty)
             XCTAssertTrue(browser.tabs.contains { $0 === pin }, "The page came along to the second space")
 
             browser.switchSpace(to: scene.first)
@@ -162,6 +174,12 @@ final class SharedPinReuseTests: XCTestCase {
         browser.leaveFiles()
         let prefs = browser.prefs
         let saved = (prefs.usesSpaces, prefs.sharesPins, prefs.pinsSameTab, prefs.floatsOnLeave, prefs.splitView)
+        let player = (prefs.sidebar, prefs.showsPlayer, prefs.sideIcons, prefs.narrowed, prefs.iconsOpened, prefs.iconsTurnedByFold)
+        prefs.sidebar = true
+        prefs.showsPlayer = true
+        prefs.sideIcons = false
+        prefs.narrowed = false
+        prefs.iconsOpened = false
         let floatStyle = prefs.floatStyle
         let floatPosition = Float.benchAway
         let hosts = Players.benchHosts
@@ -190,6 +208,7 @@ final class SharedPinReuseTests: XCTestCase {
             Float.benchAway = floatPosition
             Players.benchHosts = hosts
             prefs.floatStyle = floatStyle
+            (prefs.sidebar, prefs.showsPlayer, prefs.sideIcons, prefs.narrowed, prefs.iconsOpened, prefs.iconsTurnedByFold) = player
             (prefs.usesSpaces, prefs.sharesPins, prefs.pinsSameTab, prefs.floatsOnLeave, prefs.splitView) = saved
         }
 
