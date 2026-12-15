@@ -82,8 +82,8 @@ final class ProxyTests: XCTestCase {
 
         let space = WKWebsiteDataStore(forIdentifier: UUID())
         let shy = WKWebsiteDataStore.nonPersistent()
-        proxy.attach(space)
-        proxy.attach(shy)
+        proxy.attach(space, profile: Profile.personalID)
+        proxy.attach(shy, profile: Profile.personalID, private: true)
         XCTAssertTrue(space.proxyConfigurations.isEmpty)
 
         try proxy.save(ProxySettingsValue(mode: .socks5, host: "127.0.0.1", port: "1080"), password: "")
@@ -104,7 +104,7 @@ final class ProxyTests: XCTestCase {
         try proxy.save(ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890"), password: "")
 
         let later = WKWebsiteDataStore(forIdentifier: UUID())
-        proxy.attach(later)
+        proxy.attach(later, profile: Profile.personalID)
         XCTAssertEqual(later.proxyConfigurations.count, 1)
     }
 
@@ -151,7 +151,7 @@ final class ProxyTests: XCTestCase {
         let proxy = BrowserProxy(defaults: defaults, password: "",
                                  keep: { _ in throw CocoaError(.fileWriteUnknown) }, forget: {})
         let store = WKWebsiteDataStore(forIdentifier: UUID())
-        proxy.attach(store)
+        proxy.attach(store, profile: Profile.personalID)
 
         XCTAssertThrowsError(try proxy.save(
             ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890", username: "me"), password: "secret"))
@@ -200,5 +200,49 @@ final class ProxyTests: XCTestCase {
         let withOne = ProxyNetwork.session
         try proxy.save(named, password: "two")
         XCTAssertFalse(withOne === ProxyNetwork.session)
+    }
+
+    /// An extension's proxy is for its own profile's pages, and a private
+    /// tab's only once it is let in. Search's own requests (updates, the Web
+    /// Store, the AI add-on) never take it: they follow Settings alone.
+    func testAnExtensionsProxyIsItsProfilesAndNeverSearchsOwn() throws {
+        let (defaults, suite) = try settings()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let proxy = BrowserProxy(defaults: defaults, password: "", keep: { _ in }, forget: {}, ownerOf: { $0 })
+        let mine = UUID(), theirs = UUID()
+        let set = ["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": 8080]]] as NSDictionary
+        var said: [String] = []
+        proxy.follow("x", named: "X", set: set, private: false, in: mine) { said.append($0) }
+        defer { proxy.follow(nil, named: nil, set: nil, private: false, in: mine) { _ in } }
+
+        XCTAssertNotNil(proxy.effective(for: mine))
+        XCTAssertNil(proxy.effective(for: theirs), "another profile's pages")
+        XCTAssertNil(proxy.effective(for: mine, private: true), "a private tab, not let in")
+        let own = URLSessionConfiguration.ephemeral
+        ProxyNetwork.stamp(own)
+        XCTAssertTrue(own.proxyConfigurations.isEmpty, "Search's own requests")
+
+        let myStore = WKWebsiteDataStore(forIdentifier: UUID())
+        let theirStore = WKWebsiteDataStore(forIdentifier: UUID())
+        let myPrivate = WKWebsiteDataStore.nonPersistent()
+        proxy.attach(myStore, profile: mine)
+        proxy.attach(theirStore, profile: theirs)
+        proxy.attach(myPrivate, profile: mine, private: true)
+        XCTAssertEqual(myStore.proxyConfigurations.count, 1)
+        XCTAssertTrue(theirStore.proxyConfigurations.isEmpty)
+        XCTAssertTrue(myPrivate.proxyConfigurations.isEmpty)
+
+        proxy.follow("x", named: "X", set: set, private: true, in: mine) { said.append($0) }
+        XCTAssertEqual(myPrivate.proxyConfigurations.count, 1, "let in")
+        XCTAssertTrue(theirStore.proxyConfigurations.isEmpty)
+
+        // The proxy typed here wins everywhere, Search's own requests included.
+        try proxy.save(ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890"), password: "")
+        defer { try? proxy.save(ProxySettingsValue(mode: .system), password: "") }
+        XCTAssertNotNil(proxy.effective(for: theirs))
+        let typed = URLSessionConfiguration.ephemeral
+        ProxyNetwork.stamp(typed)
+        XCTAssertEqual(typed.proxyConfigurations.count, 1)
+        XCTAssertTrue(said.isEmpty, "the relay started")
     }
 }

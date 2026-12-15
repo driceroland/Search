@@ -278,7 +278,8 @@ enum SiteSearch {
         request.httpShouldHandleCookies = false
         // Redirected only within the site: nothing is read from one not visited.
         let configuration = URLSessionConfiguration.ephemeral
-        ProxyNetwork.stamp(configuration)
+        // Read for a page of Personal's: it goes the way that page did.
+        ProxyNetwork.stamp(configuration, for: Profile.personalID)
         let session = URLSession(configuration: configuration, delegate: SameSiteRedirects(host: host), delegateQueue: .main)
         session.dataTask(with: request) { data, response, _ in
             defer { session.finishTasksAndInvalidate() }

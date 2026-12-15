@@ -264,6 +264,7 @@ final class Extensions: NSObject, ObservableObject {
     static func forgetProfile(_ profile: UUID) {
         guard profile != Profile.personalID else { return }
         let existing = owners.removeValue(forKey: profile)
+        BrowserProxy.shared.forget(profile: profile)
         guard existing != nil || FileManager.default.fileExists(atPath: root(profile).path) else { return }
         if let owner = existing {
             owner.retired = true
@@ -1268,7 +1269,7 @@ final class Extensions: NSObject, ObservableObject {
             }
             var wants: [String]?
             if let found {
-                let permissions = Extensions.grants(found, in: resource)
+                let permissions = Extensions.unasked(Extensions.grants(found, in: resource), had: original.permissions)
                 wants = permissions
                 if !Set(permissions).isSubset(of: Set(original.permissions)) {
                     let name = [found.displayName ?? original.name, found.version].compactMap { $0 }.joined(separator: " ")
@@ -1918,7 +1919,7 @@ final class Extensions: NSObject, ObservableObject {
                   current.version == item.version else { return true }
             // Everything it could do, sites included, against what it was
             // allowed when it was added or last asked about.
-            let wants = Set(Extensions.grants(found, in: staged))
+            let wants = Set(Extensions.unasked(Extensions.grants(found, in: staged), had: current.permissions))
             guard wants.isSubset(of: Set(current.permissions)) else {
                 // Shown until it is answered yes: with no window to ask on,
                 // or a no, it would otherwise wait a day unseen, every day.
@@ -1990,6 +1991,14 @@ final class Extensions: NSObject, ObservableObject {
     /// every update: WebKit's permissions, the sites it reaches, and the
     /// APIs Search answers for it (history, bookmarks…) — an update that
     /// adds any of them is asked about again.
+    /// What an update or reload is compared on and kept with. The proxy is
+    /// asked about on its own (BrowserProxy.askAboutProxy), so one added
+    /// before Search asked, or told no, isn't asking for more for having it,
+    /// and isn't given it by saying yes to something else.
+    nonisolated static func unasked(_ wants: [String], had: [String]) -> [String] {
+        had.contains("search:proxy") ? wants : wants.filter { $0 != "search:proxy" }
+    }
+
     static func grants(_ found: WKWebExtension, in folder: URL) -> [String] {
         let added = Set((try? JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent(".search-added")))) as? [String] ?? [])
         let declared = ((try? JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("manifest.json")))) as? [String: Any])?["permissions"] as? [String] ?? []
@@ -2854,7 +2863,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
             return
         }
         if port.applicationIdentifier == ExtensionSocket.name {
-            ExtensionSocket.connect(port, from: extensionContext.uniqueIdentifier)
+            ExtensionSocket.connect(port, from: extensionContext.uniqueIdentifier, profile: profile)
             return
         }
         if port.applicationIdentifier == ExtensionWatch.groupsPort || port.applicationIdentifier == ExtensionWatch.idlePort {

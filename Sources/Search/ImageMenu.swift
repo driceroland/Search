@@ -222,15 +222,16 @@ extension Browser {
     /// Kept by Proxy.swift rather than here: a session holds the proxy it
     /// was born with, so one made once would copy pictures directly for the
     /// rest of the run after a proxy was turned on.
-    static var fetcher: URLSession {
-        ProxyNetwork.kept("copy-image") {
+    static func fetcher(like store: WKWebsiteDataStore) -> URLSession {
+        let place = BrowserProxy.shared.place(of: store)
+        return ProxyNetwork.kept("copy-image", for: place?.profile ?? Profile.personalID, private: place?.inPrivate ?? false) {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.httpCookieStorage = nil
             configuration.httpShouldSetCookies = false
             configuration.urlCache = nil
             configuration.urlCredentialStorage = nil
             configuration.timeoutIntervalForRequest = 30
-            ProxyNetwork.stamp(configuration)
+            ProxyNetwork.stamp(configuration, like: store)
             return URLSession(configuration: configuration)
         }
     }
@@ -311,7 +312,7 @@ extension Browser {
     /// the frame it was right-clicked in (idea 179).
     func imageData(at url: URL, in tab: Tab) async -> Data? {
         guard url.scheme?.lowercased() == "blob" else {
-            return await ImageFetch(url, limit: Browser.largestImage).data(over: Browser.fetcher)
+            return await ImageFetch(url, limit: Browser.largestImage).data(over: Browser.fetcher(like: tab.store))
         }
         guard let web = tab.built else { return nil }
         let read = """

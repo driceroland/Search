@@ -447,6 +447,7 @@ final class Favicons {
         busy.insert(busyKey)
 
         let shy = tab.shy
+        let store = tab.store
         tab.web.evaluateJavaScript(Favicons.probe) { [weak self, weak live] answer, error in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -460,7 +461,7 @@ final class Favicons {
                 // A failed probe can still fall back to the requested site's favicon.ico.
                 let declared = (result?["icons"] as? [[String: String]]) ?? []
                 let candidates = Favicons.rank(declared, page: url, dark: dark)
-                Task { await self.download(candidates, site: site, page: page, dark: dark, shy: shy, live: live) }
+                Task { await self.download(candidates, site: site, page: page, dark: dark, shy: shy, store: store, live: live) }
             }
         }
     }
@@ -499,8 +500,9 @@ final class Favicons {
 
     /// `live`: the tab whose page changed its icon, which alone wears what
     /// comes (see Tab.liveIcon).
-    func download(_ candidates: [URL], site: String, page: String, dark: Bool, shy: Bool, again: Bool = true,
-                  live: Tab? = nil) async {
+    /// `store`: the page's, whose way it goes; none for a new tab's tile.
+    func download(_ candidates: [URL], site: String, page: String, dark: Bool, shy: Bool,
+                  store: WKWebsiteDataStore? = nil, again: Bool = true, live: Tab? = nil) async {
         let busyKey = Favicons.busyKey(site: site, page: page, live: live)
         defer { busy.remove(busyKey) }
         let session = URLSession(configuration: {
@@ -508,7 +510,8 @@ final class Favicons {
             config.timeoutIntervalForRequest = 8
             // A favicon names the site you are on, so it goes the way the
             // page did, private tabs included (Proxy.swift).
-            ProxyNetwork.stamp(config)
+            if let store { ProxyNetwork.stamp(config, like: store) }
+            else { ProxyNetwork.stamp(config, for: Browsers.front?.profileID ?? Profile.personalID) }
             return config
         }())
         defer { session.invalidateAndCancel() }
@@ -574,7 +577,7 @@ final class Favicons {
         if !unanswered.isEmpty {
             if again {
                 try? await Task.sleep(for: .seconds(3))
-                await download(candidates, site: site, page: page, dark: dark, shy: shy, again: false, live: live)
+                await download(candidates, site: site, page: page, dark: dark, shy: shy, store: store, again: false, live: live)
             } else {
                 for candidate in unanswered { unreachable[candidate] = Date() + Favicons.backoff }
             }

@@ -463,6 +463,18 @@ final class ExtensionProxyTests: XCTestCase {
         XCTAssertTrue(BrowserProxy.allowed(after))
     }
 
+    /// An extension added before Search asked about the proxy hasn't
+    /// "search:proxy", so an update or reload isn't asking for more for it,
+    /// and saying yes to one doesn't turn the proxy on: the proxy question
+    /// alone does.
+    func testAnUpdateIsntHeldForTheProxyQuestion() throws {
+        guard #available(macOS 15.4, *) else { throw XCTSkip("extensions need macOS 15.4") }
+        let wants = ["proxy", "search:proxy", "site:<all_urls>"]
+        XCTAssertEqual(Extensions.unasked(wants, had: ["proxy", "site:<all_urls>"]), ["proxy", "site:<all_urls>"])
+        XCTAssertEqual(Extensions.unasked(wants, had: ["proxy", "search:proxy", "site:<all_urls>"]), wants)
+        XCTAssertEqual(Extensions.unasked(["tabs"], had: []), ["tabs"])
+    }
+
     /// A no is kept, so the extension isn't asked at every launch, until
     /// it is removed.
     func testANoIsKeptUntilTheExtensionIsRemoved() throws {
