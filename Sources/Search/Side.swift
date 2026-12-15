@@ -1056,7 +1056,12 @@ struct SideBar: View {
         // Switching from stack to scroll (or back) replaces the recognizer.
         guard !arrangingRows && !arrangingFolders else { return }
         let now = max(room.needed, room.drawn) <= room.height
-        if now, room.height.isFinite { room.fitted = (browser.activeID, room.height) }
+        // Only once the rows have been measured: a column made anew (back
+        // from a video's full screen, which takes it away) has its room
+        // before its rows, and "fitted" then, with nothing in it, kept the
+        // scroll that took over at the top of the list rather than on the
+        // tab in front (see the scroll's onAppear).
+        if now, room.height.isFinite, room.drawn > 0 { room.fitted = (browser.activeID, room.height) }
         if Store.testing { SideBar.measured = ["room": room.height, "needed": room.needed, "drawn": room.drawn, "fits": now ? 1 : 0] }
         if fits != now { fits = now }
     }
