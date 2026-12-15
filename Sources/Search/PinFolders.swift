@@ -178,6 +178,29 @@ enum PinTree {
         return (kept, moved)
     }
 
+    /// A folder and every folder inside it.
+    static func subtree(_ id: UUID, in folders: [PinFolder]) -> Set<UUID> {
+        guard folders.contains(where: { $0.id == id }) else { return [] }
+        return Set(folders.map(\.id).filter { $0 == id || ancestors(of: $0, in: folders).contains(id) })
+    }
+
+    /// A folder and everything set in it carried to another space's folders
+    /// (Move Folder to Space): out of `source`, and at the top of `target`
+    /// after its own folders, the folders inside it keeping their places
+    /// under it. Unchanged when `id` isn't in `source`.
+    static func carrying(_ id: UUID, from source: [PinFolder], onto target: [PinFolder])
+        -> (left: [PinFolder], there: [PinFolder]) {
+        let carried = subtree(id, in: source)
+        guard !carried.isEmpty else { return (source, target) }
+        // The root lands at the top: the folder it sat in stays behind.
+        let moved = source.filter { carried.contains($0.id) }.map { folder -> PinFolder in
+            var folder = folder
+            if folder.id == id { folder.parent = nil }
+            return folder
+        }
+        return (source.filter { !carried.contains($0.id) }, target.filter { !carried.contains($0.id) } + moved)
+    }
+
     /// The pinned rows as drawn: from the top, each level's folders, each
     /// followed by what it holds unless it is folded, then that level's
     /// pins. A pin whose folder is gone is at the top. `pins` are the rows

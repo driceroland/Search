@@ -4818,6 +4818,18 @@ final class Bench {
             // Move to Space from a tab's menu, to the Nth space. Test runs only.
             guard Store.testing else { answer(["error": "tospace only works on a --test run"]); return }
             // "group": a group by name, as its menu's Move Group to Space.
+            // "pinFolder": a pinned-rows folder by name, as its menu's Move
+            // Folder to Space.
+            if let name = request["pinFolder"] as? String, let index = request["index"] as? Int,
+               browser.spaces.indices.contains(index - 1) {
+                guard let folder = browser.pinFolders.first(where: { $0.name == name }) else {
+                    answer(["error": "no folder “\(name)”"]); return
+                }
+                browser.move(pinFolder: folder.id, toSpace: browser.spaces[index - 1].id)
+                answer(["space": browser.spaces[index - 1].name, "tabs": browser.tabs.map(Bench.short),
+                        "folders": browser.pinFolders.map(\.name)])
+                return
+            }
             if let name = request["group"] as? String, let index = request["index"] as? Int,
                browser.spaces.indices.contains(index - 1) {
                 guard let group = browser.tabGroups.first(where: { $0.name == name }) else {
