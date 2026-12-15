@@ -148,6 +148,53 @@ final class TabGroupDragOutTests: XCTestCase {
         XCTAssertEqual(t[0].groupID, group, "asleep with groups off, not taken out")
     }
 
+    func testGroupColourInsetKeepsTheNextRowClear() throws {
+        Session.write(now: true, space: Space.firstID, Session.Shape(tabs: [], active: 0))
+        let browser = makeBrowser()
+        let prefs = browser.prefs
+        let previous = prefs.showsGroupColourBelowTabs
+        defer { prefs.showsGroupColourBelowTabs = previous }
+        prefs.showsGroupColourBelowTabs = false
+        let tabs = browser.tabs
+        let group = browser.addTabGroup(containing: tabs[0])
+        browser.move(tabs[1], toGroup: group)
+        browser.setTabGroupColour(group, to: 2)
+        browser.editingGroupID = nil
+        browser.select(tabs[2])
+        // Read the bench synchronously with layout: a different window can
+        // overwrite its last measurements while the run loop is settling.
+        func layout(_ enabled: Bool) throws -> (top: CGFloat, height: CGFloat) {
+            prefs.showsGroupColourBelowTabs = enabled
+            let host = NSHostingView(rootView: SideBar(browser: browser, prefs: prefs))
+            SideBar.window = [:]
+            host.frame = NSRect(x: 0, y: 0, width: prefs.columnWidth, height: 400)
+            host.layoutSubtreeIfNeeded()
+            return (try XCTUnwrap(SideBar.window["active"]), try XCTUnwrap(SideBar.window["total"]))
+        }
+        func check(_ inset: CGFloat, line: UInt = #line) throws {
+            let before = try layout(false)
+            let after = try layout(true)
+            XCTAssertEqual(after.top, before.top + inset, line: line)
+            XCTAssertEqual(after.height, before.height + inset, line: line)
+        }
+        try check(4)
+        prefs.roomyTabs = true
+        try check(4)
+        prefs.sideIcons = true
+        try check(0)
+        prefs.sideIcons = false
+        browser.setTabGroupColour(group, to: 0)
+        try check(0)
+        browser.setTabGroupColour(group, to: 2)
+        browser.toggleTabGroup(group)
+        try check(0)
+        browser.select(tabs[1])
+        let before = try layout(false)
+        let after = try layout(true)
+        XCTAssertEqual(after.top, before.top, "the active member stays put")
+        XCTAssertEqual(after.height, before.height + 4)
+    }
+
     // MARK: - by hand
 
     func testCarriedOutOfItsGroupDownTheColumn() async throws {

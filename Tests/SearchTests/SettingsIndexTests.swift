@@ -17,7 +17,7 @@ final class SettingsIndexTests: XCTestCase {
                            "newtab.floating", "search.shift", "search.shiftCustom", "tabs.swipeBackCloses",
                            "tabs.memory", "tabs.pullRequestStatus", "fold.loadingLine", "pins.colours", "pins.sameTab",
                            "passwords.apple", "passwords.apple.keep", "passwords.messages", "passwords.apple.save", "window.glass", "layout.cards", "markdown.local",
-                           "tabs.closeGroupedTabs", "tabs.copySelectedAddresses", "find.center"]
+                           "tabs.closeGroupedTabs", "tabs.copySelectedAddresses", "tabs.groupColourBelow", "find.center"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -80,6 +80,24 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(Preferences().closesGroupedTabs)
             prefs.closesGroupedTabs = false
             XCTAssertFalse(Preferences().closesGroupedTabs)
+        }
+    }
+
+    func testGroupColourBelowTheLastTabIsOptIn() {
+        let key = "tabs.groupColourBelow"
+        for query in ["group colour", "group color", "bottom inset"] {
+            XCTAssertTrue(SettingsIndex.find(query).contains {
+                $0.id == key && $0.page == .tabs && $0.advanced && $0.within == "tabs.marks"
+            }, query)
+        }
+        fresh {
+            let prefs = Preferences()
+            XCTAssertFalse(prefs.showsGroupColourBelowTabs)
+            XCTAssertNil(Store.settings.object(forKey: key))
+            prefs.showsGroupColourBelowTabs = true
+            XCTAssertTrue(Preferences().showsGroupColourBelowTabs)
+            prefs.showsGroupColourBelowTabs = false
+            XCTAssertFalse(Preferences().showsGroupColourBelowTabs)
         }
     }
 
