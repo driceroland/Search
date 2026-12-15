@@ -1119,16 +1119,16 @@ struct SideBar: View {
             // the swipe fell behind them.
             GeometryReader { geo in
                 let room = geo.size.height
-                let whole = lines.last.map { $0.y + $0.height } ?? 0
+                let whole = lines.last?.bottom ?? 0
                 let front = lines.first { $0.front }
                 let centred = front.map { min(max(0, $0.y + $0.height / 2 - room / 2), max(0, whole - room)) } ?? 0
                 let scrolled = at ?? centred
-                let shown = lines.filter { $0.y + $0.height >= scrolled && $0.y <= scrolled + room }
+                let shown = lines.filter { $0.bottom >= scrolled && $0.y <= scrolled + room }
                 let _ = { browser.mapScrolled[space] = centred }()
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(shown) { line in
                         previewLine(line, row: row, pill: pill)
-                            .padding(.bottom, line.after)
+                            .padding(.bottom, line.inset + line.after)
                     }
                 }
                 .offset(y: (shown.first?.y ?? 0) - scrolled)
@@ -1159,8 +1159,11 @@ struct SideBar: View {
         let kind: Kind
         let y: CGFloat
         let height: CGFloat
-        let after: CGFloat
+        var after: CGFloat
         let front: Bool
+        // Part of the wash, not the tab: keep the scroll centred on the tab itself.
+        var inset: CGFloat = 0
+        var bottom: CGFloat { y + height + inset }
     }
 
     private struct PreviewTint: Identifiable {
@@ -1205,8 +1208,12 @@ struct SideBar: View {
             for tab in drawn.tabs {
                 add(tab.id, .tab(tab, group: drawn.group), lines(tab) * rowHeight, front: tab.id == front)
             }
-            if let colour = drawn.group.colour, let last = out.last {
-                tints.append(PreviewTint(id: drawn.group.id, colour: colour, top: top, bottom: last.y + last.height))
+            if let colour = drawn.group.colour {
+                let last = out.count - 1
+                let inset = groupBottomInset(drawn.group, hasRows: !drawn.tabs.isEmpty)
+                out[last].inset = inset
+                y += inset
+                tints.append(PreviewTint(id: drawn.group.id, colour: colour, top: top, bottom: out[last].bottom))
             }
         }
         if keeps { add("keep", .keep, KeepLine.height) }
@@ -1215,7 +1222,7 @@ struct SideBar: View {
         // The row that makes another, with its gap above it (newTab).
         if newTabAtFoot {
             if let last = out.last {
-                out[out.count - 1] = PreviewLine(id: last.id, kind: last.kind, y: last.y, height: last.height, after: 0, front: last.front)
+                out[out.count - 1].after = 0
                 y -= last.after
             }
             add("new-tab", .newTab, rowHeight + SideBar.gap, after: 0)
@@ -1311,7 +1318,10 @@ struct SideBar: View {
         // of them under its heading, and the gap after it.
         let headings = CGFloat(grouped.count) * (heading + SideBar.gap)
             + CGFloat(grouped.filter(\.isEmpty).count) * SideBar.gap
-        let loose = CGFloat(rows.count) * (rowHeight + SideBar.gap) + CGFloat(pairs) * rowHeight + headings
+        let insets = zip(browser.tabGroups, grouped).reduce(CGFloat.zero) {
+            $0 + groupBottomInset($1.0, hasRows: !$1.1.isEmpty)
+        }
+        let loose = CGFloat(rows.count) * (rowHeight + SideBar.gap) + CGFloat(pairs) * rowHeight + headings + insets
         return listBlock + loose + (prefs.hidesNewTabRow ? 0 : rowHeight) + 8
     }
 
@@ -1800,7 +1810,8 @@ struct SideBar: View {
                 // Its heading, the gap under it and its rows, each a gap
                 // apart: an empty stack of rows still has the gap before it.
                 add(group.id, .group(group, members: members, ghost: ghost),
-                    heading + SideBar.gap + max(0, lines.reduce(0, +) - SideBar.gap))
+                    heading + SideBar.gap + max(0, lines.reduce(0, +) - SideBar.gap)
+                        + groupBottomInset(group, hasRows: !lines.isEmpty))
             }
         }
         // Under the groups: Clear keeps them, as it keeps the pins, so
@@ -2028,6 +2039,7 @@ struct SideBar: View {
             GroupHeading(browser: browser, group: group, compact: icons)
             groupRows(group, members: members, ghost: ghost)
         }
+        .padding(.bottom, groupBottomInset(group, hasRows: !members.isEmpty || ghost != nil))
         .background(alignment: .top) {
             groupWash(group.colour)
                 .frame(height: members.isEmpty && ghost == nil
@@ -2146,6 +2158,10 @@ struct SideBar: View {
 
     private func groupRowInset(_ group: TabGroup) -> CGFloat {
         !icons && Spaces.wash(group.colour, dark: colourScheme == .dark) != nil ? Self.groupInset : 0
+    }
+
+    private func groupBottomInset(_ group: TabGroup, hasRows: Bool) -> CGFloat {
+        hasRows && prefs.showsGroupColourBelowTabs ? groupRowInset(group) : 0
     }
 
     // MARK: - carried between the pins and the tabs

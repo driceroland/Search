@@ -410,6 +410,9 @@ final class Preferences: ObservableObject {
     @Published var roomyTabs: Bool {
         didSet { store.set(roomyTabs, forKey: "sidebar.roomy") }
     }
+    @Published var showsGroupColourBelowTabs: Bool {
+        didSet { store.set(showsGroupColourBelowTabs, forKey: "tabs.groupColourBelow") }
+    }
     /// With Roomier tabs, the pinned squares grow with the rows (idea 1383);
     /// turned off, roomy rows keep the usual squares, as in Arc, for a small
     /// screen (idea 1484). On unless turned off: no line reads as on.
@@ -2110,6 +2113,7 @@ final class Preferences: ObservableObject {
         sideHides = store.bool(forKey: "sidebar.hides")
         slidesColumn = store.bool(forKey: Motion.slidesKey)
         roomyTabs = store.bool(forKey: "sidebar.roomy")
+        showsGroupColourBelowTabs = store.bool(forKey: "tabs.groupColourBelow")
         roomySquares = store.object(forKey: "sidebar.roomy.squares") as? Bool ?? true
         doorsUp = store.bool(forKey: "sidebar.doorsUp")
         evenHelm = store.bool(forKey: "sidebar.evenHelm")
@@ -2542,6 +2546,7 @@ final class Preferences: ObservableObject {
         take(\.sideHides, store.bool(forKey: "sidebar.hides"))
         take(\.slidesColumn, store.bool(forKey: Motion.slidesKey))
         take(\.roomyTabs, store.bool(forKey: "sidebar.roomy"))
+        take(\.showsGroupColourBelowTabs, store.bool(forKey: "tabs.groupColourBelow"))
         take(\.roomySquares, "sidebar.roomy.squares", store.object(forKey: "sidebar.roomy.squares") as? Bool, or: true)
         take(\.doorsUp, store.bool(forKey: "sidebar.doorsUp"))
         take(\.evenHelm, store.bool(forKey: "sidebar.evenHelm"))

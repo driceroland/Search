@@ -14,6 +14,7 @@ struct SettingsTransfer: Codable, Equatable {
     var sidebarPosition: String?
     var sidebarHides: Bool?
     var roomyTabs: Bool?
+    var showsGroupColourBelowTabs: Bool?
     var compactTabStrip: Bool?
     var navigationOnLeft: Bool?
     var showsBookmarksBar: Bool?
@@ -54,7 +55,8 @@ struct SettingsTransfer: Codable, Equatable {
     @MainActor
     static func capture(_ prefs: Preferences, filters: CustomFilters) -> Self {
         Self(look: prefs.look.rawValue, sidebar: prefs.sidebar, sidebarPosition: prefs.sidePosition.rawValue,
-             sidebarHides: prefs.sideHides, roomyTabs: prefs.roomyTabs, compactTabStrip: prefs.compactStrip,
+             sidebarHides: prefs.sideHides, roomyTabs: prefs.roomyTabs,
+             showsGroupColourBelowTabs: prefs.showsGroupColourBelowTabs, compactTabStrip: prefs.compactStrip,
              navigationOnLeft: prefs.navigationLeft, showsBookmarksBar: prefs.bookmarksBar,
              newTabPosition: prefs.newTabPlace.rawValue,
              newTabAfterCurrent: prefs.newTabAfterCurrent, sleepsTabs: prefs.sleepsTabs,
@@ -90,6 +92,7 @@ struct SettingsTransfer: Codable, Equatable {
         if let side = sidebarPosition.flatMap(SidebarPosition.init(rawValue:)) { prefs.sidePosition = side }
         if let sidebarHides { prefs.sideHides = sidebarHides }
         if let roomyTabs { prefs.roomyTabs = roomyTabs }
+        if let showsGroupColourBelowTabs { prefs.showsGroupColourBelowTabs = showsGroupColourBelowTabs }
         if let compactTabStrip { prefs.compactStrip = compactTabStrip }
         if let navigationOnLeft { prefs.navigationLeft = navigationOnLeft }
         if let showsBookmarksBar { prefs.bookmarksBar = showsBookmarksBar }
