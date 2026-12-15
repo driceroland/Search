@@ -2199,7 +2199,7 @@ enum SpaceMenu {
         icon.submenu = icons(for: here, in: browser)
         menu.addItem(icon)
         // Everything the space can wear, in one popover (see SpaceLookPicker).
-        menu.addItem(item("Colour…") {
+        menu.addItem(item("Color…") {
             // Once the menu has gone: a popover shown while it tracks closes with it.
             DispatchQueue.main.async { SpaceLookPopover.show(for: browser) }
         })

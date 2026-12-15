@@ -28,7 +28,7 @@ enum Crx {
             case .notCrx: return "What came back isn't a Chrome extension"
             case .unsignedOrWrong: return "The extension's signature doesn't hold up"
             case .unpack: return "The extension couldn't be unpacked"
-            case .theme: return "Chrome themes aren't supported in Search. Colour a space from its menu › Colour…, or choose a new tab's picture in Settings › Themes"
+            case .theme: return "Chrome themes aren't supported in Search. Color a space from its menu › Color…, or choose a new tab's picture in Settings › Themes"
             }
         }
     }

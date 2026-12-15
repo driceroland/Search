@@ -270,7 +270,7 @@ final class SettingsIndexTests: XCTestCase {
                 prefs.glass = true
                 prefs.usesSpaces = true
                 XCTAssertFalse(SettingsIndex.applies(row, prefs))
-                XCTAssertEqual(SettingsIndex.needs(row, prefs), "With spaces on, in the space's menu › Colour…")
+                XCTAssertEqual(SettingsIndex.needs(row, prefs), "With spaces on, in the space's menu › Color…")
                 prefs.usesSpaces = false
                 XCTAssertTrue(SettingsIndex.applies(row, prefs))
             }
@@ -563,7 +563,7 @@ final class SettingsIndexTests: XCTestCase {
     /// Home background: Off, Solid colour, Gradient and Image. A wall or the
     /// stickers left by an earlier build reads as Off, and its line stays.
     func testRetiredHomeThemesReadAsOff() {
-        XCTAssertEqual(HomeTheme.Family.allCases.map(\.title), ["Off", "Solid colour", "Gradient", "Image"])
+        XCTAssertEqual(HomeTheme.Family.allCases.map(\.title), ["Off", "Solid color", "Gradient", "Image"])
         for name in ["openRoad", "monsoonForest", "stickers"] {
             XCTAssertEqual(HomeTheme.stored(name), .off, name)
         }

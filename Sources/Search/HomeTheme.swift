@@ -23,7 +23,7 @@ enum HomeTheme: String, CaseIterable, Identifiable {
         var title: String {
             switch self {
             case .off: return "Off"
-            case .solid: return "Solid colour"
+            case .solid: return "Solid color"
             case .gradient: return "Gradient"
             case .image: return "Image"
             }
@@ -64,7 +64,7 @@ enum HomeTheme: String, CaseIterable, Identifiable {
         case .cityAtNight: return "City at Night"
         case .monsoonForest: return "Monsoon Forest"
         case .stickers: return "Stickers"
-        case .solid: return "Solid colour"
+        case .solid: return "Solid color"
         case .gradient: return "Gradient"
         case .custom: return "Image"
         }

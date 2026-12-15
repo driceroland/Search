@@ -452,7 +452,7 @@ extension Space {
     /// What the picker's preview says it is.
     var lookName: String {
         switch lookChoice {
-        case .none: return "No colour"
+        case .none: return "No color"
         case .colour(let colour): return Spaces.colourNames[colour]
         case .preset(let at): return SpaceGradient.presets[at].name
         case .custom: return "Custom gradient"
@@ -499,7 +499,7 @@ extension Browser {
 
 // MARK: - the picker
 
-/// The solid colours used by both the Space and tab group pickers.
+/// The solid colors shared by spaces, tab groups and pin folders.
 struct ColourSwatches: View {
     let selected: Int?
     let choose: (Int) -> Void
@@ -588,7 +588,7 @@ struct SpaceLookPicker: View {
         VStack(alignment: .leading, spacing: 16) {
             preview
 
-            section("Colour") {
+            section("Color") {
                 ColourSwatches(selected: solidColour) { index in
                     browser.chooseLook(id, index == 0 ? .none : .colour(index))
                 }
@@ -719,7 +719,7 @@ struct SpaceLookPicker: View {
         .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Palette.hover))
         .opacity(off ? 0.45 : 1)
         .disabled(off)
-        .help(off ? "Choose a colour or a gradient first" : "How strongly the space's colour shows")
+        .help(off ? "Choose a color or a gradient first" : "How strongly the space's color shows")
     }
 
     private var custom: some View {
@@ -727,17 +727,17 @@ struct SpaceLookPicker: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 ForEach(gradient.colours.indices, id: \.self) { index in
-                    ColourSwatches.swatch(selected: well == index, name: "Colour \(index + 1)", action: { well = index }) {
+                    ColourSwatches.swatch(selected: well == index, name: "Color \(index + 1)", action: { well = index }) {
                         Circle().fill(colour(gradient.colours[index]))
                     }
                 }
                 if gradient.colours.count < SpaceGradient.most {
-                    round("plus", "Add a Colour") {
+                    round("plus", "Add a Color") {
                         browser.editGradient(id) { $0.colours.append($0.colours.last ?? SpaceGradient.swatches[0].hex) }
                         well = min(gradient.colours.count, SpaceGradient.most - 1)
                     }
                 } else {
-                    round("minus", "Remove the Last Colour") {
+                    round("minus", "Remove the Last Color") {
                         browser.editGradient(id) { $0.colours.removeLast() }
                         well = min(well, gradient.colours.count - 2)
                     }

@@ -327,7 +327,7 @@ extension Browser {
         panel.allowedContentTypes = [.html]
         panel.message = "Every space, with its pins, folders and open tabs."
         let kinds = NSPopUpButton(frame: .zero, pullsDown: false)
-        kinds.addItems(withTitles: ["Bookmarks file (HTML) — for any browser", "Search spaces file (JSON) — keeps colours and icons"])
+        kinds.addItems(withTitles: ["Bookmarks file (HTML) — for any browser", "Search spaces file (JSON) — keeps colors and icons"])
         let chooser = SpacesExportChooser(panel: panel)
         kinds.target = chooser
         kinds.action = #selector(SpacesExportChooser.chose(_:))

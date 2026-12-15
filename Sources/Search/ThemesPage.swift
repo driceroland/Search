@@ -207,9 +207,9 @@ struct ThemesPage: View {
                                                        ? Palette.ink : Palette.hairline, lineWidth: 1.5))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Colour \(hex)")
+                .accessibilityLabel("Color \(hex)")
             }
-            ColorPicker("Colour", selection: Binding(
+            ColorPicker("Color", selection: Binding(
                 get: { Color(hex: prefs.homeTuning.solid) },
                 set: { prefs.homeTuning.solid = $0.hex; prefs.homeTheme = .solid }), supportsOpacity: false)
         }

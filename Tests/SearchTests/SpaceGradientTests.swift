@@ -477,7 +477,7 @@ final class SpaceGradientTests: XCTestCase {
         let id = browser.spaceID
         browser.spaces = [Space(id: id, name: "Home", colour: 0)]
         XCTAssertEqual(browser.space.lookChoice, .none)
-        XCTAssertEqual(browser.space.lookName, "No colour")
+        XCTAssertEqual(browser.space.lookName, "No color")
 
         browser.chooseLook(id, .colour(2))
         XCTAssertEqual(browser.space.lookChoice, .colour(2))
@@ -511,9 +511,9 @@ final class SpaceGradientTests: XCTestCase {
         XCTAssertEqual(browser.space.lookChoice, .colour(4))
 
         let titles = SpaceMenu.menu(for: browser).items.map(\.title)
-        XCTAssertTrue(titles.contains("Colour…"))
-        XCTAssertFalse(titles.contains("Colour"), "no submenu")
-        XCTAssertNil(SpaceMenu.menu(for: browser).items.first { $0.title == "Colour…" }?.submenu)
+        XCTAssertTrue(titles.contains("Color…"))
+        XCTAssertFalse(titles.contains("Color"), "no submenu")
+        XCTAssertNil(SpaceMenu.menu(for: browser).items.first { $0.title == "Color…" }?.submenu)
     }
 
     func testFoundInSettings() {

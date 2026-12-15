@@ -51,8 +51,8 @@ def main():
         sv.setup(**{"spaces": True, "sidebar": True}); sv.launch()
         st = space()
         t.ok("one space, no wash", st["wash"] == "" and st["gradient"] == "", st)
-        t.ok("one Colour… item in the space's menu, no submenu", "Colour…" in menu(st) and "Colour" not in menu(st) and "Gradient…" not in menu(st), menu(st))
-        t.ok("picker: None ringed, the preview says no colour", ringed(st) == ("none", "None", "No colour"), st["picker"])
+        t.ok("one Color… item in the space's menu, no submenu", "Color…" in menu(st) and "Color" not in menu(st) and "Gradient…" not in menu(st), menu(st))
+        t.ok("picker: None ringed, the preview says no color", ringed(st) == ("none", "None", "No color"), st["picker"])
         t.ok("picker: None and five colours, six ready-made gradients",
              st["picker"]["colours"] == ["None", "Blue", "Green", "Orange", "Red", "Violet"] and len(st["picker"]["presets"]) == 6, st["picker"])
         space(action="new", name="Two"); time.sleep(0.8)
