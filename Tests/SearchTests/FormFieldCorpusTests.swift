@@ -277,7 +277,8 @@ final class FormFieldCorpusTests: XCTestCase {
         let focus = listening?.heard.last { $0["kind"] as? String == "focus" }
         XCTAssertEqual(focus?["passwords"] as? Bool, true)
         XCTAssertEqual(focus?["typed"] as? String, "")
-        XCTAssertNil(focus?["codeFieldID"])
+        XCTAssertEqual(focus?["code"] as? Bool, false)
+        XCTAssertNil(focus?["codeFieldID"] as? String)
 
         _ = try await call(web, """
             const box = document.querySelector('[data-probe]');
