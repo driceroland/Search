@@ -7518,6 +7518,17 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
+    /// Whole windows closed while another stayed open, this profile's own,
+    /// newest first — History's "Multiple Tabs (N)" rows (see ClosedWindows).
+    var recentlyClosedWindows: [ClosedWindows.Entry] {
+        ClosedWindows.all(profileID: profileID)
+    }
+
+    /// A History row's click: the window back, tabs and pins where they were.
+    @MainActor func restoreClosedWindow(_ id: UUID) {
+        ClosedWindows.restore(id)
+    }
+
     /// What ⇧⌘T brings back: one bulk close, or the last tab or window.
     var reopenTitle: String {
         guard let last = ghosts.last, last.batch != nil,

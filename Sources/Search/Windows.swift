@@ -1014,8 +1014,12 @@ enum Browsers {
         let owned = browser.usesFiles && !browser.isPopup
         if owned { browser.leaveFiles() }
         if remembered {
-            closed.append((record(of: browser, rows: true, keeping: true), Date()))
+            let record = record(of: browser, rows: true, keeping: true)
+            closed.append((record, Date()))
             if closed.count > 10 { closed.removeFirst(closed.count - 10) }
+            // Past this run too, so History can bring it back later (see
+            // ClosedWindows): not a popup, since `remembered` is false there.
+            ClosedWindows.remember(record, profileID: browser.profileID)
         }
         all.removeAll { $0 === browser }
         // Its window's own frame, kept while fitted, goes with it.
