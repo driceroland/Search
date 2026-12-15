@@ -851,6 +851,12 @@ enum SettingsIndex {
               title: "Pinned rows", detail: "Pins as rows under the squares, and Clear over the rest",
               more: "As in Arc: squares for the sites you live in, rows for pages you keep, and a line over the rest with Clear. Right-click a tab to pin it as a row. A row taken away from its page goes back with a click on its icon.",
               keys: ["pins.list"], words: ["arc", "pinned", "back to pinned page", "reset pin", "favicon", "go home"], parent: "tabs.layout"),
+        .init(id: "pins.listedTiles", group: "pins", icon: "square.grid.2x2",
+              title: "Listed pins as tiles", detail: "The space's own pins as a bare tile grid, as Zen's Essentials",
+              more: "Under the squares every space keeps. Off unless turned on: with Pinned rows they stay tall rows. Pin folders and pins inside them stay as rows. Tiles are clear at rest and grey under the pointer or when live.",
+              keys: [Preferences.listedPinsTilesKey],
+              words: ["zen", "essentials", "tiles", "grid", "bare", "transparent", "listed", "pinned rows", "squares"],
+              parent: "pins.list", within: "pins.list"),
         .init(id: "pins.preview", group: "pins", icon: "rectangle.on.rectangle",
               title: "Preview pins on hover", detail: "Rest the pointer on a pin for a picture of its page and its unread count",
               more: "After a moment, a small card beside the pin shows its page as it is, or as it was left if it's asleep, with its title and, for Gmail and other webmail, how many messages are unread. Nothing is loaded or woken to show it, and a private tab's page is never pictured.",
@@ -1334,7 +1340,7 @@ enum SettingsIndex {
         case "window.glass.style": return prefs.glass && GlassStyle.liquidAvailable
         // With spaces on they are in the space's Colour…, beside its colour.
         case "window.glass.clear", "window.glass.grain": return prefs.glass && !prefs.usesSpaces
-        case "pins.folders", "pins.slash": return prefs.sidebar && prefs.listsPins
+        case "pins.folders", "pins.slash", "pins.listedTiles": return prefs.sidebar && prefs.listsPins
         case "pins.folderPeek": return prefs.sidebar || prefs.usesTabGroups
         case "tabs.preview": return prefs.sidebar
         case "sidebar.foldIcons", "sidebar.foldStays": return prefs.sidebar && !prefs.sideHides
@@ -1420,7 +1426,7 @@ enum SettingsIndex {
         case "launcher.key", "launcher.inSearch": return "Only with the address field from any app on"
         case "bookmarks.side": return "Only with the bookmarks bar shown and the tabs down a side"
         case "pins.folderPeek": return "Only with the tabs down a side or tab groups on"
-        case "pins.slash": return "Only with Pinned rows on"
+        case "pins.slash", "pins.listedTiles": return "Only with Pinned rows on"
         default: return "Only with the tabs down a side"
         }
     }

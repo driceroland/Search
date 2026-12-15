@@ -1107,12 +1107,16 @@ struct SideBar: View {
             Browser.pinnedAsRow(tab, rows: prefs.showsPinRows, sidebar: prefs.sidebar, splits: row.splits, in: row.tabs)
         }
         // In their folders, as on screen, with Folders in pinned rows on.
+        // Listed pins as tiles (#2529): bare grid when folders are empty.
         let folders = prefs.showsPinFolders ? PinFolders.folders(space) : []
-        let pinLines = folders.isEmpty ? listed.map { PinRowLine.pin($0, depth: 0) }
+        let tileListed = prefs.showsListedPinTiles && folders.isEmpty
+        let grid = tileListed ? listed : []
+        let pinLines = folders.isEmpty
+            ? (tileListed ? [] : listed.map { PinRowLine.pin($0, depth: 0) })
             : Browser.pinRowLines(listed, folders: folders, showing: row.active)
         let (groups, rest) = row.drawn(groupsOn: prefs.usesTabGroups, splitView: prefs.splitView)
         let keeps = showsLine(kept: pins.count + listed.count + groups.count, listed: listed.count, loose: rest.filter { !$0.isBlank }.count)
-        let (lines, tints) = previewLines(row, pins: pinLines, groups: groups, rest: rest, keeps: keeps)
+        let (lines, tints) = previewLines(row, grid: grid, pins: pinLines, groups: groups, rest: rest, keeps: keeps)
         let cells = pinCells(pins.count)
         return VStack(alignment: .leading, spacing: 0) {
             if !pins.isEmpty {
@@ -1139,7 +1143,7 @@ struct SideBar: View {
             }
             if showsMarks {
                 SideBookmarks(browser: browser, prefs: prefs, bookmarks: marks, compact: icons, names: titled, room: width - 20,
-                              lined: !keeps || !pinLines.isEmpty || !groups.isEmpty)
+                              lined: !keeps || !pinLines.isEmpty || !grid.isEmpty || !groups.isEmpty)
                     .allowsHitTesting(false)
             }
             // Scrolled as the column will be once the space lands, its tab
@@ -1185,7 +1189,7 @@ struct SideBar: View {
     /// among them and the room after it, added up as rowsHeight adds up the
     /// column's own.
     private struct PreviewLine: Identifiable {
-        enum Kind { case pin(PinRowLine), heading(TabGroup), tab(Tab, group: TabGroup? = nil), keep, newTab, newTabOnTop }
+        enum Kind { case pinGrid([Tab]), pin(PinRowLine), heading(TabGroup), tab(Tab, group: TabGroup? = nil), keep, newTab, newTabOnTop }
         let id: AnyHashable
         let kind: Kind
         let y: CGFloat
@@ -1204,7 +1208,7 @@ struct SideBar: View {
         let bottom: CGFloat
     }
 
-    private func previewLines(_ row: Parked, pins: [PinRowLine], groups: [Parked.DrawnGroup], rest: [Tab],
+    private func previewLines(_ row: Parked, grid: [Tab] = [], pins: [PinRowLine], groups: [Parked.DrawnGroup], rest: [Tab],
                               keeps: Bool) -> ([PreviewLine], [PreviewTint]) {
         let front = row.splits.first { pair in row.active.map(pair.tabs.contains) ?? false }?.left ?? row.active
         let heading = icons ? GroupHeading.compactHeight : GroupHeading.height
@@ -1221,9 +1225,13 @@ struct SideBar: View {
             out.append(PreviewLine(id: id, kind: kind, y: y, height: height, after: after, front: front))
             y += height + after
         }
-        // The pinned rows, one gap apart and one under the last (the rows'
-        // own padding, flatListed and foldered); rowsHeight counts another,
+        // The space's own pins: their grid and one gap under it, or with
+        // folders their lines, one gap apart and one under the last (the
+        // own padding of flatListed and foldered); rowsHeight counts another,
         // to spare, which drawn here set every row under them 2 points low.
+        if !grid.isEmpty {
+            add("pin-grid", .pinGrid(grid), listedGridHeight(grid.count), front: grid.contains { $0.id == front })
+        }
         for line in pins {
             switch line {
             case .folder: add(line.id, .pin(line), heading)
@@ -1264,6 +1272,15 @@ struct SideBar: View {
     @ViewBuilder
     private func previewLine(_ line: PreviewLine, row: Parked, pill: Namespace.ID) -> some View {
         switch line.kind {
+        case .pinGrid(let tabs):
+            let cells = listedCells(tabs.count)
+            PinGrid(cells: cells) {
+                ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
+                    PinSquare(browser: browser, prefs: prefs, tab: tab, live: tab.id == row.active,
+                              pill: pill, width: cells[index].width, height: cells[index].height)
+                }
+            }
+            .environment(\.pinBare, true)
         case .pin(.folder(let folder, let depth)):
             PinFolderHeading(browser: browser, prefs: prefs, folder: folder, depth: depth, compact: icons, interactive: false)
         case .pin(.item(let item, _, let depth)):
@@ -1357,9 +1374,13 @@ struct SideBar: View {
     }
 
     /// The pinned rows' height: each row, or with pin folders each line,
-    /// the gap under it, and one more under them all.
+    /// the gap under it, and one more under them all — or a bare tile grid
+    /// when Listed pins as tiles is on and there are no folders (#2529).
     private func listedHeight(_ listed: Int) -> CGFloat {
         guard browser.showsPinFolderRows else {
+            if prefs.showsListedPinTiles {
+                return listed > 0 ? listedGridHeight(listed) + 2 * SideBar.gap : 0
+            }
             return CGFloat(listed) * (rowHeight + SideBar.gap) + (listed > 0 ? SideBar.gap : 0)
         }
         let heading = PinFolderHeading.height(prefs, compact: icons)
@@ -1511,15 +1532,32 @@ struct SideBar: View {
         SideBar.pinCells(count, room: laidRoom, square: prefs.pinSquare, wide: prefs.pinSize.wide)
     }
 
+    private func listedGridHeight(_ count: Int) -> CGFloat { listedCells(count).map(\.maxY).max() ?? 0 }
+
+    /// The space's own pins as squares: a little shorter; several rows share
+    /// one size (short last row left-aligned).
+    private func listedCells(_ count: Int) -> [CGRect] {
+        SideBar.pinCells(count, room: laidRoom, square: SideBar.listedSquare(prefs.pinSquare), uniform: true)
+    }
+
+    static func listedSquare(_ square: CGFloat) -> CGFloat { (square * 0.8).rounded() }
+
     /// `wide`: the narrowest a square is laid out, as a share of its height
     /// (PinSize). Large fits fewer per row so each tile is wider (#2524).
+    /// `uniform`: several rows share one size (short last row left-aligned);
+    /// a single row still spreads across the room.
     static func pinCells(_ count: Int, room: CGFloat, square: CGFloat, gap: CGFloat = SideBar.pinGap,
-                         wide: CGFloat = 1) -> [CGRect] {
+                         wide: CGFloat = 1, uniform: Bool = false) -> [CGRect] {
         let fits = Int((room + gap) / (square * max(1, wide) + gap))
-        let rows = SideBar.pinRows(count, most: min(4, max(1, fits)))
+        let most = min(4, max(1, fits))
+        let rows = SideBar.pinRows(count, most: most)
         // A row of fewer than three keeps three places.
-        let slots = rows.map { rows.count == 1 ? max($0, min(3, fits)) : $0 }
-        let widths = slots.map { max(20, (room - CGFloat($0 - 1) * gap) / CGFloat($0)) }
+        let slots = rows.map { rows.count == 1 && !uniform ? max($0, min(3, fits)) : $0 }
+        let columns = uniform && rows.count > 1 ? most : nil
+        let widths = slots.map { n in
+            let places = columns ?? n
+            return max(20, (room - CGFloat(places - 1) * gap) / CGFloat(max(1, places)))
+        }
         let height = min(square, widths.min() ?? square)
         var cells: [CGRect] = []
         for (row, n) in rows.enumerated() {
@@ -1754,9 +1792,43 @@ struct SideBar: View {
         return true
     }
 
-    /// The pinned rows as they always were, with no folder to draw.
+    /// The pinned rows as they always were, with no folder to draw — or a
+    /// bare tile grid when Listed pins as tiles is on (#2529).
+    @ViewBuilder
     private var flatListed: some View {
-        // A split pinned whole is one row, drawn at its first page.
+        if prefs.showsListedPinTiles { tiledListed } else { rowListed }
+    }
+
+    /// The space's own pins with no folder: squares as the pins every space
+    /// keeps are, bare at rest (Zen).
+    private var tiledListed: some View {
+        let pins = browser.listedPins.filter { browser.standsInRow($0) }
+        let squares = browser.squarePins.count
+        let ghost: Int? = if case .listed(let at)? = crossing?.target { at } else { nil }
+        let all = listedCells(pins.count + (ghost == nil ? 0 : 1))
+        let cells = ghost.map { open in all.indices.filter { $0 != open }.map { all[$0] } } ?? all
+        let placed = cells + (ghost.map { [all[$0]] } ?? [])
+        return VStack(spacing: 0) { PinGrid(cells: placed) {
+            ForEach(Array(pins.enumerated()), id: \.element.id) { index, tab in
+                PinSquare(browser: browser, prefs: prefs, tab: tab,
+                          live: tab.id == browser.activeID || browser.split(for: tab)?.contains(browser.activeID ?? UUID()) == true,
+                          pill: pill, width: cells[index].width, height: cells[index].height)
+                    .modifier(PinCarried(index: index, cells: cells,
+                                         cross: { cross(tab, $0, from: .listed) },
+                                         land: { land(tab, $0) }) { browser.moveDisplayedTab(tab, to: $0 + squares) })
+            }
+            if let ghost, let tab = crossingTab {
+                PinGhost(tab: tab, width: all[ghost].width, height: all[ghost].height)
+            }
+        } }
+        .environment(\.pinBare, true)
+        .coordinateSpace(name: "pins")
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("column")) }) { [frames] in frames.listed = $0 }
+        .padding(.bottom, pins.isEmpty && ghost == nil ? 0 : SideBar.gap)
+    }
+
+    /// Tall listed rows, with no folder to draw.
+    private var rowListed: some View {
         let pins = browser.listedPins.filter { browser.standsInRow($0) }
         let squares = browser.squarePins.count
         let ghost: Int? = if case .listed(let at)? = crossing?.target { at } else { nil }
@@ -2300,9 +2372,15 @@ struct SideBar: View {
             let takes = tab.pin == nil ? browser.pinsByDrag(tab) : !tab.listed
             guard takes, let listed = frames.listed else { return nil }
             let rows = browser.listedPins.filter { $0.id != tab.id }
-            let ghost: (Int, CGFloat)? = if case .listed(let at)? = crossing?.target { (at, rowHeight) } else { nil }
-            let slot = PinDrop.rowSlot(y: point.y - listed.minY, heights: rows.map { _ in rowHeight },
+            let slot: Int
+            if browser.showsPinFolderRows || !prefs.showsListedPinTiles {
+                let ghost: (Int, CGFloat)? = if case .listed(let at)? = crossing?.target { (at, rowHeight) } else { nil }
+                slot = PinDrop.rowSlot(y: point.y - listed.minY, heights: rows.map { _ in rowHeight },
                                        gap: SideBar.gap, ghost: ghost)
+            } else {
+                slot = PinDrop.gridSlot(CGPoint(x: point.x - listed.minX, y: point.y - listed.minY),
+                                        cells: listedCells(rows.count + 1))
+            }
             return .listed(browser.pinSlot(tab, listed: true, proposed: slot))
         case .loose:
             guard tab.pin != nil else { return nil }
@@ -2726,6 +2804,9 @@ extension EnvironmentValues {
     /// A pinned square's corner radius as a share of its shorter edge
     /// (Preferences.pinCorner). Rounded (9/34) unless chosen.
     @Entry var pinCorner: CGFloat = PinCorner.rounded.ratio
+    /// The space's own pins: no grey at rest, only under the pointer or live
+    /// (Zen). The pins every space keeps keep their field.
+    @Entry var pinBare = false
 }
 
 /// A live pinned square's border with Pinned squares in colour: its icon's
@@ -2810,6 +2891,7 @@ private struct PinSquare: View, Equatable {
     @Environment(\.inSpaceMap) private var inMap
     @Environment(\.liquidTabs) private var liquid
     @Environment(\.pinCorner) private var corner
+    @Environment(\.pinBare) private var bare
     let browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject var tab: Tab
@@ -2878,8 +2960,9 @@ private struct PinSquare: View, Equatable {
     private var glass: Bool { LiquidTab.glassOnPin(liquid: liquid, pins: prefs.liquidPins, colours: colours) }
 
     /// The square's grey, as `background` paints it: the unread badge's ring.
+    /// Bare (the space's own): clear at rest, so only the icon shows.
     private var squareGround: Color {
-        live ? liveGround : selected ? greys.wash : hovering ? greys.tileHover : greys.tile
+        live ? liveGround : selected ? greys.wash : hovering ? greys.tileHover : (bare ? .clear : greys.tile)
     }
 
     /// The pin's letter: full ink with High contrast text, otherwise the
@@ -2945,7 +3028,7 @@ private struct PinSquare: View, Equatable {
                 } else {
                     RoundedRectangle(cornerRadius: scale * corner, style: .continuous)
                         .fill(selected ? greys.wash :
-                              hovering ? greys.tileHover : greys.tile)
+                              hovering ? greys.tileHover : (bare ? Color.clear : greys.tile))
                 }
             }
             .animation(Motion.quick, value: live)

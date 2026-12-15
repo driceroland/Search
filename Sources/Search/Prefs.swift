@@ -1899,6 +1899,13 @@ final class Preferences: ObservableObject {
     @Published var listsPins: Bool {
         didSet { store.set(listsPins, forKey: "pins.list") }
     }
+    /// With Pinned rows on, the space's own pins (outside folders) draw as
+    /// a bare tile grid under the squares, as Zen's Essentials do (#2529).
+    /// Off unless turned on: today's tall rows stay.
+    @Published var listedPinsTiles: Bool {
+        didSet { store.set(listedPinsTiles, forKey: Preferences.listedPinsTilesKey) }
+    }
+    nonisolated static let listedPinsTilesKey = "pins.listedTiles"
     /// Folders among the pinned rows, as in Arc's pinned list (see
     /// PinFolders.swift): Arc's folders come in as folders of rows rather
     /// than as tab groups. On unless turned off; without Pinned rows it
@@ -1973,6 +1980,8 @@ final class Preferences: ObservableObject {
     /// Whether the pinned rows are drawn as rows: asked for, and with the
     /// tabs down the side. Across the top every pin is a square.
     var showsPinRows: Bool { listsPins && sidebar }
+    /// Whether those rows (with no pin folders) draw as a bare tile grid.
+    var showsListedPinTiles: Bool { listedPinsTiles && showsPinRows }
     /// Whether the pinned rows are drawn in their folders.
     var showsPinFolders: Bool { pinFolders && showsPinRows }
     /// Pins every space shows above its own, as Arc's favourites sit above
@@ -2401,6 +2410,7 @@ final class Preferences: ObservableObject {
         profileExtensions = store.bool(forKey: "profiles.extensions")
         profilesInOneWindow = store.bool(forKey: "profiles.oneWindow")
         listsPins = store.bool(forKey: "pins.list")
+        listedPinsTiles = store.bool(forKey: Preferences.listedPinsTilesKey)
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         pinFolders = Retired.on("pins.folders", store)
         pinFolderPeek = store.bool(forKey: "pins.folderPeek")
