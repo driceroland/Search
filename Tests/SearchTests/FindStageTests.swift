@@ -66,7 +66,7 @@ final class FindStageTests: XCTestCase {
             orchid orchid orchid
             <script>window.pageClicks = 0; window.findFixtureReady = true;</script>
             </body>
-            """, baseURL: URL(string: "https://find-stage.invalid/"))
+            """, baseURL: nil)
         try await waitUntil("the fixture page loads") {
             (try? await web.evaluateJavaScript("window.findFixtureReady")) as? Bool == true
         }
@@ -127,7 +127,7 @@ final class FindStageTests: XCTestCase {
             <input id="input" value="a this.word b">
             <textarea id="area">a this.word b</textarea>
             <script>window.findFixtureReady = true;</script>
-            """, baseURL: URL(string: "https://find-stage.invalid/"))
+            """, baseURL: nil)
         try await waitUntil("the fixture page loads") {
             (try? await web.evaluateJavaScript("window.findFixtureReady")) as? Bool == true
         }
@@ -189,7 +189,7 @@ final class FindStageTests: XCTestCase {
                 <input id="prior" value="original caret">
                 <textarea id="area">a this.word b</textarea>
                 <script>window.findFixtureReady = true;</script>
-                """, baseURL: URL(string: "https://find-stage.invalid/"))
+                """, baseURL: nil)
             try await waitUntil("the pane fixture loads") {
                 (try? await tab.web.evaluateJavaScript("window.findFixtureReady")) as? Bool == true
             }
