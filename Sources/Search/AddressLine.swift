@@ -110,8 +110,12 @@ struct AddressLine: View {
 
         /// With Show only the site: the host without www., for a web page;
         /// anything else as it is.
+        /// Read left to right whatever its letters, as the fields are: a host
+        /// that starts with a right-to-left label otherwise turns the whole
+        /// line around, and its labels read in another order.
         private var shown: String {
-            pageURL.map { Address.displayed($0, siteOnly: prefs.siteOnlyAddress && tab.isWeb) } ?? ""
+            let text = pageURL.map { Address.displayed($0, siteOnly: prefs.siteOnlyAddress && tab.isWeb) } ?? ""
+            return text.allSatisfy(\.isASCII) ? text : "\u{200E}" + text
         }
 
         /// Arc's line: only the site, with no field around it at rest.

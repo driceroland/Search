@@ -105,6 +105,25 @@ final class AddressTests: XCTestCase {
         XCTAssertEqual(Address.displayed(otherIDN), "https://münchen.de/")
     }
 
+    /// Look-alike names stay in Punycode in the address fields: IPA small
+    /// capitals, Cherokee, Greek or Cyrillic (whole or mixed into Latin),
+    /// Arabic digits that read as l, o and a dot, dotless i, a dot below.
+    func testLookAlikeInternationalNamesStayPunycode() throws {
+        try XCTSkipUnless(InternationalDomain.canCheckDisplay)
+        let lookalikes = ["ɢoogle.com", "ᏚᎢᎵᎬᎢᎬᏒ.com", "αpple.com", "аррӏе.com", "pаypal.com",
+                          "١٠٥.com", "goog١e.com", "ınstagram.com", "ẹxample.com", "ｇoogle.com"]
+        for name in lookalikes {
+            let ascii = Hosts.ascii(name)
+            guard ascii.contains("xn--"), let page = URL(string: "https://\(ascii)/") else { continue }
+            XCTAssertEqual(Address.displayed(page), page.absoluteString, name)
+            XCTAssertEqual(Address.displayed(page, siteOnly: true), ascii, name)
+        }
+        for name in ["مثال.com", "例え.jp", "münchen.de", "한국.kr"] {
+            let page = try XCTUnwrap(URL(string: "https://\(Hosts.ascii(name))/"))
+            XCTAssertEqual(Address.displayed(page, siteOnly: true), name)
+        }
+    }
+
     func testLocalHostnamesIgnoreCase() {
         let addresses = [
             "LOCALHOST:3000/Status?item=ABC#Top",
