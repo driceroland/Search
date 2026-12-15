@@ -389,3 +389,18 @@ final class SpacesExportChooser: NSObject {
         panel.nameFieldStringValue = stem + (json ? ".json" : ".html")
     }
 }
+
+extension SpacesExport.Folder {
+    private enum Keys: String, CodingKey { case id, name, parent, color, feed, items }
+
+    /// A color that doesn't read is None, never the whole file.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        parent = try c.decodeIfPresent(String.self, forKey: .parent)
+        color = try? c.decodeIfPresent(Int.self, forKey: .color)
+        feed = try c.decodeIfPresent(String.self, forKey: .feed)
+        items = try c.decodeIfPresent([SpacesExport.Link].self, forKey: .items)
+    }
+}

@@ -162,6 +162,17 @@ final class SpacesExportTests: XCTestCase {
         XCTAssertNil(SpacesExport.bundle(Data(#"{"format": "other", "version": 1, "exported": "2026-01-01T00:00:00Z", "profiles": []}"#.utf8)))
     }
 
+    func testAFolderColorThatDoesntReadLeavesTheFileReadable() throws {
+        let text = String(decoding: SpacesExport.json(sample()), as: UTF8.self)
+            .replacingOccurrences(of: #""color" : 2"#, with: #""color" : "blue""#)
+            .replacingOccurrences(of: #""color":2"#, with: #""color":"blue""#)
+        XCTAssertTrue(text.contains("\"blue\""))
+        let read = try XCTUnwrap(SpacesExport.bundle(Data(text.utf8)))
+        let folders = read.profiles.flatMap(\.spaces).flatMap(\.folders)
+        XCTAssertEqual(folders.map(\.name), ["Projects", "Inner"])
+        XCTAssertEqual(folders.map(\.color), [nil, 5])
+    }
+
     func testTheSpacesFileComesInAsSpacesWithPinsFoldersAndTabs() throws {
         let sidebar = SpacesExport.sidebar(sample())
         XCTAssertEqual(sidebar.spaces.map(\.name), ["Work & <Play>", "Home"])

@@ -215,6 +215,20 @@ struct SyncedPinFolder: Codable, Equatable {
     var color: Int?
 }
 
+extension SyncedPinFolder {
+    private enum Keys: String, CodingKey { case name, parent, feed, color }
+
+    /// A color that doesn't read (another type, too large) is None, never
+    /// the folder: a folder that doesn't decode would be dropped by the merge.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        name = try c.decode(String.self, forKey: .name)
+        parent = try c.decodeIfPresent(UUID.self, forKey: .parent)
+        feed = try c.decodeIfPresent(URL.self, forKey: .feed)
+        color = try? c.decodeIfPresent(Int.self, forKey: .color)
+    }
+}
+
 /// A bookmark or a folder (no url), without its place: the folder that
 /// holds it lists it.
 struct SyncedBookmark: Codable, Equatable {
