@@ -4247,17 +4247,31 @@ final class Browser: NSObject, ObservableObject {
             tab.web.evaluateInSearch(Isolate.skip(seconds))
             Store.interacted(with: tab.web)
         }
+        floater.onSkipAd = { [weak self] in
+            guard YouTubePiPSkip.enabled, let self, let id = self.floating,
+                  let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id }),
+                  let page = tab.built, YouTubePiPSkip.isYouTube(page.url)
+            else { return }
+            page.evaluateInSearch(YouTubePiPSkip.floating(hosts: YouTubeAds.hostsThisRun, arm: true)) { [weak self, weak page] result in
+                MainActor.assumeIsolated {
+                    guard let page, self?.floating == id else { return }
+                    YouTubePiPSkip.activate(page, armed: result)
+                }
+            }
+        }
         floater.onProgress = { [weak self] answer in
             guard let self, let id = self.floating,
-                  let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
+                  let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id }),
+                  let page = tab.built
             else { return }
-            tab.web.evaluateInSearch(Isolate.where_) { found in
+            let hosts = YouTubePiPSkip.enabled && YouTubePiPSkip.isYouTube(page.url) ? YouTubeAds.hostsThisRun : []
+            page.evaluateInSearch(Isolate.controls(skipAdHosts: hosts)) { found in
                 MainActor.assumeIsolated {
-                    guard let pair = found as? [Any], pair.count == 2,
-                          let through = pair[0] as? Double,
-                          let playing = pair[1] as? Bool
+                    guard let state = found as? [Any], state.count == 3,
+                          let through = state[0] as? Double,
+                          let playing = state[1] as? Bool
                     else { return }
-                    answer(through, playing)
+                    answer(through, playing, state[2] as? Bool == true)
                 }
             }
         }

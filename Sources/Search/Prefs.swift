@@ -1768,6 +1768,9 @@ final class Preferences: ObservableObject {
             NativePiP.allowEverywhere()
         }
     }
+    @Published var floatYouTubeSkipAd: Bool {
+        didSet { store.set(floatYouTubeSkipAd, forKey: YouTubePiPSkip.key) }
+    }
     /// Escape on a page filling the screen leaves only when pressed twice
     /// within two seconds, as in Arc; the first puts up a reminder (see
     /// FullScreenEscape). Off unless asked for: one press leaves, as in
@@ -2388,6 +2391,7 @@ final class Preferences: ObservableObject {
         floatsOnLeave = store.object(forKey: "float.leave") as? Bool ?? true
         panelSite = store.string(forKey: "panel.site") ?? ""
         floatStyle = store.string(forKey: "float.style").flatMap(FloatStyle.init(rawValue:)) ?? .search
+        floatYouTubeSkipAd = store.bool(forKey: YouTubePiPSkip.key)
         escapeTwice = store.bool(forKey: "fullscreen.escapeTwice")
         keepsWindow = store.bool(forKey: "fullscreen.keepsWindow")
         waitsForPlay = store.bool(forKey: Preferences.waitsKey)

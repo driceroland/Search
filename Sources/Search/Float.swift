@@ -31,9 +31,10 @@ final class Float {
     var onPlayPause: ((@escaping (Bool) -> Void) -> Void)?
     /// Step over the bit you missed, or back to it.
     var onSkip: ((Double) -> Void)?
+    var onSkipAd: (() -> Void)?
     /// Asked every half second while the window is up, for the line along the
     /// bottom edge.
-    var onProgress: ((@escaping (Double, Bool) -> Void) -> Void)?
+    var onProgress: ((@escaping (Double, Bool, Bool) -> Void) -> Void)?
     /// Asked every half second while the window is up: whether the video
     /// has gone from its page (Isolate.gone), and the window with it.
     var onGone: ((@escaping (Bool) -> Void) -> Void)?
@@ -338,6 +339,10 @@ final class Float {
             }
         }
         controls.onSkip = { [weak self] seconds in self?.onSkip?(seconds) }
+        controls.onSkipAd = { [weak self] in
+            self?.onSkipAd?()
+            self?.refreshControls()
+        }
         // Brought up to date as the pointer arrives, being asked for only
         // while it is there.
         controls.onEnter = { [weak self] in self?.refreshControls() }
@@ -392,9 +397,10 @@ final class Float {
 
     /// How far through the video is, and whether it plays, for the controls.
     private func refreshControls() {
-        onProgress? { [weak self] through, playing in
-            self?.controls?.progress = through
-            self?.controls?.playing = playing
+        onProgress? { [weak controls] through, playing, canSkipAd in
+            controls?.progress = through
+            controls?.playing = playing
+            controls?.canSkipAd = canSkipAd
         }
     }
 
@@ -493,6 +499,7 @@ final class Float {
         var onReturn: (() -> Void)?
         var onPlayPause: (() -> Void)?
         var onSkip: ((Double) -> Void)?
+        var onSkipAd: (() -> Void)?
         var onEnter: (() -> Void)?
 
         var playing = true {
@@ -504,12 +511,17 @@ final class Float {
             didSet { line.through = progress }
         }
 
+        var canSkipAd = false {
+            didSet { skipAd.isHidden = !canSkipAd }
+        }
+
         private let close = NSButton()
         private let tuck = NSButton()
         private let back = NSButton()
         private let pause = NSButton()
         private let rewind = NSButton()
         private let forward = NSButton()
+        private let skipAd = NSButton()
         private let scrim = CAGradientLayer()
         private let line = Line()
         private var near = false
@@ -539,6 +551,13 @@ final class Float {
             dress(rewind, "gobackward.15", 15, round: 19, action: #selector(pressedRewind))
             dress(pause, "pause.fill", 17, round: 25, action: #selector(pressedPause))
             dress(forward, "goforward.15", 15, round: 19, action: #selector(pressedForward))
+            dress(skipAd, nil, 12, round: 14, action: #selector(pressedSkipAd))
+            skipAd.attributedTitle = NSAttributedString(string: "Skip Ad", attributes: [
+                .foregroundColor: NSColor.white,
+                .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+            ])
+            skipAd.setAccessibilityLabel("Skip Ad")
+            skipAd.isHidden = true
 
             line.alphaValue = 0
             addSubview(line)
@@ -548,19 +567,19 @@ final class Float {
         @available(*, unavailable)
         required init?(coder: NSCoder) { fatalError() }
 
-        private var buttons: [NSButton] { [close, tuck, back, rewind, pause, forward] }
+        private var buttons: [NSButton] { [close, tuck, back, rewind, pause, forward, skipAd] }
 
         private func dress(
             _ button: NSButton,
-            _ symbol: String,
+            _ symbol: String?,
             _ size: CGFloat,
             round: CGFloat,
             action: Selector
         ) {
-            button.image = glyph(symbol, size)
+            if let symbol { button.image = glyph(symbol, size) }
             button.isBordered = false
             button.bezelStyle = .regularSquare
-            button.imagePosition = .imageOnly
+            button.imagePosition = symbol == nil ? .noImage : .imageOnly
             button.target = self
             button.action = action
             button.wantsLayer = true
@@ -591,6 +610,7 @@ final class Float {
             pause.frame = NSRect(x: bounds.midX - 25, y: middle, width: 50, height: 50)
             rewind.frame = NSRect(x: bounds.midX - 25 - 54, y: middle + 6, width: 38, height: 38)
             forward.frame = NSRect(x: bounds.midX + 25 + 16, y: middle + 6, width: 38, height: 38)
+            skipAd.frame = NSRect(x: bounds.width - 92, y: 14, width: 78, height: 28)
 
             line.frame = NSRect(x: 0, y: 0, width: bounds.width, height: 3)
         }
@@ -1215,6 +1235,7 @@ final class Float {
         @objc private func pressedReturn() { onReturn?() }
         @objc private func pressedRewind() { onSkip?(-15) }
         @objc private func pressedForward() { onSkip?(15) }
+        @objc private func pressedSkipAd() { onSkipAd?() }
         @objc private func pressedPause() {
             playing.toggle()
             onPlayPause?()
@@ -1900,15 +1921,19 @@ enum Isolate {
         """
     }
 
-    /// How far through, and whether it is running.
-    static let where_ = """
-    (function () {
-      var video = document.querySelector('[data-office-float]')
-        || document.querySelector('video');
-      if (!video || !video.duration || !isFinite(video.duration)) return [0, true];
-      return [video.currentTime / video.duration, !video.paused];
-    })();
-    """
+    /// Progress, playback and whether this video's ad can be skipped.
+    static func controls(skipAdHosts: [String]) -> String {
+        let canSkip = skipAdHosts.isEmpty ? "false" : YouTubePiPSkip.floating(hosts: skipAdHosts)
+        return """
+        (function () {
+          var video = document.querySelector('[data-office-float]')
+            || document.querySelector('video');
+          var canSkip = \(canSkip);
+          if (!video || !video.duration || !isFinite(video.duration)) return [0, true, canSkip];
+          return [video.currentTime / video.duration, !video.paused, canSkip];
+        })();
+        """
+    }
 
     static let toggle = """
     (function () {
