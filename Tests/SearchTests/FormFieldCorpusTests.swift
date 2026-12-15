@@ -162,6 +162,27 @@ final class FormFieldCorpusTests: XCTestCase {
         XCTAssertEqual(answer?["heard"] as? Int, 1)
     }
 
+    func testCodePickAfterBlurNeedsTheOriginalBoxOnThePage() async throws {
+        let web = try await load("code-github")
+        _ = try await call(web, """
+            const box = document.querySelector('[data-probe]');
+            box.focus();
+            box.blur();
+            return true;
+            """)
+        let filled = try await call(web, """
+            const box = document.querySelector('[data-probe]');
+            return window.__officeForms.code('135790') && box.value === '135790';
+            """)
+        XCTAssertEqual(filled as? Bool, true)
+        let refused = try await call(web, """
+            const box = document.querySelector('[data-probe]');
+            box.replaceWith(box.cloneNode());
+            return !window.__officeForms.code('246801') && box.value === '135790';
+            """)
+        XCTAssertEqual(refused as? Bool, true)
+    }
+
     func testACodeGoesDigitByDigitAcrossARowOfBoxes() async throws {
         let web = try await load("code-cells")
         let answer = try await call(web, """

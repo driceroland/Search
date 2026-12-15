@@ -390,8 +390,18 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // input or a change. Only their passwords are offered a place in the
       // keychain. A box the page filled by itself — a masked key or secret
       // shown on a dashboard — never is, whatever button is pressed near it.
+      // These two fields can outlive focus. Keep the wrapper identifiable
+      // while attached, without holding on to a detached form and its page.
+      var fieldRef = Symbol();
+      function remember(box) {
+        return box[fieldRef] || (box[fieldRef] = new WeakRef(box));
+      }
       var touched = new WeakSet(), lastTyped = null;
-      function touch(box) { try { if (box) { touched.add(box); lastTyped = box; } } catch (e) {} }
+      function touch(box) {
+        if (!box) return;
+        touched.add(box);
+        lastTyped = remember(box);
+      }
       // The box itself, inside an open shadow root too: the event's target
       // is only its host from out here. The path is asked for only then:
       // made for every input event, it cost a page's own work (Speedometer).
@@ -407,7 +417,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           if (passwordBox(box)) {
             if (verificationSecret(box)) {
               touched.delete(box);
-              if (lastTyped === box) lastTyped = null;
+              if (lastTyped?.deref() === box) lastTyped = null;
             } else if (kind !== 'focusin') touch(box);
             return keepSecret(box);
           }
@@ -503,7 +513,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // a place in the keychain at all. Null unless it is still on the page
       // and holds something.
       function typedPair() {
-        var box = lastTyped;
+        var box = lastTyped?.deref();
         if (!box || !box.isConnected || !box.value || !touched.has(box) || verificationSecret(box)) return null;
         if (maskedBox(box) && shown(box)) return pair(box);
         return { user: nameBefore(box), pass: box };
@@ -514,7 +524,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // sign-in, not one that took.
       function present() {
         if (pair()) return true;
-        var box = lastTyped;
+        var box = lastTyped?.deref();
         return !!(box && box.isConnected && touched.has(box) && !maskedBox(box) && shown(box));
       }
       // A box a sign-in's name could be in: one to type text, an address
@@ -850,7 +860,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       }
       // The box a code was last offered under: a click on the list can take
       // the caret out of it.
-      var codeAt = null;
+      var lastCode = null;
       var codeFieldID = null;
       var codeCells = null;
       var armedCodeField = null;
@@ -1228,6 +1238,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           return true;
         },
         armCode: function (id) {
+          var codeAt = lastCode?.deref();
           if (!id || id !== codeFieldID || active() !== codeAt || !codeBox(codeAt) ||
               !visibleCodeTarget(codeAt) || !visibleCodeFrame()) return false;
           armedCodeField = id;
@@ -1246,6 +1257,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
             if (fieldID && !visibleCodeTarget(active())) return false;
             return frame.code(value, fieldID);
           }
+          var codeAt = lastCode?.deref();
           var box = codeBox(active()) ? active() : codeAt;
           if (fieldID && (codeFieldID !== fieldID || active() !== codeAt || !visibleCodeTarget(codeAt))) return false;
           if (!box || !box.isConnected || !codeBox(box)) return false;
@@ -1331,7 +1343,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         // A box out of sight never wins over one there to see: nobody types
         // into a hidden box, so one "typed" last is the page's own doing. It
         // is read only once nothing is left to see (the page hid the form).
-        if (lastTyped && lastTyped.isConnected && (!both || (lastTyped !== both.pass && shown(lastTyped)))) both = typedPair() || both;
+        var box = lastTyped?.deref();
+        if (box && box.isConnected && (!both || (box !== both.pass && shown(box)))) both = typedPair() || both;
         return both;
       }
       function snapshot() {
@@ -1388,7 +1401,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         if (cards && cards.kindOf(el)) cardSent();
         if (both && (el === both.pass || el === both.user)) offer();
         // Return in the password box with its password showing.
-        else if (el && el === lastTyped && touched.has(el)) offer();
+        else if (el && el === lastTyped?.deref() && touched.has(el)) offer();
         else if (!both && nameBox(el)) offer();
       }, true);
       // Plenty of sign-in buttons aren't in a form and never fire submit.
@@ -1401,7 +1414,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           // for a spinner in that very handler, and by the time the offer
           // below looks there is no password box left to read. Only once a
           // password was typed on the page: any other click reads nothing.
-          early = lastTyped && lastTyped.value && touched.has(lastTyped) ? snapshot() : null;
+          var box = lastTyped?.deref();
+          early = box && box.value && touched.has(box) ? snapshot() : null;
           setTimeout(offer, 0);
           if (cards) setTimeout(cardSent, 0);
         }
@@ -1556,8 +1570,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           judged = { el: el, verdict: seen, named: named, typed: had, code: coded, sure: coded && sureCode(el), card: card,
                      contact: !seen && !coded && !card && window.__officeContacts === true ? contactBox(el) : null };
           if (!coded) { codeFieldID = null; codeCells = null; }
-          if (coded && (codeAt !== el || !codeFieldID)) {
-            codeAt = el;
+          if (coded && (lastCode?.deref() !== el || !codeFieldID)) {
+            lastCode = remember(el);
             codeFieldID = window.isSecureContext ? crypto.randomUUID() : null;
             codeCells = codeFieldID ? cells(el) : null;
           }
@@ -1682,7 +1696,9 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // inserts a complete code into a one-character cell, distribute it
       // before maxlength truncates it, using only the original digit row.
       function insertCodeRow(e) {
-        if (!armedCodeField || !codeCells || !e.isTrusted || !e.cancelable || e.defaultPrevented || e.isComposing ||
+        if (!armedCodeField || !codeCells) return;
+        var codeAt = lastCode?.deref();
+        if (!e.isTrusted || !e.cancelable || e.defaultPrevented || e.isComposing ||
             (e.type !== 'textInput' && e.inputType !== 'insertText' && e.inputType !== 'insertReplacementText') ||
             !e.data || e.data.length !== codeCells.length || !/^[a-z0-9]+$/i.test(e.data) ||
             boxOf(e) !== codeAt || active() !== codeAt || armedCodeField !== codeFieldID) return;
@@ -1694,7 +1710,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       document.addEventListener('textInput', insertCodeRow, true);
       document.addEventListener('beforeinput', insertCodeRow, true);
       document.addEventListener('focusout', function (event) {
-        if (codeFieldID && boxOf(event) === codeAt) {
+        if (codeFieldID && boxOf(event) === lastCode?.deref()) {
           window.webkit.messageHandlers.officeForms.postMessage({kind: 'codeBlur', field: codeFieldID});
           codeFieldID = null;
           armedCodeField = null;
