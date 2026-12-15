@@ -210,6 +210,9 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
             break;
           }
         }
+        // A menu can open the link in another browser. Never offer an
+        // address cut off at the relay's limit.
+        if (e.type === 'contextmenu' && href.length > 2000) href = '';
         window.webkit.messageHandlers.officePopupGesture.postMessage(
           (e.type === 'click' ? 'click' : e.type === 'contextmenu' ? 'menu'
             : e.type === 'mousedown' && e.button === 1 ? 'middle' : 'input')
@@ -254,6 +257,9 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
         guard let body = message.body as? String, let press = Self.read(body) else { return }
         MainActor.assumeIsolated {
             guard let webView = message.webView, let tab = Self.tab(for: webView) else { return }
+            if press.kind == "menu", let page = webView as? PageView {
+                page.menuLink = Shared.prefs.offersOtherBrowsers ? press.link.map { ($0, Date()) } : nil
+            }
             tab.popupGesture.record(origin: PopupGesture.origin(message.frameInfo), kind: press.kind,
                                      mainFrame: message.frameInfo.isMainFrame,
                                      command: press.command, shift: press.shift,

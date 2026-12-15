@@ -1092,9 +1092,6 @@ struct SettingsPanel: View {
         case "bookmarks.bar": Switch(on: $prefs.bookmarksBar)
         case "bookmarks.iconsOnly": Switch(on: $prefs.bookmarksIconsOnly)
         case "bookmarks.newTabOnly": Switch(on: $prefs.bookmarksNewTabOnly)
-        case "bookmarks.fromMenu":
-            Ticks(items: [("Bookmark", $prefs.bookmarksFromMenu),
-                          ("Go to selected address", $prefs.goToSelection)])
         case "bookmarks.side":
             Switch(on: Binding(
                 get: { prefs.bookmarksInSidebar },
@@ -1403,6 +1400,12 @@ struct SettingsPanel: View {
         case "autoscroll": Switch(on: $prefs.autoScroll)
         case "wheel.smooth": Switch(on: $prefs.wheelGlides)
         case "wheel.zoom": Switch(on: $prefs.wheelZoom)
+        case "bookmarks.fromMenu":
+            VStack(alignment: .leading, spacing: 6) {
+                Ticks(items: [("Bookmark", $prefs.bookmarksFromMenu),
+                              ("Go to selected address", $prefs.goToSelection)])
+                Ticks(items: [("Open in another browser", $prefs.offersOtherBrowsers)])
+            }
         case "launcher.on": Switch(on: $prefs.launcher)
         case "launcher.key": LauncherKeyBox(prefs: prefs)
         case "launcher.little": Switch(on: $prefs.launcherLittle)

@@ -4011,6 +4011,8 @@ final class PageView: WKWebView, NSTextContent {
     /// page in it itself; Search adding them again showed each one twice.
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
+        let link = menuLink
+        menuLink = nil
         // Over a picture (ImageRelay, told just before this menu, for this
         // menu only): one that is no link gets this app's picture menu; one
         // that is keeps this one, its Copy Image and Download Image, which
@@ -4050,6 +4052,9 @@ final class PageView: WKWebView, NSTextContent {
                 front.isAlternate = true
                 menu.insertItem(front, at: index + 1)
             }
+            // Keep the new-tab item and its Option alternate together.
+            var at = index + 1
+            while at < menu.items.count, menu.items[at].isAlternate { at += 1 }
             // With Split View on, the link beside this page instead, the two
             // as a pair. A copy of WebKit's item, for what WebKit reads off
             // it when the action reaches it.
@@ -4060,10 +4065,8 @@ final class PageView: WKWebView, NSTextContent {
                 beside.isAlternate = false
                 beside.target = self
                 beside.action = #selector(openLinkBeside(_:))
-                // After Open Link in New Tab and the item ⌥ turns it into.
-                var at = index + 1
-                while at < menu.items.count, menu.items[at].isAlternate { at += 1 }
                 menu.insertItem(beside, at: at)
+                at += 1
             }
             // Open Link in Private Tab (#902), as the bookmarks bar has it:
             // after the items above, in a tab that keeps nothing. Not on a
@@ -4075,10 +4078,13 @@ final class PageView: WKWebView, NSTextContent {
                 shy.isAlternate = false
                 shy.target = self
                 shy.action = #selector(openLinkPrivate(_:))
-                var at = index + 1
-                while at < menu.items.count,
-                      menu.items[at].isAlternate || menu.items[at].identifier?.rawValue == "SearchOpenLinkInSplitView" { at += 1 }
                 menu.insertItem(shy, at: at)
+                at += 1
+            }
+            if let link, Date().timeIntervalSince(link.at) < 1,
+               let browsers = OtherBrowsers(link.url, from: PopupGestureRelay.tab(for: self),
+                                            enabled: Shared.prefs.offersOtherBrowsers) {
+                menu.insertItem(browsers.linkItem, at: at)
             }
             openLink = (item.target, item.action)
             item.title = "Open Link in New Tab"
@@ -4275,6 +4281,8 @@ final class PageView: WKWebView, NSTextContent {
     /// the page's process (Browser's createWebViewWith), so the mark lasts a
     /// second and is used up by the first tab asked for.
     private var openLink: (target: AnyObject?, action: Selector?) = (nil, nil)
+    /// The link under this right-click only, told by PopupGestureRelay.
+    var menuLink: (url: URL, at: Date)?
     private var behindSince: Date?
 
     @objc private func openLinkBehind(_ item: NSMenuItem) {
