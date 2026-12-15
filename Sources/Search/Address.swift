@@ -127,6 +127,13 @@ enum Address {
     private static func looksLikeHost(_ host: String) -> Bool {
         if host == "localhost" { return true }
 
+        if InternationalDomain.available, InternationalDomain.isInternational(host) {
+            guard let name = InternationalDomain.ascii(host) else { return false }
+            let labels = name.split(separator: ".")
+            guard labels.count >= 2, let tld = labels.last else { return false }
+            return tld.hasPrefix("xn--") || (tld.count >= 2 && tld.allSatisfy(\.isLetter))
+        }
+
         // Four numbers is an address on the local network as often as not.
         let numbers = host.split(separator: ".", omittingEmptySubsequences: false)
         if numbers.count == 4, numbers.allSatisfy({ UInt8($0) != nil }) { return true }
@@ -146,6 +153,33 @@ enum Address {
         return tld.count >= 2 && tld.allSatisfy { $0.isLetter }
     }
 
+    /// What an address line shows. Change only the host's spelling, keeping
+    /// ports, path escapes, and the URL used for navigation and copying intact.
+    static func displayed(_ page: URL, siteOnly: Bool = false) -> String {
+        let full = page.absoluteString
+        if siteOnly, let host = URL(string: full)?.host(), !host.isEmpty {
+            return withoutWWW(InternationalDomain.displayed(host) ?? host)
+        }
+        guard page.scheme?.lowercased() == "https" || page.scheme?.lowercased() == "http",
+              full.range(of: "xn--", options: .caseInsensitive) != nil,
+              let parts = URLComponents(url: page, resolvingAgainstBaseURL: true),
+              parts.user == nil, parts.password == nil,
+              let address = parts.string, address == full, let range = parts.rangeOfHost,
+              let host = InternationalDomain.displayed(String(address[range])) else { return full }
+        let shown = address.replacingCharacters(in: range, with: host)
+        // The text is also editable. Use Unicode only if sending it back
+        // through Foundation keeps the exact URL.
+        return URL(string: shown)?.absoluteString == full ? shown : full
+    }
+
+    static func withoutCredentials(_ page: URL) -> URL? {
+        guard var parts = URLComponents(url: page, resolvingAgainstBaseURL: false),
+              parts.user != nil || parts.password != nil else { return page }
+        parts.user = nil
+        parts.password = nil
+        return parts.url
+    }
+
     /// A page's address as the field shows it for editing: something that,
     /// sent as it is, goes back to the same page. The scheme is left off only
     /// when the field would put that very scheme back, and a bare "/" only
@@ -153,8 +187,9 @@ enum Address {
     /// somewhere that isn't this Mac or the local network, all stay.
     static func editable(_ page: URL) -> String {
         let full = page.absoluteString
-        guard let scheme = page.scheme, full.lowercased().hasPrefix(scheme.lowercased() + "://") else { return full }
-        let short = String(full.dropFirst(scheme.count + 3))
+        let shown = displayed(page)
+        guard let scheme = page.scheme, shown.lowercased().hasPrefix(scheme.lowercased() + "://") else { return full }
+        let short = String(shown.dropFirst(scheme.count + 3))
         var candidates = [short]
         if page.path() == "/", page.query() == nil, page.fragment() == nil, short.hasSuffix("/") {
             candidates.insert(String(short.dropLast()), at: 0)
@@ -163,7 +198,7 @@ enum Address {
             guard let back = url(from: candidate) else { continue }
             if back.absoluteString == full || back.absoluteString + "/" == full { return candidate }
         }
-        return full
+        return shown
     }
 
     /// The full address when the whole field shows its shortened form. A
@@ -183,7 +218,7 @@ enum Address {
     /// with the parts nobody reads taken off.
     static func pretty(_ url: URL) -> String {
         guard let host = url.host() else { return url.absoluteString }
-        let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        let bare = withoutWWW(InternationalDomain.displayed(host) ?? host)
         let path = url.path()
         return path.isEmpty || path == "/" ? bare : bare + path
     }

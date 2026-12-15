@@ -108,6 +108,26 @@ final class AddressLineLaunchTests: XCTestCase {
 
     // MARK: - ⌘L goes to the bar on screen (idea 1435)
 
+    func testFloatingAddressDisplaysUnicodeAndCopiesTheFullURL() throws {
+        try XCTSkipUnless(InternationalDomain.canCheckDisplay)
+        let (browser, done) = try page()
+        defer { done() }
+        let url = try XCTUnwrap(URL(string: "https://xn--wgv71a119e.test:8443/a?q=%2F#b"))
+        let tab = browser.newTab()
+        tab.restore(url: url, title: "Test")
+        browser.select(tab)
+        browser.edit(floating: true)
+
+        XCTAssertTrue(browser.fieldShowing)
+        XCTAssertFalse(browser.editingInline)
+        let shown = "https://日本語.test:8443/a?q=%2F#b"
+        XCTAssertEqual(browser.typed, shown)
+        let whole = NSRange(location: 0, length: shown.utf16.count)
+        XCTAssertEqual(browser.copiedFieldAddress(shown, selection: whole), url.absoluteString)
+        XCTAssertNil(browser.copiedFieldAddress(shown, selection: NSRange(location: 0, length: 5)))
+        XCTAssertNil(browser.copiedFieldAddress(shown.replacingOccurrences(of: "#b", with: "#c"), selection: whole))
+    }
+
     /// A window with the bar in `place`, on a new tab's blank page.
     private func blank(sidebar: Bool, place: AddressPlace = .side, line: Bool = true) throws -> (Browser, () -> Void) {
         _ = NSApplication.shared

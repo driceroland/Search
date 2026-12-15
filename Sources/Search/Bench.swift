@@ -3024,6 +3024,15 @@ final class Bench {
             }
             if let on = request["on"] as? Bool { browser.prefs.engineSuggests = on }
             switch request["action"] as? String ?? "state" {
+            case "edit":
+                browser.edit(floating: request["floating"] as? Bool ?? false)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    let field = Bench.addressField(in: browser.window?.contentView)?.stringValue
+                    let copied = field.flatMap { text in
+                        browser.copiedFieldAddress(text, selection: NSRange(location: 0, length: text.utf16.count))
+                    }
+                    answer(state(["field": field as Any? ?? NSNull(), "copied": copied as Any? ?? NSNull()]))
+                }
             case "take":
                 let index = request["index"] as? Int ?? 0
                 guard browser.offers.indices.contains(index) else { answer(state(["error": "no row \(index)"])); return }
