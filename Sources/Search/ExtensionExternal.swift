@@ -27,10 +27,10 @@ import Foundation
 enum ExtensionExternal {
     /// The `externally_connectable` patterns of every extension loaded now,
     /// those Chrome would take and no others, by the extension's id.
-    @MainActor static var listings: [String: [String]] {
-        guard #available(macOS 15.4, *) else { return [:] }
+    @available(macOS 15.4, *)
+    @MainActor static func listings(for owner: Extensions) -> [String: [String]] {
         var found: [String: [String]] = [:]
-        for (id, context) in Extensions.shared.contexts {
+        for (id, context) in owner.contexts {
             let patterns = patterns(in: context.webExtension.manifest)
             if !patterns.isEmpty { found[id] = Array(Set(patterns)).sorted() }
         }
@@ -124,8 +124,9 @@ enum ExtensionExternal {
 
     /// For the page about to load, in its own world before any of its
     /// scripts; nil with nothing listed anywhere.
-    @MainActor static var script: String? {
-        let found = listings
+    @available(macOS 15.4, *)
+    @MainActor static func script(for owner: Extensions) -> String? {
+        let found = listings(for: owner)
         guard !found.isEmpty,
               let data = try? JSONSerialization.data(withJSONObject: found, options: .sortedKeys),
               let list = String(data: data, encoding: .utf8)

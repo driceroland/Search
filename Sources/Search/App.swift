@@ -2523,7 +2523,7 @@ struct ContentView: View {
         // those an extension doesn't get (see ShortcutStore.adopt).
         if #available(macOS 15.4, *), !flags.intersection([.command, .option, .control]).isEmpty,
            KeyCombo(event: event).map({ !ShortcutStore.shared.keepsFromExtensions($0) }) ?? true,
-           Extensions.shared.take(event) {
+           Extensions.front.take(event) {
             return true
         }
 

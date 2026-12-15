@@ -50,7 +50,7 @@ struct AtRest: Equatable {
     }
 
     @MainActor private static func isNewTabPage(_ url: URL) -> Bool {
-        guard #available(macOS 15.4, *), let page = Extensions.shared.newTabPage else { return false }
+        guard #available(macOS 15.4, *), let page = Extensions.front.newTabPage else { return false }
         return url.scheme == page.scheme && url.host() == page.host() && url.path == page.path
     }
 

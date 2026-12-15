@@ -28,6 +28,7 @@ final class ExtensionEar {
     let extensionID: String
     /// A worker's ear goes when the worker does, which WebKit doesn't always say.
     var worker = false
+    weak var groups: GroupWatch?
     let say: ([String: Any]) -> Void
     let hears: () -> Bool
     let close: () -> Void
@@ -197,13 +198,6 @@ enum ExtensionWatch {
     static let groupsPort = ExtensionShims.application + ".groups"
     static let idlePort = ExtensionShims.application + ".idle"
 
-    // Every window's groups, as tabGroups.query lists them. Private tabs are
-    // never in a group today; if that ever changes, leave private windows out
-    // here and in query alike.
-    static let groups = GroupWatch(
-        read: { Set(Browsers.all.flatMap(ExtensionShims.listedGroups).map { GroupWatch.Shape(id: $0.id, name: $0.name, collapsed: $0.collapsed) }) },
-        soon: { work in DispatchQueue.main.async { MainActor.assumeIsolated { work() } } })
-
     static let idle = IdleWatch(
         read: { IdleWatch.Reading(locked: screenLocked, quiet: quietSeconds) },
         after: { delay, work in
@@ -244,14 +238,14 @@ enum ExtensionWatch {
 
     /// What is being watched for extensions, for the bench: nothing, with
     /// none listening.
-    static var status: [String: Any] {
+    static func status(in groups: GroupWatch) -> [String: Any] {
         ["groups": groups.isListened, "idle": idle.isRunning, "ports": open.count]
     }
 
     /// A port the shim opened to hear of groups or of idleness. Only to an
     /// extension that asked for the permission, as for the calls the shim
     /// makes: what it is told here is no more than it could ask.
-    static func connect(_ port: WKWebExtension.MessagePort, from context: WKWebExtensionContext) throws {
+    static func connect(_ port: WKWebExtension.MessagePort, from context: WKWebExtensionContext, owner: Extensions) throws {
         let id = context.uniqueIdentifier
         let forIdle = port.applicationIdentifier == idlePort
         let permission = forIdle ? "idle" : "tabGroups"
@@ -260,7 +254,7 @@ enum ExtensionWatch {
         }
         sweep()
         let ear = ExtensionEar(
-            extensionID: id,
+            extensionID: owner.scoped(id),
             say: { message in if !port.isDisconnected { port.sendMessage(message, completionHandler: nil) } },
             hears: { !port.isDisconnected },
             close: {
@@ -268,6 +262,7 @@ enum ExtensionWatch {
                 port.disconnectHandler = nil
                 if !port.isDisconnected { port.disconnect() }
             })
+        if !forIdle { ear.groups = owner.groupWatch }
         open[ObjectIdentifier(ear)] = ear
         port.messageHandler = { message, _ in
             MainActor.assumeIsolated {
@@ -280,7 +275,7 @@ enum ExtensionWatch {
                     let every = (hello["every"] as? NSNumber)?.doubleValue ?? 60
                     idle.add(ear, threshold: every.isFinite ? max(15, every) : 60)
                 } else {
-                    groups.add(ear)
+                    ear.groups?.add(ear)
                 }
             }
         }
@@ -293,7 +288,7 @@ enum ExtensionWatch {
     /// Its port's handlers hold the ear and the ear holds the port: both
     /// are let go together.
     private static func release(_ ear: ExtensionEar) {
-        groups.remove(ear)
+        ear.groups?.remove(ear)
         idle.remove(ear)
         open[ObjectIdentifier(ear)] = nil
         ear.close()

@@ -1319,7 +1319,7 @@ final class Browser: NSObject, ObservableObject {
 
     private func passwordOffersEnabled(on host: String) -> Bool {
         guard prefs.savesPasswords, !Vault.isNever(host) else { return false }
-        if #available(macOS 15.4, *), Extensions.shared.passwordSavingTakenBy != nil { return false }
+        if #available(macOS 15.4, *), Extensions.of(profileID).passwordSavingTakenBy != nil { return false }
         return true
     }
 
@@ -4029,7 +4029,7 @@ final class Browser: NSObject, ObservableObject {
             Shield.shared.compile()
             CaptivePortal.shared.setEnabled(prefs.detectsCaptivePortals)
             CustomFilters.shared.start()
-            if #available(macOS 15.4, *) { Extensions.shared.start(for: self) }
+            if #available(macOS 15.4, *) { Extensions.of(profileID).start(for: self) }
             if prefs.bench {
                 Bench.shared.start(for: self)
             } else if prefs.benchRefused {
@@ -4310,8 +4310,8 @@ final class Browser: NSObject, ObservableObject {
         // Only the panes in view load. Started hidden, they wait for the
         // extensions' early scripts (#199). On either launch, wake() waits
         // for any extension that lists the page for messages (#1769).
-        if #available(macOS 15.4, *), NSApp.isHidden, Extensions.shared.starting {
-            Extensions.shared.whenStarted(within: 1.5) { [weak self] in
+        if #available(macOS 15.4, *), NSApp.isHidden, Extensions.of(profileID).starting {
+            Extensions.of(profileID).whenStarted(within: 1.5) { [weak self] in
                 self?.wakeShown()
             }
         } else {
@@ -5732,7 +5732,7 @@ final class Browser: NSObject, ObservableObject {
         if floating == shown.id { land() }
         let current = splittable(shown)
         let right = Tab(shy: current.shy,
-                        configuration: current.shy ? Web.configuration(shy: true, store: current.store)
+                        configuration: current.shy ? Web.configuration(shy: true, space: spaceID, store: current.store)
                             : Web.configuration(space: spaceID))
         prepare(right)
         right.groupID = current.groupID
@@ -5752,7 +5752,7 @@ final class Browser: NSObject, ObservableObject {
     func addPaneToSplit() {
         guard prefs.splitView, let pair = activeSplit, !pair.isFull, let shown = active, !shown.bench else { return }
         let right = Tab(shy: shown.shy,
-                        configuration: shown.shy ? Web.configuration(shy: true, store: shown.store)
+                        configuration: shown.shy ? Web.configuration(shy: true, space: spaceID, store: shown.store)
                             : Web.configuration(space: spaceID))
         prepare(right)
         right.groupID = shown.groupID
@@ -6181,7 +6181,7 @@ final class Browser: NSObject, ObservableObject {
             newTab()
             return
         }
-        if #available(macOS 15.4, *), Extensions.shared.newTabPage != nil || (!tab.shy && Extensions.shared.newTabUnaskedAsker != nil) {
+        if #available(macOS 15.4, *), Extensions.of(profileID).newTabPage != nil || (!tab.shy && Extensions.of(profileID).newTabUnaskedAsker != nil) {
             newTab()
             return
         }
@@ -6275,7 +6275,7 @@ final class Browser: NSObject, ObservableObject {
         // An extension's new tab page, if one asked and you said yes. One
         // added since that also asks is still asked, over the page it would
         // take the place of: which one has new tabs stays yours to say.
-        if #available(macOS 15.4, *), let page = Extensions.shared.newTabPage {
+        if #available(macOS 15.4, *), let page = Extensions.of(profileID).newTabPage {
             let tab = open(page, foreground: true)
             summoning = false
             // The keys go to the address field, empty, over the extension's
@@ -6289,7 +6289,7 @@ final class Browser: NSObject, ObservableObject {
                 editing = false
             }
             rememberSession()
-            Extensions.shared.offerNewTabPage(into: tab)
+            Extensions.of(profileID).offerNewTabPage(into: tab)
             return tab
         }
         // Reuse an empty tab at the chosen position: repeated ⌘T must not
@@ -6316,7 +6316,7 @@ final class Browser: NSObject, ObservableObject {
             rememberSession()
             // Asked here too: the blank a window opens with is the one the
             // first ⌘T after adding an extension lands on.
-            if #available(macOS 15.4, *) { Extensions.shared.offerNewTabPage(into: blank) }
+            if #available(macOS 15.4, *) { Extensions.of(profileID).offerNewTabPage(into: blank) }
             return blank
         }
         keepDraft()
@@ -6330,7 +6330,7 @@ final class Browser: NSObject, ObservableObject {
         editing = false
         focusRequest += 1
         rememberSession()
-        if #available(macOS 15.4, *) { Extensions.shared.offerNewTabPage(into: tab) }
+        if #available(macOS 15.4, *) { Extensions.of(profileID).offerNewTabPage(into: tab) }
         return tab
     }
 
@@ -6386,11 +6386,11 @@ final class Browser: NSObject, ObservableObject {
     /// says whether the field should come up over it: true unless that
     /// extension's page focused a box of its own last time.
     private func coverExtensionNewTab(_ tab: Tab) -> Bool {
-        guard #available(macOS 15.4, *), let id = Extensions.shared.newTabPageID else {
+        guard #available(macOS 15.4, *), let id = Extensions.of(profileID).newTabPageID else {
             ownBoxWatch = nil
             return true
         }
-        let trusted = Store.settings.bool(forKey: Browser.ownBoxKey(id))
+        let trusted = Extensions.of(profileID).defaults.bool(forKey: Browser.ownBoxKey(id))
         ownBoxWatch = OwnBoxWatch(tab: tab.id, extensionID: id, trusted: trusted)
         return !trusted
     }
@@ -6408,7 +6408,7 @@ final class Browser: NSObject, ObservableObject {
     /// with no field at all (`trusted`). If that page then focuses nothing,
     /// the field comes up after all, and is kept up the time after.
     private func watchOwnBox(_ tab: Tab, tries: Int = 3) {
-        guard let watch = ownBoxWatch, watch.tab == tab.id, stillWatching(watch), let web = tab.built
+        guard #available(macOS 15.4, *), let watch = ownBoxWatch, watch.tab == tab.id, stillWatching(watch), let web = tab.built
         else { ownBoxWatch = nil; return }
         web.evaluateInSearch(Browser.ownBox) { [weak self, weak tab] value in
             MainActor.assumeIsolated {
@@ -6416,7 +6416,7 @@ final class Browser: NSObject, ObservableObject {
                 else { return }
                 if value as? Bool == true {
                     self.ownBoxWatch = nil
-                    Store.settings.set(true, forKey: Browser.ownBoxKey(watch.extensionID))
+                    Extensions.of(self.profileID).defaults.set(true, forKey: Browser.ownBoxKey(watch.extensionID))
                     if !watch.trusted { self.editing = false }
                 } else if tries > 1 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self, weak tab] in
@@ -6428,7 +6428,7 @@ final class Browser: NSObject, ObservableObject {
                     guard watch.trusted else { return }
                     // Kept down for a box the page no longer focuses: the
                     // field comes up after all, and next time from the start.
-                    Store.settings.removeObject(forKey: Browser.ownBoxKey(watch.extensionID))
+                    Extensions.of(self.profileID).defaults.removeObject(forKey: Browser.ownBoxKey(watch.extensionID))
                     self.typed = ""
                     self.editing = true
                     self.focusRequest += 1
@@ -6467,7 +6467,7 @@ final class Browser: NSObject, ObservableObject {
         if allowFloating, let here = active, !here.shy, prefs.floatingNewTab, !here.isBlank, !peekInFront {
             var extensionPage = false
             if #available(macOS 15.4, *) {
-                extensionPage = Extensions.shared.newTabPage != nil || Extensions.shared.newTabUnaskedAsker != nil
+                extensionPage = Extensions.of(profileID).newTabPage != nil || Extensions.of(profileID).newTabUnaskedAsker != nil
             }
             if !extensionPage {
                 // Never private: a private tab is in no group.
@@ -6480,7 +6480,7 @@ final class Browser: NSObject, ObservableObject {
         }
         tabGroups[index].collapsed = false
         let tab: Tab
-        if #available(macOS 15.4, *), let page = Extensions.shared.newTabPage {
+        if #available(macOS 15.4, *), let page = Extensions.of(profileID).newTabPage {
             tab = open(page, foreground: true)
             tab.groupID = id
             let row = tabs.filter { $0.id != tab.id }
@@ -6503,7 +6503,7 @@ final class Browser: NSObject, ObservableObject {
         typed = ""
         focusRequest += 1
         writeSession(now: true)
-        if #available(macOS 15.4, *) { Extensions.shared.offerNewTabPage(into: tab) }
+        if #available(macOS 15.4, *) { Extensions.of(profileID).offerNewTabPage(into: tab) }
     }
 
     /// Just after a group's last tab in `row`, a pair's later page included.
@@ -6519,7 +6519,7 @@ final class Browser: NSObject, ObservableObject {
         guard !privateWindow else { return }
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         let url = Browser.page(url)
-        let page = Tab(configuration: Browser.extensionConfiguration(for: url) ?? Web.configuration(space: spaceID))
+        let page = Tab(configuration: Browser.extensionConfiguration(for: url, profileID: profileID) ?? Web.configuration(space: spaceID))
         prepare(page)
         page.groupID = tab.groupID
         replaceSplitMember(tab.id, with: page.id)
@@ -8758,13 +8758,13 @@ final class Browser: NSObject, ObservableObject {
         if privateWindow, Browser.extensionHost(of: url) != nil {
             return Browsers.regularWindow(profile: profileID, foreground: foreground).open(url, foreground: foreground, atEnd: atEnd)
         }
-        let page = Browser.extensionConfiguration(for: url)
+        let page = Browser.extensionConfiguration(for: url, profileID: profileID)
         // A new tab is in this window's space, with its sign-ins — not the
         // space of whichever window is in front, when this one is behind it.
         let tab = if let source, source.shy, page == nil {
-            Tab(shy: true, configuration: Web.configuration(shy: true, store: source.store))
+            Tab(shy: true, configuration: Web.configuration(shy: true, space: spaceID, store: source.store))
         } else if privateWindow {
-            Tab(shy: true)
+            Tab(shy: true, configuration: Web.configuration(shy: true, space: spaceID))
         } else {
             Tab(configuration: page ?? Web.configuration(space: spaceID))
         }
@@ -8815,7 +8815,7 @@ final class Browser: NSObject, ObservableObject {
     /// an extension sending a website's tab to one of its own pages.
     func replace(_ tab: Tab, going url: URL) {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
-        let page = Browser.extensionConfiguration(for: url)
+        let page = Browser.extensionConfiguration(for: url, profileID: profileID)
         // A private window holds no extension's page: it opens in the
         // profile's regular window instead, and the private tab stays as it
         // is, on its page, in its own store.
@@ -8862,7 +8862,7 @@ final class Browser: NSObject, ObservableObject {
     /// had them; an extension's page it showed was in that extension's
     /// store, so going back to the web takes a new private one.
     private func websiteConfiguration(for tab: Tab) -> WKWebViewConfiguration {
-        tab.shy ? Web.configuration(shy: true, store: tab.store.isPersistent ? nil : tab.store)
+        tab.shy ? Web.configuration(shy: true, space: spaceID, store: tab.store.isPersistent ? nil : tab.store)
             : Web.configuration(space: spaceID)
     }
 
@@ -8881,11 +8881,11 @@ final class Browser: NSObject, ObservableObject {
     }
 
     /// The configuration for an extension's page, or nil for anything else.
-    static func extensionConfiguration(for url: URL) -> WKWebViewConfiguration? {
+    static func extensionConfiguration(for url: URL, profileID: UUID) -> WKWebViewConfiguration? {
         guard #available(macOS 15.4, *) else { return nil }
         let url = Extensions.current(url)
         guard url.scheme == Extensions.scheme else { return nil }
-        guard let context = Extensions.shared.controller.extensionContext(for: url),
+        guard let context = Extensions.of(profileID).controller.extensionContext(for: url),
               let configuration = context.webViewConfiguration else { return nil }
         ExtensionSandbox.attach(configuration, for: context)
         return configuration
@@ -8903,7 +8903,7 @@ final class Browser: NSObject, ObservableObject {
         // Tab, it would be the space last in front's, and the bench opens
         // into a window without bringing it forward (another profile's).
         let tab = Tab(shy: shy, bench: true,
-                      configuration: shy ? nil : Browser.extensionConfiguration(for: url) ?? Web.configuration(space: spaceID))
+                      configuration: shy ? Web.configuration(shy: true, space: spaceID) : Browser.extensionConfiguration(for: url, profileID: profileID) ?? Web.configuration(space: spaceID))
         tab.agent = agent
         prepare(tab)
         tabs.append(tab)
@@ -9042,7 +9042,7 @@ final class Browser: NSObject, ObservableObject {
     }
 
     private func addPrivateTab(at url: URL) {
-        let tab = Tab(shy: true)
+        let tab = Tab(shy: true, configuration: Web.configuration(shy: true, space: spaceID))
         adopt(tab)
         tab.go(to: url)
         leaving()
@@ -9128,7 +9128,7 @@ final class Browser: NSObject, ObservableObject {
             return blank
         }
         keepDraft()
-        let tab = Tab(shy: true)
+        let tab = Tab(shy: true, configuration: Web.configuration(shy: true, space: spaceID))
         prepare(tab)
         tabs.insert(tab, at: placeForNewTab())
         leaving()
@@ -11553,7 +11553,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     @available(macOS 15.4, *)
     private func handOverExtensionReturn(_ target: URL, source: URL, from webView: WKWebView, tab: Tab, fromRule: Bool = false) -> Bool {
         guard !tab.shy,
-              let context = Extensions.shared.controller.extensionContext(for: target),
+              let context = Extensions.of(profileID).controller.extensionContext(for: target),
               context.isLoaded, context.webViewConfiguration != nil,
               ExtensionRedirectPolicy.allows(target: target, sourceOrigin: source, manifest: context.webExtension.manifest, fromRule: fromRule)
         else { return false }
@@ -12493,7 +12493,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
 
     /// An extension by the name it shows, for a question it asks.
     static func extensionName(_ id: String) -> String {
-        if #available(macOS 15.4, *), let found = Extensions.shared.installed.first(where: { $0.id.lowercased() == id.lowercased() }) {
+        if #available(macOS 15.4, *), let found = Extensions.front.installed.first(where: { $0.id.lowercased() == id.lowercased() }) {
             return found.name
         }
         return "An extension"
@@ -12660,7 +12660,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             } else if let at = peekBelow.firstIndex(where: { $0 === page }) {
                 withAnimation(Motion.quick) { peekBelow.remove(at: at) }
                 closePeekPage(page)
-                if #available(macOS 15.4, *) { Extensions.shared.peekChanged(in: self) }
+                if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
             } else {
                 removeParkedPeekPage(page)
             }
@@ -13107,7 +13107,7 @@ extension Browser: WKDownloadDelegate {
     private func forgetAsked(_ download: WKDownload) {
         guard let asked = download.originalRequest?.url else { return }
         namedDownloads[asked] = nil
-        if #available(macOS 15.4, *) { ExtensionShims.askedDownloads[asked] = nil }
+        if #available(macOS 15.4, *) { Extensions.of(profileID).askedDownloads[asked] = nil }
     }
 
     func downloadDidFinish(_ download: WKDownload) {
@@ -13130,8 +13130,8 @@ extension Browser: WKDownloadDelegate {
             return
         }
         if #available(macOS 15.4, *), let asked = source,
-           let id = ExtensionShims.askedDownloads.removeValue(forKey: asked) {
-            ExtensionShims.ownDownloads[id, default: []].insert(file.path)
+           let id = Extensions.of(profileID).askedDownloads.removeValue(forKey: asked) {
+            Extensions.of(profileID).ownDownloads[id, default: []].insert(file.path)
         }
         saved(file, from: source, keepsAddress: entry?.addressForgotten != true)
     }

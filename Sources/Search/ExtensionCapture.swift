@@ -39,21 +39,21 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
     // MARK: - asking, once per extension
 
     static func key(_ id: String) -> String { "extensions.capture.\(id)" }
-    static func allowed(_ id: String) -> Bool { Store.settings.bool(forKey: key(id)) }
+    static func allowed(_ id: String, in owner: Extensions) -> Bool { owner.defaults.bool(forKey: key(id)) }
 
     /// The extensions you let record, for Settings › Extensions.
-    static var allowedIDs: [String] {
-        Store.settings.dictionaryRepresentation().keys
+    static func allowedIDs(in owner: Extensions) -> [String] {
+        owner.defaults.dictionaryRepresentation().keys
             .filter { $0.hasPrefix("extensions.capture.") }
             .map { String($0.dropFirst("extensions.capture.".count)) }
-            .filter { allowed($0) }
+            .filter { allowed($0, in: owner) }
             .sorted()
     }
 
     /// Taken back: asked again the next time it wants to record.
-    static func forget(_ id: String) {
-        Store.settings.removeObject(forKey: key(id))
-        shared.refused.remove(id)
+    static func forget(_ id: String, in owner: Extensions) {
+        owner.defaults.removeObject(forKey: key(id))
+        shared.refused.remove(owner.scoped(id))
         shared.objectWillChange.send()
     }
 
@@ -61,7 +61,7 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
     static func declares(_ context: WKWebExtensionContext) -> Bool {
         let manifest = context.webExtension.manifest
         let required = manifest["permissions"] as? [String] ?? []
-        let granted = Store.settings.stringArray(forKey: "extensions.granted.\(context.uniqueIdentifier)") ?? []
+        let granted = Extensions.owner(of: context)?.defaults.stringArray(forKey: "extensions.granted.\(context.uniqueIdentifier)") ?? []
         return required.contains("desktopCapture") || granted.contains("desktopCapture")
     }
 
@@ -74,17 +74,19 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
     /// again: a remembered yes never lets an extension take the screen on
     /// its own.
     private func consent(_ context: WKWebExtensionContext) async -> Bool {
+        guard let owner = Extensions.owner(of: context) else { return false }
         let id = context.uniqueIdentifier
-        let pressed = Extensions.pressed[id].map { Date().timeIntervalSince($0) < 60 } ?? false
-        if ExtensionCapture.allowed(id), pressed || Extensions.justUsed(id) { return true }
+        let scope = owner.scoped(id)
+        let pressed = Extensions.pressed[scope].map { Date().timeIntervalSince($0) < 60 } ?? false
+        if ExtensionCapture.allowed(id, in: owner), pressed || Extensions.justUsed(scope) { return true }
         // Refused once, not asked again until Search starts afresh: an
         // extension can't wear you down with the question.
-        guard !refused.contains(id) else { return false }
-        guard await Extensions.shared.ask(capture: context) else {
-            refused.insert(id)
+        guard !refused.contains(scope) else { return false }
+        guard await owner.ask(capture: context) else {
+            refused.insert(scope)
             return false
         }
-        Store.settings.set(true, forKey: ExtensionCapture.key(id))
+        owner.defaults.set(true, forKey: ExtensionCapture.key(id))
         objectWillChange.send()
         return true
     }
@@ -109,9 +111,9 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
     /// given now, and the recording starts when one of its pages hands it to
     /// getUserMedia (see `consume`).
     func grant(for context: WKWebExtensionContext) async -> String {
-        guard ExtensionCapture.declares(context), await consent(context), let token = ExtensionCapture.token() else { return "" }
+        guard let owner = Extensions.owner(of: context), ExtensionCapture.declares(context), await consent(context), let token = ExtensionCapture.token() else { return "" }
         grants = grants.filter { Date().timeIntervalSince($0.value.made) < 60 }
-        grants[token] = Grant(extensionID: context.uniqueIdentifier, made: Date())
+        grants[token] = Grant(extensionID: owner.scoped(context.uniqueIdentifier), made: Date())
         return token
     }
 
@@ -156,7 +158,7 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
         guard message.frameInfo.isMainFrame, let web = message.webView, Browser.extensionScheme(origin.protocol),
               let url = web.url, url.scheme?.lowercased() == origin.protocol.lowercased(),
               url.host()?.lowercased() == origin.host.lowercased(),
-              let context = Extensions.shared.contexts.values.first(where: { $0.uniqueIdentifier.lowercased() == origin.host.lowercased() }),
+              let context = Extensions.owner(of: web)?.contexts.values.first(where: { $0.uniqueIdentifier.lowercased() == origin.host.lowercased() }),
               web.configuration.websiteDataStore.isPersistent
         else { return nil }
         return (context, web)
@@ -188,7 +190,7 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
         // An id the worker was given, handed to getUserMedia in a page.
         case "consume":
             guard let token = body["token"] as? String, let grant = grants.removeValue(forKey: token),
-                  grant.extensionID == context.uniqueIdentifier, Date().timeIntervalSince(grant.made) < 60
+                  grant.extensionID == Extensions.owner(of: context)?.scoped(context.uniqueIdentifier), Date().timeIntervalSince(grant.made) < 60
             else { return ["error": "NotAllowedError", "message": "Invalid state"] }
             return await record(in: web, token: token, video: video, window: window, context: context)
         default:
@@ -336,7 +338,7 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
         register(web, id: nil)
     }
 
-    func watch(_ web: WKWebView, id: String) { register(web, id: id) }
+    func watch(_ web: WKWebView, id: String) { register(web, id: Extensions.owner(of: web)?.scoped(id) ?? id) }
 
     private func register(_ web: WKWebView, id: String?) {
         let key = ObjectIdentifier(web)
@@ -399,7 +401,7 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
             let before = by[entry.id]
             let site = entry.extensionID == nil
             by[entry.id] = Recording(
-                id: entry.id, name: site ? (web.url.map(SiteCard.site) ?? "A page") : Browser.extensionName(entry.id),
+                id: entry.id, name: site ? (web.url.map(SiteCard.site) ?? "A page") : Browser.extensionName(String(entry.id.split(separator: ":").last ?? "")),
                 site: site,
                 screen: (before?.screen ?? false) || ExtensionCapture.screen(web),
                 camera: (before?.camera ?? false) || web.cameraCaptureState != .none,
@@ -447,7 +449,7 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
     var state: [String: Any] {
         ["grants": grants.count, "last": last,
          "recordings": recordings.map { ["id": $0.id, "what": $0.what] },
-         "allowed": ExtensionCapture.allowedIDs,
+         "allowed": ExtensionCapture.allowedIDs(in: .front),
          "pill": RecordingIndicator.shared.lines.map { "\($0.name) \($0.what)" },
          "lent": lent.count, "lendings": lendings,
          "watching": watched.values.filter { $0.web != nil }.count]

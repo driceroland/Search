@@ -91,7 +91,7 @@ enum AddressCommand: Equatable {
         case .page(let page): return page != .ai || AI.shipped
         case .extensionButton(let id, _):
             guard #available(macOS 15.4, *) else { return false }
-            return Extensions.shared.buttons.contains { $0.id == id && $0.enabled }
+            return Extensions.of(browser.profileID).buttons.contains { $0.id == id && $0.enabled }
         default: return true
         }
     }
@@ -113,7 +113,7 @@ enum AddressCommand: Equatable {
             browser.settingsPage = page
             browser.tuning = true
         case .extensionButton(let id, _):
-            if #available(macOS 15.4, *) { Extensions.shared.press(id, in: browser) }
+            if #available(macOS 15.4, *) { Extensions.of(browser.profileID).press(id, in: browser) }
         }
     }
 
@@ -127,7 +127,7 @@ enum AddressCommand: Equatable {
         guard #available(macOS 15.4, *), needle.count >= 2, Address.url(from: needle) == nil else { return [] }
         let asked = needle.split(separator: " ")
         var first: [AddressCommand] = [], rest: [AddressCommand] = []
-        for button in Extensions.shared.buttons where button.enabled {
+        for button in Extensions.of(browser.profileID).buttons where button.enabled {
             let name = button.name.lowercased()
             let words = (name + " " + button.label.lowercased()).split(separator: " ")
             guard asked.allSatisfy({ typed in words.contains { $0.hasPrefix(typed) } }) else { continue }

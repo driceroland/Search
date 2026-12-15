@@ -8,7 +8,7 @@ struct ExtensionsPage: View {
 
     var body: some View {
         if #available(macOS 15.4, *) {
-            Installer(browser: browser, extensions: .shared)
+            Installer(browser: browser, extensions: Extensions.of(browser.profileID))
         } else {
             Card {
                 Line("Chrome extensions", "Need macOS 15.4 or later — the version whose WebKit can run them.") { EmptyView() }
@@ -21,9 +21,18 @@ struct ExtensionsPage: View {
         @ObservedObject var browser: Browser
         @ObservedObject var extensions: Extensions
         @State private var link = ""
+        @ObservedObject private var profiles = Profiles.shared
+        @ObservedObject private var prefs = Shared.prefs
 
         var body: some View {
             VStack(alignment: .leading, spacing: 18) {
+                if profiles.several || prefs.profileExtensions || Extensions.separate {
+                    Card {
+                        Line("Separate extensions by profile", scope) {
+                            Switch(on: $prefs.profileExtensions)
+                        }
+                    }
+                }
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 8) {
@@ -65,6 +74,11 @@ struct ExtensionsPage: View {
                     .padding(14)
                 }
 
+                if extensions.profile != Profile.personalID {
+                    FromPersonal(personal: .shared, extensions: extensions,
+                                 name: profiles.profile(Profile.personalID).name)
+                }
+
                 Card {
                     Line("From another browser", "What Chrome, Arc, Brave and the others added from the Chrome Web Store — installed fresh from the store, you say yes to each one") {
                         Pill("Bring them over…") {
@@ -89,7 +103,7 @@ struct ExtensionsPage: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Recorders()
+                Recorders(extensions: extensions)
 
                 Card {
                     Line("Load an unpacked extension", "A folder with a manifest.json — your own, or one exported from another browser. Reload picks up what you've changed in it since.") {
@@ -97,8 +111,20 @@ struct ExtensionsPage: View {
                     }
                 }
 
-                FromSafariApps(extensions: extensions)
+                FromSafariApps(extensions: extensions, profiles: profiles)
             }
+        }
+
+        private var scope: String {
+            let personal = profiles.profile(Profile.personalID).name
+            if prefs.profileExtensions != Extensions.separate {
+                return prefs.profileExtensions
+                    ? "Restart Search to separate extensions. Existing ones stay in \(personal). Add extensions in each other profile."
+                    : "Restart Search to share \(personal)’s extensions again. Each profile keeps its own data."
+            }
+            return Extensions.separate
+                ? "Changes here apply only to \(profiles.profile(browser.profileID).name). Extensions may still use accounts from other apps on your Mac."
+                : "All profiles use the same extensions and their data. Changing this takes effect after restarting Search."
         }
 
         private func add() {
@@ -114,6 +140,8 @@ struct ExtensionsPage: View {
     @available(macOS 15.4, *)
     private struct FromSafariApps: View {
         @ObservedObject var extensions: Extensions
+        @ObservedObject var profiles: Profiles
+        @State private var destination: UUID?
         @State private var on = SafariApps.on
         @State private var found: [SafariApps.Found] = []
 
@@ -127,19 +155,10 @@ struct ExtensionsPage: View {
                         if found.isEmpty {
                             Rule()
                             Nothing("No Safari extensions in your apps.")
-                        }
-                        ForEach(found, id: \.id) { item in
-                            Rule()
-                            Line(item.name, "In \(item.app)") {
-                                if extensions.installed.contains(where: { $0.id == item.id }) {
-                                    Text("Added").font(.system(size: 12)).foregroundStyle(Palette.muted)
-                                } else if let twin = SafariApps.twin(of: item.name, id: item.id, among: extensions.installed) {
-                                    // The same extension, added another way: adding it again ran it twice.
-                                    Text(twin.fromStore ? "Added from the Chrome Web Store" : "Added already")
-                                        .font(.system(size: 12)).foregroundStyle(Palette.muted)
-                                } else {
-                                    Pill("Add") { SafariApps.add(item, to: extensions) }
-                                }
+                        } else {
+                            ExtensionImportProfile(profiles: profiles, current: extensions.profile, choice: $destination)
+                            if let target = Extensions.importTarget(destination, from: extensions.profile) {
+                                SafariChoices(extensions: target, found: found)
                             }
                         }
                     }
@@ -153,9 +172,68 @@ struct ExtensionsPage: View {
         }
 
         private func look() {
+            // A test window lists only its fixture apps, never the user's.
+            let places = Store.testing ? [Store.folder.appendingPathComponent("Applications")] : SafariApps.places
             Task.detached(priority: .userInitiated) {
-                let all = SafariApps.scan()
+                let all = SafariApps.scan(in: places)
                 await MainActor.run { found = all }
+            }
+        }
+    }
+
+    @available(macOS 15.4, *)
+    private struct SafariChoices: View {
+        @ObservedObject var extensions: Extensions
+        let found: [SafariApps.Found]
+
+        var body: some View {
+            ForEach(found, id: \.id) { item in
+                Rule()
+                Line(item.name, "In \(item.app)") {
+                    if extensions.installed.contains(where: { $0.id == item.id }) {
+                        Text("Added").font(.system(size: 12)).foregroundStyle(Palette.muted)
+                    } else if let twin = SafariApps.twin(of: item.name, id: item.id, among: extensions.installed) {
+                        // The same extension, added another way: adding it again ran it twice.
+                        Text(twin.fromStore ? "Added from the Chrome Web Store" : "Added already")
+                            .font(.system(size: 12)).foregroundStyle(Palette.muted)
+                    } else {
+                        Pill("Add") { SafariApps.add(item, to: extensions) }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Install from the original source, asking again for access. Copying
+    /// a running package would bring along its generated scripts.
+    @available(macOS 15.4, *)
+    private struct FromPersonal: View {
+        @ObservedObject var personal: Extensions
+        @ObservedObject var extensions: Extensions
+        let name: String
+
+        var body: some View {
+            let candidates = personal.installed.filter { item in
+                !extensions.installed.contains(where: { $0.id == item.id }) &&
+                    (item.fromStore || (item.source != nil && item.fromApp == nil && item.sourceKeepsID))
+            }
+            if !candidates.isEmpty {
+                Card {
+                    Line("Add from \(name)", "Install a fresh copy here with its own permissions and data.") {
+                        Menu("Choose…") {
+                            ForEach(candidates) { item in
+                                Button(item.name) {
+                                    if item.fromStore {
+                                        extensions.install(from: item.id)
+                                    } else if let source = item.source {
+                                        extensions.installFolder(at: URL(fileURLWithPath: source, isDirectory: true))
+                                    }
+                                }
+                            }
+                        }
+                        .fixedSize()
+                    }
+                }
             }
         }
     }
@@ -163,17 +241,18 @@ struct ExtensionsPage: View {
     /// The extensions you let record your screen, each one to take back.
     @available(macOS 15.4, *)
     private struct Recorders: View {
+        let extensions: Extensions
         @ObservedObject private var capture = ExtensionCapture.shared
 
         var body: some View {
-            let ids = ExtensionCapture.allowedIDs
+            let ids = ExtensionCapture.allowedIDs(in: extensions)
             if !ids.isEmpty {
                 Card {
                     VStack(spacing: 0) {
                         ForEach(Array(ids.enumerated()), id: \.element) { index, id in
                             if index > 0 { Rule() }
                             Line(Browser.extensionName(id), "Can record your screen — macOS asks what to share each time") {
-                                Pill("Remove") { ExtensionCapture.forget(id) }
+                                Pill("Remove") { ExtensionCapture.forget(id, in: extensions) }
                             }
                         }
                     }
@@ -434,7 +513,7 @@ private struct SiteList: View {
         var out = access.mode == .some
             ? "Subdomains included. Elsewhere it runs once you click its button, on that tab until it leaves the site."
             : "It runs on a page once you click its button there, on that tab until it leaves the site."
-        if SiteAccess.needsEverySite(name: item.name, said: Extensions.settings(for: item.id)) {
+        if SiteAccess.needsEverySite(name: item.name, said: extensions.settings(for: item.id)) {
             out += " \(item.name) may need every site to fill in sign-ins."
         }
         return out
@@ -448,7 +527,7 @@ struct StoreOffer: View {
 
     var body: some View {
         if #available(macOS 15.4, *), let tab = browser.active {
-            Watch(tab: tab, extensions: .shared)
+            Watch(tab: tab, extensions: Extensions.of(browser.profileID))
         }
     }
 
@@ -506,9 +585,10 @@ struct StoreOffer: View {
 /// the way back from one that did. With nothing offered there is nothing to
 /// pick, so the line isn't there at all, and neither is its hairline.
 struct HomePageLine: View {
+    let profile: UUID
     var body: some View {
         if #available(macOS 15.4, *) {
-            Chooser(extensions: .shared)
+            Chooser(extensions: Extensions.of(profile))
         }
     }
 
@@ -544,6 +624,36 @@ struct HomePageLine: View {
             return askers.count == 1
                 ? "New tabs open blank. \(askers[0].name) asked to show its page instead"
                 : "New tabs open blank. \(askers.count) extensions asked to show their page instead"
+        }
+    }
+}
+
+/// A browser's source profile and the Search profile that receives its
+/// extensions are independent choices. Only the latter is shared with Safari.
+@available(macOS 15.4, *)
+struct ExtensionImportProfile: View {
+    @ObservedObject var profiles: Profiles
+    let current: UUID
+    @Binding var choice: UUID?
+
+    var body: some View {
+        let missing = !profiles.list.contains { $0.id == (choice ?? current) }
+        if Extensions.separate && (profiles.several || missing) {
+            Rule()
+            Line("Add extensions to", "Only extensions go to the selected Search profile.") {
+                Picker("Search profile", selection: Binding(
+                    get: { choice ?? current },
+                    set: { choice = $0 }
+                )) {
+                    if missing { Text("Choose a profile…").tag(choice ?? current) }
+                    ForEach(profiles.list) { profile in
+                        Text(profile.name).tag(profile.id)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .frame(maxWidth: 170)
+            }
         }
     }
 }
