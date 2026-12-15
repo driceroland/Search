@@ -681,6 +681,18 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertEqual(prefs.downloadPanelFolder(for: scope, defaultFolder: base), base)
     }
 
+    func testDownloadSpeedIsOptInAndFindable() {
+        let saved = Store.settings.object(forKey: "downloads.speed")
+        defer { Store.settings.set(saved, forKey: "downloads.speed") }
+        Store.settings.removeObject(forKey: "downloads.speed")
+        let prefs = Preferences()
+        XCTAssertFalse(prefs.showsDownloadSpeed)
+        XCTAssertTrue(SettingsIndex.find("download speed").contains { $0.id == "downloads.speed" })
+        XCTAssertTrue(SettingsIndex.apply("downloads.speed", true, to: prefs))
+        XCTAssertTrue(prefs.showsDownloadSpeed)
+        XCTAssertTrue(Preferences().showsDownloadSpeed)
+    }
+
     func testDownloadIconsAreOffByDefaultAndFindable() {
         let saved = Store.settings.object(forKey: "downloads.icons")
         defer { Store.settings.set(saved, forKey: "downloads.icons") }

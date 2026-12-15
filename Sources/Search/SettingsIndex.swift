@@ -214,6 +214,9 @@ enum SettingsIndex {
         .init(id: "downloads.icons", group: "downloads", icon: "folder",
               title: "Icons for a download's buttons", detail: "Show in Finder, Resume and Remove as a folder, ▶ and a red ✕",
               keys: ["downloads.icons"], words: ["show in finder", "resume", "play", "remove", "icon", "icons", "x", "cross", "delete", "buttons", "symbols"], advanced: true, within: "downloads.extras"),
+        .init(id: "downloads.speed", group: "downloads", icon: "speedometer",
+              title: "Show download speed", detail: "Show KB/s or MB/s beside each download's progress",
+              keys: ["downloads.speed"], words: ["transfer rate", "bandwidth"], advanced: true, within: "downloads.extras"),
         .init(id: "downloads.twice", group: "downloads", icon: "doc.on.doc",
               title: "Warn before downloading a file again", detail: "Ask first when a file is already in Downloads",
               more: "A file still downloading is shown in Downloads instead of starting again. Not with Ask where to save on, whose sheet already asks, nor in private windows.",
@@ -1776,6 +1779,9 @@ extension SettingsIndex {
         case "downloads.icons":
             guard let on = value as? Bool else { return false }
             prefs.downloadIcons = on
+        case "downloads.speed":
+            guard let on = value as? Bool else { return false }
+            prefs.showsDownloadSpeed = on
         case "sidebar.floating":
             guard let on = value as? Bool else { return false }
             prefs.floatingColumn = on

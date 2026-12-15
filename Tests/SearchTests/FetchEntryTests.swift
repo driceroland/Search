@@ -65,6 +65,56 @@ final class FetchEntryTests: XCTestCase {
         XCTAssertTrue(entry.canRetry)
     }
 
+    func testDownloadSpeedUsesRecentBytesEvenWhenSizeIsUnknown() {
+        let entry = FetchEntry(name: "archive.zip", request: nil, webView: nil)
+        defer { entry.clear() }
+        let progress = Progress(totalUnitCount: -1)
+        func record(_ bytes: Int64, at time: TimeInterval) {
+            progress.completedUnitCount = bytes
+            entry.record(progress, trackFile: false, at: time)
+        }
+
+        record(1_000_000, at: 1)
+        record(1_010_000, at: 1.1)
+        XCTAssertNil(entry.speedLabel)
+        record(1_100_000, at: 1.5)
+        XCTAssertEqual(entry.speedLabel, "200 KB/s")
+        record(3_100_000, at: 2.5)
+        XCTAssertEqual(entry.speedLabel, "2 MB/s")
+        record(100, at: 3)
+        XCTAssertNil(entry.speedLabel, "a restarted byte counter begins a new sample")
+        record(1_100, at: 4)
+        XCTAssertEqual(entry.speedLabel, "1 KB/s")
+        progress.totalUnitCount = 1_100
+        record(1_100, at: 5)
+        XCTAssertNil(entry.speedLabel)
+    }
+
+    func testDownloadSpeedDisappearsWhenStoppingOrFailing() {
+        func running() -> FetchEntry {
+            let entry = FetchEntry(name: "archive.zip", request: nil, webView: nil)
+            let progress = Progress(totalUnitCount: 10_000)
+            progress.completedUnitCount = 100
+            entry.record(progress, at: 1)
+            progress.completedUnitCount = 2_100
+            entry.record(progress, at: 2)
+            XCTAssertEqual(entry.speedLabel, "2 KB/s")
+            return entry
+        }
+        for action in [FetchEntry.StopAction.pause, .cancel] {
+            let entry = running()
+            _ = entry.preparingToStop(action)
+            XCTAssertNil(entry.speedLabel)
+            entry.stopped(action, data: Data([1]))
+            XCTAssertNil(entry.speedLabel)
+            entry.clear()
+        }
+        let entry = running()
+        entry.failed(NSError(domain: "DownloadFixture", code: 1), resumeData: nil)
+        XCTAssertNil(entry.speedLabel)
+        entry.clear()
+    }
+
     func testADownloadThatStopsMovingSaysStalledUntilBytesComeAgain() async throws {
         let entry = FetchEntry(name: "archive.zip", request: nil, webView: makeWebView())
         entry.stallAfter = 0.05

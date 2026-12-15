@@ -1676,6 +1676,9 @@ final class Preferences: ObservableObject {
     @Published var downloadIcons: Bool {
         didSet { store.set(downloadIcons, forKey: "downloads.icons") }
     }
+    @Published var showsDownloadSpeed: Bool {
+        didSet { store.set(showsDownloadSpeed, forKey: "downloads.speed") }
+    }
     /// Where Downloads opens, from its button, ⇧⌘J or the menu (see
     /// Browser.showDownloads). A tab unless asked for.
     @Published var downloadsOpening: DownloadsOpening {
@@ -2476,6 +2479,7 @@ final class Preferences: ObservableObject {
         goToSelection = store.object(forKey: "menu.goToSelection") as? Bool ?? true
         alwaysShowsDownloads = store.bool(forKey: "downloads.button")
         downloadIcons = store.bool(forKey: "downloads.icons")
+        showsDownloadSpeed = store.bool(forKey: "downloads.speed")
         downloadsOpening = store.string(forKey: "downloads.open").flatMap(DownloadsOpening.init(rawValue:)) ?? .tab
         let links = store.object(forKey: "links.show") as? Bool ?? true
         showsLinks = links
