@@ -55,9 +55,8 @@ private func same(_ actual: String?, _ wanted: String, _ detail: String) {
 }
 
 if InternationalDomain.canCheckDisplay {
-    let names = ["объясняем.рф", "папка.дети", "пример.ru", "münchen.de", "straße.de", "tiếngviệt.vn",
-                 "日本語.jp", "互联网.中国", "한국.한국", "مثال.السعودية", "דוגמה.ישראל", "δοκιμή.gr",
-                 "उदाहरण.भारत", "উদাহরণ.বাংলা", "ตัวอย่าง.ไทย"]
+    let names = ["münchen.de", "straße.de", "日本語.jp", "互联网.中国", "한국.한국", "مثال.السعودية",
+                 "דוגמה.ישראל", "उदाहरण.भारत", "ตัวอย่าง.ไทย"]
     for name in names {
         guard let page = URL(string: "https://\(name)/"), let ascii = page.host(percentEncoded: false) else {
             failures += 1
@@ -74,15 +73,19 @@ if InternationalDomain.canCheckDisplay {
              page.absoluteString, "copying the root address")
     }
 
+    // Scripts outside Search's own list stay encoded even when ICU passes
+    // them: IPA small capitals, Cherokee, and (for now) Cyrillic and Greek.
     for name in ["gοοgle.com", "ạpple.com", "аррӏе.com", "аррӏе.рф", "appᅵe.com",
-                 "goo一gle.com", "xn--google-.com", "xn--a.com"] {
+                 "goo一gle.com", "xn--google-.com", "xn--a.com",
+                 "ɢoogle.com", "ʙank.com", "ᏟᎾᎾᎵ.com", "οκ.gr", "раураӏж.com",
+                 "объясняем.рф", "папка.дети", "δοκιμή.gr", "উদাহরণ.বাংলা"] {
         guard let page = URL(string: "https://\(name)/") else { continue }
         same(Address.displayed(page), page.absoluteString, "look-alike or invalid label stays encoded")
     }
 
-    let page = URL(string: "https://user:pass@объясняем.рф:8443/новости?q=a%2Fb#part")!
+    let page = URL(string: "https://user:pass@日本語.jp:8443/новости?q=a%2Fb#part")!
     if let clean = Address.withoutCredentials(page) {
-        same(Address.displayed(clean), "https://объясняем.рф:8443/%D0%BD%D0%BE%D0%B2%D0%BE%D1%81%D1%82%D0%B8?q=a%2Fb#part",
+        same(Address.displayed(clean), "https://日本語.jp:8443/%D0%BD%D0%BE%D0%B2%D0%BE%D1%81%D1%82%D0%B8?q=a%2Fb#part",
              "full field keeps port and path and omits credentials")
     } else {
         failures += 1

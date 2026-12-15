@@ -11,8 +11,8 @@ import split_view as sv
 
 sv.use("international-address-field")
 
-VISIBLE = "https://пример.invalid:9/%D0%BF%D1%83%D1%82%D1%8C?q=a%2Fb"
-CANONICAL = "https://xn--e1afmkfd.invalid:9/%D0%BF%D1%83%D1%82%D1%8C?q=a%2Fb"
+VISIBLE = "https://例え.invalid:9/%D0%BF%D1%83%D1%82%D1%8C?q=a%2Fb"
+CANONICAL = "https://xn--r8jz45g.invalid:9/%D0%BF%D1%83%D1%82%D1%8C?q=a%2Fb"
 
 
 def main():
