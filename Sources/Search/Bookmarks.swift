@@ -818,6 +818,7 @@ struct BookmarkOutline: View {
     /// Cancel: the Bookmarks page only, not the list under the bookmark
     /// button.
     var editable = false
+    var commandClickInNewTab = false
     let open: (URL) -> Void
     let openInNewTab: (URL) -> Void
 
@@ -922,7 +923,7 @@ struct BookmarkOutline: View {
         .id(node.id)
         .overlay {
             if let url = node.url.flatMap(URL.init(string:)) {
-                MiddleClick { openInNewTab(url) }
+                MiddleClick(command: commandClickInNewTab) { openInNewTab(url) }
             }
         }
         .onDrag {
@@ -1572,7 +1573,7 @@ struct BookmarksDropdown: View {
                     .padding(14)
             } else {
                 ScrollView {
-                    BookmarkOutline(bookmarks: bookmarks, expanded: $expanded, browser: browser) { url in
+                    BookmarkOutline(bookmarks: bookmarks, expanded: $expanded, browser: browser, commandClickInNewTab: true) { url in
                         browser.pickBookmark(url)
                     } openInNewTab: { url in
                         browser.pickBookmark(url, inNewTab: true)
