@@ -15,7 +15,8 @@ function recoveryFixture(content, generation = 0) {
     getManifest: () => ({ background: { service_worker: 'worker.js' } }),
     onMessage: events(), onMessageExternal: events(), onConnect: events(),
     connect: (...args) => {
-      const port = { name: 'fixture', onMessage: events(), onDisconnect: events(), posts: [], disconnects: 0,
+      const info = args.find(a => a && typeof a === 'object');
+      const port = { name: 'fixture', connectName: info && info.name, onMessage: events(), onDisconnect: events(), posts: [], disconnects: 0,
         postMessage(message) { this.posts.push(message); },
         disconnect() { this.disconnects++; this.nativeDisconnect.fire(this); } };
       port.nativeDisconnect = port.onDisconnect;
@@ -38,6 +39,8 @@ function recoveryFixture(content, generation = 0) {
     setTimeout: (callback, delay) => { state.timers.push({ callback, delay }); return state.timers.length; },
     clearTimeout: () => {}, addEventListener: (name, callback) => { (state.handlers[name] ||= []).push(callback); },
     Date: class extends Date { static now() { return state.now; } },
+    // A web page's content world has crypto; JavaScriptCore alone doesn't.
+    crypto: { getRandomValues: (a) => { for (let i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256); return a; } },
     console, __SEARCH_EVENTS__: [], __SEARCH_SCRIPTS__: [], __SEARCH_VERBOSE__: false,
     webkit: { messageHandlers: { searchWorkerRecovery: { postMessage: message => message.cancel ? (state.cancellations++, Promise.resolve()) : subscribe(message.generation) } } }
   };

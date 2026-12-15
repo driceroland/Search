@@ -117,11 +117,44 @@ final class ExtensionWorkerRecovery {
               backgrounds[id]?.view !== view else { return }
         let background = Background(view)
         backgrounds[id] = background
+        watchRetirement(of: view, id: id, lifetime: background.lifetime)
         // The worker before this one is gone, and its hosts with it.
         let scope = Extensions.owner(of: context)?.scoped(id) ?? id
         ExtensionNative.stopWorkerHosts(of: scope)
         ExtensionWatch.workerGone(of: scope)
         createdWorker(id, lifetime: background.lifetime)
+    }
+
+    nonisolated(unsafe) private static var sentinelKey: UInt8 = 0
+
+    /// Released with the background view it hangs on: WebKit closes and drops
+    /// that view when the worker unloads, before any replacement exists.
+    private final class Sentinel {
+        let gone: @MainActor () -> Void
+        init(_ gone: @escaping @MainActor () -> Void) { self.gone = gone }
+        deinit { let gone = gone; Task { @MainActor in gone() } }
+    }
+
+    /// WebKit closes and releases a worker's view when it unloads it after
+    /// idling; nothing tells the content scripts' ports. The sentinel goes
+    /// with the view, so they hear onDisconnect then, as in Chrome.
+    func watchRetirement(of view: AnyObject, id: String, lifetime: UUID) {
+        objc_setAssociatedObject(view, &Self.sentinelKey, Sentinel { [weak self] in
+            self?.retired(id, lifetime: lifetime)
+        }, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
+    /// The worker that `lifetime` names is gone. As in Chrome, its ports
+    /// hear onDisconnect now, not when something later wakes a new worker.
+    func retired(_ id: String, lifetime: UUID) {
+        if backgrounds[id]?.lifetime == lifetime { backgrounds[id] = nil }
+        var replies: [(Int?) -> Void] = []
+        for (token, observation) in waiting[id] ?? [:] where observation.lifetime == lifetime {
+            waiting[id]?.removeValue(forKey: token)
+            replies.append(observation.reply)
+        }
+        if waiting[id]?.isEmpty == true { waiting[id] = nil }
+        replies.forEach { $0(generation(for: id)) }
     }
 
     func createdWorker(_ id: String, lifetime: UUID) {
