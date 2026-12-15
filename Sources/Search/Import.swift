@@ -19,6 +19,8 @@ import CommonCrypto
 // error, or worse, its attention.
 
 enum Chromium {
+    private static let encryptedBookmarks = "EncryptedBookmarks2"
+
     struct Source: Identifiable, Hashable {
         let name: String
         /// Under ~/Library/Application Support.
@@ -71,7 +73,7 @@ enum Chromium {
                         if error == nil { error = failure }
                     }
                 }
-                return ["Login Data", "Bookmarks", "History", "Extensions"].contains {
+                return ["Login Data", "Bookmarks", Chromium.encryptedBookmarks, "History", "Extensions"].contains {
                     file($0, in: folder).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
                 }
             }
@@ -322,24 +324,40 @@ enum Chromium {
     }
 
     /// The same, and whether every profile asked for read cleanly: false
-    /// when there was no profile to read, or a Bookmarks file there didn't
-    /// read. A profile with no Bookmarks file has none — Chromium writes it
-    /// with the first — and reads cleanly. Replace takes nothing out unless
-    /// this is true (#375).
-    static func bookmarkRead(in source: Source, profile: String? = nil) -> (nodes: [Bookmark], complete: Bool) {
+    /// when there was no profile to read, or a bookmark file didn't read
+    /// cleanly. A profile with no bookmark file reads cleanly. Replace
+    /// takes nothing out unless this is true (#375).
+    static func bookmarkRead(in source: Source, profile: String? = nil, decryptEncrypted: Bool = true) -> (nodes: [Bookmark], complete: Bool) {
+        func bookmarkRoots(_ data: Data) -> [String: Any]? {
+            let top = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            return top?["roots"] as? [String: Any]
+        }
+
         var out: [Bookmark] = []
         let profiles = source.profiles(only: profile)
         var complete = !profiles.isEmpty
+        lazy var key = storageKey(source)
         for profile in profiles {
-            guard let marks = source.file("Bookmarks", in: profile) else { complete = false; continue }
-            guard FileManager.default.fileExists(atPath: marks.path) else { continue }
-            guard let data = try? source.data("Bookmarks", in: profile),
-                  let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let roots = top["roots"] as? [String: Any]
-            else {
-                complete = false
-                continue
+            var roots: [String: Any]?
+            if decryptEncrypted {
+                let path = profile.appendingPathComponent(encryptedBookmarks).path
+                var info = stat()
+                // A missing file is normal. An unreadable file or a link
+                // rejected by source.data must leave Replace incomplete.
+                if lstat(path, &info) == 0 || errno != ENOENT {
+                    if let data = try? source.data(encryptedBookmarks, in: profile),
+                       let key, let json = unwrap(data, key: key) {
+                        roots = bookmarkRoots(Data(json.utf8))
+                    }
+                    if roots == nil { complete = false }
+                }
             }
+            if roots == nil {
+                guard let marks = source.file("Bookmarks", in: profile) else { complete = false; continue }
+                guard FileManager.default.fileExists(atPath: marks.path) else { continue }
+                if let data = try? source.data("Bookmarks", in: profile) { roots = bookmarkRoots(data) }
+            }
+            guard let roots else { complete = false; continue }
             if let bar = roots["bookmark_bar"] as? [String: Any] {
                 out += nodes(in: bar["children"] as? [[String: Any]] ?? [])
             }
@@ -500,7 +518,10 @@ enum Chromium {
             sum + count("SELECT COUNT(*) FROM logins WHERE blacklisted_by_user = 0 AND length(password_value) > 0", in: file)
         }
         return ImportSource.Preview(
-            bookmarks: Bookmarks.count(bookmarks(in: source, profile: profile)),
+            bookmarks: Bookmarks.count(bookmarkRead(in: source, profile: profile, decryptEncrypted: false).nodes),
+            hasEncryptedBookmarks: files.contains { folder in
+                source.file(encryptedBookmarks, in: folder).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+            },
             places: min(limit, places),
             passwords: passwords,
             extensions: extensions(in: source, profile: profile),
@@ -1539,6 +1560,8 @@ enum ImportSource: Identifiable, Hashable {
     /// asked for, never a password decrypted.
     struct Preview: Equatable {
         var bookmarks = 0
+        var hasEncryptedBookmarks = false
+        var hasBookmarks: Bool { bookmarks > 0 || hasEncryptedBookmarks }
         var places = 0
         var passwords = 0
         /// Chrome Web Store ids, for a Chromium browser.

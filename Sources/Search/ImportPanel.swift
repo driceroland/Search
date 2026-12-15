@@ -359,13 +359,13 @@ struct ImportPanel: View {
                 option($wantsPasswords, none: !source.importsPasswords || preview?.passwords == 0)
             }
             Rule()
-            Line("Bookmarks", preview?.bookmarks == 0 ? "None in \(source.name)" : "In a “\(source.name)” folder, or at the top if you have none yet") {
-                option($wantsBookmarks, none: preview?.bookmarks == 0)
+            Line("Bookmarks", preview?.hasBookmarks == false ? "None in \(source.name)" : "In a “\(source.name)” folder, or at the top if you have none yet") {
+                option($wantsBookmarks, none: preview?.hasBookmarks == false)
             }
             // Brought before: only what is new comes, unless what came from
             // it last time is to go first. An import from before this was
             // kept has nothing recorded, and nothing is guessed at.
-            if wantsBookmarks, preview?.bookmarks != 0, let record = ImportRecords.of(source.name) {
+            if wantsBookmarks, preview?.hasBookmarks != false, let record = ImportRecords.of(source.name) {
                 Rule()
                 let recorded = !record.bookmarkIDs.isEmpty
                 Line("Replace what came from \(source.name) before",
@@ -447,7 +447,9 @@ struct ImportPanel: View {
         var parts: [String] = []
         if let choices = profiles[source.id], choices.count > 1 { parts.append("\(choices.count) profiles") }
         // What it has; a kind it has none of isn't worth a word.
-        for (n, one) in [(preview.bookmarks, "bookmark"), (preview.places, "place"), (preview.passwords, "password")] where n > 0 {
+        if preview.hasEncryptedBookmarks { parts.append("Bookmarks") }
+        else if preview.bookmarks > 0 { parts.append(count(preview.bookmarks, "bookmark")) }
+        for (n, one) in [(preview.places, "place"), (preview.passwords, "password")] where n > 0 {
             parts.append(count(n, one))
         }
         if preview.session.found > 0 { parts.append(count(preview.session.found, "open tab")) }
@@ -539,7 +541,7 @@ struct ImportPanel: View {
         // a browser with no passwords.
         let preview = previews[key(source, profile)]
         let passwords = wantsPasswords && source.importsPasswords && preview?.passwords != 0
-        let marks = wantsBookmarks && preview?.bookmarks != 0
+        let marks = wantsBookmarks && preview?.hasBookmarks != false
         let places = wantsHistory && preview?.places != 0
         bringing = true
         var said: [Int: Said] = [:]
