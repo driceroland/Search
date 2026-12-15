@@ -245,4 +245,23 @@ final class ProxyTests: XCTestCase {
         XCTAssertEqual(typed.proxyConfigurations.count, 1)
         XCTAssertTrue(said.isEmpty, "the relay started")
     }
+
+    /// A profile deleted takes its extension's relay with it; another
+    /// profile's is left as it was.
+    func testADeletedProfilesRelayStops() throws {
+        let (defaults, suite) = try settings()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let proxy = BrowserProxy(defaults: defaults, password: "", keep: { _ in }, forget: {}, ownerOf: { $0 })
+        let gone = UUID(), kept = UUID()
+        let set = ["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": 8080]]] as NSDictionary
+        proxy.follow("x", named: "X", set: set, private: true, in: gone) { _ in }
+        proxy.follow("y", named: "Y", set: set, private: false, in: kept) { _ in }
+        defer { proxy.follow(nil, named: nil, set: nil, private: false, in: kept) { _ in } }
+        XCTAssertNotNil(proxy.effective(for: gone))
+        proxy.forget(profile: gone)
+        XCTAssertNil(proxy.effective(for: gone))
+        XCTAssertNil(proxy.effective(for: gone, private: true))
+        XCTAssertNil(proxy.names[gone])
+        XCTAssertNotNil(proxy.effective(for: kept))
+    }
 }
