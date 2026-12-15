@@ -23,6 +23,11 @@ enum SiteCardPanel {
     private static var resign: Any?
 
     static var isShown: Bool { panel != nil }
+
+    /// Whether the card is up in `window`: the folded column holds itself
+    /// out while the card hangs from one of its squares (see Fold.holding).
+    static func isShown(in window: NSWindow?) -> Bool { panel?.parent === window }
+
     /// The tab the card that is up is about.
     private(set) static weak var shownTab: Tab?
 
