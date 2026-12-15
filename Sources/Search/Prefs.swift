@@ -552,8 +552,15 @@ final class Preferences: ObservableObject {
         didSet { store.set(narrowed, forKey: "sidebar.narrowed") }
     }
     /// The strip it narrows to: the column of icons, without back, forward
-    /// and reload, its buttons where Buttons at the top puts them.
+    /// and reload unless stripHelm asks for them, its buttons where Buttons
+    /// at the top puts them.
     var narrowStrip: Bool { sidebar && !sideIcons && narrowsToIcons && narrowed }
+    /// Back, forward and reload one above the other under the lights in that
+    /// strip too, as icons only has them; off, they stay on their keys
+    /// (X, 15 Dec). Off unless asked for.
+    @Published var stripHelm: Bool {
+        didSet { store.set(stripHelm, forKey: "sidebar.narrowIcons.helm") }
+    }
     /// Whether the column is showing as icons now: down a side, and asked
     /// for, or pulled narrow enough to become the strip.
     var iconColumn: Bool { sidebar && sideIcons && !iconsOpened || narrowStrip }
@@ -2144,6 +2151,7 @@ final class Preferences: ObservableObject {
         foldStaysPut = store.bool(forKey: "sidebar.foldStays")
         saysOpenedBehind = store.object(forKey: "fold.saysOpenedBehind") as? Bool ?? true
         narrowsToIcons = store.object(forKey: "sidebar.narrowIcons") as? Bool ?? true
+        stripHelm = store.bool(forKey: "sidebar.narrowIcons.helm")
         narrowed = store.bool(forKey: "sidebar.narrowed")
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         showsPlayer = Retired.on("sidebar.player", store)
@@ -2581,6 +2589,7 @@ final class Preferences: ObservableObject {
         take(\.iconCrossInMiddle, store.bool(forKey: "sidebar.icons.crossMiddle"))
         take(\.foldStaysPut, store.bool(forKey: "sidebar.foldStays"))
         take(\.narrowsToIcons, store.object(forKey: "sidebar.narrowIcons") as? Bool ?? true)
+        take(\.stripHelm, store.bool(forKey: "sidebar.narrowIcons.helm"))
         take(\.narrowed, store.bool(forKey: "sidebar.narrowed"))
         take(\.sideWidth, "sidebar.width", (store.object(forKey: "sidebar.width") as? Double).map { CGFloat($0) }
             .flatMap { (Metrics.sideMin...Metrics.sideMax).contains($0) ? $0 : nil }, or: Metrics.side)

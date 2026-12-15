@@ -39,6 +39,8 @@ final class FollowFileTests: XCTestCase {
             // The column narrowed to icons, and the sidebar button beside the
             // window's buttons (#1360, #1351).
             "narrowed", "narrowsToIcons", "foldButton",
+            // Back, forward and reload in that strip (X, 15 Dec).
+            "stripHelm",
             // Only ⌘S brings the folded column back.
             "foldStaysPut",
             // Icons only: the close button in the middle of the tile (#1972).

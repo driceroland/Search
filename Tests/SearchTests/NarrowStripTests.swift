@@ -45,6 +45,31 @@ final class NarrowStripTests: XCTestCase {
         XCTAssertEqual(prefs.columnWidth, Metrics.sideMin)
     }
 
+    /// Back, forward and reload in the strip, under the lights as icons
+    /// only has them (X, 15 Dec): off unless turned on, a line under The
+    /// column, meaning something only with the strip and the doors beside
+    /// the tabs.
+    func testBackForwardAndReloadInTheStripIsASwitch() throws {
+        Store.settings.removeObject(forKey: "sidebar.narrowIcons.helm")
+        defer { Store.settings.removeObject(forKey: "sidebar.narrowIcons.helm") }
+        XCTAssertFalse(Preferences().stripHelm)
+        let prefs = Preferences()
+        prefs.stripHelm = true
+        XCTAssertTrue(Preferences().stripHelm, "kept")
+        let row = try XCTUnwrap(SettingsIndex.items.first { $0.id == "sidebar.narrowIcons.helm" })
+        XCTAssertEqual(row.keys, ["sidebar.narrowIcons.helm"])
+        XCTAssertEqual(row.within, "window.column")
+        XCTAssertTrue(row.advanced)
+        prefs.narrowsToIcons = true
+        prefs.sideIcons = false
+        XCTAssertEqual(SettingsIndex.applies(row, prefs), !prefs.toolbar && prefs.helmDoors > 0)
+        prefs.sideIcons = true
+        XCTAssertFalse(SettingsIndex.applies(row, prefs), "icons only has them already")
+        prefs.sideIcons = false
+        prefs.narrowsToIcons = false
+        XCTAssertFalse(SettingsIndex.applies(row, prefs), "no strip to put them in")
+    }
+
     func testNeverUnderTheLineWithTitles() {
         let prefs = Preferences()
         prefs.narrowsToIcons = true

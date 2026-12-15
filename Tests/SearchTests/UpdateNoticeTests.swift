@@ -139,6 +139,79 @@ final class UpdateNoticeTests: XCTestCase {
         }
     }
 
+    /// The column of icons, chosen or narrowed to: no room for the row's
+    /// words, so its tile, above the foot, inside the column's width (X,
+    /// 15 Dec). And the strip's back, forward and reload, when asked for,
+    /// under the lights' band and never in it.
+    func testIconColumnHasATileAndTheStripItsDoors() async throws {
+        _ = NSApplication.shared
+        let prefs = Shared.prefs
+        let before = (prefs.sidebar, prefs.glass, prefs.showsUpdateReady, prefs.updateHiddenBuild, prefs.sideHides, prefs.sidePosition,
+                      prefs.sideIcons, prefs.narrowsToIcons, prefs.narrowed, prefs.stripHelm, prefs.addressLine)
+        restore = {
+            (prefs.sidebar, prefs.glass, prefs.showsUpdateReady, prefs.updateHiddenBuild, prefs.sideHides, prefs.sidePosition,
+             prefs.sideIcons, prefs.narrowsToIcons, prefs.narrowed, prefs.stripHelm, prefs.addressLine) = before
+        }
+        prefs.sideHides = false
+        prefs.sidePosition = .left
+        prefs.showsUpdateReady = true
+        prefs.updateHiddenBuild = 0
+        prefs.sidebar = true
+        prefs.addressLine = false
+        prefs.stripHelm = false
+        let updater = Updater.shared
+        XCTAssertFalse(Preferences().stripHelm, "off unless turned on")
+
+        let browser = Browser(record: WindowRecord())
+        browsers.append(browser)
+        browser.welcoming = false
+        browser.folded = false
+        browser.tabs.last?.restore(url: URL(string: "about:blank#one")!, title: "A page")
+
+        for (name, chosen) in [("icons", true), ("strip", false)] {
+            prefs.sideIcons = chosen
+            prefs.narrowsToIcons = true
+            prefs.narrowed = !chosen
+            XCTAssertTrue(prefs.iconColumn, name)
+            XCTAssertEqual(prefs.narrowStrip, !chosen, name)
+            for dark in [false, true] {
+                let look = "\(name)-\(dark ? "dark" : "light")"
+                let column = try show(Column(browser: browser, prefs: prefs), width: Metrics.iconColumn, height: 500, dark: dark)
+                updater.setStageForTest(.none)
+                let none = try await picture(column, "iconcol-none-\(look)")
+                updater.setStageForTest(.ready(release(700)))
+                let ready = try await picture(column, "iconcol-ready-\(look)")
+                XCTAssertGreaterThan(differs(none, ready), 40, "\(look): the tile is drawn")
+                XCTAssertEqual(differs(none, ready, rows: 0..<250), 0, "\(look): at the foot, nothing up top moves")
+                XCTAssertEqual(differs(none, ready, columns: 0..<9), 0, "\(look): inside the column's margin")
+                XCTAssertEqual(differs(none, ready, columns: Int(Metrics.iconColumn) - 9..<Int(Metrics.iconColumn)), 0,
+                               "\(look): inside the column's margin, far side")
+                updater.setStageForTest(.waiting(release(700)))
+                let waiting = try await picture(column, nil)
+                XCTAssertGreaterThan(differs(none, waiting), 40, "\(look): Update available too")
+                updater.setStageForTest(.ready(release(700)))
+                prefs.updateHiddenBuild = 700
+                let hidden = try await picture(column, nil)
+                XCTAssertEqual(differs(none, hidden), 0, "\(look): put away stays away")
+                prefs.updateHiddenBuild = 0
+                updater.setStageForTest(.none)
+
+                if !chosen {
+                    // The strip's own back, forward and reload: off, none;
+                    // on, under the lights' band, as icons only has them.
+                    prefs.stripHelm = true
+                    let doors = try await picture(column, "iconcol-helm-\(look)")
+                    prefs.stripHelm = false
+                    let band = Int(Metrics.iconLights)
+                    XCTAssertGreaterThan(differs(none, doors, rows: band..<(band + Int(Metrics.helmDoors(prefs)) + 8)), 40,
+                                         "\(look): the doors are drawn under the lights")
+                    XCTAssertEqual(differs(none, doors, rows: 0..<band), 0, "\(look): nothing in the lights' band")
+                }
+                close(column)
+            }
+        }
+    }
+
     // MARK: - drawing
 
     private struct Column: View {
@@ -200,13 +273,14 @@ final class UpdateNoticeTests: XCTestCase {
 
     /// Pixels that differ between two pictures, within rows (points from the
     /// top) when given.
-    private func differs(_ a: Picture, _ b: Picture, rows: Range<Int>? = nil) -> Int {
+    private func differs(_ a: Picture, _ b: Picture, rows: Range<Int>? = nil, columns: Range<Int>? = nil) -> Int {
         guard a.rep.pixelsWide == b.rep.pixelsWide, a.rep.pixelsHigh == b.rep.pixelsHigh else { return Int.max }
         let scale = Int(a.rep.pixelsWide) / max(1, Int(a.rep.size.width))
         let ys = rows.map { max(0, $0.lowerBound * scale)..<min(a.rep.pixelsHigh, $0.upperBound * scale) } ?? 0..<a.rep.pixelsHigh
+        let xs = columns.map { max(0, $0.lowerBound * scale)..<min(a.rep.pixelsWide, $0.upperBound * scale) } ?? 0..<a.rep.pixelsWide
         var count = 0
         for y in stride(from: ys.lowerBound, to: ys.upperBound, by: 1) {
-            for x in 0..<a.rep.pixelsWide {
+            for x in xs {
                 guard let p = a.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
                       let q = b.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
                 if abs(p.redComponent - q.redComponent) + abs(p.greenComponent - q.greenComponent)

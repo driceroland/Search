@@ -5,8 +5,9 @@ import SwiftUI
 // quiet card at the foot of the column, just above its doors, with Restart;
 // with the tabs across the top, a small pill at the far end of the strip.
 // Installing on its own switched off, the same card says "Update available"
-// with Install. Nothing while the feed is read or the build fetched, and
-// nothing for a disk image offered instead: that stays in the menu.
+// with Install. With the column as icons only, its icon on a tile. Nothing
+// while the feed is read or the build fetched, and nothing for a disk image
+// offered instead: that stays in the menu.
 //
 // On by default, unlike Search's other additions, because it is only ever
 // there when an update really is (Settings › About › Show when an update is
@@ -124,6 +125,49 @@ struct UpdateNoticeRow: View {
             .lineLimit(1)
             .truncationMode(.tail)
             .foregroundStyle(hovering ? Palette.ink.opacity(0.7) : Palette.muted)
+    }
+}
+
+/// With the column as icons only, no room for the words: the row's icon
+/// alone on a tile as big as a tab's, under the same hairline, the words in
+/// its tooltip, the click Restart (or Install), Hide on a right-click.
+struct UpdateNoticeTile: View {
+    @Environment(\.greys) private var greys
+    @ObservedObject var prefs: Preferences
+    @ObservedObject private var updater = Updater.shared
+
+    @State private var hovering = false
+
+    var body: some View {
+        if let shown = UpdateNotice.shown(updater, prefs) {
+            Button { UpdateNotice.act(shown.kind) } label: {
+                Image(systemName: "arrow.down.circle")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(hovering ? Palette.ink : Palette.ink.opacity(0.75))
+                    .frame(width: Metrics.iconTile, height: Metrics.iconTile)
+                    .background(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(hovering ? greys.hover : .clear)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(Palette.hairline, lineWidth: 1)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .onHover { hovering = $0 }
+            .contextMenu {
+                Button(UpdateNotice.button(shown.kind)) { UpdateNotice.act(shown.kind) }
+                Button("Hide") { prefs.updateHiddenBuild = shown.build }
+            }
+            .help(shown.kind == .ready
+                  ? "Update ready: a new version of Search is waiting. Click to restart and use it."
+                  : "Update available: a new version of Search is out. Click to install it.")
+            .accessibilityLabel(UpdateNotice.title(shown.kind))
+            .animation(Motion.quick, value: hovering)
+        }
     }
 }
 

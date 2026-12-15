@@ -145,12 +145,16 @@ struct SideBar: View {
     /// titles are open: the icons' own, so nothing moves down the column.
     private var laidRoom: CGFloat { (titled ? Metrics.iconColumn : width) - 20 }
     /// The strip the column narrows to (Preferences.narrowStrip): icons
-    /// only without back, forward and reload, and its edge still there to
-    /// pull it back out.
+    /// only without back, forward and reload unless Settings asks for them
+    /// (stripHelm), and its edge still there to pull it back out.
     private var strip: Bool { prefs.narrowStrip }
     /// The strip's buttons under the lights, before the pins, with Buttons
     /// at the top; otherwise at its foot, after the tabs.
     private var stripUp: Bool { strip && prefs.doorsUp }
+    /// Back, forward and reload one above the other under the lights: with
+    /// icons only, and in the strip when Settings asks (stripHelm); not with
+    /// them up above the page with the address.
+    private var iconHelm: Bool { (!strip || prefs.stripHelm) && !prefs.toolbar }
     /// The foot's doors one above the other, and the margin under them.
     private var stackedDoors: CGFloat {
         let counted = CGFloat(SideFoot.doors(prefs, browser.gauge, hanging: browser.downloadsHanging, spaces: SpaceButtons.count(for: browser), dot: browser.showsSpaces)) * 28 + 8
@@ -167,8 +171,7 @@ struct SideBar: View {
     /// three doors under it.
     private var top: CGFloat {
         !icons ? Metrics.strip + (helmBelow ? SideBar.helmRow : 0)
-            : !strip ? lightsBand + (prefs.toolbar ? 0 : Metrics.helmDoors(prefs) + 8)
-            : lightsBand + (stripUp ? stackedDoors : 0)
+            : lightsBand + (iconHelm ? Metrics.helmDoors(prefs) + 8 : 0) + (stripUp ? stackedDoors : 0)
     }
     private var innerEdge: Alignment { onRight ? .leading : .trailing }
 
@@ -369,9 +372,7 @@ struct SideBar: View {
                     // The lights stacked in their band (Lights, vertical),
                     // the three doors one above the other under them.
                     Color.clear.frame(height: lightsBand)
-                    if stripUp {
-                        foot
-                    } else if !strip, !prefs.toolbar {
+                    if iconHelm {
                         // Opened over the page from the icons, the doors keep
                         // their column: they move neither across nor down as
                         // the titles come (idea 1604).
@@ -379,6 +380,7 @@ struct SideBar: View {
                             .frame(maxWidth: titled ? Metrics.iconColumn - 20 : .infinity)
                             .padding(.bottom, 8)
                     }
+                    if stripUp { foot }
                 } else {
                     HStack(spacing: 0) {
                         Color.clear.frame(width: lights)
@@ -494,11 +496,21 @@ struct SideBar: View {
                 }
                 // A newer Search waiting: "Update ready" and Restart, just
                 // above the doors (UpdateNotice).
+                // With icons only, a tile of its own, as wide as the tabs'.
                 if updateHere {
-                    UpdateNoticeRow(prefs: prefs)
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, SideBar.playerGap)
-                        .transition(.opacity)
+                    Group {
+                        if icons {
+                            HStack(spacing: 0) {
+                                UpdateNoticeTile(prefs: prefs)
+                                if titled { Spacer(minLength: 0) }
+                            }
+                        } else {
+                            UpdateNoticeRow(prefs: prefs)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, SideBar.playerGap)
+                    .transition(.opacity)
                 }
                 // Up from under the column's edge as the top goes, with the
                 // rows' end: moved, not resized, as the edge held resizes it
@@ -2399,9 +2411,9 @@ struct SideBar: View {
     private var agentCards: CGFloat {
         agents.shown(in: browser).reduce(0) { $0 + AgentStatus.cardHeight(row: rowHeight, auto: $1.auto) + SideBar.playerGap }
     }
-    /// "Update ready" is showing at the foot (UpdateNotice); not in the
-    /// column of icons, where there is no room for its words.
-    private var updateHere: Bool { !icons && UpdateNotice.shown(updater, prefs) != nil }
+    /// "Update ready" is showing at the foot (UpdateNotice): its row, or in
+    /// the column of icons, with no room for its words, its tile.
+    private var updateHere: Bool { UpdateNotice.shown(updater, prefs) != nil }
     /// An agent's card is showing in this window (AgentControl).
     private var agentHere: Bool { !agents.shown(in: browser).isEmpty }
 
