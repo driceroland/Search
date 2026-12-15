@@ -39,6 +39,25 @@ final class FormFieldCorpusTests: XCTestCase {
         try await super.tearDown()
     }
 
+    func testUsernameFocusScansForPasswordsOnce() async throws {
+        let web = try await load("urssaf-login")
+        let scans = try await call(web, """
+            const user = document.querySelector('[data-probe]');
+            user.value = 'sample';
+            const query = Document.prototype.querySelectorAll;
+            let count = 0;
+            Document.prototype.querySelectorAll = function(selector) {
+                if (selector.includes('input[type="password"]')) count++;
+                return query.call(this, selector);
+            };
+            try { user.focus(); } finally { Document.prototype.querySelectorAll = query; }
+            return count;
+            """)
+        XCTAssertEqual(scans as? Int, 1)
+        let focus = listening?.heard.last { $0["kind"] as? String == "focus" }
+        XCTAssertEqual(focus?["typed"] as? String, "sample")
+    }
+
     func testEveryFixtureIsOfferedWhatItShouldBe() async throws {
         let all = try Self.corpus()
         XCTAssertGreaterThanOrEqual(all.count, 13, "the corpus is there")

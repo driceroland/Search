@@ -697,7 +697,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         if (verificationSecret(el)) return null;
         var both = pair(el);
         if (both) {
-          if (el === both.pass) return newPassword(el) ? null : { name: false, wide: true };
+          if (el === both.pass) return newPassword(el) ? null : { name: false, wide: true, password: true };
           if (el !== both.user || newPassword(both.pass)) return null;
           var off = sayNothing(el) && blanket(both.pass);
           if (aside(el) || elsewhere(el, off)) return null;
@@ -1516,9 +1516,9 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // it narrows the accounts under it, as in Safari. A password box's
       // text is never said, even one showing its password in clear.
       function nameOf(el, verdict) {
-        if (!verdict || secretBox(el)) return false;
-        var both = pair(el);
-        return !(both && both.pass === el);
+        // Reuse the password check from judge instead of finding the pair
+        // again. Still remember secret boxes even if the page changes them.
+        return !!verdict && !secretBox(el) && !verdict.password;
       }
       // Where a frame's boxes are on the page: its frames' places added up.
       function offset() {
