@@ -6927,7 +6927,8 @@ enum ExtensionShims {
 
     static func allowed(_ id: String, context: WKWebExtensionContext) -> Set<String> {
         let asked = (context.webExtension.manifest["permissions"] as? [Any] ?? []).compactMap { $0 as? String }
-        let defaults = Extensions.owner(of: context)?.defaults ?? Store.settings
+        // No owner, no grants kept: never another profile's (Personal's).
+        guard let defaults = Extensions.owner(of: context)?.defaults else { return Set(asked) }
         return Set(asked + (defaults.stringArray(forKey: "extensions.granted.\(id)") ?? []))
     }
 

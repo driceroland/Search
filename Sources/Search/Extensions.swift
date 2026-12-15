@@ -2671,7 +2671,12 @@ extension Extensions: WKWebExtensionControllerDelegate {
             }
         }
         // In the moved tab's space, so its profile's sign-ins come with it.
-        guard let space = moving.first?.from.spaceID ?? browser?.spaceID else { return nil }
+        // With no window to take it from: the first space, as before; with
+        // separate extensions, this profile's home, never another profile's.
+        let fallback: UUID? = Self.separate
+            ? { let home = Spaces.home(of: profile); return Spaces.profile(of: home) == profile ? home : nil }()
+            : Space.firstID
+        guard let space = moving.first?.from.spaceID ?? browser?.spaceID ?? fallback else { return nil }
         let fresh = Browser(record: WindowRecord(space: space))
         // A popup, as a password manager's vault or a sign-in opens: a small
         // window of the page, not another browser window.
