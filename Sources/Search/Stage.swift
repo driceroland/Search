@@ -1648,20 +1648,15 @@ final class RestingLights: NSView {
     /// while it is over the buttons, the gaps between them included, as
     /// macOS lights all three at once.
     static func drawn(spots: [CGRect], pointer: NSPoint?) -> Bool {
-        guard let pointer, let group = group(spots) else { return true }
+        guard let pointer, let group = Lights.hoverRect(spots) else { return true }
         return !group.contains(pointer)
-    }
-
-    private static func group(_ spots: [CGRect]) -> CGRect? {
-        guard let first = spots.first else { return nil }
-        return spots.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -2, dy: -2)
     }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }
         tracking = nil
-        guard let group = RestingLights.group(spots) else { return }
+        guard let group = Lights.hoverRect(spots) else { return }
         let area = NSTrackingArea(rect: group, options: [.mouseEnteredAndExited, .activeAlways], owner: self)
         addTrackingArea(area)
         tracking = area

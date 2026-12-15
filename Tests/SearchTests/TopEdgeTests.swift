@@ -66,14 +66,24 @@ final class TopEdgeTests: XCTestCase {
         return unsafeBitCast(frame.method(for: sel), to: Get.self)(frame, sel)
     }
 
+    private final class SearchWindow: NSWindow {
+        // AppKit forbids setting the bit without a native Space transition.
+        var simulatedFullScreen = false
+
+        override var styleMask: StyleMask {
+            get { simulatedFullScreen ? super.styleMask.union(.fullScreen) : super.styleMask }
+            set { super.styleMask = newValue }
+        }
+    }
+
     /// A window dressed as Search's (Windows.swift, ContentView.dress), with
     /// the title bar's container grown to the strip as Lights does. Never
     /// ordered in.
-    private func searchWindow() -> NSWindow {
+    private func searchWindow() -> SearchWindow {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 900, height: 600),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
+        let window = SearchWindow(contentRect: NSRect(x: -20000, y: -20000, width: 900, height: 600),
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                                  backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -133,6 +143,48 @@ final class TopEdgeTests: XCTestCase {
 
     // MARK: Search's own buttons in full screen (#2135)
 
+    func testNativeTitleBarIsHiddenOnlyWhileUsingOwnButtonsInFullScreen() throws {
+        let browser = Browser(record: WindowRecord())
+        let saved = browser.prefs.lightsInFullScreen
+        defer {
+            browser.prefs.lightsInFullScreen = saved
+            browser.closeAll()
+        }
+        let parts = try XCTUnwrap(inFullScreen(browser, own: true, restored: false, wrapped: false))
+        defer { parts.reveal.leaving(); parts.window.close(); parts.bar.close() }
+
+        browser.prefs.lightsInFullScreen = true
+        let titleBar = try XCTUnwrap(parts.reveal.container)
+        parts.reveal.measure()
+        XCTAssertFalse(titleBar.isHidden)
+        XCTAssertFalse(parts.bar.ignoresMouseEvents)
+
+        parts.window.simulatedFullScreen = true
+        browser.fullScreen = true
+        parts.reveal.measure()
+        XCTAssertTrue(titleBar.isHidden)
+        XCTAssertTrue(parts.bar.ignoresMouseEvents)
+        XCTAssertFalse(parts.window.ignoresMouseEvents)
+        XCTAssertFalse(parts.row.isHiddenOrHasHiddenAncestor)
+        XCTAssertEqual(browser.revealPush, 0)
+
+        browser.prefs.lightsInFullScreen = false
+        parts.reveal.measure()
+        XCTAssertFalse(titleBar.isHidden)
+        XCTAssertFalse(parts.bar.ignoresMouseEvents)
+
+        browser.prefs.lightsInFullScreen = true
+        parts.reveal.measure()
+        XCTAssertTrue(titleBar.isHidden)
+
+        // willExit arrives before AppKit removes the full-screen style.
+        parts.reveal.leaving()
+        XCTAssertFalse(titleBar.isHidden)
+        XCTAssertFalse(parts.bar.ignoresMouseEvents)
+        parts.reveal.measure()
+        XCTAssertFalse(titleBar.isHidden)
+    }
+
     /// A window as full screen leaves it: the title bar's container out in a
     /// window of its own. `own`: Settings › Window buttons beside the tabs in
     /// full screen on, so our three sit in a slot of the content, as SwiftUI
@@ -143,7 +195,7 @@ final class TopEdgeTests: XCTestCase {
     /// reveal and Lights go in as ContentView.dress does. AppKit's close
     /// button and spacing are taken first, while the window still gives them.
     private func inFullScreen(_ browser: Browser, own: Bool, restored: Bool, wrapped: Bool)
-        -> (window: NSWindow, bar: NSWindow, reveal: FullScreenReveal, row: FullScreenLights.Row, close: NSButton, spacing: CGFloat)? {
+        -> (window: SearchWindow, bar: NSWindow, reveal: FullScreenReveal, row: FullScreenLights.Row, close: NSButton, spacing: CGFloat)? {
         let window = searchWindow()
         guard let close = window.standardWindowButton(.closeButton), let mini = window.standardWindowButton(.miniaturizeButton),
               let container = close.superview?.superview, let content = window.contentView else { return nil }

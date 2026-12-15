@@ -19,6 +19,12 @@ final class Lights: NSObject {
     /// measured from. Down the strip's middle, however tall it is.
     static var centre: CGPoint { CGPoint(x: 26, y: Metrics.strip / 2) }
 
+    /// Hovering over any button or the gaps between them lights the group.
+    static func hoverRect(_ frames: [CGRect]) -> CGRect? {
+        guard let first = frames.first else { return nil }
+        return frames.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -2, dy: -2)
+    }
+
     private static var kept: [ObjectIdentifier: Lights] = [:]
 
     /// Starts looking after a window's lights, once. `moved` hears each time
