@@ -237,9 +237,14 @@ final class TabSwitcher: ObservableObject {
         let valid = Set(row)
         let back = behindFirst ? [] : recentIDs.first { $0 != current && valid.contains($0) }.map { [$0] } ?? []
         var seen: Set<Tab.ID> = []
-        return Array(([current].compactMap { $0 } + back + usedIDs + row)
-            .filter { valid.contains($0) && seen.insert($0).inserted }
-            .prefix(Self.maxCards))
+        var cards: [Tab.ID] = []
+        for group in [[current].compactMap({ $0 }), back, usedIDs, row] {
+            for id in group where valid.contains(id) && seen.insert(id).inserted {
+                cards.append(id)
+                if cards.count == Self.maxCards { return cards }
+            }
+        }
+        return cards
     }
 
     /// A link just opened behind the page: the latest in the grid.
