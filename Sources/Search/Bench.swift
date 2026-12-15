@@ -1719,9 +1719,17 @@ final class Bench {
             out["peekFrom"] = browser.peekFrom?.uuidString ?? ""
             // The peeks waiting on tabs that aren't in front, by the tab
             // each belongs to (see Peek.swift).
-            out["parkedPeeks"] = browser.parkedPeeks.map { from, page in
-                ["from": from.uuidString, "url": page.address?.absoluteString ?? ""]
+            out["parkedPeeks"] = browser.parkedPeeks.map { from, pages in
+                ["from": from.uuidString,
+                 "url": pages.last?.address?.absoluteString ?? "",
+                 "urls": pages.map { $0.address?.absoluteString ?? "" }]
             }
+            // The whole front stack, bottom first, and the tabs of the pages
+            // showing with it (see Peek.swift).
+            out["peeks"] = browser.allPeekPages.map { $0.address?.absoluteString ?? "" }
+            out["peeksShown"] = browser.peekInFront
+                ? (browser.peekBelow + [browser.peekTab].compactMap { $0 }).map { Bench.short($0) }
+                : []
             // Over the page now, or hidden while its tab is not (see peekInFront).
             out["peekShown"] = browser.peekInFront
             // The size the peek's page is drawn at (see Tab.applyRememberedZoom).

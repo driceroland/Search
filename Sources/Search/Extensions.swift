@@ -439,9 +439,10 @@ final class Extensions: NSObject, ObservableObject {
         return page
     }
 
-    /// The window whose peek this page is, if it is one.
+    /// The window whose peek this page is, if it is one: in front or waiting
+    /// on its tab, at any depth of its stack.
     func peekOwner(of tab: Tab) -> Browser? {
-        Browsers.all.first { $0.peekTab?.id == tab.id }
+        Browsers.all.first { $0.allPeekPages.contains { $0 === tab } }
     }
 
     /// A window's tabs as WebKit is given them: the row, then the peek

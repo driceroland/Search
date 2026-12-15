@@ -1419,7 +1419,7 @@ final class Preferences: ObservableObject {
     /// and coming back shows it (see Browser.peekInFront). Its page stays
     /// loaded while hidden, its video and sound paused (Browser.followPeek).
     /// A change to how a peek goes away, so off unless asked for. On, each
-    /// tab keeps its own peek (Peek.swift, parkedPeeks).
+    /// tab keeps its own peek stack (Peek.swift, parkedPeeks).
     @Published var peekStays: Bool {
         didSet { store.set(peekStays, forKey: "links.peek.stays") }
     }
