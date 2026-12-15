@@ -79,6 +79,12 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
         return ["id": "popup", "url": url.absoluteString, "visible": isUp, "focused": isUp && web?.window?.isKeyWindow == true]
     }
 
+    /// The popup's live view when it is shown on screen for `id` in `owner`.
+    func webView(for id: String, owner: Extensions) -> WKWebView? {
+        guard self.owner === owner, extensionID == id, isUp else { return nil }
+        return web
+    }
+
     func show(_ url: URL, for context: WKWebExtensionContext, from anchor: NSView?, in browser: Browser? = nil) {
         close()
         guard let configuration = context.webViewConfiguration, let owner = Extensions.owner(of: context) else { return }
