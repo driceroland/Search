@@ -181,6 +181,42 @@ final class FormFieldCorpusTests: XCTestCase {
         XCTAssertEqual(answer?["heard"] as? Int, 1)
     }
 
+    func testRemovingAFocusedFormDismissesItsSuggestions() async throws {
+        let web = try await load("urssaf-login-password")
+        _ = try await call(web, "document.querySelector('[data-probe]').focus(); return true;")
+        func offering() -> Bool? {
+            listening?.heard.last { $0["kind"] as? String == "focus" }?["passwords"] as? Bool
+        }
+        XCTAssertEqual(offering(), true)
+        _ = try await call(web, "document.querySelector('main').remove(); return true;")
+        let deadline = Date().addingTimeInterval(2)
+        while offering() == true && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(offering(), false)
+    }
+
+    func testCodePickAfterBlurNeedsTheOriginalBoxOnThePage() async throws {
+        let web = try await load("code-github")
+        _ = try await call(web, """
+            const box = document.querySelector('[data-probe]');
+            box.focus();
+            box.blur();
+            return true;
+            """)
+        let filled = try await call(web, """
+            const box = document.querySelector('[data-probe]');
+            return window.__officeForms.code('135790') && box.value === '135790';
+            """)
+        XCTAssertEqual(filled as? Bool, true)
+        let refused = try await call(web, """
+            const box = document.querySelector('[data-probe]');
+            box.replaceWith(box.cloneNode());
+            return !window.__officeForms.code('246801') && box.value === '135790';
+            """)
+        XCTAssertEqual(refused as? Bool, true)
+    }
+
     func testACodeGoesDigitByDigitAcrossARowOfBoxes() async throws {
         let web = try await load("code-cells")
         let answer = try await call(web, """
