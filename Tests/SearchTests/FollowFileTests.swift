@@ -80,6 +80,10 @@ final class FollowFileTests: XCTestCase {
             "siteOnlyAddress", "paneToolbars", "floatingAddressOnClick",
             // Back, forward and reload spaced out in their own row (#2335).
             "evenHelm",
+            // The empty column under the tabs keeps the window still (#2475).
+            "columnStill",
+            // ⌘ and the wheel zoom the page (#2451).
+            "wheelZoom",
         ])
     }
 

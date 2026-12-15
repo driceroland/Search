@@ -333,7 +333,7 @@ struct SideBar: View {
             // there — under the tabs, between groups, the band at the top,
             // round the foot's buttons — brings up the column's menu.
             DragStrip(reserved: 0, below: browser.makingSpace ? .greatestFiniteMagnitude : rowsEnd, onDoubleClick: { browser.newTabByHand() },
-                      menu: browser.makingSpace ? nil : columnMenu)
+                      menu: browser.makingSpace ? nil : columnMenu, moves: !browser.prefs.columnStill)
 
             // The band the lights sit in is this mode's title bar: the window
             // is dragged by it and a double-click fills the screen with it,

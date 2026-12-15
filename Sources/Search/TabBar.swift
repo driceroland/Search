@@ -1171,6 +1171,10 @@ private struct TabPill: View, Equatable {
     /// been: the second click of a double-click closed the tab just picked
     /// (idea 1584).
     private var compactCross: Bool { live && hovering && dwelled }
+    /// A narrow tab wide enough for its mark in the middle and the cross at
+    /// its right, apart: the cross goes there, as on a titled tab, rather
+    /// than over the mark (#2493). Narrower, it takes the mark's place.
+    private var crossBeside: Bool { Metrics.tabCrossBeside(span: span) }
     /// What the title gets: the tab, less its own parts (Metrics.tabFixed),
     /// less the signs before the title that stay while the page does. The
     /// shortcut numbers and the cross under the pointer come and go, and
@@ -1336,7 +1340,7 @@ private struct TabPill: View, Equatable {
     private var loose: some View {
         if compact {
             ZStack {
-                if compactCross {
+                if compactCross && !crossBeside {
                     Image(systemName: crossSymbol)
                         .font(.system(size: 8, weight: .semibold))
                         .foregroundStyle(Palette.muted)
@@ -1364,13 +1368,34 @@ private struct TabPill: View, Equatable {
             .frame(width: 16, height: 16)
             // The cross alone; the rest of the tab still edits its address.
             .overlay {
-                if live {
+                if live && !crossBeside {
                     CloseClick(armed: compactCross, tab: tab.id, act: close)
                         .frame(width: 22, height: 22)
                 }
             }
             .padding(.vertical, 6)
             .frame(width: span)
+            // Room for both: the mark stays in the middle and the cross is
+            // at the right, where a titled tab's is, so a click in the
+            // middle of the tab you're on never closes it (#2493).
+            .overlay(alignment: .trailing) {
+                if live && crossBeside {
+                    ZStack {
+                        if compactCross {
+                            Image(systemName: crossSymbol)
+                                .font(.system(size: 8, weight: .semibold))
+                                .foregroundStyle(Palette.muted)
+                                .frame(width: 15, height: 15)
+                                .background(Palette.ink.opacity(0.07), in: Circle())
+                                .help(crossHelp)
+                                .transition(.opacity)
+                        }
+                        CloseClick(armed: compactCross, tab: tab.id, act: close)
+                            .frame(width: 20, height: 22)
+                    }
+                    .padding(.trailing, Metrics.tabTrail - 2)
+                }
+            }
         } else {
             titled
         }

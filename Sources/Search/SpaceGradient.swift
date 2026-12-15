@@ -636,7 +636,7 @@ struct SpaceLookPicker: View {
                                 .accessibilityLabel("Chosen")
                         }
                     }
-                    .foregroundStyle(Palette.muted)
+                    .foregroundStyle(Color.secondary)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -698,7 +698,7 @@ struct SpaceLookPicker: View {
                 Button { browser.setSpaceStrength(id, to: strength) } label: {
                     Text(strength.name)
                         .font(.system(size: 11, weight: on ? .medium : .regular))
-                        .foregroundStyle(on ? Palette.ink : Palette.muted)
+                        .foregroundStyle(on ? Palette.ink : Color.secondary)
                         .frame(maxWidth: .infinity)
                         .frame(height: 22)
                         .background {
@@ -802,7 +802,9 @@ struct SpaceLookPicker: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Palette.muted)
+                // The popover is Liquid Glass on macOS 26: the system's quiet
+                // ink keeps its contrast over whatever passes behind (#2463).
+                .foregroundStyle(Color.secondary)
             content()
         }
     }

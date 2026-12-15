@@ -1633,6 +1633,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.onPull = { [weak self] pull in self?.pull = pull }
         web.leave = leave
         web.onTouch = { [weak self] in self?.uncover() }
+        web.onWheelZoom = { [weak self] factor in self?.magnify(by: factor) }
         web.onMenuClosed = { [weak self] in self?.popupGesture.menuClosed() }
         web.onKeys = { [weak self] in if let self { self.onKeys?(self) } }
         web.searchName = { [weak self] in self?.searchName?() }
@@ -3593,6 +3594,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.onPull = nil
         web.leave = nil
         web.onTouch = nil
+        web.onWheelZoom = nil
         web.onKeys = nil
         web.searchName = nil
         web.bookmarked = nil
@@ -4368,6 +4370,9 @@ final class PageView: WKWebView, NSTextContent {
     /// Told the moment the page is reached for — a click, a scroll — so the
     /// picture of a tab waking up never stands between you and the page.
     var onTouch: (() -> Void)?
+    /// Zooms its tab's page by a factor: ⌘ and a mouse wheel's notch, with
+    /// Settings asking (WheelZoom).
+    var onWheelZoom: ((CGFloat) -> Void)?
     /// The page's first frame is on screen (see showFirstFrame).
     var onFirstFrame: (() -> Void)?
     /// Told when the keys come to this page, however they got here — a
@@ -5081,6 +5086,10 @@ final class PageView: WKWebView, NSTextContent {
     override func scrollWheel(with event: NSEvent) {
         stopSmartZoom()
         onTouch?()
+        if let zoom = onWheelZoom, let factor = WheelZoom.factor(event.wheel, on: Shared.prefs.wheelZoom) {
+            zoom(factor)
+            return
+        }
         if WheelGlide.on, stops == nil, glider.take(event) { return }
         if event.phase == .mayBegin || event.phase == .began {
             went = false

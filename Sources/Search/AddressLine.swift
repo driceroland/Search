@@ -130,7 +130,7 @@ struct AddressLine: View {
         private var words: some View {
             Text(address.isEmpty ? "Search or enter address" : shown)
                 .font(.system(size: bare ? 13 : 12, weight: bare ? .medium : .regular))
-                .foregroundStyle(address.isEmpty ? Palette.faint : bare ? Palette.ink : Palette.muted)
+                .foregroundStyle(address.isEmpty ? greys.faint : bare || prefs.highContrastText ? Palette.ink : greys.muted)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 // Where it is drawn, for the bench (`columnscroll`). Test runs only.
@@ -264,7 +264,7 @@ struct AddressLine: View {
             Button(action: action) {
                 Image(systemName: symbol)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Palette.muted)
+                    .foregroundStyle(greys.muted)
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
             }

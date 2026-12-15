@@ -72,6 +72,33 @@ final class CloseKeysTests: XCTestCase {
         XCTAssertFalse(browser.closesWindow(withPage: only))
     }
 
+    /// A space's empty tab, the window's only tab, stays when closed while
+    /// the window shows other spaces: ⌘W there closed the window and every
+    /// other space with it (#2470). One space, or spaces off: as before.
+    func testASpacesLastEmptyTabStaysWhileOtherSpacesShow() {
+        let oldUses = browser.prefs.usesSpaces
+        let oldSpaces = browser.spaces
+        defer {
+            browser.prefs.usesSpaces = oldUses
+            browser.spaces = oldSpaces
+        }
+        let first = browser.spaceID
+        browser.prefs.usesSpaces = false
+        browser.spaces = [Space(id: first, name: "First", colour: 1)]
+        XCTAssertFalse(browser.keepsEmptyTab)
+
+        browser.prefs.usesSpaces = true
+        XCTAssertFalse(browser.keepsEmptyTab, "one space: the window goes as before")
+
+        browser.spaces.append(Space(id: UUID(), name: "Second", colour: 2))
+        XCTAssertTrue(browser.keepsEmptyTab)
+
+        browser.prefs.usesSpaces = false
+        XCTAssertFalse(browser.keepsEmptyTab, "spaces off: as before")
+        browser.prefs.keepWindowAfterLast = true
+        XCTAssertTrue(browser.keepsEmptyTab)
+    }
+
     func testCommandWUnderTheFieldClosesThePageOnlyWhenAsked() {
         let first = page(1)
         let second = page(2)

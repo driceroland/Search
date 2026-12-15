@@ -142,10 +142,16 @@ struct HomeBlend<Plain: View, Home: View>: View {
     @ViewBuilder var home: () -> Home
 
     var body: some View {
-        let share = mix.now?.homeShare ?? (atRest ? 1 : 0)
+        let moving = mix.now?.homeShare
+        let share = moving ?? (atRest ? 1 : 0)
         ZStack {
             plain().opacity(1 - share)
-            home().opacity(share).blendMode(.plusLighter)
+            // Added only while the one gives way to the other; at rest the
+            // one shown is drawn plainly, no blend to go wrong. On macOS 27
+            // the added layer came out white at rest, the window's ground
+            // under it counted in, and the blank tab, column and strip were
+            // all white with Show behind the tabs on (#2448).
+            home().opacity(share).blendMode(moving == nil ? .normal : .plusLighter)
         }
         .compositingGroup()
     }

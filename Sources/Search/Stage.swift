@@ -1071,6 +1071,10 @@ struct DragStrip: NSViewRepresentable {
     /// has to press there, a field, a button, a link, text, takes the press
     /// itself, and the strip moves the window only over the rest (idea 928).
     var overPage = false
+    /// Whether a press-drag on the strip moves the window: not in the empty
+    /// column under the tabs with Settings' Move the window by its top
+    /// only (#2475).
+    var moves = true
     /// A right-click asked about by the bench (`columnmenu`), where there
     /// is no event: the strips answer the hit test as they would for one.
     @MainActor static var probingRightClick = false
@@ -1104,6 +1108,7 @@ struct DragStrip: NSViewRepresentable {
         view.onDoubleClick = onDoubleClick
         view.rightMenu = menu
         view.overPage = overPage
+        view.moves = moves
     }
 
     final class Strip: NSView {
@@ -1122,6 +1127,7 @@ struct DragStrip: NSViewRepresentable {
         var onDoubleClick: (() -> Void)?
         var rightMenu: (() -> NSMenu?)?
         var overPage = false { didSet { if !overPage { passing = [] } } }
+        var moves = true
 
         /// Where, in the window's coordinates, the page under the band has
         /// something of its own to press: the field, button, link or text the
@@ -1461,7 +1467,7 @@ struct DragStrip: NSViewRepresentable {
         /// Here the window is let go for the one drag, handed to the system's
         /// own window drag so it snaps and tiles as any window does.
         override func mouseDragged(with event: NSEvent) {
-            guard let window, let pressed, !moved else { return }
+            guard moves, let window, let pressed, !moved else { return }
             let dx = event.locationInWindow.x - pressed.locationInWindow.x
             let dy = event.locationInWindow.y - pressed.locationInWindow.y
             // A little slack, so a shaky click is still a click.

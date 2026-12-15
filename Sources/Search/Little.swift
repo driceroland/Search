@@ -641,10 +641,15 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         }
     }
 
-    private func keep(into browser: Browser) {
+    func keep(into browser: Browser) {
         kept = true
         // In the row, back from the first page goes nowhere, as any tab's.
         tab.leave = nil
+        // Its page out of this window first: closed, the window isn't let
+        // go of, and its page stage, still watching the tab, took the page
+        // back from the browser's window, which stayed black until another
+        // tab was picked (#2477, Open in another space with its own sign-ins).
+        window.contentView = nil
         // As a tab moved from another window is: this window's delegate,
         // and this window's space, with its sign-ins.
         browser.receive(tab)

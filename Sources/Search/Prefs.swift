@@ -435,6 +435,18 @@ final class Preferences: ObservableObject {
     @Published var evenHelm: Bool {
         didSet { store.set(evenHelm, forKey: "sidebar.evenHelm") }
     }
+    /// The empty column under the tabs no longer moves the window: a press
+    /// there that slips a little is still a click, the window stays put, and
+    /// the window moves by its top band only (#2475). Off unless asked for.
+    @Published var columnStill: Bool {
+        didSet { store.set(columnStill, forKey: "sidebar.still") }
+    }
+    /// ⌘ and a mouse wheel's notch zoom the page in or out, as ⌘+ and ⌘−
+    /// do (#2451). A trackpad pinches instead and is left alone. Off unless
+    /// asked for: maps and design tools take ⌘ and the wheel themselves.
+    @Published var wheelZoom: Bool {
+        didSet { store.set(wheelZoom, forKey: "wheel.zoom") }
+    }
     @Published var extensionsAtAddress: Bool {
         didSet { store.set(extensionsAtAddress, forKey: "extensions.atAddress") }
     }
@@ -2117,6 +2129,8 @@ final class Preferences: ObservableObject {
         roomySquares = store.object(forKey: "sidebar.roomy.squares") as? Bool ?? true
         doorsUp = store.bool(forKey: "sidebar.doorsUp")
         evenHelm = store.bool(forKey: "sidebar.evenHelm")
+        columnStill = store.bool(forKey: "sidebar.still")
+        wheelZoom = store.bool(forKey: "wheel.zoom")
         extensionsAtAddress = store.bool(forKey: "extensions.atAddress")
         foldButton = store.bool(forKey: "sidebar.foldButton")
         sideIcons = store.bool(forKey: "sidebar.icons")
@@ -2550,6 +2564,8 @@ final class Preferences: ObservableObject {
         take(\.roomySquares, "sidebar.roomy.squares", store.object(forKey: "sidebar.roomy.squares") as? Bool, or: true)
         take(\.doorsUp, store.bool(forKey: "sidebar.doorsUp"))
         take(\.evenHelm, store.bool(forKey: "sidebar.evenHelm"))
+        take(\.columnStill, store.bool(forKey: "sidebar.still"))
+        take(\.wheelZoom, store.bool(forKey: "wheel.zoom"))
         take(\.extensionsAtAddress, store.bool(forKey: "extensions.atAddress"))
         take(\.foldButton, store.bool(forKey: "sidebar.foldButton"))
         // Read before sideIcons is taken: a layout taken as chosen clears it.
