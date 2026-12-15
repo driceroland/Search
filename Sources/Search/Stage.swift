@@ -1643,9 +1643,15 @@ final class RestingLights: NSView {
     /// signs, even with the app in the background, and these drawn on top
     /// left grey circles over them, half covering what macOS drew (#1838,
     /// seen on Sequoia in every layout). They step aside while it is there.
+    ///
+    /// Where the pointer is comes from the screen's own reading, current
+    /// whichever app is in front, and from the enter and exit the tracking
+    /// area hands over: the window's own reading is the last event the app
+    /// had, which with the app behind can be from before the pointer came,
+    /// and the circles stayed over the lit buttons on Sequoia (#2484).
     override func draw(_ dirty: NSRect) {
-        let pointer = window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) }
-        guard RestingLights.drawn(spots: spots, pointer: pointer) else { return }
+        let pointer = window.map { convert($0.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil) }
+        guard !over, RestingLights.drawn(spots: spots, pointer: pointer) else { return }
         Palette.NS.resting.setFill()
         for spot in spots { NSBezierPath(ovalIn: spot).fill() }
     }
@@ -1662,14 +1668,26 @@ final class RestingLights: NSView {
         super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }
         tracking = nil
+        // A new area hands over its own enter; until then, the screen's reading.
+        over = false
         guard let group = Lights.hoverRect(spots) else { return }
         let area = NSTrackingArea(rect: group, options: [.mouseEnteredAndExited, .activeAlways], owner: self)
         addTrackingArea(area)
         tracking = area
     }
 
-    override func mouseEntered(with event: NSEvent) { needsDisplay = true }
-    override func mouseExited(with event: NSEvent) { needsDisplay = true }
+    /// The pointer inside the buttons' group, as the tracking area said.
+    private(set) var over = false {
+        didSet { if over != oldValue { needsDisplay = true } }
+    }
+    /// Back with the app behind again: an exit missed while hidden is no
+    /// reason to leave the buttons bare.
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        over = false
+    }
+    override func mouseEntered(with event: NSEvent) { over = true; needsDisplay = true }
+    override func mouseExited(with event: NSEvent) { over = false; needsDisplay = true }
 
     /// Never in the way of a click: the real buttons are underneath, and they
     /// come back the moment the app does.

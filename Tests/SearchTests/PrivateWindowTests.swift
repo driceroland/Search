@@ -55,4 +55,23 @@ final class PrivateWindowTests: XCTestCase {
         XCTAssertNil(secret.newPinFolder(rename: false), "no folder is made from a private window")
         XCTAssertEqual(PinFolders.folders(regular.spaceID).map(\.name), ["Work"], "nor are the home space's folders written over")
     }
+
+    /// #2533: the space's name over the rows stayed in the private window,
+    /// naming its profile's home space, which it doesn't belong to.
+    func testAPrivateWindowShowsNoSpaceName() {
+        _ = NSApplication.shared
+        let prefs = Shared.prefs
+        let (spaces, heading) = (prefs.usesSpaces, prefs.spaceHeading)
+        let regular = Browser(record: WindowRecord())
+        let secret = Browser(record: WindowRecord(), privateWindow: true)
+        defer {
+            prefs.usesSpaces = spaces
+            prefs.spaceHeading = heading
+            for browser in [regular, secret] { browser.closeAll() }
+        }
+        prefs.usesSpaces = true
+        prefs.spaceHeading = true
+        XCTAssertTrue(regular.showsSpaceHeading)
+        XCTAssertFalse(secret.showsSpaceHeading)
+    }
 }

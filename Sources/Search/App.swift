@@ -2066,6 +2066,19 @@ struct ContentView: View {
     /// put a key through the app's own path — each window's own.
     static var keyHooks: [ObjectIdentifier: (NSEvent) -> NSEvent?] = [:]
 
+    /// Whether the keyboard is in WebKit's Web Inspector: its own web view,
+    /// or a view inside it. WebKit names its classes WKInspector…, as
+    /// Stage.isInspector reads them.
+    static func inInspector(_ responder: NSResponder?) -> Bool {
+        var view = responder as? NSView
+        while let current = view {
+            if String(describing: type(of: current)).hasPrefix("WKInspector") { return true }
+            if current is PageView { return false }
+            view = current.superview
+        }
+        return false
+    }
+
     /// The last key handed to the page before Search acted on it (see
     /// `pageFirst`): if WebKit sends it back unused, it is Search's.
     private static var passed: NSEvent?
@@ -2087,6 +2100,10 @@ struct ContentView: View {
     /// ⌘← and ⌘→ are Search's too while nothing is being typed: WebKit takes
     /// them to scroll the page sideways and never hands them back, so
     /// passing them on left them dead for going back and forward (#324).
+    ///
+    /// The Web Inspector, docked or in its own window, is a page of WebKit's
+    /// and gets the same first turn while it has the keyboard: ⌘F there
+    /// searches the DOM tree, as in Safari, not the page under it (#2519).
     private func pageFirst(_ event: NSEvent, key: String, shifted: Bool) -> Bool {
         let reserved = (key == "t") || (key == "w") || (key == "n" && shifted)
             || ((key == "[" || key == "]" || key == "{" || key == "}") && shifted)
@@ -2094,7 +2111,8 @@ struct ContentView: View {
             || (key == "k" && !shifted)
             || (key == "r" && !shifted && !event.modifierFlags.contains(.option))
             || (!shifted && (event.keyCode == 123 || event.keyCode == 124) && !caretIn(event))
-        guard !reserved, event.window?.firstResponder is PageView else { return false }
+        guard !reserved, event.window?.firstResponder is PageView || ContentView.inInspector(event.window?.firstResponder)
+        else { return false }
         if let passed = ContentView.passed, PageView.same(passed, event) {
             ContentView.passed = nil
             return false

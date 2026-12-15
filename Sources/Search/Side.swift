@@ -908,7 +908,7 @@ struct SideBar: View {
                     }
                     // The space's name over its rows, fixed like the pins
                     // while they scroll. Not in the column of icons.
-                    if prefs.showsSpaceHeading, !icons {
+                    if browser.showsSpaceHeading, !icons {
                         SpaceHeading(space: browser.spaces[index], size: prefs.sideTitle)
                     }
                     // The bookmarks bar, with it in the column: the same in
@@ -1134,7 +1134,7 @@ struct SideBar: View {
                 }
                 .padding(.bottom, 10)
             }
-            if prefs.showsSpaceHeading, !icons, let named = browser.spaces.first(where: { $0.id == space }) {
+            if browser.showsSpaceHeading, !icons, let named = browser.spaces.first(where: { $0.id == space }) {
                 SpaceHeading(space: named, size: prefs.sideTitle)
             }
             if showsMarks {

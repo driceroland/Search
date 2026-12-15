@@ -25,4 +25,25 @@ final class RestingLightsTests: XCTestCase {
         XCTAssertTrue(RestingLights.drawn(spots: spots, pointer: nil))
         XCTAssertTrue(RestingLights.drawn(spots: [], pointer: NSPoint(x: 14, y: 13)))
     }
+
+    /// #2484: the tracking area's enter and exit decide, not the window's
+    /// last reading of the pointer, which can be stale with the app behind;
+    /// coming back from hidden starts afresh.
+    @MainActor
+    func testTheTrackingAreasWordDecides() throws {
+        let lights = RestingLights(frame: NSRect(x: 0, y: 0, width: 80, height: 28))
+        lights.spots = spots
+        let enter = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
+                                                         windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+        let exit = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseExited, location: .zero, modifierFlags: [], timestamp: 0,
+                                                        windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+        XCTAssertFalse(lights.over)
+        lights.mouseEntered(with: enter)
+        XCTAssertTrue(lights.over)
+        lights.mouseExited(with: exit)
+        XCTAssertFalse(lights.over)
+        lights.mouseEntered(with: enter)
+        lights.viewDidUnhide()
+        XCTAssertFalse(lights.over)
+    }
 }
