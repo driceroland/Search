@@ -35,13 +35,25 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
               let kind = body["kind"] as? String
         else { return }
         MainActor.assumeIsolated {
-            // A frame only ever says where the caret is, and only a frame of
-            // the page's own origin (the script runs in no other). Anything
-            // else from a frame — a sign-in sent, a full screen — is not its
-            // to say, and is dropped.
+            // A frame only ever says where the caret is: same-origin frames
+            // (which also report codeBlur) or cross-origin same-site https
+            // frames for sign-in boxes (#2320, e.g. idmsa.apple.com inside
+            // appstoreconnect.apple.com). Anything else from a frame — a
+            // sign-in sent, a full screen — is dropped.
+            let isSameOriginFrame: Bool
             if !message.frameInfo.isMainFrame {
-                guard kind == "focus" || kind == "codeBlur",
-                      Self.sameOrigin(message.frameInfo.securityOrigin, as: tab?.pageAddress) else { return }
+                isSameOriginFrame = Self.sameOrigin(message.frameInfo.securityOrigin, as: tab?.pageAddress)
+                if !isSameOriginFrame {
+                    guard kind == "focus",
+                          Self.sameSiteFrame(scheme: message.frameInfo.securityOrigin.protocol,
+                                             host: message.frameInfo.securityOrigin.host,
+                                             as: tab?.pageAddress,
+                                             ancestors: body["ancestors"] as? [String]) else { return }
+                } else {
+                    guard kind == "focus" || kind == "codeBlur" else { return }
+                }
+            } else {
+                isSameOriginFrame = true
             }
             switch kind {
             case "codeBlur":
@@ -76,7 +88,20 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                 tab.gaveName(body["user"] as? String ?? "")
             case "settled":
                 tab?.settleSignIn(navigated: false)
+            case "frameMoved":
+                guard message.frameInfo.isMainFrame,
+                      let box = body["box"] as? [String: Double],
+                      let x = box["x"], let y = box["y"] else { return }
+                tab?.signInFrameMoved(CGPoint(x: x, y: y))
             case "focus":
+                // A cross-origin same-site sign-in frame: never touches
+                // contacts, cards or Messages code hints; its box is offset
+                // by the main frame's frameBox() (#2320).
+                if !isSameOriginFrame {
+                    guard body["card"] == nil, body["contact"] == nil else { return }
+                    tab?.signInFrameFocus(message.frameInfo, body: body)
+                    break
+                }
                 // Revoke the native text hint even if the card provider below
                 // owns this focus change. Messages from a retired view do not count.
                 if let tab, let web = message.webView, web === tab.built {
@@ -88,6 +113,15 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                 // value redraws whatever watches the tab, same value or not.
                 let typing = body["typing"] as? Bool ?? false
                 if tab?.typing != typing { tab?.typing = typing }
+                // The caret is inside a cross-origin same-site sign-in frame:
+                // the main frame's "nothing here" about the <iframe> element
+                // must not dismiss the child frame's account list.
+                if !(body["rect"] is [String: Double]),
+                   body["inChildFrame"] as? Bool == true,
+                   tab?.signInFrameFocused == true {
+                    break
+                }
+                tab?.signInFrameLeft()
                 // Which sign-in box the caret is in, and where it sits on the
                 // page — so a list of accounts can hang from it.
                 // A box of a name and password, or one the page marks for
@@ -155,6 +189,38 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
             return (scheme == "http" && port == 80) || (scheme == "https" && port == 443) ? 0 : port
         }
         return scheme == pageScheme && plain(host) == plain(pageHost) && usual(port) == usual(page.port)
+    }
+
+    /// Whether a cross-origin child frame is strictly same-site with `page`
+    /// over https, with every ancestor frame in between also https on that
+    /// same registrable site (blocking sandwich attacks like A -> evil -> A).
+    /// Pass `ancestors` from `location.ancestorOrigins` on focus messages;
+    /// `nil` is used only when re-checking a previously verified `WKFrameInfo`.
+    nonisolated static func sameSiteFrame(
+        scheme: String,
+        host: String,
+        as page: URL?,
+        ancestors: [String]? = nil,
+        isSuffix: ((String) -> Bool)? = Passkeys.publicSuffix.map { test in { test($0 as CFString) } }
+    ) -> Bool {
+        guard let page,
+              page.scheme?.lowercased() == "https",
+              scheme.lowercased() == "https",
+              let pageHost = page.host()?.lowercased(), !pageHost.isEmpty,
+              !host.isEmpty,
+              Registrable.sameSite(host, pageHost, isSuffix: isSuffix)
+        else { return false }
+        if let ancestors {
+            guard !ancestors.isEmpty else { return false }
+            for raw in ancestors {
+                guard let url = URL(string: raw),
+                      url.scheme?.lowercased() == "https",
+                      let ancestorHost = url.host()?.lowercased(), !ancestorHost.isEmpty,
+                      Registrable.sameSite(ancestorHost, pageHost, isSuffix: isSuffix)
+                else { return false }
+            }
+        }
+        return true
     }
 
     /// Whether sites are offered passkeys here (Settings › Passwords).
@@ -276,28 +342,52 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // "__officeForms" is reachable by that name too, and doesn't.
       var mark = Symbol.for('search.forms');
       try { if (window.__officeForms && window.__officeForms[mark] === true) return; } catch (err) {}
-      // A frame runs this only when it is of the page's own origin, and so
-      // is every frame between it and the page: a sign-in a portal puts in
-      // a frame of its own is offered the page's accounts there, and the
-      // page's fill reaches it (inFrame). A frame of anywhere else is never
-      // looked at, offered anything or filled. A frame only hangs the list
-      // from its boxes: what a sign-in sends is the page's to watch.
+      // A frame runs this when it is of the page's own origin (and every
+      // frame between them is too), or when it is a same-site https frame
+      // (such as idmsa.apple.com inside appstoreconnect.apple.com, #2320) —
+      // strictly for sign-in focus and fill, verified again on every ancestor
+      // by Swift's public-suffix check. A frame of anywhere else is never
+      // looked at, offered anything or filled.
       var framed = window !== window.top;
+      var sameSiteFrame = false;
+      var frameAncestors = null;
       if (framed) {
         // Asked first of the frame's own list of origins above it, which
         // reads quietly: frameElement in a frame of another site is null,
         // but WebKit still writes "Blocked a frame with origin …" in the
         // page's console for it, and a captcha's frames read as broken
         // there (idea 1655).
+        var sameOrigin = true;
         try {
           var above = location.ancestorOrigins;
-          if (above) for (var i = 0; i < above.length; i++) if (above[i] !== location.origin) return;
+          if (above) for (var i = 0; i < above.length; i++) if (above[i] !== location.origin) { sameOrigin = false; break; }
         } catch (err) { return; }
-        try {
-          for (var w = window; w !== w.top; w = w.parent) {
-            if (!w.frameElement || w.location.origin !== w.parent.location.origin) return;
-          }
-        } catch (err) { return; }
+        if (sameOrigin) {
+          try {
+            for (var w = window; w !== w.top; w = w.parent) {
+              if (!w.frameElement || w.location.origin !== w.parent.location.origin) { sameOrigin = false; break; }
+            }
+          } catch (err) { sameOrigin = false; }
+        }
+        if (!sameOrigin) {
+          try {
+            var list = location.ancestorOrigins;
+            if (location.protocol !== 'https:' || !list || !list.length) return;
+            var parts = location.hostname.toLowerCase().split('.');
+            if (parts.length < 2) return;
+            var tail = parts.slice(-2).join('.');
+            var origins = [];
+            for (var j = 0; j < list.length; j++) {
+              var u = new URL(list[j]);
+              if (u.protocol !== 'https:') return;
+              var hp = u.hostname.toLowerCase().split('.');
+              if (hp.length < 2 || hp.slice(-2).join('.') !== tail) return;
+              origins.push(list[j]);
+            }
+            sameSiteFrame = true;
+            frameAncestors = origins;
+          } catch (err) { return; }
+        }
       }
 
       // Fields that hold a secret, kept in Search's own world where no page
@@ -1301,12 +1391,18 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         // saved instead.
         sent: function () { if (Date.now() - offered > 2000) offer(); cardSent(); },
         // Where the frame the caret is in sits on the page, for a list to
-        // hang from a payment frame's box (CardRelay).
+        // hang from a payment or same-site sign-in frame's box.
         frameBox: function () {
-          var a = active();
+          var x = 0, y = 0, w = window, a = active();
           if (!isFrame(a)) return null;
-          var r = a.getBoundingClientRect(), s = getComputedStyle(a);
-          return { x: r.left + a.clientLeft + (parseFloat(s.paddingLeft) || 0), y: r.top + a.clientTop + (parseFloat(s.paddingTop) || 0) };
+          for (var i = 0; i < 8 && isFrame(a); i++) {
+            var r = a.getBoundingClientRect(), s = w.getComputedStyle(a);
+            x += r.left + a.clientLeft + (parseFloat(s.paddingLeft) || 0);
+            y += r.top + a.clientTop + (parseFloat(s.paddingTop) || 0);
+            if (!formsOf(a)) return { x: x, y: y };
+            try { w = a.contentWindow; a = w.document.activeElement; } catch (e) { return { x: x, y: y }; }
+          }
+          return { x: x, y: y };
         },
         // What a box is offered of a card, for the tests: a kind or null.
         cardVerdict: function (el) { var c = cardsOn(); return c ? c.verdict(el || active()) : null; }
@@ -1539,13 +1635,18 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         if (isFrame(el)) {
           var frame = formsOf(el);
           if (frame) { if (scrolled === true) frame.moved(); return; }
+          if (!framed && scrolled === true) {
+            var movedBox = window.__officeForms.frameBox();
+            if (movedBox) window.webkit.messageHandlers.officeForms.postMessage({ kind: 'frameMoved', box: movedBox });
+            return;
+          }
         }
         // The boxes are only looked for with the caret in one: this runs on
         // every frame of every scroll, and looking goes through the whole page.
         if (scrolled !== true || judged.el !== el) {
           var seen = judge(el);
           var coded = !seen && codeBox(el);
-          var c = !seen && !coded ? cardsOn() : null;
+          var c = !sameSiteFrame && !seen && !coded ? cardsOn() : null;
           var card = c ? c.verdict(el) : null;
           // What is in the box as the caret comes to it (a name the page
           // or a fill put there); from then on only a real keystroke
@@ -1554,9 +1655,9 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           var named = nameOf(el, seen);
           var had = named ? (el === judged.el && judged.named ? judged.typed : String(el.value || '')) : '';
           judged = { el: el, verdict: seen, named: named, typed: had, code: coded, sure: coded && sureCode(el), card: card,
-                     contact: !seen && !coded && !card && window.__officeContacts === true ? contactBox(el) : null };
+                     contact: !sameSiteFrame && !seen && !coded && !card && window.__officeContacts === true ? contactBox(el) : null };
           if (!coded) { codeFieldID = null; codeCells = null; }
-          if (coded && (codeAt !== el || !codeFieldID)) {
+          if (coded && !sameSiteFrame && (codeAt !== el || !codeFieldID)) {
             codeAt = el;
             codeFieldID = window.isSecureContext ? crypto.randomUUID() : null;
             codeCells = codeFieldID ? cells(el) : null;
@@ -1576,7 +1677,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         var name = !!(verdict && verdict.name);
         var wide = code ? judged.sure : !verdict || verdict.wide;
         if (passwords || code || contact || card || forPasskeys(el)) {
-          var r = el.getBoundingClientRect(), at = framed ? offset() : { x: 0, y: 0 };
+          var r = el.getBoundingClientRect(), at = framed ? (sameSiteFrame ? { x: 0, y: 0 } : offset()) : { x: 0, y: 0 };
           if (at && r.width > 0 && r.height > 0) rect = { x: r.left + at.x, y: r.top + at.y, w: r.width, h: r.height };
         }
         var typing = editable(el);
@@ -1594,10 +1695,12 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         if (scrolled === true && now === said) return;
         said = now;
         if (rect && hungFrom && hungFrom !== el && contactScope(hungFrom) !== contactScope(el)) {
-          window.webkit.messageHandlers.officeForms.postMessage({ kind: 'focus', typing: typing, rect: null });
+          var clearMsg = { kind: 'focus', typing: typing, rect: null };
+          if (sameSiteFrame) clearMsg.ancestors = frameAncestors;
+          window.webkit.messageHandlers.officeForms.postMessage(clearMsg);
         }
         hungFrom = rect ? el : null;
-        window.webkit.messageHandlers.officeForms.postMessage({
+        var msg = {
           kind: 'focus',
           typing: typing,
           rect: rect,
@@ -1605,12 +1708,15 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           name: name,
           wide: wide,
           code: code,
-          codeFieldID: code && codeFieldID && visibleCodeTarget(el) ? codeFieldID : null,
+          codeFieldID: !sameSiteFrame && code && codeFieldID && visibleCodeTarget(el) ? codeFieldID : null,
           contact: contact,
           card: card,
           box: card ? cards.idOf(el) : contact ? boxId(el) : null,
           typed: typed
-        });
+        };
+        if (sameSiteFrame) msg.ancestors = frameAncestors;
+        else if (!framed && !rect && isFrame(el)) msg.inChildFrame = true;
+        window.webkit.messageHandlers.officeForms.postMessage(msg);
       }
 
       // The box moves when the page scrolls or the window changes size, and

@@ -2158,6 +2158,76 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     func cardFrameLeft() { cardFrameFocused = false }
 
+    // MARK: same-site sign-in frames (#2320)
+
+    /// A cross-origin same-site sign-in frame (such as idmsa.apple.com inside
+    /// appstoreconnect.apple.com) has the caret in a sign-in or code box.
+    private(set) var signInFrameFocused = false
+    private var signInFrameToken = 0
+    private var signInFrameState: (frame: WKFrameInfo, rect: CGRect, passwords: Bool, name: Bool, wide: Bool, code: Bool, typed: String)?
+
+    func signInFrameLeft() {
+        signInFrameFocused = false
+        signInFrameState = nil
+    }
+
+    func signInFrameMoved(_ offset: CGPoint) {
+        guard signInFrameFocused, let state = signInFrameState else { return }
+        let origin = state.frame.securityOrigin
+        guard FormRelay.sameSiteFrame(scheme: origin.protocol, host: origin.host, as: pageAddress) else {
+            signInFrameLeft()
+            fieldFrame = nil
+            fieldFrameHost = nil
+            fieldFocused(nil)
+            return
+        }
+        fieldFrameHost = origin.host
+        fieldFrame = state.frame
+        fieldFocused(state.rect.offsetBy(dx: offset.x, dy: offset.y),
+                     passwords: state.passwords, name: state.name, wide: state.wide, code: state.code, typed: state.typed)
+    }
+
+    func signInFrameFocus(_ frame: WKFrameInfo, body: [String: Any]) {
+        let origin = frame.securityOrigin
+        guard FormRelay.sameSiteFrame(scheme: origin.protocol, host: origin.host, as: pageAddress,
+                                      ancestors: body["ancestors"] as? [String]) else { return }
+        let typing = body["typing"] as? Bool ?? false
+        if self.typing != typing { self.typing = typing }
+        guard let inner = body["rect"] as? [String: Double],
+              let x = inner["x"], let y = inner["y"], let w = inner["w"], let h = inner["h"]
+        else {
+            guard signInFrameFocused else { return }
+            signInFrameLeft()
+            fieldFrame = nil
+            fieldFrameHost = nil
+            fieldFocused(nil)
+            return
+        }
+        cardFrameLeft()
+        signInFrameFocused = true
+        let rect = CGRect(x: x, y: y, width: w, height: h)
+        let passwords = body["passwords"] as? Bool ?? true
+        let name = body["name"] as? Bool ?? false
+        let wide = body["wide"] as? Bool ?? true
+        let code = body["code"] as? Bool ?? false
+        let typed = body["typed"] as? String ?? ""
+        signInFrameState = (frame, rect, passwords, name, wide, code, typed)
+        signInFrameToken += 1
+        let token = signInFrameToken
+        built?.evaluateInSearch("window.__officeForms && window.__officeForms.frameBox()") { [weak self] at in
+            MainActor.assumeIsolated {
+                guard let self, self.signInFrameFocused, self.signInFrameToken == token,
+                      FormRelay.sameSiteFrame(scheme: origin.protocol, host: origin.host, as: self.pageAddress)
+                else { return }
+                let place = at as? [String: Double]
+                self.fieldFrameHost = origin.host
+                self.fieldFrame = frame
+                self.fieldFocused(CGRect(x: x + (place?["x"] ?? 0), y: y + (place?["y"] ?? 0), width: w, height: h),
+                                  passwords: passwords, name: name, wide: wide, code: code, typed: typed)
+            }
+        }
+    }
+
     /// A payment frame's word about its card box (CardRelay): where it is in
     /// the frame, or nil once the caret has left it.
     func cardFrameFocus(_ frame: WKFrameInfo, body: [String: Any]) {
@@ -2406,28 +2476,33 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// With `onlyOn`, the page checks for itself, when the script runs, that
     /// it is still that origin, port and all: a document that changed after the
     /// last check on this side gets nothing.
-    func fill(user: String, password: String, onlyOn page: URL? = nil, done: ((Bool) -> Void)? = nil) {
-        callForms("fill(user, password)", ["user": user, "password": password], onlyOn: page, done: done)
+    func fill(user: String, password: String, onlyOn page: URL? = nil, in frame: WKFrameInfo? = nil, done: ((Bool) -> Void)? = nil) {
+        callForms("fill(user, password)", ["user": user, "password": password], in: frame, onlyOn: page, done: done)
     }
 
     /// A verification code, into the box it was offered under, on that page
     /// alone (see `fill`).
-    func fillCode(_ code: String, onlyOn page: URL, done: ((Bool) -> Void)? = nil) {
-        callForms("code(code)", ["code": code], onlyOn: page, done: done)
+    func fillCode(_ code: String, onlyOn page: URL, in frame: WKFrameInfo? = nil, done: ((Bool) -> Void)? = nil) {
+        callForms("code(code)", ["code": code], in: frame, onlyOn: page, done: done)
     }
 
     /// A first step's name alone, picked from the accounts under its box.
-    func fillName(_ user: String, done: ((Bool) -> Void)? = nil) {
-        callForms("name(user)", ["user": user], onlyOn: nil, done: done)
+    func fillName(_ user: String, in frame: WKFrameInfo? = nil, done: ((Bool) -> Void)? = nil) {
+        callForms("name(user)", ["user": user], in: frame, onlyOn: nil, done: done)
     }
 
     /// One of the page script's calls, its values handed over as arguments,
-    /// never written into the source. With a page, the script first checks
-    /// it is still that origin — scheme, host and port, as `fillContact`
-    /// does; a page that can't be checked gets nothing.
-    private func callForms(_ call: String, _ values: [String: Any], onlyOn page: URL?, done: ((Bool) -> Void)?) {
+    /// never written into the source. With a page or child frame, the script
+    /// first checks it is still that origin — scheme, host and port, as
+    /// `fillContact` does; a page or frame that can't be checked gets nothing.
+    private func callForms(_ call: String, _ values: [String: Any], in frame: WKFrameInfo? = nil,
+                           onlyOn page: URL?, done: ((Bool) -> Void)?) {
         var origin = ""
-        if let page {
+        if let frame, !frame.isMainFrame {
+            let frameOrigin = frame.securityOrigin
+            guard !frameOrigin.host.isEmpty else { done?(false); return }
+            origin = CardGate.origin(scheme: frameOrigin.protocol, host: frameOrigin.host, port: frameOrigin.port)
+        } else if let page {
             guard let known = Self.origin(of: page) else { done?(false); return }
             origin = known
         }
@@ -2435,7 +2510,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.callInSearch("""
             if (origin && location.origin !== origin) return false;
             return !!(window.__officeForms && window.__officeForms.\(call));
-            """, arguments: arguments) { done?(($0 as? Bool) ?? false) }
+            """, arguments: arguments, in: frame) { done?(($0 as? Bool) ?? false) }
     }
 
     /// Your card's details, picked from under a box for one, into the
@@ -5745,8 +5820,8 @@ extension WKWebView {
 
     /// As `evaluateInSearch`, for a function body: `arguments` arrive as
     /// its named parameters, so what they hold is never part of the source.
-    func callInSearch(_ body: String, arguments: [String: Any], then: ((Any?) -> Void)? = nil) {
-        callAsyncJavaScript(body, arguments: arguments, in: nil, in: Web.world) { result in
+    func callInSearch(_ body: String, arguments: [String: Any], in frame: WKFrameInfo? = nil, then: ((Any?) -> Void)? = nil) {
+        callAsyncJavaScript(body, arguments: arguments, in: frame, in: Web.world) { result in
             then?(try? result.get())
         }
     }
