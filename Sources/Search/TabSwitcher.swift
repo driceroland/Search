@@ -55,6 +55,7 @@ final class TabSwitcher: ObservableObject {
     /// as it was.
     @Published private(set) var moons: [Tab.ID] = []
     static let maxMoons = 9
+    private static let maxCards = 10
     /// Up to three to a column, and the columns even: four moons are two
     /// and two, not three and one.
     var moonColumns: Int { (moons.count + 2) / 3 }
@@ -129,9 +130,19 @@ final class TabSwitcher: ObservableObject {
     /// or the moons first when the gesture started on one.
     private var ring: [Tab.ID] { moonsLead ? moons + candidates : candidates + moons }
 
+    private let picture: @MainActor (Tab, @escaping (NSImage?) -> Void) -> Void
+
+    init(picture: @escaping @MainActor (Tab, @escaping (NSImage?) -> Void) -> Void = { $0.preview(width: 180, $1) }) {
+        self.picture = picture
+    }
+
     private var previewRequests: [Tab.ID: UUID] = [:]
-    /// Tabs just left, to be pictured once the switching stops (see `left`).
-    private var leftBehind: [Tab.ID: Tab] = [:]
+    /// A pending picture must not keep a closed tab and its web view alive.
+    private struct Waiting {
+        weak var tab: Tab?
+    }
+    private var leftBehind: [Tab.ID: Waiting] = [:]
+    private var capturing: UUID?
     private var picturing: DispatchWorkItem?
     private var reveal: DispatchWorkItem?
     private var previewRequested = false
@@ -146,26 +157,45 @@ final class TabSwitcher: ObservableObject {
 
     /// The tab just left goes to the front, with a picture of it as it was.
     /// Tabs that are gone fall out, and only the ten latest keep a picture.
-    func left(_ tab: Tab, alive: Set<Tab.ID>) {
+    func left(_ tab: Tab, alive: Set<Tab.ID>, current: Tab.ID? = nil) {
         recentIDs = [tab.id] + recentIDs.filter { $0 != tab.id && alive.contains($0) }
         usedIDs = [tab.id] + usedIDs.filter { $0 != tab.id && alive.contains($0) }
         prune { kept($0) }
-        guard tab.isWeb else { return }
-        // Pictured a moment after the switching stops, rather than at it:
-        // the page left had to draw itself for the picture in the very frame
-        // the page arriving needed for its first, and ⌘1–⌘9 hopped along a
-        // row asked for one picture a hop.
-        leftBehind[tab.id] = tab
+        // The current page gets a fresh picture when the grid opens.
+        // A hop away and straight back needn't ask it to draw twice.
+        leftBehind = leftBehind.filter { kept($0.key) && $0.key != current }
+        if tab.isWeb, tab.id != current, alive.contains(tab.id) { leftBehind[tab.id] = Waiting(tab: tab) }
         picturing?.cancel()
+        picturing = nil
+        guard !leftBehind.isEmpty else { return }
         let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            let tabs = leftBehind.values
-            leftBehind = [:]
-            picturing = nil
-            for tab in tabs where tab.isWeb { requestPreview(of: tab, gesture: nil) }
+            self?.picturing = nil
+            self?.pictureNext()
         }
         picturing = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    }
+
+    /// Let the page arriving draw first. Once switching stops, picture
+    /// only one page at a time, most recent first. A new hop starts the
+    /// wait again even if WebKit is still finishing the previous picture.
+    private func pictureNext() {
+        guard capturing == nil, picturing == nil else { return }
+        for id in recentIDs.prefix(Self.maxCards) {
+            guard let tab = leftBehind.removeValue(forKey: id)?.tab, tab.isWeb else { continue }
+            let ticket = UUID()
+            capturing = ticket
+            let advance = { [weak self] in
+                guard let self, capturing == ticket else { return }
+                capturing = nil
+                pictureNext()
+            }
+            requestPreview(of: tab, gesture: nil, done: advance)
+            // A background page can stop answering. Give the next one a
+            // turn anyway. A late reply may fill its card but cannot advance twice.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { advance() }
+            return
+        }
     }
 
     /// The first ⌃Tab of a gesture takes the space's tabs in that order, the
@@ -193,7 +223,7 @@ final class TabSwitcher: ObservableObject {
             guard moons.contains(moon) else { return }
             var seen: Set<Tab.ID> = []
             let latest = ([moon] + recentIDs + moons).filter { moons.contains($0) && seen.insert($0).inserted }
-            begin(home: moon, planet: Array(planet.prefix(10)), moons: latest, moonsLead: true, backwards: backwards)
+            begin(home: moon, planet: Array(planet.prefix(Self.maxCards)), moons: latest, moonsLead: true, backwards: backwards)
             return
         }
         walk(backwards: backwards)
@@ -209,7 +239,7 @@ final class TabSwitcher: ObservableObject {
         var seen: Set<Tab.ID> = []
         return Array(([current].compactMap { $0 } + back + usedIDs + row)
             .filter { valid.contains($0) && seen.insert($0).inserted }
-            .prefix(10))
+            .prefix(Self.maxCards))
     }
 
     /// A link just opened behind the page: the latest in the grid.
@@ -325,12 +355,16 @@ final class TabSwitcher: ObservableObject {
     /// Whether a tab's picture is kept between gestures: one of the ten tabs
     /// left last. Pictures are only ever kept in memory, never on disk.
     private func kept(_ id: Tab.ID) -> Bool {
-        recentIDs.prefix(10).contains(id)
+        recentIDs.prefix(Self.maxCards).contains(id)
     }
 
     /// Turned off: nothing kept, not the order and not the pictures.
     func reset() {
         cancel()
+        picturing?.cancel()
+        picturing = nil
+        capturing = nil
+        leftBehind.removeAll()
         recentIDs = []
         usedIDs = []
         previewRequests = [:]
@@ -353,7 +387,7 @@ final class TabSwitcher: ObservableObject {
     /// with: a pin put down (or a tab brought back) draws its mark, not the
     /// page it showed before (#1050).
     func preview(for tab: Tab) -> NSImage? {
-        guard !tab.asleep || tab.keptPicture != nil else { return nil }
+        guard !tab.asleep || tab.hasKeptPicture else { return nil }
         return preview(for: tab.id, address: tab.address)
     }
 
@@ -376,17 +410,20 @@ final class TabSwitcher: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + Double(index) * 0.04) { [weak self, weak tab] in
                 guard let self, let tab, self.generation == token, self.visible else { return }
                 guard tab.id == current || self.preview(for: tab) == nil else { return }
+                // A visible card takes priority over its queued picture.
+                self.leftBehind[tab.id] = nil
                 self.requestPreview(of: tab, gesture: token)
             }
         }
     }
 
-    private func requestPreview(of tab: Tab, gesture: UUID?) {
-        guard let address = tab.address else { return }
+    private func requestPreview(of tab: Tab, gesture: UUID?, done: @escaping () -> Void = {}) {
+        guard let address = tab.address else { return done() }
         let id = tab.id
         let request = UUID()
         previewRequests[id] = request
-        tab.preview(width: 180) { [weak self, weak tab] image in
+        picture(tab) { [weak self, weak tab] image in
+            defer { done() }
             guard let self, self.previewRequests[id] == request else { return }
             self.previewRequests[id] = nil
             guard let tab, let image, tab.address == address,
