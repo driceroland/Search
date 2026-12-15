@@ -90,6 +90,7 @@ final class ColumnFrames {
 /// on the hover grey.
 struct PinGhost: View {
     @Environment(\.greys) private var greys
+    @Environment(\.pinCorner) private var corner
     @ObservedObject var tab: Tab
     let width: CGFloat
     let height: CGFloat
@@ -97,7 +98,7 @@ struct PinGhost: View {
     private var scale: CGFloat { min(width, height) }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: scale * 9 / 34, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: scale * corner, style: .continuous)
         shape
             .fill(greys.hover)
             .overlay { shape.strokeBorder(Palette.ink.opacity(0.16), lineWidth: 1) }

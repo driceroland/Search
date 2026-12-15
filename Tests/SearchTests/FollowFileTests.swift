@@ -86,6 +86,8 @@ final class FollowFileTests: XCTestCase {
             "columnStill",
             // ⌘ and the wheel zoom the page (#2451).
             "wheelZoom",
+            // Pinned squares' size and corners (#2524).
+            "pinCorner", "pinSize",
         ])
     }
 
