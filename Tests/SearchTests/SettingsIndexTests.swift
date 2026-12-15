@@ -17,7 +17,8 @@ final class SettingsIndexTests: XCTestCase {
                            "newtab.floating", "search.shift", "search.shiftCustom", "tabs.swipeBackCloses",
                            "tabs.memory", "tabs.pullRequestStatus", "fold.loadingLine", "pins.colours", "pins.sameTab",
                            "passwords.apple", "passwords.apple.keep", "passwords.messages", "passwords.apple.save", "window.glass", "layout.cards", "markdown.local",
-                           "tabs.closeGroupedTabs", "tabs.copySelectedAddresses", "tabs.groupColourBelow", "find.center"]
+                           "tabs.closeGroupedTabs", "tabs.copySelectedAddresses", "tabs.groupColourBelow", "find.center",
+                           "float.style", YouTubePiPSkip.key]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -110,6 +111,23 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertNil(Store.settings.object(forKey: key))
             prefs.copiesSelectedTabAddresses = true
             XCTAssertTrue(Preferences().copiesSelectedTabAddresses)
+        }
+    }
+
+    func testYouTubeSkipAdIsFindableAndOptIn() throws {
+        let key = YouTubePiPSkip.key
+        let row = try XCTUnwrap(SettingsIndex.lines(of: "float.style").first { $0.id == key })
+        XCTAssertTrue(SettingsIndex.find("youtube skip ad").contains { $0.id == key && $0.page == .browsing })
+        fresh {
+            let prefs = Preferences()
+            XCTAssertTrue(SettingsIndex.applies(row, prefs))
+            XCTAssertFalse(prefs.floatYouTubeSkipAd)
+            XCTAssertTrue(SettingsIndex.apply(key, true, to: prefs))
+            XCTAssertTrue(Preferences().floatYouTubeSkipAd)
+            XCTAssertTrue(SettingsIndex.apply(key, false, to: prefs))
+            XCTAssertFalse(Preferences().floatYouTubeSkipAd)
+            Store.settings.set(FloatStyle.system.rawValue, forKey: "float.style")
+            XCTAssertFalse(SettingsIndex.applies(row, Preferences()))
         }
     }
 
