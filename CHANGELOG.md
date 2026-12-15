@@ -45,6 +45,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- A sleeping tab comes back to its place in a bottom-up list or a right-to-left scrolling panel, which scroll from zero the other way and were put back at their start. `swift test --filter SignedScrollTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2511](https://github.com/driceroland/Search/pull/2511))
 - With many tabs open, ⌃Tab stops choosing cards as soon as it has the ten it can show. `swift test --filter TabSwitcherTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2513](https://github.com/driceroland/Search/pull/2513))
 - Clearing a time range in History updates the list once even when it removes thousands of pages: the remaining sites are counted once, not after every page. `swift test --filter ClearHistorySpanTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2512](https://github.com/driceroland/Search/pull/2512))
 - Wallet extensions (MetaMask, Phantom, Backpack) connect again on sites like jup.ag, where MetaMask could answer "already pending" with a few sites open: an extension's connection from a page now stays with that page's own tab and frame, a page that goes away closes its end, and when an idle extension's worker unloads its connections hear so at once, as in Chrome. `swift test --filter "ExtensionWorkerPortTests|ExtensionPortTests"`

@@ -631,7 +631,8 @@ enum KeptPlace {
             const walk = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
             for (let el = walk.currentNode, n = 0; el && n < 60000; el = walk.nextNode(), n++) {
               if (el === document.body || el === document.documentElement) continue;
-              if (!(el.scrollTop > 0 || el.scrollLeft > 0)) continue;
+              // A reversed list scrolls up from zero, and a right-to-left box scrolls left.
+              if (!el.scrollTop && !el.scrollLeft) continue;
               const a = el.clientWidth * el.clientHeight;
               if (a > area) { best = el; area = a; }
             }
@@ -707,7 +708,7 @@ enum KeptPlace {
                   // Moved by the page itself since: its place, not ours.
                   if (placed ? (now[0] !== placed[0] || now[1] !== placed[1]) && (now[0] || now[1])
                              : (now[0] || now[1])) return stop();
-                  if (el.scrollHeight - el.clientHeight < top || el.scrollWidth - el.clientWidth < left) return;
+                  if (el.scrollHeight - el.clientHeight < Math.abs(top) || el.scrollWidth - el.clientWidth < Math.abs(left)) return;
                   el.scrollTop = top; el.scrollLeft = left;
                   placed = [el.scrollTop, el.scrollLeft];
                   // There, and stays there a moment: an app that lays out again may move it back to the top.
