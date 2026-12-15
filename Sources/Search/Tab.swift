@@ -5071,7 +5071,7 @@ final class PageView: WKWebView, NSTextContent {
     }
 
     /// A mouse wheel's notches eased over a few frames (WheelGlide.swift).
-    private(set) lazy var glider = WheelGlide(self)
+    private(set) lazy var glider = WheelGlide(self) { [weak self] in self?.glide($0) }
 
     /// A step of a glided notch, straight to WebKit: it is no swipe.
     func glide(_ event: NSEvent) {

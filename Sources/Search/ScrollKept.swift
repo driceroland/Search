@@ -38,6 +38,9 @@ final class ScrollKeeper: NSView {
     /// Set while the place is given back, so the scroll view's own moves
     /// on the way (laid out at its top first) aren't kept over it.
     private var restoring = false
+    /// Smooth scrolling with a mouse wheel, here as on a page (WheelGlide).
+    private var wheel: Any?
+    private lazy var glider = WheelGlide(self) { [weak self] in self?.enclosingScrollView?.scrollWheel(with: $0) }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -46,6 +49,15 @@ final class ScrollKeeper: NSView {
         guard window != nil else { return stop() }
         guard let scroll = enclosingScrollView else { return }
         attach(to: scroll.contentView)
+        // A made step goes to the scroll view itself, so it never comes back here.
+        wheel = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            let took = MainActor.assumeIsolated {
+                guard let self, let scroll = self.enclosingScrollView, event.window === self.window,
+                      scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil)) else { return false }
+                return self.glider.take(event)
+            }
+            return took ? nil : event
+        }
         // A turn later, once SwiftUI has laid the content out: before that
         // the document has no height to go down into.
         DispatchQueue.main.async { [weak self] in self?.restore() }
@@ -99,6 +111,9 @@ final class ScrollKeeper: NSView {
     func stop() {
         if let watching { NotificationCenter.default.removeObserver(watching) }
         watching = nil
+        if let wheel { NSEvent.removeMonitor(wheel) }
+        wheel = nil
+        glider.stop()
         clip = nil
     }
 }
