@@ -52,8 +52,11 @@ final class PageDrafts: NSObject, WKScriptMessageHandler {
         window.webkit.messageHandlers.officeDrafts.postMessage(true);
       }
       document.addEventListener('input', event => {
-        const el = event.target;
-        if (!event.isTrusted || !el || fields.has(el[marker])) return;
+        if (!event.isTrusted) return;
+        // An edit inside an open shadow root reaches the document as an
+        // edit on its host. Only ask for the event path in that case.
+        const el = event.target?.shadowRoot ? event.composedPath()[0] : event.target;
+        if (!el || fields.has(el[marker])) return;
         if (!eligible(el)) return;
         for (const old of fields) if (!old.deref()?.isConnected) fields.delete(old);
         el[marker] = new WeakRef(el);
