@@ -4278,7 +4278,16 @@ final class Bench {
             guard let list = browser.suggesting else {
                 answer(["shown": false, "offer": offer, "kept": users.count, "users": users].merging(proofs) { a, _ in a }); return
             }
-            let rows = list.passkeys.map { ["passkey": $0.name] } + list.logins.map { ["login": $0.user] }
+            // A pick in a probe must address the same account as the drawn row.
+            let choices = list.choices
+            let rows = choices.compactMap { choice -> [String: String]? in
+                switch choice {
+                case .passkey(let key): ["passkey": key.label]
+                case .login(let login): ["login": login.user]
+                case .apple(let login): ["apple": login.user]
+                default: nil
+                }
+            }
             if let press = request["press"] as? [Double], press.count == 2 {
                 // A press and a release at a point of the window, from its
                 // top-left, handed to whatever the window says is there — the
@@ -4309,7 +4318,12 @@ final class Bench {
             }
             if let pick = request["pick"] as? Int {
                 guard rows.indices.contains(pick) else { answer(["error": "no row \(pick)"]); return }
-                if pick < list.passkeys.count { browser.choose(list.passkeys[pick]) } else { browser.choose(list.logins[pick - list.passkeys.count]) }
+                switch choices[pick] {
+                case .passkey(let key): browser.choose(key)
+                case .login(let login): browser.choose(login)
+                case .apple(let login): browser.choose(login)
+                default: break
+                }
             }
             var out: [String: Any] = ["shown": true, "rows": rows, "nameOnly": list.nameOnly, "wide": list.wide, "offer": offer, "kept": users.count,
                                       "users": users, "spot": [list.spot.minX, list.spot.minY, list.spot.width, list.spot.height]]

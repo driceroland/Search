@@ -52,7 +52,61 @@ final class AccountListKeysTests: XCTestCase {
             .apple(AppleLogin(user: "dan", sites: ["example.com"])),
             .offer,
         ])
-        XCTAssertEqual(list.othersFrom, 2, "the rest of the site's under a line")
+        XCTAssertEqual(list.rows.othersFrom, 2, "the rest of the site's under a line")
+    }
+
+    func testOfferedPasskeysLeadAndReplaceOnlyTheirOwnPasswords() {
+        var list = list(on: UUID())
+        let ann = Passkeys.Offered(id: Data([1]), name: "ann", provider: "Test")
+        let cat = Passkeys.Offered(id: Data([2]), name: "cat", provider: "Test")
+        let dan = AppleLogin(user: "dan", sites: [list.host])
+        let other = AppleLogin(user: "ann", sites: ["admin.example.com"])
+        list.appleHost = list.host
+        list.appleOpen = true
+        list.passkeys = [cat, ann]
+        // Apple Passwords can answer after the list has appeared.
+        XCTAssertEqual(list.choices, [.passkey(cat), .passkey(ann), .login(list.logins[1]), .openApp])
+        XCTAssertEqual(list.rows.othersFrom, 2)
+        let apple = AppleLogin(user: "cat", sites: [list.host])
+        list.apple = [apple, dan, other]
+        XCTAssertEqual(list.choices, [.passkey(cat), .passkey(ann), .apple(dan),
+                                      .login(list.logins[1]), .apple(other), .openApp])
+        XCTAssertEqual(list.rows.othersFrom, 3)
+        list.passkeys = []
+        XCTAssertEqual(list.choices, [.login(list.logins[0]), .apple(apple), .apple(dan),
+                                      .login(list.logins[1]), .apple(other), .openApp])
+    }
+
+    func testAPasskeyArrivingUnderTheHighlightNeverChangesWhatReturnPicks() throws {
+        let browser = browser()
+        defer { browser.closeAll() }
+        let tab = UUID()
+        browser.activeID = tab
+        browser.testSuggest(list(on: tab))
+        XCTAssertTrue(browser.moveChoice(by: 1))
+        var up = try XCTUnwrap(browser.suggesting)
+        up.passkeys = [Passkeys.Offered(id: Data([1]), name: "ann", provider: nil)]
+        browser.testSuggest(up)
+        XCTAssertNil(browser.suggesting?.lit, "the selected password is no longer a row")
+        XCTAssertFalse(browser.takeLitChoice())
+        XCTAssertTrue(browser.moveChoice(by: 1))
+        XCTAssertTrue(browser.moveChoice(by: 1))
+        XCTAssertEqual(browser.suggesting?.choices[1], .login(up.logins[1]))
+        XCTAssertEqual(browser.suggesting?.lit, 1)
+    }
+
+    func testPasskeyLabelsNeverHideAnUnrelatedPassword() {
+        let host = "example.com"
+        let prefix = String(repeating: "x", count: 200)
+        let logins = ["Passkey", "", prefix, "Ann"].map { Kept(host: host, user: $0) }
+        let keys = ["", prefix + "y", "ann"].enumerated().map {
+            Passkeys.Offered(id: Data([UInt8($0.offset)]), name: $0.element, provider: nil)
+        }
+        let list = Browser.Suggesting(tab: UUID(), spot: .zero, logins: logins,
+                                      passkeys: keys, host: host, clear: false)
+        XCTAssertEqual(keys.map(\.label), ["Passkey", prefix, "ann"])
+        XCTAssertEqual(list.choices, keys.map(Browser.Suggesting.Choice.passkey) + logins.map(Browser.Suggesting.Choice.login))
+        XCTAssertNil(list.rows.othersFrom)
     }
 
     /// Paired, "Open Passwords App" comes after every account and code,
