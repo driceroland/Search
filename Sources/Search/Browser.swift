@@ -8371,15 +8371,121 @@ final class Browser: NSObject, ObservableObject {
         writeSession(now: true)
     }
 
-    func placeTab(_ tab: Tab, at destination: RowPlacement.Destination) {
-        guard tabs.contains(where: { $0 === tab }), tab.pin == nil, !tab.bench else { return }
-        switch destination {
-        case .member(let target):
-            guard prefs.usesTabGroups, tabGroups.contains(where: { $0.id == target.group }), !tab.shy else { return }
-            move(tab, toGroup: target)
-        case .loose(let anchor):
-            undoableMove { carry(tab, beforeLoose: anchor) }
+    /// The guide names the next group in the original order, before the
+    /// moving group is removed. A copy leaves that order intact.
+    func placeGroup(_ id: UUID, before anchor: UUID?, copying: Bool) {
+        guard prefs.usesTabGroups, let from = tabGroups.firstIndex(where: { $0.id == id }) else { return }
+        let at = anchor.flatMap { next in tabGroups.firstIndex { $0.id == next } } ?? tabGroups.count
+        guard anchor == nil || at < tabGroups.count else { return }
+        if copying {
+            let originals = tabs(in: id)
+            guard canCopy(originals) else { return }
+            var copy = tabGroups[from]
+            copy.id = UUID()
+            tabGroups.insert(copy, at: at)
+            insertCopies(of: originals, group: copy.id, at: tabs.count)
+            writeSession(now: true)
+        } else {
+            moveTabGroup(id, to: at > from ? at - 1 : at)
         }
+    }
+
+    /// Search keeps just one of each internal page per window. Copying
+    /// Settings as a blank tab or silently dropping a pane would lose it.
+    func canCopy(_ originals: [Tab]) -> Bool {
+        !originals.isEmpty && originals.allSatisfy { !$0.bench && $0.page == nil }
+    }
+
+    /// A folder guide is a promise that every selected page can land there.
+    /// Check it again on release, before creating or pinning any copies.
+    func canCopy(_ moving: [Tab], toFolder place: PinTree.Place) -> Bool {
+        guard showsPinFolderRows, canCopy(moving), moving.allSatisfy(canEnterFolder) else { return false }
+        if let folder = place.folder, !pinFolders.contains(where: { $0.id == folder && !$0.isLive }) { return false }
+        if let anchor = place.anchor {
+            return listedPins.contains { $0.id == anchor && !$0.everywhere && $0.pinFolder == place.folder }
+        }
+        return true
+    }
+
+    func placeTab(_ tab: Tab, at destination: RowPlacement.Destination, copying: Bool) {
+        guard tabs.contains(where: { $0 === tab }), tab.pin == nil || copying, !tab.bench else { return }
+        if !copying {
+            switch destination {
+            case .member(let target):
+                guard prefs.usesTabGroups else { return }
+                move(tab, toGroup: target)
+            case .loose(let anchor): undoableMove { carry(tab, beforeLoose: anchor) }
+            case .group, .pinFolder: break
+            }
+            return
+        }
+
+        let moving = carried(with: tab)
+        guard canCopy(moving) else { return }
+        let group: UUID?
+        var at = tabs.count
+        switch destination {
+        case .group: return
+        case .pinFolder(let place):
+            guard canCopy(moving, toFolder: place) else { return }
+            let copies = insertCopies(of: moving, group: nil, at: tabs.count)
+            for copy in copies { pin(copy, listed: true) }
+            movePins(copies, into: place.folder, anchor: place.anchor, after: place.after)
+            return
+        case .member(let target):
+            guard prefs.usesTabGroups, let index = tabGroups.firstIndex(where: { $0.id == target.group }),
+                  !moving.contains(where: \.shy) else { return }
+            group = target.group
+            if let member = target.member {
+                guard let found = tabs.first(where: { $0.id == member && self.group(of: $0) == target.group }) else { return }
+                // A split is one visible row. Never insert between its panes.
+                let pair = split(for: found)
+                let edge = (target.after ? pair?.right : pair?.left) ?? member
+                guard let anchor = tabs.firstIndex(where: { $0.id == edge }) else { return }
+                at = anchor + (target.after ? 1 : 0)
+            }
+            if tabGroups[index].collapsed { tabGroups[index].collapsed = false }
+        case .loose(let anchor):
+            group = nil
+            if let anchor {
+                guard let index = tabs.firstIndex(where: { $0.id == anchor && $0.pin == nil &&
+                    (!prefs.usesTabGroups || self.group(of: $0) == nil) }) else { return }
+                at = index
+            }
+        }
+        insertCopies(of: moving, group: group, at: at)
+        writeSession(now: true)
+    }
+
+    /// A copied row starts asleep. Copy the pages and remap their split
+    /// together; sharing a tab, a split ID or a pin ID would link the copies.
+    @discardableResult
+    private func insertCopies(of originals: [Tab], group: UUID?, at index: Int) -> [Tab] {
+        var ids: [UUID: UUID] = [:]
+        let copies = originals.map { source in
+            let copy = !source.shy && source.store === Spaces.store(for: spaceID)
+                ? Tab(space: spaceID)
+                : Tab(shy: source.shy, configuration: Web.configuration(shy: source.shy, store: source.store))
+            prepare(copy)
+            if let url = source.address {
+                copy.restore(url: url, title: source.title, state: historyForCopy(of: source, at: url))
+            }
+            copy.name = source.name
+            copy.draft = source.draft
+            copy.muted = source.muted
+            copy.groupID = group
+            ids[source.id] = copy.id
+            return copy
+        }
+        let pairs = splits.compactMap { pair -> TabSplit? in
+            let pages = pair.tabs.compactMap { ids[$0] }
+            guard pages.count == pair.tabs.count else { return nil }
+            return TabSplit(tabs: pages, axis: pair.axis, sizes: pair.sizes, focused: pair.focused.flatMap { ids[$0] },
+                            lanes: pair.lanes, across: pair.across)
+        }
+        if !pairs.isEmpty { splits += pairs }
+        tabs.insert(contentsOf: copies, at: index)
+        return copies
     }
 
     /// The row in the order it is shown: the pins, each group's tabs in the
@@ -9210,14 +9316,20 @@ final class Browser: NSObject, ObservableObject {
         tab.pin == nil && tab.isBlank && tab.draft.isEmpty && split(for: tab) == nil && group(of: tab) == nil
     }
 
+    /// Both Duplicate and Option-drag keep history only for the same page.
+    private func historyForCopy(of source: Tab, at url: URL) -> Any? {
+        guard !url.isFileURL else { return nil }
+        if let view = source.built, view.url != url || !(view.canGoBack || view.canGoForward) { return nil }
+        return source.keepsake
+    }
+
     /// ⌘D or Duplicate in a tab's menu. The same page and its Back and Forward.
     func duplicate(_ original: Tab? = nil) {
         guard let source = original ?? active, let url = source.address else { return }
         let store = source.store
-        let hasHistory = source.built.map { $0.url == url && ($0.canGoBack || $0.canGoForward) } ?? true
         // Selecting a sleeping tab can wake it or catch it up to another
         // window. Read its history first and keep it only for the same page.
-        let history = hasHistory && !url.isFileURL ? source.keepsake.map(Keepsake.init) : nil
+        let history = historyForCopy(of: source, at: url).map(Keepsake.init)
         if original != nil { select(source) }
         guard let current = source.address else { return }
         open(current, foreground: true, from: source,

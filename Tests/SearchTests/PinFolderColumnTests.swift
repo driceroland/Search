@@ -175,6 +175,84 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertFalse(window.isVisible, "never ordered in")
     }
 
+    func testPrivateTabCannotBeCopiedIntoAPinFolder() throws {
+        let browser = makeBrowser()
+        let (_, two, _, _) = try pinned(browser)
+        let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: two, rename: false))
+        let separate = browser.prefs.privateTabsInSeparateWindow
+        defer { browser.prefs.privateTabsInSeparateWindow = separate }
+        browser.prefs.privateTabsInSeparateWindow = false
+        let tab = browser.newShyTab()
+        tab.restore(url: URL(string: "https://example.org/private")!, title: "Private")
+        let tabs = browser.tabs.map(\.id)
+        let pins = browser.listedPins.map(\.id)
+        XCTAssertTrue(tabs.contains(tab.id) && tab.shy && tab.isWeb)
+        XCTAssertFalse(browser.canEnterFolder(tab))
+        browser.placeTab(tab, at: .pinFolder(.init(folder: work)), copying: true)
+        XCTAssertEqual(browser.tabs.map(\.id), tabs)
+        XCTAssertEqual(browser.listedPins.map(\.id), pins)
+        XCTAssertNil(tab.pin)
+    }
+
+    func testMixedSelectionCannotPartlyCopyIntoAFolder() throws {
+        let browser = makeBrowser()
+        let (_, two, _, _) = try pinned(browser)
+        let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: two, rename: false))
+        let ordinary = try XCTUnwrap(browser.active)
+        ordinary.restore(url: URL(string: "https://example.org/public")!, title: "Ordinary")
+        let separate = browser.prefs.privateTabsInSeparateWindow
+        defer { browser.prefs.privateTabsInSeparateWindow = separate }
+        browser.prefs.privateTabsInSeparateWindow = false
+        let other = browser.newShyTab()
+        other.restore(url: URL(string: "https://example.org/private")!, title: "Private")
+        browser.extendTabSelection(to: ordinary, modifiers: .command)
+        let carried = browser.carried(with: ordinary)
+        XCTAssertEqual(Set(carried.map(\.id)), [ordinary.id, other.id])
+        XCTAssertTrue(browser.canEnterFolder(ordinary))
+        let place = PinTree.Place(folder: work)
+        XCTAssertFalse(browser.canCopy(carried, toFolder: place))
+        let tabs = browser.tabs.map(\.id)
+        let pins = Pins.defs(browser.spaceID).map(\.id)
+        browser.placeTab(ordinary, at: .pinFolder(place), copying: true)
+        XCTAssertEqual(browser.tabs.map(\.id), tabs)
+        XCTAssertEqual(Pins.defs(browser.spaceID).map(\.id), pins)
+    }
+
+    func testFolderCopyRefusesAMovedAnchorAndALiveFolder() throws {
+        let browser = makeBrowser()
+        let (one, two, _, _) = try pinned(browser)
+        let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: two, rename: false))
+        let place = PinTree.Place(folder: work, anchor: two.id)
+        XCTAssertTrue(browser.canCopy([one], toFolder: place))
+        browser.movePin(two, into: nil)
+        let live = PinFolder(id: UUID(), name: "News", feed: URL(string: "https://example.org/feed"))
+        PinFolders.set(browser.spaceID, browser.pinFolders + [live], from: nil)
+        let tabs = browser.tabs.map(\.id)
+        for target in [place, PinTree.Place(folder: live.id)] {
+            XCTAssertFalse(browser.canCopy([one], toFolder: target))
+            browser.placeTab(one, at: .pinFolder(target), copying: true)
+            XCTAssertEqual(browser.tabs.map(\.id), tabs)
+        }
+    }
+
+    func testCopyIntoAPinFolderKeepsTheOriginalAndItsIdentity() throws {
+        let browser = makeBrowser()
+        let (_, two, three, _) = try pinned(browser)
+        let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: two, rename: false))
+        let sourceID = three.pinID
+        browser.placeTab(three, at: .pinFolder(.init(folder: work, anchor: two.id)), copying: true)
+        let members = browser.listedPins.filter { $0.pinFolder == work }
+        XCTAssertEqual(members.map(\.address), [three.address, two.address])
+        XCTAssertNil(three.pinFolder)
+        XCTAssertEqual(three.pinID, sourceID)
+        let copy = try XCTUnwrap(members.first)
+        XCTAssertNotEqual(copy.id, three.id)
+        XCTAssertNotEqual(copy.pinID, sourceID)
+        let count = browser.tabs.count
+        browser.placeTab(three, at: .pinFolder(.init(folder: UUID())), copying: true)
+        XCTAssertEqual(browser.tabs.count, count, "a destination that disappeared creates nothing")
+    }
+
     /// A folder's row is a tab row's height, normal and roomier, its
     /// title the size of a tab's.
     func testAFolderRowIsAsTallAsATabRow() async throws {
@@ -262,6 +340,14 @@ final class PinFolderColumnTests: XCTestCase {
         let workMid = try line(work).midY + 4
         try await drag(from: at(homeAt), through: [at(homeAt - row / 2), at(workMid)], in: window)
         XCTAssertEqual(browser.pinFolders.first { $0.name == "Home" }?.parent, work, "nested")
+        let source = try XCTUnwrap(browser.listedPins.first { $0.title == "three" })
+        let originalPin = source.pinID
+        let target = try line(docs).midY
+        try await drag(from: at(try line(source.id).midY), through: [at(target + 10), at(target)],
+                       in: window, copy: true)
+        XCTAssertEqual(browser.listedPins.filter { $0.pinFolder == docs }.map(\.address), [source.address])
+        XCTAssertEqual(source.pinID, originalPin)
+        XCTAssertNil(source.pinFolder)
         XCTAssertFalse(window.isKeyWindow)
     }
 
@@ -269,29 +355,29 @@ final class PinFolderColumnTests: XCTestCase {
         browser.listedPins.first { $0.title == "three" }!.id
     }
 
-    private func drag(from start: NSPoint, through points: [NSPoint], in window: NSWindow) async throws {
-        try await send(.leftMouseDown, at: start, in: window)
+    private func drag(from start: NSPoint, through points: [NSPoint], in window: NSWindow, copy: Bool = false) async throws {
+        try await send(.leftMouseDown, at: start, in: window, copy: copy)
         var last = start
         for target in points {
             let steps = max(1, Int((hypot(target.x - last.x, target.y - last.y) / 12).rounded(.up)))
             for step in 1...steps {
                 let f = CGFloat(step) / CGFloat(steps)
                 try await send(.leftMouseDragged, at: NSPoint(x: last.x + (target.x - last.x) * f,
-                                                            y: last.y + (target.y - last.y) * f), in: window)
+                                                            y: last.y + (target.y - last.y) * f), in: window, copy: copy)
             }
             last = target
         }
         try await Task.sleep(for: .milliseconds(120))
-        try await send(.leftMouseUp, at: last, in: window)
+        try await send(.leftMouseUp, at: last, in: window, copy: copy)
         try await Task.sleep(for: .milliseconds(250))
     }
 
-    private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) async throws {
+    private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow, copy: Bool = false) async throws {
         let event = try XCTUnwrap(NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            with: type, location: point, modifierFlags: copy ? .option : [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1))
-        window.sendEvent(event)
+        if copy { NSApp.sendEvent(event) } else { window.sendEvent(event) }
         try await Task.sleep(for: .milliseconds(30))
     }
 

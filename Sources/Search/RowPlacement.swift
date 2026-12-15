@@ -6,6 +6,8 @@ struct RowPlacement: Equatable {
     enum Destination: Equatable {
         case member(GroupDropTarget)
         case loose(before: UUID?)
+        case group(before: UUID?)
+        case pinFolder(PinTree.Place)
     }
     let destination: Destination
     let line: DropLine
@@ -31,7 +33,7 @@ struct RowDropLayout {
         self.loose = loose.sorted { start($0.value) < start($1.value) }
     }
 
-    func resolve(at point: CGPoint, memberInset: CGFloat = 0) -> RowPlacement? {
+    func resolve(at point: CGPoint, heading: Bool, memberInset: CGFloat = 0) -> RowPlacement? {
         func start(_ rect: CGRect) -> CGFloat { vertical ? rect.minY : rect.minX }
         func end(_ rect: CGRect) -> CGFloat { vertical ? rect.maxY : rect.maxX }
         func middle(_ rect: CGRect) -> CGFloat { vertical ? rect.midY : rect.midX }
@@ -42,7 +44,11 @@ struct RowDropLayout {
         for (group, title, tabs) in sections {
             let foot = tabs.last?.rect ?? title
             last = tabs.last?.tab ?? group.id
-            if position >= start(title), position <= end(foot) {
+            if heading {
+                if position < (start(title) + end(foot)) / 2 {
+                    return RowPlacement(destination: .group(before: group.id), line: .init(id: group.id, after: false))
+                }
+            } else if position >= start(title), position <= end(foot) {
                 // The margin alongside the children is outside their group.
                 // It remains a usable way out when the group fills the column.
                 if vertical, position > end(title), point.x < bounds.minX + memberInset { continue }
@@ -55,6 +61,9 @@ struct RowDropLayout {
                 return RowPlacement(destination: .member(.init(group: group.id)),
                                     line: .init(id: last ?? group.id, after: true, depth: 1))
             }
+        }
+        if heading {
+            return last.map { RowPlacement(destination: .group(before: nil), line: .init(id: $0, after: true)) }
         }
         // The model keeps groups together, followed by loose tabs. A gap
         // between groups means ungroup at the first loose tab, not interleave.
@@ -98,22 +107,52 @@ struct RowDropMark: ViewModifier {
 }
 
 struct RowPlacementGesture {
-    let preview: (CGPoint?) -> Void
-    let commit: () -> Void
+    enum Source {
+        case tab(Tab)
+        case group(UUID)
+
+        var isHeading: Bool {
+            if case .group = self { return true }
+            return false
+        }
+    }
+
+    /// A listed pin or a loose tab without groups keeps its usual drag
+    /// unless Option was down at pickup.
+    let moves: Bool
+    let preview: (CGPoint?, Bool) -> Void
+    let commit: (Bool) -> Void
 
     @MainActor
-    init(browser: Browser, tab: Tab, shown: Binding<RowPlacement?>,
-         resolve: @escaping (CGPoint) -> RowPlacement?) {
-        preview = { point in
+    init(browser: Browser, source: Source, moves: Bool = true, shown: Binding<RowPlacement?>,
+         resolve: @escaping (CGPoint, Bool) -> RowPlacement?) {
+        self.moves = moves
+        preview = { point, copying in
             let outside = browser.isPastEdge(TabDrag.shared.pointer(in: browser))
-            var next = outside ? nil : point.flatMap(resolve)
-            if case .member? = next?.destination, tab.shy { next = nil }
+            var next = outside ? nil : point.flatMap { resolve($0, copying) }
+            switch (source, next?.destination) {
+            case (_, nil), (_, .pinFolder): break // The folder resolver checks all carried tabs.
+            case (.group(let id), _):
+                if copying && !browser.canCopy(browser.tabs(in: id)) { next = nil }
+            case (.tab(let tab), let destination):
+                lazy var carried = browser.carried(with: tab)
+                if copying && !browser.canCopy(carried) { next = nil }
+                if case .member = destination, tab.shy || (!browser.selectedTabIDs.isEmpty && carried.contains(where: \.shy)) {
+                    next = nil
+                }
+            }
             if next != shown.wrappedValue { shown.wrappedValue = next }
         }
-        commit = {
+        commit = { copy in
             guard let place = shown.wrappedValue, !browser.isPastEdge(TabDrag.shared.pointer(in: browser)) else { return }
             withAnimation(Motion.settle) {
-                browser.placeTab(tab, at: place.destination)
+                switch source {
+                case .group(let group):
+                    guard case .group(let before) = place.destination else { return }
+                    browser.placeGroup(group, before: before, copying: copy)
+                case .tab(let tab):
+                    browser.placeTab(tab, at: place.destination, copying: copy)
+                }
             }
         }
     }
