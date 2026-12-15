@@ -4,7 +4,7 @@ A small, fast, quiet web browser for the Mac, by [Office Commun](https://officec
 
 ![Search, with its tabs down the left and a page taking the rest of the window](.github/screenshot.png)
 
-**[Download for macOS →](https://searchbrowser.app)** · macOS 14 or later · free · about 14 MB
+**[Download for macOS →](https://searchbrowser.app)** · macOS 14 or later · free · 10–11 MB download
 
 Or with [Homebrew](https://brew.sh): `brew install --cask driceroland/tap/search`
 
@@ -14,16 +14,16 @@ Or with [Homebrew](https://brew.sh): `brew install --cask driceroland/tap/search
 
 Search is a browser with nothing in the way. A row of tabs — down the left, or across the top if you prefer — and the page. There is no toolbar, no start page, no sidebar of suggestions, no account to sign into, nothing that wants your attention. You type an address or a few words in one field and you are on the page.
 
-It uses **WebKit**, the engine already inside every Mac (it is what Safari runs on). That is why the whole app is about 14 MB on disk and opens instantly: there is no second copy of Chromium to download, update and keep in memory.
+It uses **WebKit**, the engine already inside every Mac (it is what Safari runs on). The app takes up about 19 MB on Apple silicon and 21 MB on Intel Macs. There is no second copy of Chromium to download, update and keep in memory.
 
 It was built by a design studio that spends its whole day in a browser and was tired of the ones that had become products. This one is a tool.
 
 ## What it does
 
-- **One field.** Type an address and you go there; type words and you search. It finishes addresses from your own history and never sends what you type anywhere until you press Return.
+- **One field.** Type an address to open a page or a few words to search. Search completes addresses from your history. To see suggestions as you type, turn on **Suggestions from your search engine** in Settings.
 - **Tabs that stay out of the way.** Pin the pages you keep open all day and they shrink to a letter or their icon. Tabs from your last session come back instantly and cost nothing until you click them. `⌘K` lists your open tabs by name.
 - **Keep an important site running.** Enable Keep selected sites awake in Settings › Tabs, then choose Keep This Site Awake in the site card. It prevents sleeping and automatic closure, even under memory pressure, at the cost of more memory. Private choices last only in that tab; manual closing still works.
-- **Two pages side by side.** Turn on Split View in Settings › Tabs, then drag a tab onto a page or choose Tabs › Split Current Page. Drag the divider to resize the panes; the outlined pane receives page commands. Pairs and their widths come back with their Space, including after a restart.
+- **Up to four pages side by side.** Drag a tab onto a page or press `⌥⌘N` to split it. Choose Tabs › Add Page to Split View to add another pane. Drag a divider to resize the panes. The outline shows which page receives keyboard commands.
 - **Reading mode.** `⇧⌘R` strips a page down to the article.
 - **Hide anything, for good.** `⇧⌘H`, then click a cookie banner, a newsletter overlay, a rail of "related" nonsense — it goes, and it is still gone on that site next time, before the page has drawn a single frame.
 - **An ad blocker that runs before the page.** Third-party trackers and ad networks are stopped at the network level, so there is nothing to render and nothing to slow down. On by default, off per site if something breaks.
@@ -32,9 +32,9 @@ It was built by a design studio that spends its whole day in a browser and was t
 - **Verification codes from Messages.** Focus the verification field in a regular HTTPS tab. If macOS offers a recent code, click it to fill the field or press Esc to dismiss the suggestion. A site can mask a code with dots, just like a password; an explicit `one-time-code` field still gets code suggestions. Off unless you turn it on in **Settings › Passwords › Fill in sign-ins › Offer codes from Messages**. For SMS, the text must arrive in Messages on your Mac. Search doesn’t read your conversations.
 - **Light, dark, or the Mac's own.** The frame and the pages follow.
 - **A wall behind the blank tab, if you like.** Settings › Themes paints it with a scenic mural, a pack of stickers, a colour, a gradient or a picture of your own, in light and dark, drawn once and kept so it costs nothing while you browse. Off until you choose one.
-- **Bookmarks, history, downloads** — each a panel, each searchable, each one keystroke away.
+- **Bookmarks, history and downloads.** Each has a searchable panel. Choose Bookmarks › Show Bookmarks, press `⌘Y` for history or `⇧⌘J` for downloads.
 - **Chrome extensions, without Chrome.** Paste a Chrome Web Store link in Settings › Extensions, or open the extension's page in Search and press Add. It runs on WebKit's own extension engine — the one Safari uses — and where Chrome has APIs WebKit doesn't (bookmarks, history, downloads, side panel, offscreen documents, fonts, notifications, speech, OAuth sign-in), Search fills them in itself. They live behind the puzzle button; pin the ones you use often. Building your own? Load its folder as an unpacked extension and press Reload after each change, as in Chrome's developer mode. macOS 15.4 or later.
-- **Updates itself, quietly.** Once a day it checks for a newer build, downloads it, verifies it is signed by Office Commun, and swaps it in for the next launch. Nothing restarts on its own.
+- **Updates itself, quietly.** Search checks for updates at launch and about once an hour while open. When it downloads an update, it verifies that Office Commun signed it and installs it for the next launch. Nothing restarts on its own.
 
 ## What it doesn't do
 
@@ -42,8 +42,7 @@ On purpose:
 
 - No extension you have to install to feel at home. Blocking ads, hiding clutter, reading mode, picture-in-picture and passwords are built in; extensions are there for everything else.
 - No account and no cloud of ours. Your history and passwords are on your Mac and nowhere else. Sync with iCloud keeps your open tabs, pins, spaces, bookmarks and a few settings in your own iCloud, end to end encrypted: on for a new install once you leave the welcome, where its switch is, and off for a Search you had before until you turn it on.
-- No telemetry, no analytics, no crash reports sent anywhere. The only things that leave your Mac are the pages you ask for, their icons, one small request a day to see whether there is a newer version, and, while they are on, Sync with iCloud and Handoff (below).
-- One window. Tabs are the only kind of "new" there is.
+- No telemetry, no analytics, no crash reports sent anywhere. The table below covers optional features such as search suggestions, iCloud sync and Handoff.
 
 ## Privacy, concretely
 
@@ -56,7 +55,7 @@ On purpose:
 | News by email, the iPhone beta | Only if you type your email and press Join or Ask (the What's New card, the welcome, Settings › About): one HTTPS POST to searchbrowser.app with the address, where you pressed (`app-whats-new`, `app-welcome`, `app-settings`), which Mac download you have and, if ticked, that you want the iPhone beta. Your Mac keeps two yes/no flags, never the address. See `OptIn.swift`. | Office Commun, to send those emails through Resend; every one has a link to stop them, and hello@searchbrowser.app removes the address. |
 | Sync with iCloud | While it is on (Settings › General; on for a new install from the moment you leave the welcome, off for a Search you had before until you turn it on): open tabs, pins, spaces, bookmarks, your search engine (and its suggestions address) and look, in Search's own zone of your private iCloud database, their contents end to end encrypted. Never private tabs, history, passwords, cookies or sign-ins. See `SYNC.md` and `ICloudSync.swift`. | You, on your devices signed in to your Apple Account. Not Office Commun: there is no server of ours. |
 | Handoff | While it is on (Settings › General; on for a new install from the moment you leave the welcome, off for a Search you had before until you turn it on): the address and title of the page in front, handed to macOS, which offers it to your iPhone, iPad and other Macs. Never a private tab. See `Handoff.swift`. | Your devices signed in to your Apple Account, through Apple's Handoff. |
-| Anything else | Nowhere. There is no server. | — |
+| Search suggestions | Off by default. When enabled, Search sends partial searches as you type, except in private tabs. It filters out text that looks like a web address, file path, email address or secret key. See [EngineSuggest.swift](Sources/Search/EngineSuggest.swift). | Your search engine’s suggestions service. |
 
 A **private tab** (`⇧⌘N`) has its own cookie jar and leaves nothing behind when it closes.
 
@@ -64,8 +63,11 @@ Apps you allow in System Settings › Privacy & Security › Automation can read
 
 ## Keyboard
 
+These are the defaults. You can change menu shortcuts in Settings › Keyboard & Mouse › Shortcuts.
+
 | | |
 |---|---|
+| `⌘N` new window · `⇧⌘W` close window | `⇧⌘N` new private tab |
 | `⌘L` address · `⌘K` switch tab · `⌘T` new tab · `⌘W` close · `⇧⌘T` reopen | `⌘[` `⌘]` back, forward · `⇧⌘[` `⇧⌘]` previous, next tab · `⌘1`–`⌘9` jump |
 | `⇧⌘S` tabs down the left or across the top · `⌘S` fold the sidebar away · `⇧⌘B` bookmark this page | `⇧⌘R` reading mode · `⇧⌘P` float the video · `⇧⌘H` hide something · `⇧⌘U` what is hidden here |
 | `⌘F` find · `⌘D` duplicate tab · `⇧⌘C` copy address · `⇧⌘V` paste and go | `⌘Y` history · `⇧⌘J` downloads · `⌘,` settings · `⌥⌘L` passwords |
@@ -74,9 +76,9 @@ Space keys (Control+1–9 by default) and the modifier used to peek at a link ca
 
 `⌘R` reloads the page; `⌥⌘R` reloads it from origin, checking everything cached with the site again, as Safari's Reload Page From Origin, which is also in a right-click on the reload button.
 
-`⌃Tab` and `⌃⇧Tab` walk along the row of tabs; `Tab` stays the page's, for moving through a form. `esc` puts away whatever is open.
+Hold Control and press `Tab` to move through the tab switcher. Add Shift to go back. On a page, `Tab` moves between links and form fields.
 
-With Split View on, `⌥⌘N` splits the current page and `⌃⌘←` / `⌃⌘→` go from one page to the other. `⌘W` closes the focused tab and gives the remaining page the whole area. Tabs › Separate Split Tabs keeps both tabs open separately.
+In Split View, `⌃⌘←` and `⌃⌘→` move focus left and right. `⌘W` closes the focused tab. Press `⌥⌘N` again or choose Tabs › Separate Split Tabs to keep all the pages open as separate tabs.
 
 ---
 
@@ -84,13 +86,13 @@ With Split View on, `⌥⌘N` splits the current page and `⌃⌘←` / `⌃⌘�
 
 ### Why the source is here
 
-So anyone can read exactly what a browser handling their passwords and history is doing, build it themselves, or fix something that bothers them. The code is small enough to actually read — about 42,000 lines of Swift, no dependencies beyond what Apple ships with macOS, one file per concern.
+So anyone can read exactly what a browser handling their passwords and history is doing, build it themselves, or fix something that bothers them. The browser has about 169,000 lines of Swift in [Sources/Search](Sources/Search), with one file per concern and no dependencies beyond what Apple ships with macOS.
 
 ### Building it
 
 - macOS 14 or later, Xcode 16 / Swift 6 toolchain
-- `swift build` — runs the app straight from the SwiftPM binary
-- `./build.sh` — assembles a real, double-clickable `Search.app` in `build/`, ad-hoc signed so it runs on your own Mac. `SEARCH_DEV=1 ./build.sh` makes it a dev build, on a yellow icon and named for its branch (`Search-split-view` from `claude/split-view-4a6927`), so it's never mistaken for an installed Search or for another worktree's build; `SEARCH_FEATURE=name` picks the name. It shares the installed app's settings and its bundle id, so while both run, a link from another app may land in either
+- `swift build --product Search` builds the browser. `swift run Search` builds and launches it from the Swift package.
+- `./build.sh` — assembles a real, double-clickable `Search.app` in `build/`, ad-hoc signed so it runs on your own Mac. `SEARCH_DEV=1 ./build.sh` makes it a dev build, on a yellow icon and named for its branch (`Search-split-view` from `claude/split-view-4a6927`), so it's never mistaken for an installed Search or for another worktree's build; `SEARCH_FEATURE=name` picks the name. It shares the installed app's settings and its bundle id, so while both run, a link from another app may land in either.
 
 A build you make yourself won't be notarized or carry Office Commun's Developer ID, so the first launch needs a right-click → Open (or an allow in System Settings → Privacy & Security). That's expected — it's the same thing that happens with any app that isn't from the App Store or a notarized DMG. Your own build also keeps its passwords apart from a signed Search's: the keychain tells the two apart by their signatures.
 
@@ -99,7 +101,7 @@ A build you make yourself won't be notarized or carry Office Commun's Developer 
 ### How it's put together
 
 - **SwiftUI** for everything drawn, **AppKit** for the handful of things SwiftUI doesn't reach on macOS (the window's title bar, dragging the window by an empty part of the tab row), **WKWebView** for pages.
-- One `Tab` per page. Its web view is built lazily — a tab restored from last session doesn't cost a process until you switch to it. That's most of why launching with twenty tabs is still instant. Each page runs in WebKit's own content process, as in Safari; a tab you close is really gone.
+- One `Tab` per page. Search creates web views lazily so it can restore a session without loading every page at launch. WebKit can share a content process across pages.
 - The ad blocker is a `WKContentRuleList` compiled once at launch and enforced inside WebKit's networking, before a request is made — zero cost at run time, unlike a JavaScript blocker.
 - Hidden elements are a per-site list of selectors injected as a stylesheet at document start, so nothing is ever seen appearing and vanishing.
 - Every colour is a light/dark pair in `Design.swift`, resolved by the window's appearance; nothing else in the code knows which mode it is in.
@@ -110,16 +112,16 @@ A build you make yourself won't be notarized or carry Office Commun's Developer 
 
 Turn on **Settings › About › Developer › Let a script drive Search** and click **Copy Token**. Paste the token when the shell's `read` waits for input, then press Return. A fresh token is needed after restarting Search or turning the bench off and on. Test runs (`./bench --test` or `./bench --world NAME`) use their own sockets and need no token.
 
-```
+```sh
 read -rs SEARCH_BENCH_TOKEN
 export SEARCH_BENCH_TOKEN
-./bench open https://example.com     # a tab of its own, at the end of your row, marked with a flask
-./bench wait 2e7e7e89                 # until it has loaded
-./bench text 2e7e7e89                 # the page's text
-./bench shot 2e7e7e89 out.png         # a picture of it
-./bench click 2e7e7e89 "button.go"    # click, type, submit — through the page's own events
+tab_id=$(./bench open https://example.com)
+./bench wait "$tab_id"                # until it has loaded
+./bench text "$tab_id"                # the page's text
+./bench shot "$tab_id" out.png        # a picture of it
+./bench click "$tab_id" a             # follow the link on example.com
 ./bench probe                         # the window's state: open panels, a modal, every window
-./bench close all
+./bench close "$tab_id"               # leave other bench tabs open
 ```
 
 Bench tabs are never selected for you, never enter the session or the history, and go when the script says so. It is how this browser is tested while somebody is using it.
