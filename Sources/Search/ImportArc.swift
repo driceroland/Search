@@ -22,7 +22,7 @@ struct ArcSidebar: Equatable {
         var url: URL
         var name: String? = nil
     }
-    struct Folder: Equatable { var title: String; var items: [Node] }
+    struct Folder: Equatable { var title: String; var items: [Node]; var color: Int? }
     indirect enum Node: Equatable { case item(Item), folder(Folder) }
     struct Space: Equatable {
         var name: String

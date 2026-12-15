@@ -445,8 +445,8 @@ final class SyncTests: XCTestCase {
         let s = UUID()
         let feed = URL(string: "https://blog.example/feed")!
         let work = PinFolder(id: UUID(), name: "Work")
-        let inner = PinFolder(id: UUID(), name: "Inner", parent: work.id)
-        let live = PinFolder(id: UUID(), name: "Blog", feed: feed)
+        let inner = PinFolder(id: UUID(), name: "Inner", parent: work.id, color: 2)
+        let live = PinFolder(id: UUID(), name: "Blog", feed: feed, color: 5)
         var mail = pin("M", "https://mail.example/", listed: true)
         mail.folder = inner.id
         var items = SyncItems.pins(bySpace: [s: [mail]], shared: [], base: [:])

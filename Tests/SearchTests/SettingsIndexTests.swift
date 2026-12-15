@@ -84,6 +84,12 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
+    func testFolderColorIsFindableWithEitherSpelling() {
+        for query in ["folder color", "folder colour"] {
+            XCTAssertTrue(SettingsIndex.find(query).contains { $0.id == "pins.folders" }, query)
+        }
+    }
+
     func testGroupColourBelowTheLastTabIsOptIn() {
         let key = "tabs.groupColourBelow"
         for query in ["group colour", "group color", "bottom inset"] {

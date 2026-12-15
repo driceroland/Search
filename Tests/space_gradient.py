@@ -11,7 +11,7 @@ screen, follows ⌃-switches and swipes, is kept beside the space's colour in
 spaces.json (a space without one is written as before), comes back after a
 relaunch, and goes when removed or when a plain colour is picked. A
 gradient spaces.json can't read costs the space its gradient, never the
-list. Its strength (Subtle, Rich, Vivid) is kept the same way, and one
+list. Its strength (Subtle, Rich, Vivid, Bold) is kept the same way, and one
 that doesn't read is Subtle. The editor itself is a popover and is never opened here: how it looks
 is checked off screen (see SpaceGradientTests).
 """
@@ -108,11 +108,12 @@ def main():
         t.ok("Escape: what it had back", st["wash"] == "Gradient" and saved()["Two"]["colour"] == 3, (st["wash"], saved()["Two"]))
         space(action="restore", colour=3)
 
-        # Strength: Subtle (as before), Rich or Vivid, for a colour and a
+        # Strength: Subtle, Rich, Vivid or Bold, for a colour and a
         # gradient alike, kept per space beside its look.
         st = space()
         t.ok("strength: Subtle, unwritten", st["strength"] == "subtle" and st["picker"]["strength"] == "Subtle"
-             and st["picker"]["strengths"] == ["Subtle", "Rich", "Vivid"] and "strength" not in saved()["Two"], (st["strength"], saved()["Two"]))
+             and st["picker"]["strengths"] == ["Subtle", "Rich", "Vivid", "Bold"] and "strength" not in saved()["Two"],
+             (st["strength"], st["picker"]["strengths"], saved()["Two"]))
         st = space(action="strength", strength="vivid")
         t.ok("Vivid on a colour: washed stronger, toned", st["strength"] == "vivid" and st["toned"]["light"]["opacity"] > 0.25
              and st["toned"]["dark"]["opacity"] > 0.35 and len(st["toned"]["light"]["colours"]) == 1, st["toned"])

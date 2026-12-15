@@ -156,6 +156,15 @@ extension Browser {
         savePinFolders(folders)
     }
 
+    func setPinFolderColor(_ id: UUID, to index: Int) {
+        guard Spaces.colours.indices.contains(index) else { return }
+        var folders = pinFolders
+        let color = index == 0 ? nil : index
+        guard let at = folders.firstIndex(where: { $0.id == id }), folders[at].color != color else { return }
+        folders[at].color = color
+        savePinFolders(folders)
+    }
+
     /// Folded or opened, here and in every window.
     func setPinFolderFolded(_ id: UUID, _ folded: Bool) {
         var folders = pinFolders

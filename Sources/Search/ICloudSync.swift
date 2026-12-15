@@ -246,7 +246,7 @@ enum ICloudMerge {
     /// ICloudSyncTests checks these against the types themselves.
     static let known: [Shape: Set<String>] = [
         .pins: ["id", "letter", "home", "title", "name", "listed", "folder", "pair"],
-        .folders: ["id", "name", "parent", "feed"],
+        .folders: ["id", "name", "parent", "feed", "color"],
         .bookmarks: ["id", "title", "url", "children"],
         .spaces: ["id", "name", "colour", "icon", "sharesSignIns", "downloads", "profile", "gradient", "strength"],
         .settings: ["engine", "custom", "suggest", "look"],
@@ -549,10 +549,11 @@ enum ICloudMerge {
         var name: String
         var parent: UUID?
         var feed: URL?
+        var color: Int?
     }
 
     static func forCloud(_ folder: PinFolder) -> CloudFolder {
-        CloudFolder(id: folder.id, name: folder.name, parent: folder.parent, feed: folder.feed)
+        CloudFolder(id: folder.id, name: folder.name, parent: folder.parent, feed: folder.feed, color: folder.color)
     }
 
     /// The folders iCloud has, made this Mac's: each one folded or not as

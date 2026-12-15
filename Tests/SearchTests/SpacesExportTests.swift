@@ -94,7 +94,7 @@ final class SpacesExportTests: XCTestCase {
             .init(title: "Deep row", url: "https://example.com/deep", listed: true, folder: "F2"),
             .init(title: "Top row \"quoted\"", url: "https://example.com/top?a=1&b=2", listed: true, folder: "F1"),
         ]
-        work.folders = [.init(id: "F1", name: "Projects"), .init(id: "F2", name: "Inner", parent: "F1")]
+        work.folders = [.init(id: "F1", name: "Projects", color: 2), .init(id: "F2", name: "Inner", parent: "F1", color: 5)]
         work.groups = [.init(id: "G1", name: "Research")]
         work.tabs = [.init(title: "Open one", url: "https://example.org/1"),
                      .init(title: "Grouped", url: "https://example.org/2", group: "G1")]
@@ -173,6 +173,7 @@ final class SpacesExportTests: XCTestCase {
         XCTAssertEqual(work.favorites?.map(\.title), ["Mail"])
         guard case .folder(let projects) = try XCTUnwrap(work.pinned.first) else { return XCTFail("a folder first") }
         XCTAssertEqual(projects.title, "Projects")
+        XCTAssertEqual(PinTree.fromArc(work.pinned, into: []).folders.map(\.color), [2, 5])
         guard case .folder(let inner) = try XCTUnwrap(projects.items.first) else { return XCTFail("its folder first") }
         XCTAssertEqual(inner.items, [.item(.init(title: "Deep row", url: URL(string: "https://example.com/deep")!))])
         XCTAssertEqual(work.pinned.last, .item(.init(title: "Loose row", url: URL(string: "https://example.com/loose")!)))
