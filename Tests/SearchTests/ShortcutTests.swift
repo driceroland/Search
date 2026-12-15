@@ -4,6 +4,9 @@ import WebKit
 import XCTest
 @testable import Search
 
+// Stand in for WebKit's WKInspectorWKWebView without opening developer tools.
+private final class WKInspectorFixture: WKWebView {}
+
 @MainActor
 final class ShortcutTests: XCTestCase {
     override class func setUp() {
@@ -577,6 +580,24 @@ final class ShortcutTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertEqual(end, 11)
+    }
+
+    func testCommandFStaysWithTheFocusedWebInspector() throws {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let tab = browser.benchOpen(try XCTUnwrap(URL(string: "about:blank")))
+        browser.activeID = tab.id
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let inspector = WKInspectorFixture(frame: .zero, configuration: config)
+        let field = NSTextField()
+        inspector.addSubview(field)
+        XCTAssertFalse(ContentView.takeFind(browser, responder: inspector))
+        XCTAssertFalse(ContentView.takeFind(browser, responder: field))
+        XCTAssertFalse(browser.finding)
+        XCTAssertTrue(ContentView.takeFind(browser, responder: tab.web))
+        XCTAssertTrue(browser.finding)
     }
 
     func testPasteShortcutsReachTheFocusedFieldEditor() async throws {

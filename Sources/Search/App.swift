@@ -2103,6 +2103,18 @@ struct ContentView: View {
         return true
     }
 
+    /// Web Inspector has its own Find. Its web view isn't a PageView, so
+    /// pageFirst doesn't give it the key. Its fields get the same treatment.
+    static func takeFind(_ browser: Browser, responder: NSResponder?) -> Bool {
+        var view = responder as? NSView
+        while let current = view {
+            if StageView.isInspector(current) { return false }
+            view = current.superview
+        }
+        browser.openFind()
+        return true
+    }
+
     /// Whether the caret is in something editable: the address field or a
     /// panel's, or a text box on the page, the peek's while it is in front.
     /// The page's own word on typing misses a click straight into a frame
@@ -2647,7 +2659,7 @@ struct ContentView: View {
         case "p" where !shifted:
             browser.printPage()
         case "f" where !shifted:
-            browser.openFind()
+            return ContentView.takeFind(browser, responder: event.window?.firstResponder)
         case "g":
             browser.look(forward: !shifted)
         case "m" where shifted:

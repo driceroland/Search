@@ -932,7 +932,7 @@ final class StageView: NSView {
         String(describing: type(of: view)).contains("FullScreenPlaceholder")
     }
 
-    private static func isInspector(_ view: NSView) -> Bool {
+    static func isInspector(_ view: NSView) -> Bool {
         String(describing: type(of: view)).hasPrefix("WKInspector")
     }
 }
