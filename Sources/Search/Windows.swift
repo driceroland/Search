@@ -197,9 +197,11 @@ class WindowSlot: NSView {
     /// to: "attempting to create attribute with no subgraph", SIGTRAP at
     /// launch on every macOS 14 Mac since 1.0.25, where BrowserView came in
     /// (crash reports, 1.0.26 on 14.8.9). There the view is made as the slot
-    /// goes into its window, below.
+    /// goes into its window, below. macOS 15.0 traps the same way (1.0.29 on
+    /// 15.0, AttributeGraph 6.0.87, same stack under Scene.makeBody), so every
+    /// macOS before 26 takes the later path, which 14 has run since 1.0.28.
     static var viewsAtOnce: Bool {
-        if #available(macOS 15, *) { return true }
+        if #available(macOS 26, *) { return true }
         return false
     }
 
