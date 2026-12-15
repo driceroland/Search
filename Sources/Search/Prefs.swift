@@ -933,6 +933,9 @@ final class Preferences: ObservableObject {
     @Published var newTabAfterCurrent: Bool {
         didSet { store.set(newTabAfterCurrent, forKey: "tabs.newAfterCurrent") }
     }
+    @Published var groupsCommandLinks: Bool {
+        didSet { store.set(groupsCommandLinks, forKey: "tabs.groupCommandLinks") }
+    }
     /// Where a new tab goes in the row. Next unless asked for.
     @Published var newTabPlace: NewTabPlace {
         didSet { store.set(newTabPlace.rawValue, forKey: "tabs.newPlace") }
@@ -2235,6 +2238,7 @@ final class Preferences: ObservableObject {
         newTabsArePrivate = store.bool(forKey: "tabs.newPrivate")
         newTabEveryTime = store.bool(forKey: "tabs.newEveryTime")
         newTabAfterCurrent = store.bool(forKey: "tabs.newAfterCurrent")
+        groupsCommandLinks = store.bool(forKey: "tabs.groupCommandLinks")
         newTabPlace = store.string(forKey: "tabs.newPlace").flatMap(NewTabPlace.init(rawValue:)) ?? .next
         startsFresh = store.bool(forKey: Preferences.freshKey)
         confirmsQuit = store.bool(forKey: Preferences.confirmQuitKey)
@@ -2574,6 +2578,7 @@ final class Preferences: ObservableObject {
         take(\.slidesColumn, store.bool(forKey: Motion.slidesKey))
         take(\.roomyTabs, store.bool(forKey: "sidebar.roomy"))
         take(\.showsGroupColourBelowTabs, store.bool(forKey: "tabs.groupColourBelow"))
+        take(\.groupsCommandLinks, store.bool(forKey: "tabs.groupCommandLinks"))
         take(\.roomySquares, "sidebar.roomy.squares", store.object(forKey: "sidebar.roomy.squares") as? Bool, or: true)
         take(\.doorsUp, store.bool(forKey: "sidebar.doorsUp"))
         take(\.evenHelm, store.bool(forKey: "sidebar.evenHelm"))

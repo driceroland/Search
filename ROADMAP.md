@@ -133,7 +133,6 @@ in it is stale. Whoever works on Search keeps it that way, with `./ideas`
 - [ ] **Suggestions match anywhere, with typos** The address field finds words inside titles and addresses, and commands from part of their name. *([#762](https://github.com/driceroland/Search/issues/762))*
 - [ ] **Groups inside groups** Sub-folders in the column, as in Arc, kept on import. *([#754](https://github.com/driceroland/Search/issues/754))*
 - [ ] **Other app icons** A few icons to pick from for the Dock. *(email)*
-- [ ] **⌘-clicked links group under their tab** Tabs opened with ⌘-click from one page gather in a group with it, as in Dia. Off by default. *(email)*
 - [ ] **crxMouse Gestures editor goes blank** *([#778](https://github.com/driceroland/Search/issues/778))*
 - [ ] **Picture in picture buttons slightly off** *([#785](https://github.com/driceroland/Search/issues/785))*
 - [ ] **New tab field fades out** *([#786](https://github.com/driceroland/Search/issues/786))*

@@ -15,7 +15,7 @@ final class OpenedBehindNoticeTests: XCTestCase {
     func testFoldedSaysALinkOpenedBehind() {
         withBrowser { browser, tab in
             browser.folded = true
-            tab.onMiddleClick?(tab, URL(string: "https://example.com/behind")!, false)
+            tab.onLinkClick?(tab, URL(string: "https://example.com/behind")!, .middle)
             XCTAssertEqual(browser.tabs.count, 2, "the link has its tab")
             XCTAssertEqual(browser.activeID, tab.id, "behind the page")
             XCTAssertEqual(browser.announcement, "Opened in a new tab")
@@ -26,7 +26,7 @@ final class OpenedBehindNoticeTests: XCTestCase {
     func testClickingTheLineGoesToTheTab() {
         withBrowser { browser, tab in
             browser.folded = true
-            tab.onMiddleClick?(tab, URL(string: "https://example.com/behind")!, false)
+            tab.onLinkClick?(tab, URL(string: "https://example.com/behind")!, .middle)
             let opened = browser.tabs.first { $0.id != tab.id }
             XCTAssertNotNil(opened)
             XCTAssertEqual(browser.announcedTab, opened?.id)
@@ -43,7 +43,7 @@ final class OpenedBehindNoticeTests: XCTestCase {
             defer { browser.prefs.saysOpenedBehind = was }
             browser.prefs.saysOpenedBehind = false
             browser.folded = true
-            tab.onMiddleClick?(tab, URL(string: "https://example.com/behind")!, false)
+            tab.onLinkClick?(tab, URL(string: "https://example.com/behind")!, .middle)
             XCTAssertEqual(browser.tabs.count, 2)
             XCTAssertNil(browser.announcement)
         }
@@ -52,7 +52,7 @@ final class OpenedBehindNoticeTests: XCTestCase {
     func testColumnOutSaysNothing() {
         withBrowser { browser, tab in
             browser.folded = false
-            tab.onMiddleClick?(tab, URL(string: "https://example.com/behind")!, false)
+            tab.onLinkClick?(tab, URL(string: "https://example.com/behind")!, .middle)
             XCTAssertEqual(browser.tabs.count, 2)
             XCTAssertNil(browser.announcement, "the new row is there to see")
         }
@@ -61,7 +61,7 @@ final class OpenedBehindNoticeTests: XCTestCase {
     func testOpenedInFrontSaysNothing() {
         withBrowser { browser, tab in
             browser.folded = true
-            tab.onMiddleClick?(tab, URL(string: "https://example.com/front")!, true)
+            tab.onLinkClick?(tab, URL(string: "https://example.com/front")!, .shiftCommand)
             XCTAssertNotEqual(browser.activeID, tab.id, "went to the new tab")
             XCTAssertNil(browser.announcement, "the new page is the sign")
         }

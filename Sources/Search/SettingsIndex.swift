@@ -490,6 +490,10 @@ enum SettingsIndex {
               title: "⌘T opens after current too", detail: "⌘T's new tab goes right after the tab you're on, as a ⌘-clicked link does",
               more: "From a pin, it goes first after the pins; from a split, after the split. From a tab in a group it goes at the end, as before, since ⌘T's tab is in no group.",
               keys: ["tabs.newAfterCurrent"], words: ["cmd t", "new tab", "next to", "beside", "after current", "position", "order"], within: "tabs.newPlace"),
+        .init(id: "tabs.groupCommandLinks", group: "newtabs", icon: "folder.badge.plus",
+              title: "Group ⌘-clicked links", detail: "Keep links you ⌘-click in a tab group with the page they came from",
+              more: "The first ⌘-click makes a group named for the site. Links from a group stay in it. Pins and private tabs stay outside groups.",
+              keys: ["tabs.groupCommandLinks"], words: ["command click", "cmd click", "tab groups", "links", "dia"], within: "tabs.newPlace"),
         .init(id: "tabs.frontBeside", group: "newtabs", icon: "arrow.turn.down.right",
               title: "Links opened in front go beside their page", detail: "A link that opens a new tab lands right after the tab it came from",
               more: "In the order you click them, as ⌘-clicks do, while you go back and forth between the page and the tabs it opened. Going to any other tab starts again right after the page.",
@@ -1665,6 +1669,7 @@ extension SettingsIndex {
             "sites.scripts": prefs.userScripts,
             "tabs.newEveryTime": prefs.newTabEveryTime,
             "tabs.newAfterCurrent": prefs.newTabAfterCurrent,
+            "tabs.groupCommandLinks": prefs.groupsCommandLinks,
             "links.peek": prefs.peekChoice.rawValue,
             "media.click": prefs.autoplay.rawValue,
             "pages.120": prefs.fastPages.rawValue,
@@ -1761,6 +1766,9 @@ extension SettingsIndex {
         case "tabs.newAfterCurrent":
             guard let on = value as? Bool else { return false }
             prefs.newTabAfterCurrent = on
+        case "tabs.groupCommandLinks":
+            guard let on = value as? Bool else { return false }
+            prefs.groupsCommandLinks = on
         case "sidebar.slides":
             guard let on = value as? Bool else { return false }
             prefs.slidesColumn = on

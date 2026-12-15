@@ -20,6 +20,7 @@ struct SettingsTransfer: Codable, Equatable {
     var showsBookmarksBar: Bool?
     var newTabPosition: String?
     var newTabAfterCurrent: Bool?
+    var groupsCommandLinks: Bool?
     var sleepsTabs: Bool?
     var blocksAdsAndTrackers: Bool?
     var removesClickIDs: Bool?
@@ -59,7 +60,8 @@ struct SettingsTransfer: Codable, Equatable {
              showsGroupColourBelowTabs: prefs.showsGroupColourBelowTabs, compactTabStrip: prefs.compactStrip,
              navigationOnLeft: prefs.navigationLeft, showsBookmarksBar: prefs.bookmarksBar,
              newTabPosition: prefs.newTabPlace.rawValue,
-             newTabAfterCurrent: prefs.newTabAfterCurrent, sleepsTabs: prefs.sleepsTabs,
+             newTabAfterCurrent: prefs.newTabAfterCurrent, groupsCommandLinks: prefs.groupsCommandLinks,
+             sleepsTabs: prefs.sleepsTabs,
              blocksAdsAndTrackers: prefs.shielded, removesClickIDs: prefs.removesClickIDs,
              sendsPrivacySignal: prefs.sendsPrivacySignal, usesCustomFilters: filters.enabled,
              customFilters: filters.myFilters, filterSubscriptions: filters.lists)
@@ -98,6 +100,7 @@ struct SettingsTransfer: Codable, Equatable {
         if let showsBookmarksBar { prefs.bookmarksBar = showsBookmarksBar }
         if let position = newTabPosition.flatMap(NewTabPlace.init(rawValue:)) { prefs.newTabPlace = position }
         if let newTabAfterCurrent { prefs.newTabAfterCurrent = newTabAfterCurrent }
+        if let groupsCommandLinks { prefs.groupsCommandLinks = groupsCommandLinks }
         if let sleepsTabs { prefs.sleepsTabs = sleepsTabs }
         if let blocksAdsAndTrackers { prefs.shielded = blocksAdsAndTrackers }
         if let removesClickIDs { prefs.removesClickIDs = removesClickIDs }
