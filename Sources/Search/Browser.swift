@@ -11046,8 +11046,6 @@ final class Browser: NSObject, ObservableObject {
             target = offers[picked].url
         } else if ending != nil {
             target = History.finishedPlace(completed, among: offers) ?? Address.url(from: completed)
-        } else if siteChip == nil, let matched = History.finishedPlace(typed, among: offers) {
-            target = matched
         } else {
             target = destination(for: typed)
         }
