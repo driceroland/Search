@@ -279,6 +279,37 @@ final class FormFieldCorpusTests: XCTestCase {
         XCTAssertEqual(submitted?.compactMap { $0["password"] as? String }, ["fixture-password"])
     }
 
+    func testRevealingAPasswordKeepsOnlyItsSuggestionsUntilBlur() async throws {
+        let web = try await load("notcode-numeric-password")
+        _ = try await call(web, """
+            const box = document.querySelector('[data-probe]');
+            box.focus();
+            box.value = '1234';
+            box.type = 'text';
+            return true;
+            """)
+        let refused = try await call(web, """
+            const box = document.querySelector('[data-probe]');
+            return !window.__officeForms.fill('tester', 'wrong-target') && box.value === '1234';
+            """)
+        XCTAssertEqual(refused as? Bool, true)
+        let focus = listening?.heard.last { $0["kind"] as? String == "focus" }
+        XCTAssertEqual(focus?["passwords"] as? Bool, true)
+        XCTAssertEqual(focus?["typed"] as? String, "")
+        XCTAssertEqual(focus?["code"] as? Bool, false)
+        XCTAssertNil(focus?["codeFieldID"] as? String)
+
+        _ = try await call(web, """
+            const box = document.querySelector('[data-probe]');
+            box.blur();
+            box.focus();
+            return true;
+            """)
+        _ = try await call(web, "return true")
+        let refocused = listening?.heard.last { $0["kind"] as? String == "focus" }
+        XCTAssertEqual(refocused?["passwords"] as? Bool, false)
+    }
+
     func testReusedPasswordFieldChangesSuggestionsWithoutLosingFocus() async throws {
         let web = try await load("notcode-numeric-password")
         _ = try await call(web, """
