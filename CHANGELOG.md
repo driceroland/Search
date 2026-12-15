@@ -52,6 +52,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- Settings › Spaces & Pins › Profiles › **Separate extensions by profile** is a line under Profiles, its New Profile button kept, and hides on both Settings pages when only one profile is left; adding another brings the choice back as it was. `swift test --filter SettingsIndexTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2516](https://github.com/driceroland/Search/pull/2516))
 - With Settings › Appearance › Darken pages that stay light on, light pages in frames are darkened with the page around them, frames inside frames too, even when a frame keeps its own colour scheme. `swift test --filter DuskSwitchTests` ([#2517](https://github.com/driceroland/Search/issues/2517)) Thanks [@ayitee](https://github.com/ayitee) ([#2534](https://github.com/driceroland/Search/pull/2534))
 - With Settings › Appearance › Darken pages that stay light on, a page picks up new colours when a site puts a web component back with different styles, instead of keeping the old ones. `Tests/DuskHarness.swift` (returning-shadow) Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2515](https://github.com/driceroland/Search/pull/2515))
 - A sleeping tab comes back to its place in a bottom-up list or a right-to-left scrolling panel, which scroll from zero the other way and were put back at their start. `swift test --filter SignedScrollTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2511](https://github.com/driceroland/Search/pull/2511))
