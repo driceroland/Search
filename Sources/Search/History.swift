@@ -549,9 +549,13 @@ final class History: ObservableObject {
         guard !doomed.isEmpty else { return }
         for visit in doomed {
             if let url = URL(string: visit.url) { Favicons.shared.forget(url) }
-            visits[visit.key] = nil
-            forgetText(for: visit.key)
+            if let old = pageText.removeValue(forKey: visit.key) { credit(old, by: -old.weight) }
         }
+        // As in prune(), rebuild the host set once. Publish the completed change
+        // after the remaining pages and their address field weights agree.
+        let removed = Set(doomed.map(\.key))
+        visitedHosts = Set(pageText.values.lazy.map(\.host).filter { !$0.isEmpty })
+        visits = visits.filter { !removed.contains($0.key) }
         save()
     }
 

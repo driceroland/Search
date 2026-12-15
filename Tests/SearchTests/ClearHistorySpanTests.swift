@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import XCTest
 @testable import Search
@@ -12,6 +13,29 @@ final class ClearHistorySpanTests: XCTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
+    }
+
+    func testRangeDeletionPublishesOnceAndKeepsOlderPagesOnTheSameHost() throws {
+        let history = History(file: "history-range-\(UUID()).json")
+        defer { history.retire() }
+        history.settleLoad()
+        let cutoff = Date()
+        let old = try XCTUnwrap(URL(string: "https://kept.example/old"))
+        history.take(old, title: "Old", count: 1, last: cutoff.addingTimeInterval(-1))
+        for host in ["kept", "other", "third"] {
+            let url = try XCTUnwrap(URL(string: "https://\(host).example/new"))
+            history.take(url, title: "New", count: 1, last: cutoff)
+        }
+        _ = history.recent()
+        var updates = 0
+        let subscription = history.objectWillChange.sink { updates += 1 }
+        defer { subscription.cancel() }
+        history.forget(since: cutoff)
+        XCTAssertEqual(updates, 1)
+        XCTAssertEqual(history.everything().map(\.url), [old])
+        XCTAssertEqual(history.recent().map(\.url), [old])
+        history.forget(since: cutoff)
+        XCTAssertEqual(updates, 1)
     }
 
     override func tearDown() async throws {
