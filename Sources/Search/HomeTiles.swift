@@ -411,13 +411,14 @@ struct HomeTiles: View {
             }
         } else if prefs.homeTiles, browser.active?.isBlank == true, typing.typed.isEmpty {
             GeometryReader { page in
-                let width = min(Metrics.fieldWidth, max(0, page.size.width - 28))
-                let top = page.size.height / 2 - 30 + 25 + 14
+                let tuning = Omnibox.themedTuning(prefs, high: !prefs.splitView && prefs.newTabFieldHigh)
+                let field = Omnibox.fieldLayout(in: page.size, tuning: tuning)
+                let top = field.bottom + 14
                 // Lines that don't fit under the field are cut off: a short
                 // window keeps what fits, rather than chips under its edge.
                 let room = max(0, page.size.height - top - 16)
-                content(width: width)
-                    .frame(width: width)
+                content(width: field.width)
+                    .frame(width: field.width)
                     .frame(maxHeight: room, alignment: .top)
                     .clipped()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

@@ -34,10 +34,10 @@ struct HomeGrid: View {
             HomeTiles(browser: browser)
         } else if prefs.homeGrid, browser.active?.isBlank == true, typing.typed.isEmpty,
            case let sites = browser.bookmarks.homeSites, !sites.isEmpty {
-            // The field's own width and row height, hung just under it: the
-            // field is centred, lifted 30, and 50 tall.
+            // Hang the grid under the field at its width.
             GeometryReader { page in
-                let width = min(Metrics.fieldWidth, max(0, page.size.width - 28))
+                let tuning = Omnibox.themedTuning(prefs, high: !prefs.splitView && prefs.newTabFieldHigh)
+                let field = Omnibox.fieldLayout(in: page.size, tuning: tuning)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                     ForEach(sites) { site in
                         Button { site.address.map(browser.openBookmark) } label: {
@@ -54,9 +54,9 @@ struct HomeGrid: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .frame(width: width)
+                .frame(width: field.width)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .padding(.top, page.size.height / 2 - 30 + 25 + 10)
+                .padding(.top, field.bottom + 10)
             }
         }
     }

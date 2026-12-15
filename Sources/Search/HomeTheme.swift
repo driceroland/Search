@@ -157,6 +157,22 @@ enum GradientPreset: String, CaseIterable, Identifiable {
     }
 }
 
+enum FieldPosition: String, Codable, CaseIterable {
+    case centre, upper
+}
+
+enum FieldSize: String, Codable, CaseIterable {
+    case small, medium, large
+
+    var scale: CGFloat {
+        switch self {
+        case .small: return 0.85
+        case .medium: return 1
+        case .large: return 1.25
+        }
+    }
+}
+
 /// What the sliders and pickers on the Themes page set, kept as one line of
 /// JSON in the settings so a new knob never needs a new key.
 struct HomeTuning: Codable, Equatable, Hashable {
@@ -171,6 +187,10 @@ struct HomeTuning: Codable, Equatable, Hashable {
     var gradientA = "#E9B8A0"
     var gradientB = "#8E86B8"
     var angle = 150.0
+    var fieldPosition = FieldPosition.centre
+    var fieldSize = FieldSize.medium
+    /// 0...1: today's look to the most see-through.
+    var fieldClarity: Double = 0
 
     init() {}
 
@@ -187,6 +207,9 @@ struct HomeTuning: Codable, Equatable, Hashable {
         gradientA = (try? c.decodeIfPresent(String.self, forKey: .gradientA)) ?? d.gradientA
         gradientB = (try? c.decodeIfPresent(String.self, forKey: .gradientB)) ?? d.gradientB
         angle = (try? c.decodeIfPresent(Double.self, forKey: .angle)) ?? d.angle
+        fieldPosition = (try? c.decodeIfPresent(FieldPosition.self, forKey: .fieldPosition)) ?? d.fieldPosition
+        fieldSize = (try? c.decodeIfPresent(FieldSize.self, forKey: .fieldSize)) ?? d.fieldSize
+        fieldClarity = (try? c.decodeIfPresent(Double.self, forKey: .fieldClarity)) ?? d.fieldClarity
     }
 
     static func read(_ text: String?) -> HomeTuning? {
