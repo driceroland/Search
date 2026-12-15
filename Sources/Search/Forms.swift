@@ -390,8 +390,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // input or a change. Only their passwords are offered a place in the
       // keychain. A box the page filled by itself — a masked key or secret
       // shown on a dashboard — never is, whatever button is pressed near it.
-      // These two fields can outlive focus. Keep the wrapper identifiable
-      // while attached, without holding on to a detached form and its page.
+      // The last password and code fields can outlive focus. As in PageDrafts,
+      // keep the wrapper identifiable while attached without retaining the form.
       var fieldRef = Symbol();
       function remember(box) {
         return box[fieldRef] || (box[fieldRef] = new WeakRef(box));
@@ -1444,6 +1444,12 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       var settling = null, looking = null;
       function look() {
         looking = null;
+        // Removing a focused input can skip focusout. Refresh the cached
+        // field and dismiss its list on the existing, coalesced page check.
+        if (judged.el && !judged.el.isConnected) {
+          purpose.disconnect();
+          caret();
+        }
         if (!told) { tell(); return; }
         if (present()) return;
         told = false;

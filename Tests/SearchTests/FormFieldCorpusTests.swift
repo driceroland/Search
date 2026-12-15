@@ -162,6 +162,21 @@ final class FormFieldCorpusTests: XCTestCase {
         XCTAssertEqual(answer?["heard"] as? Int, 1)
     }
 
+    func testRemovingAFocusedFormDismissesItsSuggestions() async throws {
+        let web = try await load("urssaf-login-password")
+        _ = try await call(web, "document.querySelector('[data-probe]').focus(); return true;")
+        func offering() -> Bool? {
+            listening?.heard.last { $0["kind"] as? String == "focus" }?["passwords"] as? Bool
+        }
+        XCTAssertEqual(offering(), true)
+        _ = try await call(web, "document.querySelector('main').remove(); return true;")
+        let deadline = Date().addingTimeInterval(2)
+        while offering() == true && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(offering(), false)
+    }
+
     func testCodePickAfterBlurNeedsTheOriginalBoxOnThePage() async throws {
         let web = try await load("code-github")
         _ = try await call(web, """
