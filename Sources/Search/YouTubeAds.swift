@@ -793,9 +793,11 @@ enum YouTubeAds {
         // google_ad_status: let through in YouTube's own frames, including
         // embedded players on third-party sites (if-domain only checks the
         // main frame's host, #1752).
+        // The host alone: no user name or password before it
+        // (https://youtube.com:x@other.example/), and only a port after it.
         let youtubeFrames = [
-            "^https?://([^/]+\\.)?youtube\\.com[:/]",
-            "^https?://([^/]+\\.)?youtube-nocookie\\.com[:/]",
+            "^https?://([^/:@?#]+\\.)?youtube\\.com(:[0-9]+)?/",
+            "^https?://([^/:@?#]+\\.)?youtube-nocookie\\.com(:[0-9]+)?/",
         ]
         rules.append([
             "trigger": [

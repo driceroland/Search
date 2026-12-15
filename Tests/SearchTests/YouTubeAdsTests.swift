@@ -658,6 +658,7 @@ final class YouTubeAdsTests: XCTestCase {
             "https://www.youtube.com/embed/iNSki_etMhI",
             "https://www.youtube-nocookie.com/embed/iNSki_etMhI",
             "https://youtube-nocookie.com/embed/iNSki_etMhI",
+            "https://www.youtube.com:443/embed/iNSki_etMhI",
         ] {
             XCTAssertTrue(matchesFrame(url), url)
         }
@@ -667,6 +668,13 @@ final class YouTubeAdsTests: XCTestCase {
             "https://notyoutube.com/embed/iNSki_etMhI",
             "https://youtube.com.example.com/embed/iNSki_etMhI",
             "https://youtube-nocookie.com.example.com/embed/iNSki_etMhI",
+            "https://youtube.com:x@example.com/embed/iNSki_etMhI",
+            "https://www.youtube.com:1@example.com/embed/iNSki_etMhI",
+            "https://youtube-nocookie.com:x@example.com/embed/iNSki_etMhI",
+            "https://youtube.com.example.com:443/embed/iNSki_etMhI",
+            "https://example.com/?.youtube.com/embed/iNSki_etMhI",
+            "https://example.com/#.youtube.com/",
+            "https://example.com/youtube.com/embed/iNSki_etMhI",
         ] {
             XCTAssertFalse(matchesFrame(url), url)
         }
