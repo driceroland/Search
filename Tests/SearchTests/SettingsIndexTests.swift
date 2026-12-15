@@ -485,6 +485,32 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertTrue(SettingsIndex.applies(row, Preferences()))
     }
 
+    func testProfileExtensionsFollowTheProfileCountAndKeepTheChoice() throws {
+        guard #available(macOS 15.4, *) else { return }
+        let profiles = Profiles.shared
+        let prefs = Shared.prefs
+        let before = prefs.profileExtensions
+        defer { prefs.profileExtensions = before }
+        let toggle = try XCTUnwrap(SettingsIndex.item("profiles.extensions"))
+        let row = try XCTUnwrap(SettingsIndex.item("profiles"))
+        let work = profiles.add(named: "Work")
+        prefs.profileExtensions = true
+        XCTAssertTrue(SettingsIndex.applies(toggle, prefs))
+        profiles.delete(work.id)
+
+        XCTAssertFalse(SettingsIndex.applies(toggle, prefs))
+        XCTAssertTrue(SettingsIndex.applies(row, prefs))
+        let hits = SettingsIndex.drawnOnce([row, toggle], prefs)
+        XCTAssertTrue(hits.contains { $0.id == toggle.id })
+        XCTAssertTrue(prefs.profileExtensions)
+
+        let other = profiles.add(named: "Other")
+        defer { profiles.delete(other.id) }
+        XCTAssertTrue(SettingsIndex.applies(toggle, prefs))
+        XCTAssertTrue(prefs.profileExtensions)
+        XCTAssertFalse(SettingsIndex.drawnOnce([row, toggle], prefs).contains { $0.id == toggle.id })
+    }
+
     /// Settings cut in half (Drice, 27 Nov 2026): 163 rows before. At most
     /// half of them on the pages, and about 110 with every page's Advanced
     /// open. A budget: a row added past it takes one out.

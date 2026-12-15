@@ -1340,7 +1340,7 @@ enum SettingsIndex {
         case "toolbar.left", "tabs.compact": return !prefs.sidebar
         case "address.paneToolbars": return prefs.toolbar && prefs.splitView
         case "profiles.extensions":
-            if #available(macOS 15.4, *) { return Profiles.shared.several || prefs.profileExtensions }
+            if #available(macOS 15.4, *) { return Profiles.shared.several }
             return false
         case "profiles.oneWindow": return Profiles.shared.several
         case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab", "signins.manage": return prefs.usesSpaces
