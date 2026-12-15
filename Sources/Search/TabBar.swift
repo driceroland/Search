@@ -2584,6 +2584,9 @@ struct TabMenu: View {
                 .disabled(!tab.isWeb || tab.shy)
         }
         Button(tab.muted ? "Unmute Tab" : "Mute Tab") { tab.toggleMute() }
+        if let title = browser.groundTitle(tab) {
+            Button(title) { browser.toggleGround(tab) }
+        }
         CaptureMenuItems(tab: tab)
         // Its page let go of now, as it would be after half an hour unseen:
         // the row keeps its title and picture, and it loads again when gone

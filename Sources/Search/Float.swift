@@ -1278,23 +1278,59 @@ enum Players {
 }
 
 /// Sites whose videos never float out on their own: the site card's Don't
-/// Float Videos Here (#267). Only switching tabs or apps is held back; ⇧⌘P
+/// Float Videos Here (#267), and Disable Picture in Picture on This Site in
+/// the page's and the tab's right-click menus (Browser.groundTitle). Only switching tabs or apps is held back; ⇧⌘P
 /// still lifts one by hand. Kept by host, as a site's sound is, and
 /// forgotten with the other site choices (Browser.forgetCaptureChoices).
 enum Grounded {
     static let prefix = "nofloat."
 
     static func holds(_ host: String) -> Bool {
-        Store.settings.bool(forKey: prefix + host)
+        Store.settings.bool(forKey: prefix + host.lowercased())
     }
 
     /// Off keeps nothing, as Autoplay's does.
     static func set(_ on: Bool, for host: String) {
         if on {
-            Store.settings.set(true, forKey: prefix + host)
+            Store.settings.set(true, forKey: prefix + host.lowercased())
         } else {
-            Store.settings.removeObject(forKey: prefix + host)
+            Store.settings.removeObject(forKey: prefix + host.lowercased())
         }
+    }
+}
+
+extension Browser {
+    /// The site the right-click line is about: any web page while something
+    /// floats on its own, playing or not, so the line is there to switch back.
+    /// Not in a private tab, which remembers nothing.
+    private func groundHost(_ tab: Tab) -> String? {
+        guard !tab.shy, let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
+              prefs.floatsOnLeave || prefs.floatsAway || MeetPiP.applies(url) else { return nil }
+        return url.host()
+    }
+
+    /// The right-click line as the site now stands, or nil for no line.
+    func groundTitle(_ tab: Tab) -> String? {
+        groundHost(tab).map { (Grounded.holds($0) ? "Enable" : "Disable") + " Picture in Picture on This Site" }
+    }
+
+    /// The other way round for the tab's site. A video of that site out now,
+    /// from this tab or another, in any window, goes back in.
+    func toggleGround(_ tab: Tab) {
+        guard let host = groundHost(tab) else { return }
+        let on = !Grounded.holds(host)
+        Grounded.set(on, for: host)
+        guard on else { return }
+        let target = host.lowercased()
+        let browsers = Browsers.all + (Browsers.all.contains { $0 === self } ? [] : [self])
+        var same: Set<Tab.ID> = []
+        for browser in browsers {
+            let matches = Set((browser.tabs + browser.parkedTabs).filter { $0.pageAddress?.host()?.lowercased() == target }.map(\.id))
+            same.formUnion(matches)
+            if let floating = browser.floating, matches.contains(floating) { browser.land() }
+            if let pictured = browser.pictured, matches.contains(pictured) { browser.unpicture() }
+        }
+        MeetPiPWindow.all.filter { $0.auto && (same.contains($0.openerID) || $0.host.lowercased() == target) }.forEach { $0.close() }
     }
 }
 

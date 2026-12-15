@@ -1048,6 +1048,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Bookmark This Page in the page's right-click menu (Browser.bookmark),
     /// and whether the page is kept already, for its title.
     var onBookmark: ((Tab) -> Void)?
+    var groundTitle: ((Tab) -> String?)?
+    var onGround: ((Tab) -> Void)?
     var isKept: ((Tab) -> Bool)?
     /// "Add to Search" was pressed on the Chrome Web Store page this tab shows.
     var onStoreAdd: ((Tab) -> Void)?
@@ -1636,6 +1638,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.searchName = { [weak self] in self?.searchName?() }
         web.bookmarked = { [weak self] in self.flatMap { $0.isKept?($0) } ?? false }
         web.onBookmark = { [weak self] in if let self { self.onBookmark?(self) } }
+        web.groundTitle = { [weak self] in self.flatMap { $0.groundTitle?($0) } }
+        web.onGround = { [weak self] in if let self { self.onGround?(self) } }
         web.translating = { [weak self] in self.map { $0.translator != nil && $0.translation?.failed != true } ?? false }
         web.onTranslate = { [weak self] in self?.toggleTranslation() }
         web.onImage = { [weak self] url, copy in
@@ -3593,6 +3597,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.searchName = nil
         web.bookmarked = nil
         web.onBookmark = nil
+        web.groundTitle = nil
+        web.onGround = nil
         web.translating = nil
         web.onTranslate = nil
         web.onImage = nil
@@ -4100,6 +4106,23 @@ final class PageView: WKWebView, NSTextContent {
             item.target = self
             menu.insertItem(item, at: at)
         }
+        // Disable Picture in Picture on This Site (Grounded): on the page
+        // itself, under the items above, or last on a video, whose menu has
+        // no Reload. Not over a link or a picture, whose menus are theirs.
+        if let title = groundTitle?() {
+            let names = menu.items.map { $0.identifier?.rawValue ?? "" }
+            let item = NSMenuItem(title: title, action: #selector(groundSite(_:)), keyEquivalent: "")
+            item.identifier = NSUserInterfaceItemIdentifier("SearchGroundSite")
+            item.target = self
+            if let last = names.lastIndex(where: {
+                ["WKMenuItemIdentifierReload", "SearchCopyCleanLink", "SearchBookmarkPage"].contains($0)
+            }), names.contains("WKMenuItemIdentifierReload") {
+                menu.insertItem(item, at: last + 1)
+            } else if names.contains("WKMenuItemIdentifierShowHideMediaControls") || names.contains("WKMenuItemIdentifierCopyMediaLink") {
+                menu.addItem(.separator())
+                menu.addItem(item)
+            }
+        }
         // Go to example.com (GoToSelection.swift): above Search with, when
         // the words selected where the right-click was are an address, or
         // have one in them. Told by the page just before this menu.
@@ -4187,6 +4210,10 @@ final class PageView: WKWebView, NSTextContent {
     var bookmarked: (() -> Bool)?
     var onBookmark: (() -> Void)?
     @objc private func bookmarkPage(_ item: NSMenuItem) { onBookmark?() }
+    /// Disable or Enable Picture in Picture on This Site (Browser.groundTitle).
+    var groundTitle: (() -> String?)?
+    var onGround: (() -> Void)?
+    @objc private func groundSite(_ item: NSMenuItem) { onGround?() }
 
     /// The words selected where the right-click was, read when the menu
     /// opens. The selection of a text field is its own, not the page's, so a
