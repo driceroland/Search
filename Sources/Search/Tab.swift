@@ -535,6 +535,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         documentGeneration &+= 1
         codeFieldID = nil
         built?.clearMessageCodeHint()
+        built?.stopSmartZoom()
         clearPullRequestStatus()
         if let page = built, page.navigationRevision != 0 { page.navigationMode = nil }
         lastHeard = nil
@@ -1856,6 +1857,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         let pdf = showsPDF
         let wanted = pdf ? min(Tab.pdfZooms.upperBound, max(Tab.pdfZooms.lowerBound, value)) : min(3, max(0.4, value))
         guard abs(wanted - web.pageZoom) > 0.004 else { return }
+        web.stopSmartZoom()
         web.pageZoom = wanted
         zoom = wanted
         // A PDF's scale says nothing about the size its site's pages are
@@ -1880,6 +1882,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// ⌘0 undoes both kinds of zoom at once — whichever one you reached for —
     /// back to the size every site starts at.
     func resetZoom() {
+        web.stopSmartZoom()
         // A PDF back to its actual size, as the PDF's own Actual Size does.
         magnify(to: showsPDF ? 1 : Tab.defaultZoom)
         guard web.magnification != 1 else { return }
@@ -3940,6 +3943,7 @@ final class PageView: WKWebView, NSTextContent {
     static let peekOpens: CGFloat = 0.3
 
     override func magnify(with event: NSEvent) {
+        stopSmartZoom()
         if !peekPinch(event.phase, by: event.magnification) { super.magnify(with: event) }
     }
 
@@ -4404,6 +4408,7 @@ final class PageView: WKWebView, NSTextContent {
     }
 
     override func mouseDown(with event: NSEvent) {
+        stopSmartZoom()
         // A press that reaches the page under a peek is a press beside the
         // panel, which puts the peek away (see Peek.swift); under the column
         // it is nobody's.
@@ -4555,6 +4560,7 @@ final class PageView: WKWebView, NSTextContent {
     }
 
     override func viewDidMoveToWindow() {
+        stopSmartZoom()
         super.viewDidMoveToWindow()
         gateTrackingAreas()
         // In the room off every screen (PageRoom), an agent's or a script's
@@ -4904,20 +4910,92 @@ final class PageView: WKWebView, NSTextContent {
             super.smartMagnify(with: event)
             return
         }
-        let point = convert(event.locationInWindow, from: nil)
-        let js = PageView.smart(x: point.x, y: point.y, scale: magnification, width: bounds.width)
-        evaluateJavaScript(js) { [weak self] value, _ in
-            MainActor.assumeIsolated {
-                guard let self, let text = value as? String, let data = text.data(using: .utf8),
-                      let zoom = try? JSONDecoder().decode(SmartZoom.self, from: data)
-                else { return }
-                self.setMagnification(zoom.scale, centeredAt: point)
-                self.evaluateJavaScript("window.scrollTo(\(zoom.x), \(zoom.y))")
-            }
+        smartZoom(at: convert(event.locationInWindow, from: nil))
+    }
+
+    private var zoomTask: Task<Void, Never>?
+    private weak var zoomPicture: CALayer?
+
+    func stopSmartZoom() {
+        guard zoomTask != nil else { return }
+        zoomTask?.cancel()
+        zoomTask = nil
+        zoomPicture?.removeFromSuperlayer()
+        zoomPicture = nil
+    }
+
+    func smartZoom(at point: CGPoint) {
+        stopSmartZoom()
+        zoomTask = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            defer { if !Task.isCancelled { self.stopSmartZoom() } }
+            await self.zoomBlock(at: point)
         }
     }
 
+    private func zoomBlock(at point: CGPoint) async {
+        let size = bounds.size, scale = magnification, zoom = pageZoom
+        let js = PageView.smart(x: point.x / zoom, y: point.y / zoom, scale: scale, width: size.width / zoom)
+        guard let text = try? await evaluateJavaScript(js, contentWorld: Web.world) as? String,
+              let target = try? JSONDecoder().decode(SmartZoom.self, from: Data(text.utf8)),
+              !Task.isCancelled else { return }
+
+        // Change WebKit's scale just once. A picture holds the old view over
+        // the jump to the corner and the scroll that follows it.
+        let shot = WKSnapshotConfiguration()
+        shot.afterScreenUpdates = false
+        let before = Motion.reduced ? nil : try? await takeSnapshot(configuration: shot)
+        guard !Task.isCancelled, allowsMagnification, bounds.size == size,
+              magnification == scale, pageZoom == zoom else { return }
+        if let image = before?.cgImage(forProposedRect: nil, context: nil, hints: nil), let layer {
+            let picture = CALayer()
+            picture.frame = layer.bounds
+            picture.contents = image
+            picture.zPosition = 1
+            layer.addSublayer(picture)
+            zoomPicture = picture
+            // Never leave a frozen page over a web process that stops answering.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak picture] in
+                picture?.removeFromSuperlayer()
+            }
+        }
+
+        setMagnification(target.scale, centeredAt: point)
+        let scroll = "window.scrollTo({left:\(target.x), top:\(target.y), behavior:'instant'}); [scrollX, scrollY]"
+        guard let origin = try? await evaluateJavaScript(scroll, contentWorld: Web.world) as? [Double], origin.count == 2,
+              !Task.isCancelled, let picture = zoomPicture else { return }
+
+        // Animate a crop of the wider view in either direction. On the way
+        // out only the new view includes the margins coming back into sight.
+        // Read the actual scroll above: the page can stop short at an edge.
+        let inward = target.scale > scale
+        let after = inward ? nil : try? await takeSnapshot(configuration: nil)
+        guard !Task.isCancelled, picture.superlayer != nil, bounds.size == size else { return }
+        let image = after?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        guard inward || image != nil else { return }
+        let ratio = min(scale, target.scale) / max(scale, target.scale)
+        let unit = (inward ? scale : -target.scale) * zoom
+        let crop = CGRect(x: (origin[0] - target.ox) * unit / size.width,
+                          y: (origin[1] - target.oy) * unit / size.height,
+                          width: ratio, height: ratio)
+        let full = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let move = CABasicAnimation(keyPath: "contentsRect")
+        move.fromValue = inward ? full : crop
+        move.toValue = inward ? crop : full
+        move.duration = Motion.light ? 0.16 : 0.24
+        move.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let image { picture.contents = image }
+        picture.contentsRect = inward ? crop : full
+        picture.add(move, forKey: "smartZoom")
+        CATransaction.commit()
+        try? await Task.sleep(for: .seconds(move.duration))
+    }
+
     private struct SmartZoom: Decodable {
+        var ox: CGFloat
+        var oy: CGFloat
         var scale: CGFloat
         var x: CGFloat
         var y: CGFloat
@@ -4936,7 +5014,7 @@ final class PageView: WKWebView, NSTextContent {
           var ox = window.scrollX, oy = window.scrollY;
           var cx = x / s, cy = y / s;
           if (s > 1.05) {
-            return JSON.stringify({ scale: 1, x: Math.max(0, ox + cx - x), y: Math.max(0, oy + cy - y) });
+            return JSON.stringify({ ox, oy, scale: 1, x: Math.max(0, ox + cx - x), y: Math.max(0, oy + cy - y) });
           }
           var el = document.elementFromPoint(cx, cy);
           if (!el) return null;
@@ -4957,7 +5035,7 @@ final class PageView: WKWebView, NSTextContent {
           var target = Math.max(1, Math.min(3, W / (best.width + 2 * pad)));
           if (target < 1.15) target = Math.min(3, s * 2);
           return JSON.stringify({
-            scale: target,
+            ox, oy, scale: target,
             x: Math.max(0, ox + best.left - pad),
             y: Math.max(0, oy + cy - y / target)
           });
@@ -4974,6 +5052,7 @@ final class PageView: WKWebView, NSTextContent {
     }
 
     override func scrollWheel(with event: NSEvent) {
+        stopSmartZoom()
         onTouch?()
         if WheelGlide.on, stops == nil, glider.take(event) { return }
         if event.phase == .mayBegin || event.phase == .began {
