@@ -692,18 +692,22 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       function nameBox(el) { return !!firstStep(el); }
       function newPassword(el) { return tokens(el).indexOf('new-password') >= 0 && !blanket(el); }
       // What a box the caret is in is offered: null for nothing.
-      function judge(el) {
+      function judge(el, previous) {
         if (!el || (el.tagName || '').toLowerCase() !== 'input') return null;
         if (verificationSecret(el)) return null;
         var both = pair(el);
         if (both) {
-          if (el === both.pass) return newPassword(el) ? null : { name: false, wide: true };
+          if (el === both.pass) return newPassword(el) ? null : { name: false, wide: true, password: true };
           if (el !== both.user || newPassword(both.pass)) return null;
           var off = sayNothing(el) && blanket(both.pass);
           if (aside(el) || elsewhere(el, off)) return null;
           var together = !!el.form && el.form === both.pass.form;
           return together || off || claimsName(el) ? { name: false, wide: true } : null;
         }
+        // Show password turns the focused box into text. Keep its list while
+        // it still says current-password. Leave pair() masked-only for fills.
+        if (previous && previous.password && el.type === 'text' && passwordBox(el) &&
+            !el.disabled && !el.readOnly && !elsewhere(el) && shown(el)) return previous;
         var step = firstStep(el);
         return step ? { name: true, wide: step === 'wide' } : null;
       }
@@ -1543,7 +1547,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         // The boxes are only looked for with the caret in one: this runs on
         // every frame of every scroll, and looking goes through the whole page.
         if (scrolled !== true || judged.el !== el) {
-          var seen = judge(el);
+          var seen = judge(el, judged.el === el && judged.verdict);
           var coded = !seen && codeBox(el);
           var c = !seen && !coded ? cardsOn() : null;
           var card = c ? c.verdict(el) : null;
@@ -1676,7 +1680,10 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           attributeFilter: ['type', 'autocomplete', 'name', 'id', 'aria-label', 'aria-labelledby', 'placeholder', 'readonly', 'disabled'] });
       }
       document.addEventListener('focusin', watchPurpose, true);
-      document.addEventListener('focusout', function () { purpose.disconnect(); }, true);
+      document.addEventListener('focusout', function () {
+        purpose.disconnect();
+        if (judged.verdict && judged.verdict.password) judged.verdict = null;
+      }, true);
       watchPurpose();
       // Leave ordinary input and composition to WebKit. When the system
       // inserts a complete code into a one-character cell, distribute it
