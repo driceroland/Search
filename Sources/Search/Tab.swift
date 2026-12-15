@@ -4145,12 +4145,12 @@ final class PageView: WKWebView, NSTextContent {
         if Shared.prefs.goToSelection, onGoTo != nil,
            let kept = selected, Date().timeIntervalSince(kept.at) < SelectedAddress.fresh,
            let target = SelectedAddress.url(in: kept.text),
-           let search = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierSearchWeb" }) {
+           let index = SelectedAddress.menuIndex(in: menu) {
             let item = NSMenuItem(title: SelectedAddress.title(for: target), action: #selector(goToSelection(_:)), keyEquivalent: "")
             item.identifier = NSUserInterfaceItemIdentifier("SearchGoToSelection")
             item.target = self
             item.representedObject = target
-            menu.insertItem(item, at: search)
+            menu.insertItem(item, at: index)
         }
         selected = nil
         // The bench's linkmenu: the item it names is chosen as the menu

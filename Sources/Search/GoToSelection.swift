@@ -26,9 +26,16 @@ final class SelectionRelay: NSObject, WKScriptMessageHandler {
     (function () {
       if (window.__officeSelection) return;
       window.__officeSelection = true;
-      function read() {
+      function read(e) {
         var el = document.activeElement;
         if (el && el.tagName === 'INPUT' && el.type === 'password') return '';
+        // A link's menu can open while a selection elsewhere survives.
+        // Only use words selected on the link that was clicked.
+        var link = e.target.closest && e.target.closest('a[href]');
+        if (link) {
+          var selection = document.getSelection();
+          return selection && !selection.isCollapsed && selection.containsNode(link, true) ? selection.toString() : '';
+        }
         if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')) {
           try {
             var from = el.selectionStart, to = el.selectionEnd;
@@ -43,7 +50,7 @@ final class SelectionRelay: NSObject, WKScriptMessageHandler {
         if (!e.isTrusted) return;
         var relay = window.webkit && webkit.messageHandlers && webkit.messageHandlers.officeSelection;
         if (!relay) return;
-        var text = read();
+        var text = read(e);
         // An address is short; a page selected whole is not one.
         relay.postMessage({ text: text.length > 2048 ? '' : text });
       }, true);
@@ -63,6 +70,18 @@ enum SelectedAddress {
     /// How long a selection told by the page stays the menu's: the menu
     /// comes up at once, and the next right-click tells its own.
     static let fresh: TimeInterval = 1
+
+    /// WebKit can give a selection inside a link only the link's actions
+    /// (#2532). Keep Copy Link and Copy Clean Link together in that case.
+    @MainActor
+    static func menuIndex(in menu: NSMenu) -> Int? {
+        let names = menu.items.map { $0.identifier?.rawValue }
+        if let search = names.firstIndex(of: "WKMenuItemIdentifierSearchWeb") { return search }
+        guard let copy = names.firstIndex(of: "WKMenuItemIdentifierCopyLink") else { return nil }
+        let next = copy + 1
+        if next < names.count, names[next] == "SearchCopyCleanLink" { return next + 1 }
+        return next
+    }
 
     /// The address the selected words are, or the one address in them.
     ///

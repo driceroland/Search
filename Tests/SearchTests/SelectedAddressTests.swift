@@ -1,9 +1,57 @@
+import AppKit
+import WebKit
 import XCTest
 @testable import Search
 
 /// Go to a selected address (GoToSelection.swift): which selections are a
 /// place to go, and what the item says.
 final class SelectedAddressTests: XCTestCase {
+    override class func setUp() {
+        TestWorld.enter()
+        super.setUp()
+    }
+
+    @MainActor
+    func testSelectedAddressInALinkMenu() throws {
+        _ = NSApplication.shared
+        let before = Shared.prefs.goToSelection
+        defer { Shared.prefs.goToSelection = before }
+        Shared.prefs.goToSelection = true
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let page = PageView(frame: .zero, configuration: config)
+        var opened: URL?
+        page.onGoTo = { opened = $0 }
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                     windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        func menu(_ names: [String]) -> NSMenu {
+            let menu = NSMenu()
+            for name in names {
+                let item = menu.addItem(withTitle: name, action: nil, keyEquivalent: "")
+                item.identifier = NSUserInterfaceItemIdentifier("WKMenuItemIdentifier" + name)
+            }
+            page.willOpenMenu(menu, with: event)
+            return menu
+        }
+
+        page.keepSelection("example.com")
+        let link = menu(["CopyLink", "ShareMenu"])
+        XCTAssertEqual(link.items.map(\.title), ["CopyLink", "Copy Clean Link", "Go to example.com", "ShareMenu"])
+        let index = try XCTUnwrap(link.items.firstIndex { $0.title == "Go to example.com" })
+        link.performActionForItem(at: index)
+        XCTAssertEqual(opened?.absoluteString, "https://example.com")
+        XCTAssertNil(menu(["CopyLink"]).item(withTitle: "Go to example.com"))
+
+        page.keepSelection("example.com")
+        let both = menu(["CopyLink", "ShareMenu", "SearchWeb"])
+        XCTAssertEqual(both.items.map(\.title), ["CopyLink", "Copy Clean Link", "ShareMenu", "Go to example.com", "SearchWeb"])
+        page.keepSelection("example.com")
+        XCTAssertNil(menu(["Reload"]).item(withTitle: "Go to example.com"))
+        Shared.prefs.goToSelection = false
+        page.keepSelection("example.com")
+        XCTAssertNil(menu(["CopyLink"]).item(withTitle: "Go to example.com"))
+    }
+
     private func go(_ text: String) -> String? { SelectedAddress.url(in: text)?.absoluteString }
 
     func testAnAddressSelectedWhole() {
