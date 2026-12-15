@@ -2748,6 +2748,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         picture = nil
         cover = nil
         away = false
+        // Nor the session storage and inner scroll kept as it fell asleep:
+        // they are the old space's, and its sign-ins can live in them.
+        sleepingSession = nil
+        sleepingPlace = nil
         if let built {
             memory = built.isLoading ? nil : built.interactionState
             pending = address ?? built.url

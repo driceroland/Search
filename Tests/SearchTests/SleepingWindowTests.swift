@@ -53,4 +53,20 @@ final class SleepingWindowTests: XCTestCase {
             XCTAssertTrue(try XCTUnwrap(KeptPlace.script(for: tab)).contains("410"))
         }
     }
+
+    /// Moved to a space with sign-ins of its own, a sleeping tab wakes
+    /// with nothing of the old space's session storage or scroll.
+    func testMovedToAnotherSpacesSignInsKeepsNothingOfTheOld() {
+        _ = NSApplication.shared
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let tab = Tab(configuration: configuration)
+        tab.setAddressOptimistically(URL(string: "https://sleep.example/moved")!)
+        tab.sleepingSession = #"["https://sleep.example",[["token","old space"]]]"#
+        tab.sleepingPlace = ##"["https://sleep.example/moved","#panel","",410,0]"##
+        XCTAssertNotNil(KeptSession.script(for: tab))
+        tab.rehome(in: UUID())
+        XCTAssertNil(KeptSession.script(for: tab))
+        XCTAssertNil(KeptPlace.script(for: tab))
+    }
 }
