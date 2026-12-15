@@ -24,6 +24,8 @@ struct SettingsItem: Identifiable {
     enum Kind {
         /// A control on the right of the row.
         case control
+        /// A button such as New Profile has no preference key of its own.
+        case action
         /// A control wide enough to go under the words (pictures, long
         /// segmented choices).
         case wide
@@ -58,6 +60,9 @@ struct SettingsItem: Identifiable {
     /// there, with its own control, not as a row of its own). The find
     /// field still shows it alone.
     var within: String? = nil
+
+    /// A row with a button or a preference draws its lines below its control.
+    var hasOwnControl: Bool { kind == .action || !keys.isEmpty }
 
     var page: SettingsPanel.Page { SettingsIndex.group(group)?.page ?? .general }
 }
@@ -803,12 +808,12 @@ enum SettingsIndex {
               words: ["spaces", "side by side", "tray", "bookmarks", "downloads", "settings", "history", "archive", "panel", "spread"], advanced: true, within: "spaces.extras"),
         .init(id: "profiles", group: "spaces", icon: "person.2",
               title: "Profiles", detail: "Spaces with their own sign-ins, history and bookmarks",
-              more: "In windows of their own, unless Profiles in one window is on. Passwords and settings are shared. Extensions can be kept separate. The arrows beside each profile change their order, which the numbered shortcuts follow.",
-              words: ["profile", "accounts", "work", "personal", "reorder", "order", "shortcuts", "rename", "delete", "remove", "manage"]),
+              more: "In windows of their own, unless Profiles in one window is on. Passwords and settings are shared. Separating extensions takes effect after you restart Search. Existing extensions stay in the first profile. The arrows beside each profile change their order, which the numbered shortcuts follow.",
+              words: ["profile", "accounts", "work", "personal", "reorder", "order", "shortcuts", "rename", "delete", "remove", "manage"], kind: .action),
         .init(id: "profiles.extensions", group: "spaces", icon: "puzzlepiece.extension",
               title: "Separate extensions by profile", detail: "Each profile has its own extensions and their data after you restart Search",
               more: "Your current extensions stay in your first profile. Add the ones you want in each other profile in Settings › Extensions. Turn this off and restart to share the first profile’s extensions again. The other profiles keep their data.",
-              keys: ["profiles.extensions"], words: ["profiles", "extensions", "password manager", "work", "personal"], parent: "profiles"),
+              keys: ["profiles.extensions"], words: ["profiles", "extensions", "password manager", "work", "personal"], parent: "profiles", within: "profiles"),
         .init(id: "profiles.oneWindow", group: "spaces", icon: "macwindow",
               title: "Profiles in one window", detail: "Every profile's spaces in one window, switched in place",
               more: "Choosing a space of another profile brings that profile's window into this one's place, so each keeps its own sign-ins. Closing it closes them all.",
@@ -1287,7 +1292,7 @@ enum SettingsIndex {
     @MainActor static func applies(_ item: SettingsItem, _ prefs: Preferences) -> Bool {
         // A row of several lines counts while one of them does; a row with
         // a switch of its own and a line under it counts by its own switch.
-        if item.within == nil, item.keys.isEmpty, case let lines = lines(of: item.id), !lines.isEmpty {
+        if item.within == nil, !item.hasOwnControl, case let lines = lines(of: item.id), !lines.isEmpty {
             return lines.contains { applies($0, prefs) }
         }
         switch item.id {
