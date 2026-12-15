@@ -342,6 +342,7 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
             <iframe srcdoc="<title>dark-frame</title><style>body{background:#111;color:#eee}</style><p>Player</p>"></iframe>
             <iframe src="data:text/html,<title>other-origin</title><style>body{background:%23fff}</style><p>Widget</p>"></iframe>
             """, dark: false, shown: true,
+                looks: ["getComputedStyle(document.querySelector('iframe')).colorScheme === 'normal'"],
                 frames: ["light-frame": true, "dark-frame": false, "other-origin": true], settle: 1.2),
         // A frame inside a frame, as W3Schools' "Try it" shows one: an
         // inline ground and a heading with no colour of its own.

@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class DuskSwitchTests: XCTestCase {
     override class func setUp() {
-        setenv("SEARCH_PROBE", "dusk-switch-\(getpid())", 1)
+        TestWorld.enter()
         super.setUp()
     }
 
