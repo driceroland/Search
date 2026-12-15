@@ -6,7 +6,9 @@ A small, fast, quiet web browser for the Mac, by [Office Commun](https://officec
 
 **[Download for macOS →](https://searchbrowser.app)** · macOS 14 or later · free · 10–11 MB download
 
-Or with [Homebrew](https://brew.sh): `brew install --cask driceroland/tap/search`
+Or with [Homebrew](https://brew.sh): `brew install --cask search-browser`
+
+Installed it from `driceroland/tap/search` before? Nothing to change: both casks install the same signed app, and Search updates itself.
 
 ---
 
