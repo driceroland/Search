@@ -4,7 +4,7 @@ import SwiftUI
 /// in. The same white and hairline as everything else that floats over a
 /// page; one line per account, the name in ink and the site under it in
 /// grey; a click puts both into the form. The Mac's passkeys for a page
-/// waiting for one come first, as in Safari; a click on one brings up the
+/// waiting for one come first; a click on one brings up the
 /// Mac's sheet for it. Under a box for your name, email, phone or address,
 /// your card in Contacts, and a click fills the form. ↓ and ↑ light a row
 /// from the keyboard and Return takes it, as a click (App.swift's `take`).
@@ -102,9 +102,9 @@ struct AccountList: View {
     /// in the one that scrolls, so it never looks in the other.
     private func rows(marked: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            let choices = asked.choices
+            let (choices, othersFrom) = asked.rows
             ForEach(Array(choices.enumerated()), id: \.offset) { at, choice in
-                if at == asked.othersFrom {
+                if at == othersFrom {
                     Text("Other accounts on \(Vault.registrable(asked.host))")
                         .font(.system(size: 10.5))
                         .foregroundStyle(Palette.faint)
@@ -122,7 +122,7 @@ struct AccountList: View {
     private func row(_ choice: Browser.Suggesting.Choice, lit: Bool) -> some View {
         switch choice {
         case .passkey(let passkey):
-            Row(mark: .symbol("person.badge.key"), name: passkey.name,
+            Row(mark: .symbol("person.badge.key"), name: passkey.label,
                 detail: "Passkey" + (passkey.provider.map { " · \($0)" } ?? ""), lit: lit) { browser.choose(passkey) }
         case .login(let login):
             Row(mark: .letter(login.user.first.map { String($0).uppercased() } ?? "•"),
@@ -358,25 +358,39 @@ extension Browser.Suggesting {
     }
 
     /// The rows top to bottom, as drawn and as ↓ walks them.
-    var choices: [Choice] {
-        passkeys.map(Choice.passkey) + ownLogins.map(Choice.login) + ownApple.map(Choice.apple)
-            + siteLogins.map(Choice.login) + siteApple.map(Choice.apple) + codes.map(Choice.code)
-            + (appleConnect ? [.connect] : []) + (appleOpen ? [.openApp] : []) + (appleOffer != nil ? [.offer] : [])
-            + contacts.map(Choice.contact)
-            + cards.map(Choice.card)
-    }
+    var choices: [Choice] { rows.choices }
 
-    /// Where "Other accounts on …" goes, before the first of the rest of the
-    /// site's accounts: only when this host has some of its own above them.
-    var othersFrom: Int? {
-        guard !(ownLogins.isEmpty && ownApple.isEmpty), !(siteLogins.isEmpty && siteApple.isEmpty) else { return nil }
-        return passkeys.count + ownLogins.count + ownApple.count
+    /// Only a passkey offered for the page's current request takes the place
+    /// of a password. Keep the passwords intact so they return when the
+    /// request ends. The same name on another host can be a different login.
+    var rows: (choices: [Choice], othersFrom: Int?) {
+        let names = Set(passkeys.map(\.name).filter { !$0.isEmpty })
+        var here = passkeys.map(Choice.passkey)
+        var others: [Choice] = []
+        for login in logins where fits(login.user) {
+            if !Vault.belongs(login.host, to: host, wide: false) {
+                others.append(.login(login))
+            } else if !names.contains(login.user) {
+                here.append(.login(login))
+            }
+        }
+        for login in apple where fits(login.user) {
+            if !owns(login) {
+                others.append(.apple(login))
+            } else if !names.contains(login.user) {
+                here.append(.apple(login))
+            }
+        }
+        let split = here.isEmpty || others.isEmpty ? nil : here.count
+        here += others
+        here += codes.map(Choice.code)
+        if appleConnect { here.append(.connect) }
+        if appleOpen { here.append(.openApp) }
+        if appleOffer != nil { here.append(.offer) }
+        here += contacts.map(Choice.contact)
+        here += cards.map(Choice.card)
+        return (here, split)
     }
-
-    private var ownLogins: [Kept] { logins.filter { Vault.belongs($0.host, to: host, wide: false) && fits($0.user) } }
-    private var siteLogins: [Kept] { logins.filter { !Vault.belongs($0.host, to: host, wide: false) && fits($0.user) } }
-    private var ownApple: [AppleLogin] { apple.filter { owns($0) && fits($0.user) } }
-    private var siteApple: [AppleLogin] { apple.filter { !owns($0) && fits($0.user) } }
 
     /// Whether an account goes with what is typed in the box: its name
     /// starts with it, whatever the case or accents, as in Safari. Nothing

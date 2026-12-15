@@ -125,8 +125,10 @@ final class Passkeys: NSObject {
     /// A passkey the Mac holds for the site whose page is waiting for one.
     struct Offered: Identifiable, Equatable {
         let id: Data
-        /// The account's name, as the site made it.
+        /// Match an account by the full name the site gave it. A shortened
+        /// label or the stand-in for an unnamed key can name someone else.
         let name: String
+        var label: String { name.isEmpty ? "Passkey" : String(name.prefix(200)) }
         /// Where it is kept: iCloud Keychain, a password app.
         let provider: String?
     }
@@ -202,12 +204,11 @@ final class Passkeys: NSObject {
             let found = await ASAuthorizationWebBrowserPublicKeyCredentialManager().platformCredentials(forRelyingParty: rp)
             let offered = found
                 .filter { allowed.isEmpty || allowed.contains($0.credentialID) }
-                .prefix(8)
                 .map { found in
-                    Offered(id: found.credentialID, name: found.name.isEmpty ? "Passkey" : String(found.name.prefix(200)),
+                    Offered(id: found.credentialID, name: found.name,
                             provider: found.providerName.isEmpty ? nil : found.providerName)
                 }
-            self.settle(key, token: token, Array(offered))
+            self.settle(key, token: token, offered)
         }
     }
 
