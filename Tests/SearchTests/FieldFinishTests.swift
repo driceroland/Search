@@ -44,6 +44,20 @@ final class FieldFinishTests: XCTestCase {
         }
     }
 
+    func testBareYouTubeCanonicalizesToWww() {
+        XCTAssertEqual(Address.canonical(URL(string: "https://youtube.com")!)?.absoluteString, "https://www.youtube.com")
+        XCTAssertEqual(Address.canonical(URL(string: "https://youtube.com/")!)?.absoluteString, "https://www.youtube.com/")
+        XCTAssertEqual(Address.canonical(URL(string: "http://youtube.com/watch?v=abc#t=5")!)?.absoluteString, "https://www.youtube.com/watch?v=abc#t=5")
+        XCTAssertEqual(Address.canonical(URL(string: "https://YOUTUBE.COM/feed/subscriptions")!)?.absoluteString, "https://www.youtube.com/feed/subscriptions")
+        XCTAssertNil(Address.canonical(URL(string: "https://www.youtube.com/")!))
+        XCTAssertNil(Address.canonical(URL(string: "https://music.youtube.com/")!))
+        XCTAssertNil(Address.canonical(URL(string: "https://m.youtube.com/")!))
+        XCTAssertNil(Address.canonical(URL(string: "https://studio.youtube.com/")!))
+        XCTAssertNil(Address.canonical(URL(string: "https://accounts.youtube.com/")!))
+        XCTAssertNil(Address.canonical(URL(string: "https://youtube.com:8443/")!))
+        XCTAssertNil(Address.canonical(URL(string: "https://example.com/")!))
+    }
+
     func testLauncherShiftReturnSearchesWithTheShiftEngine() throws {
         try withBrowser { browser, launcher in
             let prefs = browser.prefs

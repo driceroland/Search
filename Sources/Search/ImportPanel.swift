@@ -30,6 +30,8 @@ struct ImportPanel: View {
     @State private var wantsBookmarks = true
     @State private var wantsHistory = true
     @State private var wantsExtensions = false
+    @ObservedObject private var destinations = Profiles.shared
+    @State private var extensionDestination: UUID?
     /// A browser's open tabs and tab groups (see takeSession).
     /// Off unless asked for.
     @State private var wantsTabs = false
@@ -359,13 +361,13 @@ struct ImportPanel: View {
                 option($wantsPasswords, none: !source.importsPasswords || preview?.passwords == 0)
             }
             Rule()
-            Line("Bookmarks", preview?.bookmarks == 0 ? "None in \(source.name)" : "In a “\(source.name)” folder, or at the top if you have none yet") {
-                option($wantsBookmarks, none: preview?.bookmarks == 0)
+            Line("Bookmarks", preview?.hasBookmarks == false ? "None in \(source.name)" : "In a “\(source.name)” folder, or at the top if you have none yet") {
+                option($wantsBookmarks, none: preview?.hasBookmarks == false)
             }
             // Brought before: only what is new comes, unless what came from
             // it last time is to go first. An import from before this was
             // kept has nothing recorded, and nothing is guessed at.
-            if wantsBookmarks, preview?.bookmarks != 0, let record = ImportRecords.of(source.name) {
+            if wantsBookmarks, preview?.hasBookmarks != false, let record = ImportRecords.of(source.name) {
                 Rule()
                 let recorded = !record.bookmarkIDs.isEmpty
                 Line("Replace what came from \(source.name) before",
@@ -419,10 +421,17 @@ struct ImportPanel: View {
                     }
                 }
             }
-            if !extensions.isEmpty {
+            if #available(macOS 15.4, *), let preview, !preview.extensions.isEmpty,
+               Extensions.separate || !extensions.isEmpty {
                 Rule()
-                Line("Extensions", "\(extensions.count) found — installed fresh from the Chrome Web Store, you say yes to each one") {
+                Line("Extensions", extensions.isEmpty
+                     ? "No new extensions for this profile."
+                     : "\(extensions.count) found — installed fresh from the Chrome Web Store, you say yes to each one") {
                     Switch(on: $wantsExtensions)
+                }
+                if wantsExtensions {
+                    ExtensionImportProfile(profiles: destinations, current: browser.profileID, choice: $extensionDestination)
+                        .disabled(bringing)
                 }
             }
         }
@@ -447,7 +456,9 @@ struct ImportPanel: View {
         var parts: [String] = []
         if let choices = profiles[source.id], choices.count > 1 { parts.append("\(choices.count) profiles") }
         // What it has; a kind it has none of isn't worth a word.
-        for (n, one) in [(preview.bookmarks, "bookmark"), (preview.places, "place"), (preview.passwords, "password")] where n > 0 {
+        if preview.hasEncryptedBookmarks { parts.append("Bookmarks") }
+        else if preview.bookmarks > 0 { parts.append(count(preview.bookmarks, "bookmark")) }
+        for (n, one) in [(preview.places, "place"), (preview.passwords, "password")] where n > 0 {
             parts.append(count(n, one))
         }
         if preview.session.found > 0 { parts.append(count(preview.session.found, "open tab")) }
@@ -484,7 +495,8 @@ struct ImportPanel: View {
     /// The store extensions it has that aren't here already.
     private func fresh(_ source: ImportSource) -> [String] {
         guard #available(macOS 15.4, *), let preview = previews[key(source, profile(of: source))] else { return [] }
-        let have = Set(Extensions.shared.installed.map(\.id))
+        guard let target = Extensions.importTarget(extensionDestination, from: browser.profileID) else { return [] }
+        let have = Set(target.installed.map(\.id))
         return preview.extensions.filter { !have.contains($0) }
     }
 
@@ -539,7 +551,7 @@ struct ImportPanel: View {
         // a browser with no passwords.
         let preview = previews[key(source, profile)]
         let passwords = wantsPasswords && source.importsPasswords && preview?.passwords != 0
-        let marks = wantsBookmarks && preview?.bookmarks != 0
+        let marks = wantsBookmarks && preview?.hasBookmarks != false
         let places = wantsHistory && preview?.places != 0
         bringing = true
         var said: [Int: Said] = [:]
@@ -588,9 +600,10 @@ struct ImportPanel: View {
                 group.leave()
             }
         }
-        if #available(macOS 15.4, *), !extensions.isEmpty {
-            // Each from the store, fresh and checked, one question at a time.
-            Task { for id in extensions { await Extensions.shared.install(id: id) } }
+        // Capture the destination once, before the first permission sheet.
+        if #available(macOS 15.4, *), !extensions.isEmpty,
+           let target = Extensions.importTarget(extensionDestination, from: browser.profileID) {
+            Task { for id in extensions { await target.install(id: id) } }
             said[3] = Said(ok: true, text: extensions.count == 1 ? "1 extension to confirm" : "\(extensions.count) extensions to confirm")
         }
         func land(_ sidebar: ArcSidebar) {

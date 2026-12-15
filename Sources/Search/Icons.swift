@@ -280,7 +280,7 @@ final class Favicons {
               let scheme = url.scheme?.lowercased(),
               [Extensions.scheme, Extensions.formerScheme].contains(scheme),
               let id = url.host()?.lowercased(),
-              let package = Extensions.shared.contexts[id]?.webExtension
+              let package = Extensions.front.contexts[id]?.webExtension
         else { return nil }
         // Per version: an update can bring a new icon.
         let key = id + " " + (package.version ?? "")

@@ -663,8 +663,8 @@ extension ShortcutStore {
 
     /// The commands of every extension loaded, with a name to show.
     func extensionCommands() -> [ExtensionCommand] {
-        let names = Dictionary(Extensions.shared.installed.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
-        return Extensions.shared.contexts.sorted { $0.key < $1.key }.flatMap { ext, context in
+        let names = Dictionary(Extensions.front.installed.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        return Extensions.front.contexts.sorted { $0.key < $1.key }.flatMap { ext, context in
             context.commands.map {
                 ExtensionCommand(id: "ext:\(ext):\($0.id)", extensionName: names[ext] ?? ext, command: $0)
             }

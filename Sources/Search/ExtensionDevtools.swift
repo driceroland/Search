@@ -190,7 +190,7 @@ extension ExtensionDevtools {
     static func icon(_ path: String, for context: WKWebExtensionContext) -> NSImage? {
         let size = CGSize(width: 16, height: 16)
         if let relative = normalized(path),
-           let file = ExtensionPageScript.file(relative, in: Extensions.folder(for: context.uniqueIdentifier)),
+           let file = ExtensionPageScript.file(relative, in: (Extensions.owner(of: context) ?? Extensions.shared).package(context.uniqueIdentifier)),
            let image = NSImage(contentsOf: file), image.isValid {
             image.size = size
             return image
@@ -229,7 +229,7 @@ final class ExtensionDevtoolsHost: NSObject, WKNavigationDelegate {
     init?(context: WKWebExtensionContext, path: String, inspecting tab: Tab, browser: Browser,
           theme: String, panels: DeveloperExtensionPanels) {
         let filePath = String(path.prefix { $0 != "?" && $0 != "#" })
-        guard ExtensionPageScript.file(filePath, in: Extensions.folder(for: context.uniqueIdentifier)) != nil,
+        guard ExtensionPageScript.file(filePath, in: (Extensions.owner(of: context) ?? Extensions.shared).package(context.uniqueIdentifier)) != nil,
               let page = ExtensionShims.page(path, in: context), page.user == nil, page.password == nil,
               let probe = ExtensionShims.page(ExtensionDevtools.probeFile, in: context),
               let configuration = context.webViewConfiguration,
@@ -312,7 +312,7 @@ final class ExtensionDevtoolsHost: NSObject, WKNavigationDelegate {
     private func findInspectedTab() {
         web.callAsyncJavaScript(ExtensionDevtools.probeScript, arguments: [:], in: nil, in: .page) { [weak self] result in
             guard let self, self.phase == .probing else { return }
-            let owner = Extensions.shared
+            guard let owner = Extensions.owner(of: self.context) else { return self.close() }
             guard case .success(let value) = result, let tabs = value as? [[String: Any]],
                   let inspected = self.inspected, let browser = self.browser,
                   Self.authorized(context: self.context, for: inspected, in: browser, owner: owner)?.web === self.inspectedWeb,
@@ -392,7 +392,7 @@ final class DeveloperExtensionPanels {
         self.inspected = tab
         self.browser = browser
         self.theme = theme
-        watch = Extensions.shared.$contexts.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
+        watch = Extensions.of(browser.profileID).$contexts.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
             MainActor.assumeIsolated { self?.reconcile() }
         }
         let notices = [WKWebExtensionContext.permissionMatchPatternsWereGrantedNotification,
@@ -435,7 +435,7 @@ final class DeveloperExtensionPanels {
 
     func web(for item: ExtensionPanelItem) -> WKWebView? {
         guard #available(macOS 15.4, *), registry.item(item.id) == item,
-              let host = host(item.extensionID), host.target(owner: Extensions.shared) != nil else { return nil }
+              let host = host(item.extensionID), host.target(owner: Extensions.of(browser?.profileID ?? Profile.personalID)) != nil else { return nil }
         return host.web
     }
 
@@ -449,7 +449,7 @@ final class DeveloperExtensionPanels {
     @available(macOS 15.4, *)
     private func reconcile() {
         guard let inspected, let browser else { return }
-        let owner = Extensions.shared
+        let owner = Extensions.of(browser.profileID)
         var eligible: [(String, WKWebExtensionContext, String)] = []
         for (id, context) in owner.contexts.sorted(by: { $0.key < $1.key }) {
             guard let path = ExtensionDevtools.page(in: context.webExtension.manifest),
@@ -474,7 +474,7 @@ final class DeveloperExtensionPanels {
     func add(from host: ExtensionDevtoolsHost, title: String, icon: String, page: String) -> ExtensionPanelItem? {
         guard hosts[host.extensionID] === host, let own = ExtensionDevtools.ownPage(page),
               ExtensionShims.page(own, in: host.context) != nil,
-              ExtensionPageScript.file(String(own.prefix { $0 != "?" && $0 != "#" }), in: Extensions.folder(for: host.extensionID)) != nil,
+              ExtensionPageScript.file(String(own.prefix { $0 != "?" && $0 != "#" }), in: Extensions.of(browser?.profileID ?? Profile.personalID).package(host.extensionID)) != nil,
               let item = registry.add(extensionID: host.extensionID, title: title, icon: icon, page: page) else { return nil }
         icons[item.id] = ExtensionDevtools.icon(icon, for: host.context)
         changed?()

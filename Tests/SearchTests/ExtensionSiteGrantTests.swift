@@ -151,26 +151,26 @@ final class ExtensionSiteGrantTests: XCTestCase {
             ], from: context, owner: owner) as? [String: Any]
         }
 
-        let previousTouch = Extensions.pageTouched
-        defer { Extensions.pageTouched = previousTouch }
-        Extensions.pageTouched = Date()
+        let previousTouch = Extensions.shared.pageTouched
+        defer { Extensions.shared.pageTouched = previousTouch }
+        Extensions.shared.pageTouched = Date()
         let unexpected = try await confirm()
         XCTAssertNotNil(unexpected?["error"])
         // A mark left from longer ago than a click's 10 s is no request.
         context.hasRequestedOptionalAccessToAllHosts = true
-        Extensions.pageTouched = Date(timeIntervalSinceNow: -11)
+        Extensions.shared.pageTouched = Date(timeIntervalSinceNow: -11)
         let stale = try await confirm()
         XCTAssertNotNil(stale?["error"])
         XCTAssertFalse(context.hasRequestedOptionalAccessToAllHosts, "a stale mark is cleared")
         context.hasRequestedOptionalAccessToAllHosts = true
-        Extensions.pageTouched = Date()
+        Extensions.shared.pageTouched = Date()
         owner.answerForTests = false
         let declined = try await confirm()
         XCTAssertEqual(declined?["value"] as? Bool, false)
         XCTAssertFalse(context.hasAccessToAllHosts)
 
         context.hasRequestedOptionalAccessToAllHosts = true
-        Extensions.pageTouched = Date()
+        Extensions.shared.pageTouched = Date()
         owner.answerForTests = true
         let approved = try await confirm()
         XCTAssertEqual(approved?["value"] as? Bool, true)

@@ -84,7 +84,7 @@ extension Browser {
         // script in. A panel of its own beside that page would be a panel
         // about a page it cannot see, so it doesn't open there.
         guard !Browser.holdsPanel(shy: panelPanes(tab).contains { $0.shy },
-                                  letIn: Extensions.mayGoPrivate(context))
+                                  letIn: context.hasAccessToPrivateData)
         else { return .notHere }
         let content = SidePanelContent.page(extensionID: context.uniqueIdentifier, url: url, tab: tab)
         guard SidePanelPages.shared.load(url, from: context, in: self, for: tab) else { return .noPanel }
@@ -233,7 +233,7 @@ extension Browser {
     private func sidePanelReturns(to tab: Tab) {
         guard #available(macOS 15.4, *), sidePanel == nil,
               case .page(let id, let url, _)? = SidePanelPages.shared.bound(to: tab.id, in: self),
-              let context = Extensions.shared.contexts[id]
+              let context = Extensions.of(profileID).contexts[id]
         else { return }
         showSidePanel(context, url: url, for: tab.id)
     }
@@ -248,8 +248,8 @@ extension Browser {
     var sidePanelHeld: Bool {
         guard case .page(let id, _, _) = sidePanel, panelPanes().contains(where: { $0.shy })
         else { return false }
-        guard #available(macOS 15.4, *), let context = Extensions.shared.contexts[id] else { return true }
-        return Browser.holdsPanel(shy: true, letIn: Extensions.mayGoPrivate(context))
+        guard #available(macOS 15.4, *), let context = Extensions.of(profileID).contexts[id] else { return true }
+        return Browser.holdsPanel(shy: true, letIn: context.hasAccessToPrivateData)
     }
 
     /// The decision itself, away from a window: a private page on screen and
@@ -483,8 +483,8 @@ final class SidePanelPages: NSObject {
     }
 
     /// An extension gone: its panels with it.
-    func forget(_ id: String) {
-        for browser in Browsers.all {
+    func forget(_ id: String, in browsers: [Browser]) {
+        for browser in browsers {
             if case .page(let shown, _, _) = browser.sidePanel, shown == id { browser.closeSidePanel() }
             bound[ObjectIdentifier(browser)] = bound[ObjectIdentifier(browser)]?.filter {
                 if case .page(let owner, _, _) = $0.value { return owner != id }
@@ -730,7 +730,7 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
         // element.click() counts as a link too). A page setting `location`
         // over and over by itself would otherwise fill the window with tabs.
         guard #available(macOS 15.4, *), [.linkActivated, .formSubmitted].contains(navigationAction.navigationType),
-              let touch = base.host.flatMap({ Extensions.touched[$0] }),
+              let browser, let touch = base.host.flatMap({ Extensions.touched[Extensions.of(browser.profileID).scoped($0)] }),
               Date().timeIntervalSince(touch) < 1, touch != usedTouch
         else { return }
         usedTouch = touch
@@ -794,7 +794,7 @@ struct SidePanelView: View {
         case .page(let id, _, _):
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
-                    if #available(macOS 15.4, *), let icon = Extensions.shared.contexts[id]?.webExtension.icon(for: CGSize(width: 16, height: 16)) {
+                    if #available(macOS 15.4, *), let icon = Extensions.of(browser.profileID).contexts[id]?.webExtension.icon(for: CGSize(width: 16, height: 16)) {
                         Image(nsImage: icon).resizable().interpolation(.high).frame(width: 14, height: 14)
                     }
                     Text(Browser.extensionName(id))

@@ -69,7 +69,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         // Not in the row until kept: extensions are told of it here, as of a
         // peek (see Extensions.openedAside). A tab lifted from the row is
         // told once the row has let it go (Extensions.follow), not twice.
-        if #available(macOS 15.4, *), !lifted { Extensions.shared.openedAside(tab) }
+        if #available(macOS 15.4, *), !lifted { Extensions.of(browser.profileID).openedAside(tab) }
         // A page a small window's page opened has its opener's sign-ins
         // (WebKit hands it the opener's configuration), whatever space the
         // browser's window shows by now; a lifted tab has its row's.

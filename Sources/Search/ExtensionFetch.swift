@@ -124,8 +124,8 @@ enum ExtensionFetch {
 
     /// The store whose cookies go: that of the windows the request can
     /// belong to — the ones whose side panel shows the extension, else every
-    /// window — only when they all share one. One controller serves every
-    /// profile, and a worker doesn't say which window it is for: with
+    /// window — only when they all share one. A shared controller serves several
+    /// profiles, and a worker doesn't say which window it is for: with
     /// windows of different profiles or spaces open, it isn't known whose
     /// sign-in to send, and nothing is ("pass"). The extension's popup does:
     /// the window it was opened from, as Chrome sends the popup's profile's
@@ -133,14 +133,15 @@ enum ExtensionFetch {
     /// Amazon" found Amazon signed out and did nothing (idea 1045). Never a
     /// private tab's store: panelStore never returns one.
     static func store(for context: WKWebExtensionContext, popup: Bool = false) -> WKWebsiteDataStore? {
-        if popup, let browser = ExtensionPopup.shared.browser(for: context.uniqueIdentifier) {
+        guard let owner = Extensions.owner(of: context) else { return nil }
+        if popup, ExtensionPopup.shared.owner === owner, let browser = ExtensionPopup.shared.browser(for: context.uniqueIdentifier) {
             return browser.panelStore(browser.spaceID)
         }
-        let showing = Browsers.all.filter { browser in
+        let showing = owner.browsers.filter { browser in
             if browser.sidePanelShown, case .page(let id, _, _)? = browser.sidePanel { return id == context.uniqueIdentifier }
             return false
         }
-        let candidates = showing.isEmpty ? Browsers.all : showing
+        let candidates = showing.isEmpty ? owner.browsers : showing
         return only(candidates.map { $0.panelStore($0.spaceID) })
     }
 
@@ -843,8 +844,8 @@ enum ExtensionFetch {
             } ?? nil
             guard let changes else {
                 ExtensionFetch.note(["ruleHeadersTimedOut": url.absoluteString])
-                if let id = context?.uniqueIdentifier {
-                    Extensions.shared.noteError("declarativeNetRequest: header rules took too long to match \(url.host ?? "") and weren't applied", for: id)
+                if let context {
+                    Extensions.owner(of: context)?.noteError("declarativeNetRequest: header rules took too long to match \(url.host ?? "") and weren't applied", for: context.uniqueIdentifier)
                 }
                 return
             }

@@ -1813,6 +1813,10 @@ final class Preferences: ObservableObject {
         didSet { store.set(spacesOnCommand, forKey: Preferences.spacesOnCommandKey) }
     }
     static let spacesOnCommandKey = "spaces.commandNumbers"
+    @Published var profileExtensions: Bool {
+        didSet { store.set(profileExtensions, forKey: "profiles.extensions") }
+    }
+
     /// Profiles in one window (see OneWindow.swift): a space of another
     /// profile, chosen, brings that profile's window into this one's place.
     /// Off unless asked for; turned off, the windows tucked away come out.
@@ -2330,6 +2334,7 @@ final class Preferences: ObservableObject {
         welcomed = store.bool(forKey: "welcomed") || store.object(forKey: "glyph") != nil
         usesSpaces = store.bool(forKey: "spaces")
         spacesOnCommand = store.bool(forKey: Preferences.spacesOnCommandKey)
+        profileExtensions = store.bool(forKey: "profiles.extensions")
         profilesInOneWindow = store.bool(forKey: "profiles.oneWindow")
         listsPins = store.bool(forKey: "pins.list")
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).

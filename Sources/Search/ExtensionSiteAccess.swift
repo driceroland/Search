@@ -270,12 +270,12 @@ extension Extensions {
     // MARK: on click
 
     /// "Runs on" for an installed extension.
-    func siteAccess(_ id: String) -> SiteAccess { SiteAccess.of(id) }
+    func siteAccess(_ id: String) -> SiteAccess { SiteAccess.of(id, in: defaults) }
 
     func setSiteAccess(_ id: String, _ access: SiteAccess) {
-        access.save(id)
+        access.save(id, in: defaults)
         if !access.restricted { clickGrants[id] = nil }
-        if access.restricted { ExtensionOptionalGrants.forgetSites(id) }
+        if access.restricted { ExtensionOptionalGrants.forgetSites(id, in: defaults) }
         if let context = contexts[id] {
             Extensions.apply(access, to: context, keeping: Array((clickGrants[id] ?? [:]).values))
         }
@@ -296,7 +296,7 @@ extension Extensions {
     @discardableResult
     func grantClick(_ context: WKWebExtensionContext, on tab: Tab) -> Bool {
         let id = context.uniqueIdentifier
-        let access = SiteAccess.of(id)
+        let access = SiteAccess.of(id, in: defaults)
         guard access.restricted, let url = tab.address, let host = SiteAccess.site(of: url),
               !context.hasAccess(to: url) else { return false }
         let patterns = SiteAccess.patterns(context.webExtension.allRequestedMatchPatterns, on: host, subdomains: false)
@@ -333,7 +333,7 @@ extension Extensions {
             clickGrants[id]?[tabID] = nil
             if clickGrants[id]?.isEmpty == true { clickGrants[id] = nil }
             guard let context = contexts[id] else { continue }
-            let access = SiteAccess.of(id)
+            let access = SiteAccess.of(id, in: defaults)
             guard access.restricted else { continue }
             let stillHeld = Set((clickGrants[id] ?? [:]).values.flatMap(\.patterns))
             let gone = Set(grant.patterns).subtracting(stillHeld)

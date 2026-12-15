@@ -10,6 +10,44 @@ final class ImportFileTests: XCTestCase {
         TestWorld.enter()
     }
 
+    func testEncryptedChromiumBookmarksTakePrecedenceOverPlainFile() throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let profile = try makeProfile("Default", under: root)
+        let source = Chromium.Source(name: "Fixture", folder: "", service: UUID().uuidString,
+                                     account: "Fixture", app: "", rootOverride: root)
+        try "bookmark-fixture".write(to: root.appendingPathComponent("Safe Storage"), atomically: true, encoding: .utf8)
+        let plainFile = profile.appendingPathComponent("Bookmarks")
+        let stale = [chromiumURL("Stale", "https://stale.example/")]
+        try writeChromiumBookmarks(stale, to: profile)
+        let asks = Chromium.keyAsks
+        let plain = Chromium.bookmarkRead(in: source)
+        XCTAssertEqual(plain.nodes.map(\.title), ["Stale"])
+        XCTAssertTrue(plain.complete)
+        XCTAssertEqual(Chromium.keyAsks, asks)
+        try FileManager.default.removeItem(at: plainFile)
+
+        // v10 AES-CBC over the SHA-256 of the fixture JSON followed by the JSON.
+        let encrypted = try XCTUnwrap(Data(base64Encoded:
+            "djEwnOZ3UnqWivY+njOc8qFM72Y5avu9jtnXUUIkrxIpxyTH8uJDEsF9GX18zBp8kEBWI9OX6rL86o7LPlP6rU0A/SvjTkdZ7h/mmNGNyaxvQrXg0HKbtNsrpWBB6V5QBgho9Fv/0U8Zde1ATxOqRiVSJDC0OjVLllasy/4QUoQOvVoCmedmlOfOTbastefDw0ie"))
+        let encryptedFile = profile.appendingPathComponent("EncryptedBookmarks2")
+        try encrypted.write(to: encryptedFile)
+        XCTAssertEqual(source.profiles.map(\.lastPathComponent), ["Default"])
+        XCTAssertTrue(Chromium.preview(of: source, profile: "Default").hasBookmarks)
+        XCTAssertEqual(Chromium.keyAsks, asks)
+
+        try writeChromiumBookmarks(stale, to: profile)
+        let found = Chromium.bookmarkRead(in: source)
+        XCTAssertEqual(found.nodes.map(\.url), ["https://current.example/"])
+        XCTAssertTrue(found.complete)
+        XCTAssertEqual(Chromium.keyAsks, asks + 1)
+
+        try Data("broken".utf8).write(to: encryptedFile)
+        let fallback = Chromium.bookmarkRead(in: source)
+        XCTAssertEqual(fallback.nodes.map(\.title), ["Stale"])
+        XCTAssertFalse(fallback.complete)
+    }
+
     func testBookmarksParserKeepsNetscapeFoldersAndDecodedTitles() {
         let html = #"""
         <DL><p>

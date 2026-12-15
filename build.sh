@@ -359,6 +359,14 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <string>Websites you visit can ask to use your camera. Search asks you the first time each site does and keeps your answer; Settings › Privacy forgets them.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Websites you visit can ask to use your microphone. Search asks you the first time each site does and keeps your answer; Settings › Privacy forgets them.</string>
+  <!-- Speech recognition: a page's webkitSpeechRecognition (Google's voice
+       search, dictation on sites) goes through Apple's speech service, and
+       WebKit refuses it at once, service-not-allowed, in an app without this
+       sentence: Google then sent the mic's click to a support page (#2486).
+       WebKit still asks per site, and the microphone is asked as for any
+       page that wants it. -->
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Websites you visit can ask to turn what you say into text, as Google's voice search does. Apple's speech recognition turns your words into text, and the site gets that text.</string>
   <!-- Location: the first key is the one macOS has always read; the second
        is the one CoreLocation's requestWhenInUseAuthorization documents.
        Same sentence in both. -->

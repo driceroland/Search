@@ -115,8 +115,8 @@ enum ExtensionOptionalGrants {
                 let permissions = (note.userInfo?[WKWebExtensionContext.NotificationUserInfoKey.permissions] as? Set<WKWebExtension.Permission>)?.map(\.rawValue) ?? []
                 let patterns = Array(note.userInfo?[WKWebExtensionContext.NotificationUserInfoKey.matchPatterns] as? Set<WKWebExtension.MatchPattern> ?? [])
                 MainActor.assumeIsolated {
-                    guard let context, context.uniqueIdentifier == id else { return }
-                    changed(context, permissions: sites ? [] : permissions, patterns: sites ? patterns : [], granted: granted)
+                    guard let context, context.uniqueIdentifier == id, let owner = Extensions.owner(of: context) else { return }
+                    changed(context, permissions: sites ? [] : permissions, patterns: sites ? patterns : [], granted: granted, in: owner.defaults)
                 }
             }
         }

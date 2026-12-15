@@ -50,7 +50,7 @@ struct AtRest: Equatable {
     }
 
     @MainActor private static func isNewTabPage(_ url: URL) -> Bool {
-        guard #available(macOS 15.4, *), let page = Extensions.shared.newTabPage else { return false }
+        guard #available(macOS 15.4, *), let page = Extensions.front.newTabPage else { return false }
         return url.scheme == page.scheme && url.host() == page.host() && url.path == page.path
     }
 
@@ -164,6 +164,9 @@ enum Hosts {
     static func display(_ ascii: String) -> String {
         let labels = ascii.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         guard labels.contains(where: { $0.hasPrefix("xn--") }) else { return ascii }
+        if InternationalDomain.canCheckDisplay {
+            return InternationalDomain.displayed(ascii) ?? ascii
+        }
         var shown: [String] = []
         for label in labels {
             guard label.hasPrefix("xn--") else { shown.append(label); continue }
@@ -178,54 +181,9 @@ enum Hosts {
         return shown.joined(separator: ".")
     }
 
-    private enum Script: Hashable { case latin, latinExtra, cjk, hangul, arabic, hebrew, thai, devanagari }
-
-    /// A label is safe to show in its own letters when every one of them is
-    /// from a script that can't pass for Latin — Chinese, Japanese, Korean,
-    /// Arabic, Hebrew, Thai, Devanagari — or Latin with its common accents,
-    /// and the scripts aren't mixed beyond Latin with Chinese, Japanese or
-    /// Korean. Cyrillic, Greek, Armenian, Cherokee, IPA and the Latin
-    /// letters with dots below are all left out: whole words of them can be
-    /// made to look like Latin ones.
-    static func safe(_ label: String) -> Bool {
-        var scripts = Set<Script>()
-        var strokes = false
-        for scalar in label.unicodeScalars {
-            let v = scalar.value
-            switch v {
-            case 0x30...0x39, 0x2D: continue                  // digits, hyphen
-            case 0x61...0x7A: scripts.insert(.latin)          // a–z
-            // Latin letters that pass for plain ones are left out, as Chrome
-            // leaves them out: dotless ı, kra ĸ (k), thorn þ (p), eth ð (d),
-            // ŀ, ŉ and long ſ.
-            case 0xF0, 0xFE, 0x131, 0x138, 0x13F, 0x140, 0x149, 0x17F: return false
-            case 0xDF...0xF6, 0xF8...0xFF, 0x100...0x17F: scripts.insert(.latinExtra)
-            // Kana and ideographs that are a stroke, a slash or a ring, which
-            // beside Latin letters read as -, /, l or o (ー ノ 一 丨 丶 ヽ ヾ).
-            case 0x30FC, 0x30CE, 0x4E00, 0x4E28, 0x4E36, 0x30FD, 0x30FE:
-                strokes = true
-                scripts.insert(.cjk)
-            case 0x3041...0x3096, 0x309D...0x309F, 0x30A1...0x30FA, 0x30FF,
-                 0x3400...0x4DBF, 0x4E00...0x9FFF:
-                scripts.insert(.cjk)
-            // Hangul syllables only: a lone jamo such as ᅵ reads as l or I.
-            case 0xAC00...0xD7A3: scripts.insert(.hangul)
-            case 0x0620...0x064A, 0x0660...0x0669, 0x0671...0x06D3, 0x06F0...0x06FF: scripts.insert(.arabic)
-            case 0x05D0...0x05EA: scripts.insert(.hebrew)
-            case 0x0E01...0x0E3A, 0x0E40...0x0E4E, 0x0E50...0x0E59: scripts.insert(.thai)
-            case 0x0901...0x0939, 0x093C...0x094D, 0x0950, 0x0966...0x096F: scripts.insert(.devanagari)
-            default: return false
-            }
-        }
-        let latin = scripts.intersection([.latin, .latinExtra])
-        let others = scripts.subtracting([.latin, .latinExtra])
-        if others.count > 1 { return false }
-        if strokes && !latin.isEmpty { return false }
-        if others.isEmpty { return true }
-        // Latin beside one other script: only beside the ones written with
-        // Latin letters in everyday names (as in 東京tokyo.jp).
-        return latin.isEmpty || others == [.cjk] || others == [.hangul]
-    }
+    /// Whether a label may be shown in its own letters: see
+    /// InternationalDomain.scriptsAllowed, which the address fields use too.
+    static func safe(_ label: String) -> Bool { InternationalDomain.scriptsAllowed(label) }
 }
 
 /// RFC 3492, for the labels of internationalised names (xn--…).
