@@ -157,6 +157,9 @@ struct IconTileRow<Content: View>: View {
 
     @Environment(\.greys) private var greys
     @State private var hovering = false
+    /// The pointer anywhere on the pill, tile included: read only while
+    /// the pill is shown, so with it off the title lights as it did.
+    @State private var overPill = false
 
     /// The one pill: the titles shown, on a single tab, with Opened icons
     /// as one pill per tab asked for (Preferences.openedIconPills).
@@ -179,7 +182,7 @@ struct IconTileRow<Content: View>: View {
             content
             if titled {
                 IconColumnTitle(tab: tab, size: prefs.sideTitle)
-                    .foregroundStyle(prefs.highContrastText || hovering ? Palette.ink : Palette.ink.opacity(0.8))
+                    .foregroundStyle(prefs.highContrastText || hovering || (pillOn && overPill) ? Palette.ink : Palette.ink.opacity(0.8))
                     // Where it is drawn, for the bench (`icons` with
                     // "opened"). Test runs only.
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
@@ -211,7 +214,7 @@ struct IconTileRow<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // The pill is pressed across tile and title together.
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .onHover { overPill = $0 }
         .background { if pillOn { pillGround.animation(Motion.quick, value: live) } }
         .overlay {
             if pillOn, selected {
@@ -222,7 +225,7 @@ struct IconTileRow<Content: View>: View {
         }
         .overlay(alignment: .trailing) {
             if pillOn, interactive {
-                PillCross(shows: hovering && pillClosable,
+                PillCross(shows: (hovering || overPill) && pillClosable,
                           symbol: RowCross.symbol(pinned: tab.pin != nil, deletes: deletes)) {
                     if deletes { browser.deletePin(tab) } else { close() }
                 }
@@ -248,7 +251,7 @@ struct IconTileRow<Content: View>: View {
             }
         } else if selected {
             RoundedRectangle(cornerRadius: 9, style: .continuous).fill(greys.wash)
-        } else if hovering {
+        } else if hovering || overPill {
             RoundedRectangle(cornerRadius: 9, style: .continuous).fill(greys.hover)
         }
     }
