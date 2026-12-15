@@ -15,12 +15,20 @@ final class PageDrafts: NSObject, WKScriptMessageHandler {
     static func unsaved(in web: PageView?, _ done: @escaping (Bool) -> Void) {
         guard let web, !web.draftFrames.isEmpty else { return done(false) }
         let asked = DispatchGroup()
+        let check = "globalThis.__officeDrafts ? globalThis.__officeDrafts() : false"
+        var detached = Set<ObjectIdentifier>()
         for frame in web.draftFrames {
             asked.enter()
-            web.evaluateJavaScript("!!globalThis.__officeDrafts?.()", in: frame, in: Web.world) { result in
+            web.evaluateJavaScript(check, in: frame, in: Web.world) { result in
                 defer { asked.leave() }
                 switch result {
                 case .success(let answer):
+                    // A page can put the same editor back without another input event.
+                    // Keep it registered on null, but ignore it for this check.
+                    if answer is NSNull {
+                        detached.insert(ObjectIdentifier(frame))
+                        return
+                    }
                     guard answer as? Bool == false else { return }
                 case .failure(let error as WKError):
                     guard [.javaScriptInvalidFrameTarget, .webContentProcessTerminated, .webViewInvalidated].contains(error.code) else { return }
@@ -30,7 +38,9 @@ final class PageDrafts: NSObject, WKScriptMessageHandler {
             }
         }
         // A frame first edited while the others answered counts too.
-        asked.notify(queue: .main) { done(!web.draftFrames.isEmpty) }
+        asked.notify(queue: .main) {
+            done(web.draftFrames.contains { !detached.contains(ObjectIdentifier($0)) })
+        }
     }
 
     static let script = """
@@ -58,7 +68,7 @@ final class PageDrafts: NSObject, WKScriptMessageHandler {
         const el = event.target?.shadowRoot ? event.composedPath()[0] : event.target;
         if (!el || fields.has(el[marker])) return;
         if (!eligible(el)) return;
-        for (const old of fields) if (!old.deref()?.isConnected) fields.delete(old);
+        for (const old of fields) if (!old.deref()) fields.delete(old);
         el[marker] = new WeakRef(el);
         fields.add(el[marker]);
         register();
@@ -66,11 +76,13 @@ final class PageDrafts: NSObject, WKScriptMessageHandler {
       globalThis.__officeDrafts = () => {
         for (const ref of fields) {
           const el = ref.deref();
-          if (!el?.isConnected || !eligible(el)) continue;
-          if (el.isContentEditable ? el.textContent.trim() :
-              el.value.trim() && el.value !== el.defaultValue) return true;
+          if (el && !el.isConnected) continue;
+          if (el && eligible(el) && (el.isContentEditable ? el.textContent.trim() :
+              el.value.trim() && el.value !== el.defaultValue)) return true;
+          fields.delete(ref);
         }
-        fields.clear();
+        // Only live, disconnected editors remain. None currently blocks sleep.
+        if (fields.size) return null;
         registered = false;
         return false;
       };
