@@ -191,7 +191,11 @@ enum SettingsIndex {
               title: "Save to", detail: "", keys: ["downloads"], words: ["download folder", "profile"]),
         .init(id: "downloads.ask", group: "downloads", icon: "questionmark.folder",
               title: "Ask where to save each file", detail: "A save sheet for every download",
-              keys: ["downloads.ask"]),
+              keys: ["downloads.ask"], within: "downloads.folder"),
+        .init(id: "downloads.rememberFolder", group: "downloads", icon: "folder",
+              title: "Remember the last download folder", detail: "Start each save sheet in the folder you last chose in this space",
+              more: "Search forgets the folder when it quits. Private downloads always start in the configured folder.",
+              keys: ["downloads.rememberFolder"], words: ["save", "location", "directory"], within: "downloads.folder"),
         .init(id: "downloads.extras", group: "downloads", icon: "arrow.down.to.line",
               title: "Downloads and local files", detail: "Downloads button, screenshots and Markdown previews",
               kind: .wide, advanced: true),
@@ -1307,6 +1311,7 @@ enum SettingsIndex {
         case "sidebar.roomy.squares": return prefs.sidebar && !prefs.sideIcons && prefs.roomyTabs
         case "tabs.sleep.selfSaving": return prefs.sleepsTabs
         case "downloads.twice": return !prefs.asksWhereToSave
+        case "downloads.rememberFolder": return prefs.asksWhereToSave
         case "sidebar.hides", "sidebar.slides", "layout.cards", "pins.list": return prefs.sidebar
         case "extensions.atAddress": return prefs.sidebar && !prefs.iconColumn && prefs.addressLine && !prefs.toolbar
         case "layout.cardsFullScreen": return prefs.sidebar && prefs.cards
@@ -1376,6 +1381,7 @@ enum SettingsIndex {
         switch item.id {
         case "pages.dusk": return "Only while Search isn't set to Light"
         case "inspector.dark": return "Only while Search isn't set to Dark"
+        case "downloads.rememberFolder": return "Turn on Ask where to save each file in General › Downloads"
         case "toolbar.left", "tabs.compact", "address.width", "window.top": return "Only with the tabs across the top"
         case "bookmarks.extras": return "Only with the bookmarks bar shown"
         case "tabs.click": return "Only with titles in the column or tabs across the top"
@@ -1764,6 +1770,9 @@ extension SettingsIndex {
         case "sidebar.slides":
             guard let on = value as? Bool else { return false }
             prefs.slidesColumn = on
+        case "downloads.rememberFolder":
+            guard let on = value as? Bool else { return false }
+            prefs.remembersDownloadFolder = on
         case "downloads.icons":
             guard let on = value as? Bool else { return false }
             prefs.downloadIcons = on
