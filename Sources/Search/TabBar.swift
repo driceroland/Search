@@ -1708,8 +1708,19 @@ struct Carried: ViewModifier {
                         // Over another tab's middle, the split it would make
                         // is shown on that row (TabMerge): not also a place
                         // among the rows to move to (showPlace).
-                        if splitting, let showPlace, TabMerge.shared.shown != nil { showPlace(index) }
-                        if splitting || crossed || overPage { return }
+                        // Over a tab's middle nothing is shown until the
+                        // hand settles there (TabMerge): while it is still
+                        // moving through, the place among the rows is shown
+                        // as usual — holding the ghost back for the whole
+                        // middle left most of a drag with no preview at all.
+                        // A split actually shown (over a tab, or over the
+                        // page from the top row) still takes the drag.
+                        if splitting, TabMerge.shared.shown != nil || TabDrag.shared.preview != nil {
+                            if let showPlace { showPlace(index) }
+                            return
+                        }
+                        if splitting, !vertical { return }
+                        if crossed || overPage { return }
                         // A tab of a group, or one over a group, lands where
                         // it is let go (see GroupDropFrames.resolve) rather
                         // than moving along the row as it goes.

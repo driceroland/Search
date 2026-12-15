@@ -1054,7 +1054,7 @@ struct SideBar: View {
                 // Every block measured in one space, for a tab carried
                 // from one to another (see PinDrop).
                 .coordinateSpace(name: "column")
-                .animation(Motion.settle, value: crossing)
+                .animation(crossingAnimation, value: crossing)
             } else {
                 preview(browser.parked[browser.spaces[index].id] ?? Parked(tabs: [], active: nil),
                         space: browser.spaces[index].id, pill: pill)
@@ -2201,9 +2201,20 @@ struct SideBar: View {
     /// where it would land (columnPlan): the tabs themselves are not moved
     /// until the hand lets go, so a drag costs the window nothing a step.
     private func showPlace(_ tab: Tab, _ at: Int, among index: Int) {
-        let now: PinDrop.Crossing? = at == index ? nil : PinDrop.Crossing(tab: tab.id, target: .loose(at))
+        // The slot counts among the rows without this one; the crossing
+        // holds the index it will stand at (PinDrop.looseInsertion), the
+        // one place every other reader of .loose assumes. Animated, but
+        // quick (see crossingAnimation): the ghost glides to its place
+        // without trailing the hand the way the settle spring did. At
+        // its own place the ghost stands there too, so the preview is
+        // drawn the whole drag, not only once it has passed a neighbour
+        // — cleared only while a split onto another tab is actually
+        // shown there (TabMerge), which takes the drop instead.
+        let merging = TabMerge.shared.shown?.sourceID == tab.id
+        let now: PinDrop.Crossing? = merging ? nil
+            : PinDrop.Crossing(tab: tab.id, target: .loose(PinDrop.looseInsertion(slot: at, carrying: index)))
         guard now != crossing else { return }
-        withAnimation(Motion.settle) { crossing = now }
+        withAnimation(now == nil ? Motion.settle : Motion.quick) { crossing = now }
     }
 
     private func destination(_ tab: Tab, at point: CGPoint) -> GroupDropTarget? {
@@ -2346,6 +2357,17 @@ struct SideBar: View {
         !prefs.splitsInOneLine && browser.split(for: tab) != nil ? rowHeight * 2 : rowHeight
     }
 
+    /// How a change of crossing is animated: a loose row carried over
+    /// the loose rows glides quick (0.14 s, see showPlace) — animated,
+    /// so the rows make way as it passes, but done before it falls a
+    /// row behind the hand the way the settle spring (response 0.30)
+    /// left it. Everywhere else, and once crossing clears in land, the
+    /// settle stands.
+    private var crossingAnimation: Animation? {
+        if case .loose? = crossing?.target { return Motion.quick }
+        return Motion.settle
+    }
+
     /// The tab being carried across, while it is.
     private var crossingTab: Tab? {
         crossing.flatMap { crossing in browser.tabs.first { $0.id == crossing.tab } }
@@ -2461,7 +2483,16 @@ struct SideBar: View {
     /// it lands; true when that was across the line.
     private func land(_ tab: Tab, _ point: CGPoint?) -> Bool {
         let shown = crossing?.tab == tab.id ? crossing?.target : nil
-        guard point != nil, let shown else {
+        // At its own place the ghost is drawn (see showPlace) but claims
+        // no drop: let go there, the half-step catch-up (Carried) and a
+        // drag out of the column (overPage, crossing left standing) are
+        // settled by their own paths, as before the ghost stood there.
+        let ownPlace: Bool = {
+            if case .loose(let at) = shown, tab.pin == nil,
+               let from = looseTabs.firstIndex(where: { $0.id == tab.id }) { return at == from }
+            return false
+        }()
+        guard point != nil, let shown, !ownPlace else {
             if crossing != nil { withAnimation(Motion.settle) { crossing = nil } }
             if folderDrop != nil, crossing == nil { showFolderDrop(nil) }
             return false
@@ -2477,10 +2508,15 @@ struct SideBar: View {
             case .loose(let at):
                 if tab.pin != nil {
                     browser.unpinDropped(tab, at: at)
-                } else if prefs.usesTabGroups {
-                    browser.move(tab, within: nil, to: at)
-                } else {
-                    browser.moveDisplayedTab(tab, to: at + browser.pinnedCount)
+                } else if let from = looseTabs.firstIndex(where: { $0.id == tab.id }) {
+                    // Back to the slot move expects, counting without the
+                    // carried row (see PinDrop.looseSlot).
+                    let slot = PinDrop.looseSlot(insertion: at, carrying: from)
+                    if prefs.usesTabGroups {
+                        browser.move(tab, within: nil, to: slot)
+                    } else {
+                        browser.moveDisplayedTab(tab, to: slot + browser.pinnedCount)
+                    }
                 }
             case .group(let id): browser.unpinDropped(tab, at: 0, group: id)
             }

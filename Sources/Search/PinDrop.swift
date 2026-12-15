@@ -16,7 +16,9 @@ enum PinDrop {
         case squares(Int)
         /// Among the pinned rows (Settings › Tabs › Pinned rows).
         case listed(Int)
-        /// Among the tabs in no group.
+        /// Among the tabs in no group, at the index it will stand at
+        /// when let go: the ghost stands before the row at that index,
+        /// and the count itself after the last row.
         case loose(Int)
         /// Into a group, over its heading.
         case group(UUID)
@@ -56,6 +58,21 @@ enum PinDrop {
     static func gridSlot(_ point: CGPoint, cells: [CGRect]) -> Int {
         func distance(_ cell: CGRect) -> CGFloat { hypot(cell.midX - point.x, cell.midY - point.y) }
         return cells.indices.min { distance(cells[$0]) < distance(cells[$1]) } ?? 0
+    }
+
+    /// The index a carried loose row will stand at, for the slot a
+    /// `Carried.slot` chose for it: the slot counts among the rows
+    /// without the carried one, and landing there puts it past the row
+    /// it passed going down, so the index stands one place further —
+    /// the count itself (after the last row) for the end slot.
+    static func looseInsertion(slot: Int, carrying index: Int) -> Int {
+        slot > index ? slot + 1 : slot
+    }
+
+    /// The slot that lands a carried loose row at `insertion` (see
+    /// looseInsertion): the inverse, for letting go.
+    static func looseSlot(insertion: Int, carrying index: Int) -> Int {
+        insertion > index ? insertion - 1 : insertion
     }
 
     /// The place among rows of `heights` (top to bottom, `gap` between) a

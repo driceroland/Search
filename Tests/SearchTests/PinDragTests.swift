@@ -71,6 +71,26 @@ final class PinDragTests: XCTestCase {
         XCTAssertEqual(PinDrop.rowSlot(y: 80, heights: rows, gap: 2, ghost: (1, 28)), 2)
     }
 
+    func testLooseInsertionAndSlotAreInverses() {
+        // Of five loose rows, the second carried: a slot above it stands
+        // as it is, a slot past a row down stands past that row — the
+        // end slot (among the other four) stands after the last row.
+        XCTAssertEqual(PinDrop.looseInsertion(slot: 0, carrying: 1), 0)
+        XCTAssertEqual(PinDrop.looseInsertion(slot: 2, carrying: 1), 3, "past one row down: after it, not before it")
+        XCTAssertEqual(PinDrop.looseInsertion(slot: 4, carrying: 1), 5, "the end: after the last row, where it lands")
+        XCTAssertEqual(PinDrop.looseSlot(insertion: 0, carrying: 1), 0)
+        XCTAssertEqual(PinDrop.looseSlot(insertion: 3, carrying: 1), 2)
+        XCTAssertEqual(PinDrop.looseSlot(insertion: 5, carrying: 1), 4)
+        XCTAssertEqual(PinDrop.looseInsertion(slot: 1, carrying: 1), 1, "its own place: the ghost stands there")
+        XCTAssertEqual(PinDrop.looseSlot(insertion: 1, carrying: 1), 1)
+        for carrying in 0..<5 {
+            for slot in 0..<5 where slot != carrying {
+                XCTAssertEqual(PinDrop.looseSlot(insertion: PinDrop.looseInsertion(slot: slot, carrying: carrying),
+                                                  carrying: carrying), slot)
+            }
+        }
+    }
+
     func testGridSlots() {
         let cells = (0..<3).map { CGRect(x: CGFloat($0) * 70, y: 0, width: 66, height: 34) }
         XCTAssertEqual(PinDrop.gridSlot(CGPoint(x: 10, y: 17), cells: cells), 0)
