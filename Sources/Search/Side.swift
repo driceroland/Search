@@ -2525,17 +2525,17 @@ private struct SideFoot: View {
         return CGFloat(kept) * (26 + 2) - 2
     }
 
-    /// A button per space at the foot: asked for, and, at the column's foot,
-    /// where they fit beside its other doors squeezed to 20 each. Narrower,
-    /// as the column now goes down to Metrics.sideMin, the dot stands for
-    /// them all, as with the buttons turned off: squeezed past that, they ran
-    /// off both ends of the column.
     /// The + for a new space, at the foot's far corner, with the spaces'
     /// buttons (SpaceButtons draws it after them everywhere else).
     private var plusShown: Bool {
         buttonsShown && prefs.spacePlus && SpaceButtons.count(for: browser) > 0
     }
 
+    /// A button per space at the foot: asked for, and, at the column's foot,
+    /// where they fit beside its other doors squeezed to 20 each. Narrower,
+    /// as the column now goes down to Metrics.sideMin, the dot stands for
+    /// them all, as with the buttons turned off: squeezed past that, they ran
+    /// off both ends of the column.
     private var buttonsShown: Bool {
         guard prefs.showsSpaceButtons else { return false }
         guard !vertical, !up else { return true }
