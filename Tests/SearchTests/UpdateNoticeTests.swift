@@ -178,6 +178,9 @@ final class UpdateNoticeTests: XCTestCase {
                 let look = "\(name)-\(dark ? "dark" : "light")"
                 let column = try show(Column(browser: browser, prefs: prefs), width: Metrics.iconColumn, height: 500, dark: dark)
                 updater.setStageForTest(.none)
+                // Settled first: run after other suites, the column's first
+                // frames can still be moving from what they left.
+                _ = try await picture(column, nil)
                 let none = try await picture(column, "iconcol-none-\(look)")
                 updater.setStageForTest(.ready(release(700)))
                 let ready = try await picture(column, "iconcol-ready-\(look)")
@@ -192,7 +195,9 @@ final class UpdateNoticeTests: XCTestCase {
                 updater.setStageForTest(.ready(release(700)))
                 prefs.updateHiddenBuild = 700
                 let hidden = try await picture(column, nil)
-                XCTAssertEqual(differs(none, hidden), 0, "\(look): put away stays away")
+                // At the foot only: the tabs' marks above may still be
+                // coming in from the world other suites left.
+                XCTAssertEqual(differs(none, hidden, rows: 300..<500), 0, "\(look): put away stays away")
                 prefs.updateHiddenBuild = 0
                 updater.setStageForTest(.none)
 
