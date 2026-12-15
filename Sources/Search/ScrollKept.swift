@@ -50,6 +50,7 @@ final class ScrollKeeper: NSView {
         guard let scroll = enclosingScrollView else { return }
         attach(to: scroll.contentView)
         // A made step goes to the scroll view itself, so it never comes back here.
+        if let wheel { NSEvent.removeMonitor(wheel) }
         wheel = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             let took = MainActor.assumeIsolated {
                 guard let self, let scroll = self.enclosingScrollView, event.window === self.window,
