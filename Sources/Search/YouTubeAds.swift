@@ -77,8 +77,8 @@ import WebKit
 // three, and for an account YouTube enforces on, a failed test writes its
 // wall ("Ad blockers violate YouTube's Terms of Service") over a player
 // answer that said OK (#1320). So the tests are passed where it costs
-// nothing: ad_status.js, one line setting a flag, is let through on
-// YouTube's pages; the ad id and ad reports that Shield blocks are answered
+// nothing: ad_status.js, one line setting a flag, is let through in
+// YouTube's own frames (watch pages and embedded players alike); the ad id and ad reports that Shield blocks are answered
 // in the page with an empty 200 before they leave, so nothing is sent and
 // nothing fails. And an answer that carries the wall dormant
 // (auxiliaryUi.messageRenderers.bkaEnforcementMessageViewModel) keeps its
@@ -790,9 +790,18 @@ enum YouTubeAds {
             ])
         }
         // YouTube's own blocker test, a one-line script that sets
-        // google_ad_status: let through on YouTube's pages only.
+        // google_ad_status: let through in YouTube's own frames, including
+        // embedded players on third-party sites (if-domain only checks the
+        // main frame's host, #1752).
+        let youtubeFrames = [
+            "^https?://([^/]+\\.)?youtube\\.com[:/]",
+            "^https?://([^/]+\\.)?youtube-nocookie\\.com[:/]",
+        ]
         rules.append([
-            "trigger": ["url-filter": "^https?://static\\.doubleclick\\.net/instream/ad_status\\.js", "if-domain": youtube],
+            "trigger": [
+                "url-filter": "^https?://static\\.doubleclick\\.net/instream/ad_status\\.js",
+                "if-frame-url": youtubeFrames,
+            ],
             "action": ["type": "ignore-previous-rules"],
         ])
         // The sponsored tiles and banners in YouTube's own pages.

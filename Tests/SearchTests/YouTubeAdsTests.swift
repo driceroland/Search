@@ -639,6 +639,39 @@ final class YouTubeAdsTests: XCTestCase {
         }
     }
 
+    func testAdStatusExceptionMatchesYouTubeFramesIncludingEmbeds() throws {
+        let rule = try XCTUnwrap(YouTubeAds.rules.first {
+            ($0["action"] as? [String: Any])?["type"] as? String == "ignore-previous-rules"
+        })
+        let trigger = try XCTUnwrap(rule["trigger"] as? [String: Any])
+        XCTAssertEqual(trigger["url-filter"] as? String, "^https?://static\\.doubleclick\\.net/instream/ad_status\\.js")
+        XCTAssertNil(trigger["if-domain"], "if-domain checks the main frame and misses embedded players (#1752)")
+        let framePatterns = try XCTUnwrap(trigger["if-frame-url"] as? [String])
+        let regexes = try framePatterns.map { try NSRegularExpression(pattern: $0) }
+        func matchesFrame(_ url: String) -> Bool {
+            regexes.contains { $0.firstMatch(in: url, range: NSRange(url.startIndex..., in: url)) != nil }
+        }
+        for url in [
+            "https://www.youtube.com/watch?v=iNSki_etMhI",
+            "https://youtube.com/watch?v=iNSki_etMhI",
+            "https://m.youtube.com/watch?v=iNSki_etMhI",
+            "https://www.youtube.com/embed/iNSki_etMhI",
+            "https://www.youtube-nocookie.com/embed/iNSki_etMhI",
+            "https://youtube-nocookie.com/embed/iNSki_etMhI",
+        ] {
+            XCTAssertTrue(matchesFrame(url), url)
+        }
+        for url in [
+            "https://channel.panasonic.com/contents/24168",
+            "https://channel.panasonic.com/?url=https://www.youtube.com/embed/iNSki_etMhI",
+            "https://notyoutube.com/embed/iNSki_etMhI",
+            "https://youtube.com.example.com/embed/iNSki_etMhI",
+            "https://youtube-nocookie.com.example.com/embed/iNSki_etMhI",
+        ] {
+            XCTAssertFalse(matchesFrame(url), url)
+        }
+    }
+
     func testShieldListWithYouTubeRulesCompilesInWebKit() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ytads-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
