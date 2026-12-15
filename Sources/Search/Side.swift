@@ -1418,7 +1418,8 @@ struct SideBar: View {
                 // again or moving.
                 IconTileRow(browser: browser, prefs: prefs,
                             tab: titledPair(pair, pages, activeID: activeID) ?? tab,
-                            titled: titled && interactive, interactive: interactive, close: close) {
+                            titled: titled && interactive, interactive: interactive, close: close,
+                            pillRow: false) {
                     IconPair(browser: browser, prefs: prefs, pages: pages,
                              live: activeID.map { pair.contains($0) } ?? false,
                              focusedID: activeID, interactive: interactive, pill: pill)
@@ -1599,7 +1600,10 @@ struct SideBar: View {
                     live: tab.id == browser.activeID || browser.split(for: tab)?.contains(browser.activeID ?? UUID()) == true,
                     pill: pill,
                     width: cells[index].width,
-                    height: cells[index].height
+                    height: cells[index].height,
+                    // In the opened pill, while no square is being carried
+                    // (its name is gone then, ground and all).
+                    titled: titled && ghostSquare == nil && prefs.openedIconPills
                 )
                 // The hand's travel is the square's own, as a row's is
                 // (Carried): a move redraws the one square being carried,
@@ -1626,10 +1630,18 @@ struct SideBar: View {
                 let spots = pinCells(tabs.count)
                 ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
                     if spots.indices.contains(index) {
+                        // One pill from the square's cell to where its name
+                        // ended: the name sits after the cell, as it did.
+                        // Off, the name beside the cell, as it was.
                         PinSquareTitle(browser: browser, prefs: prefs, tab: tab,
-                                       close: { browser.close(tab) })
-                            .frame(width: max(0, width - 20 - spots[index].maxX - 18), alignment: .leading)
-                            .offset(x: spots[index].maxX + 8, y: spots[index].minY)
+                                       close: { browser.close(tab) },
+                                       live: tab.id == browser.activeID, pill: pill,
+                                       cellWidth: spots[index].width, cellHeight: spots[index].height,
+                                       pills: prefs.openedIconPills)
+                            .frame(width: max(0, prefs.openedIconPills
+                                              ? width - 30 - spots[index].minX
+                                              : width - 20 - spots[index].maxX - 18), alignment: .leading)
+                            .offset(x: prefs.openedIconPills ? spots[index].minX : spots[index].maxX + 8, y: spots[index].minY)
                     }
                 }
             }
@@ -2990,6 +3002,10 @@ private struct PinSquare: View, Equatable {
     let pill: Namespace.ID
     var width: CGFloat = 34
     var height: CGFloat = 34
+    /// In the opened pill (PinSquareTitle): the pill is the square's
+    /// ground and wears the full controls at its end, so the square draws
+    /// no ground, edge or corner speaker of its own.
+    var titled = false
     /// Its letter being changed.
     private let lettering: Bool
     private let selected: Bool
@@ -3002,7 +3018,7 @@ private struct PinSquare: View, Equatable {
     private let pair: (split: TabSplit, tabs: [Tab])?
 
     init(browser: Browser, prefs: Preferences, tab: Tab, live: Bool, pill: Namespace.ID,
-         width: CGFloat = 34, height: CGFloat = 34, pair: (TabSplit, [Tab])? = nil) {
+         width: CGFloat = 34, height: CGFloat = 34, titled: Bool = false, pair: (TabSplit, [Tab])? = nil) {
         self.browser = browser
         self.prefs = prefs
         self.tab = tab
@@ -3011,6 +3027,7 @@ private struct PinSquare: View, Equatable {
         self.pill = pill
         self.width = width
         self.height = height
+        self.titled = titled
         lettering = browser.editingPin == tab.id
         selected = browser.selectedTabIDs.contains(tab.id)
         pickedAmongOthers = browser.isPickedAmongOthers(tab)
@@ -3023,7 +3040,7 @@ private struct PinSquare: View, Equatable {
 
     static func == (a: PinSquare, b: PinSquare) -> Bool {
         a.browser === b.browser && a.prefs === b.prefs && a.tab === b.tab && a.live == b.live
-            && a.pill == b.pill && a.width == b.width && a.height == b.height
+            && a.pill == b.pill && a.width == b.width && a.height == b.height && a.titled == b.titled
             && a.lettering == b.lettering && a.selected == b.selected
             && a.pickedAmongOthers == b.pickedAmongOthers && a.peek === b.peek
             && a.pair?.split == b.pair?.split && a.pair?.tabs.map(ObjectIdentifier.init) == b.pair?.tabs.map(ObjectIdentifier.init)
@@ -3112,7 +3129,10 @@ private struct PinSquare: View, Equatable {
         .frame(width: width, height: height)
         .background {
             Group {
-                if live {
+                if titled {
+                    // The pill past the square is the ground (PinSquareTitle).
+                    Color.clear
+                } else if live {
                     // Darker than the resting squares' grey by as much as a live
                     // row is darker than the white it sits on (Drice: the live
                     // pin barely showed among the others).
@@ -3147,7 +3167,7 @@ private struct PinSquare: View, Equatable {
             .animation(Motion.quick, value: keptAwake)
         }
         .overlay {
-            if selected {
+            if selected && !titled {
                 RoundedRectangle(cornerRadius: scale * corner, style: .continuous)
                     .strokeBorder(Palette.ink.opacity(0.35), lineWidth: 1)
                     .allowsHitTesting(false)
@@ -3188,7 +3208,7 @@ private struct PinSquare: View, Equatable {
         // (idea 1328): a press on the speaker mutes and does nothing else —
         // it used to take the page from the pin you were on as well.
         .overlay(alignment: .bottomTrailing) {
-            if CornerSpeaker.shows(for: tab), !lettering { CornerSpeaker(tab: tab) }
+            if CornerSpeaker.shows(for: tab), !lettering, !titled { CornerSpeaker(tab: tab) }
         }
         .animation(Motion.quick, value: CornerSpeaker.shows(for: tab))
         // Put down, like ⌘W: close() is what knows a pin isn't removed.
@@ -3413,9 +3433,11 @@ private struct SideRow: View, Equatable {
             // over the page: the views the column of icons draws, in the
             // row's place (Icons only).
             IconTileRow(browser: browser, prefs: prefs, tab: tab,
-                        titled: titled && interactive, interactive: interactive, close: close) {
+                        titled: titled && interactive, interactive: interactive, close: close,
+                        live: live, pill: pill) {
                 IconTile(browser: browser, prefs: prefs, tab: tab, nav: nav, live: live,
-                         pill: pill, close: close, interactive: interactive)
+                         pill: pill, close: close, interactive: interactive,
+                         inPill: titled && interactive)
             }
         } else {
             line

@@ -90,6 +90,8 @@ final class FollowFileTests: XCTestCase {
             "pinCorner", "pinSize",
             // A ring on kept-awake tabs (#2453).
             "ringsKeptAwakeTabs",
+            // The opened icons as one pill per tab (#2483).
+            "openedIconPills",
         ])
     }
 

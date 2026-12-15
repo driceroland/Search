@@ -284,6 +284,10 @@ enum SettingsIndex {
               title: "⌘S makes the column icons only", detail: "The tabs stay in sight as a narrow column of icons; ⌘S again brings the titles back",
               more: "Off, ⌘S hides the column and the page takes the whole window. On, the pointer pushed against the window's edge opens the icons with their titles over the page, unless Only ⌘S brings the folded column back is on.",
               keys: ["sidebar.foldIcons"], words: ["collapse", "collapsed", "compact", "narrow", "hide sidebar", "icons only", "favicons"], advanced: true, within: "window.column"),
+        .init(id: "sidebar.icons.pills", group: "window", icon: "capsule",
+              title: "Opened icons as one pill per tab", detail: "Tile and title together as one pill, with the tab's close and speaker at its end",
+              more: "Off, the title sits beside the tile as it did, and the tile keeps its own corner cross and speaker.",
+              keys: ["sidebar.icons.pills"], words: ["pill", "opened", "icons only", "hover", "titles", "close button", "speaker"], advanced: true, within: "window.column"),
         .init(id: "sidebar.foldStays", group: "window", icon: "hand.raised",
               title: "Only ⌘S brings the folded column back", detail: "The pointer at the window's edge leaves a column folded with ⌘S folded",
               more: "Off, the pointer pushed against the window's edge, or flung past it, brings the folded column out over the page, as in Arc. A column hidden until the pointer reaches the edge still comes from the edge.",
@@ -1368,6 +1372,7 @@ enum SettingsIndex {
         case "pins.folderPeek": return prefs.sidebar || prefs.usesTabGroups
         case "tabs.preview": return prefs.sidebar
         case "sidebar.foldIcons", "sidebar.foldStays": return prefs.sidebar && !prefs.sideHides
+        case "sidebar.icons.pills": return prefs.sidebar && !prefs.sideHides && prefs.foldsToIcons
         case "bookmarks.side": return prefs.sidebar && prefs.bookmarksBar
         // Icons only: on the bar above the page or in the column alike.
         case "bookmarks.iconsOnly": return prefs.bookmarksBar
@@ -1433,6 +1438,7 @@ enum SettingsIndex {
         case "window.glass.style": return GlassStyle.liquidAvailable ? "Only with Glass on" : "Liquid Glass needs macOS 26"
         case "window.glass.clear", "window.glass.grain": return "With spaces on, in the space's menu › Colour…"
         case "sidebar.foldIcons", "sidebar.foldStays": return "Only with the column down a side and not hidden until the edge"
+        case "sidebar.icons.pills": return "Only with ⌘S makes the column icons only on"
         case "layout.cardsFullScreen": return "Only with the tabs down a side and The page as a card on"
         case "sidebar.floating": return "Only with the tabs down a side and Edge to edge"
         case "icloud.erase": return "Only while Sync with iCloud is on"
@@ -1713,6 +1719,7 @@ extension SettingsIndex {
             "swipe.history": prefs.holdsHistory,
             "tabs.address": prefs.showsAddress,
             "tabs.pullRequestStatus": prefs.showsPullRequestStatus,
+            "sidebar.icons.pills": prefs.openedIconPills,
             "links.show": prefs.showsLinks,
             "float.flicks": prefs.floatFlicks,
             "arc": prefs.looksLikeArc,
@@ -1743,6 +1750,9 @@ extension SettingsIndex {
         case "tabs.pullRequestStatus":
             guard let on = value as? Bool else { return false }
             prefs.showsPullRequestStatus = on
+        case "sidebar.icons.pills":
+            guard let on = value as? Bool else { return false }
+            prefs.openedIconPills = on
         case "tabs.sleep":
             guard let choice = (value as? String).flatMap(SleepChoice.init) else { return false }
             prefs.sleepChoice = choice
