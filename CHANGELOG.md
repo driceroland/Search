@@ -45,6 +45,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- With many tabs open, ⌃Tab stops choosing cards as soon as it has the ten it can show. `swift test --filter TabSwitcherTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2513](https://github.com/driceroland/Search/pull/2513))
 - Clearing a time range in History updates the list once even when it removes thousands of pages: the remaining sites are counted once, not after every page. `swift test --filter ClearHistorySpanTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2512](https://github.com/driceroland/Search/pull/2512))
 - Wallet extensions (MetaMask, Phantom, Backpack) connect again on sites like jup.ag, where MetaMask could answer "already pending" with a few sites open: an extension's connection from a page now stays with that page's own tab and frame, a page that goes away closes its end, and when an idle extension's worker unloads its connections hear so at once, as in Chrome. `swift test --filter "ExtensionWorkerPortTests|ExtensionPortTests"`
 - With the sidebar as icons only, or narrowed to its strip of icons, a waiting update now shows there too: a tile with the update icon just above the buttons at the foot, Restart (or Install) on a click, Hide on a right-click, the words in its tooltip. Before, only the Search menu said so. `swift test --filter UpdateNoticeTests` (idea 2171)

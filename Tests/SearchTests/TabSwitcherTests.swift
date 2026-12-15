@@ -9,6 +9,24 @@ final class TabSwitcherTests: XCTestCase {
         super.setUp()
     }
 
+    func testTenDistinctCardsRespectBackAndBehindPreference() {
+        let switcher = TabSwitcher()
+        defer { switcher.reset() }
+        let back = Tab(bench: true)
+        defer { back.close() }
+        let ids = (0..<100).map { _ in UUID() }
+        let row = [ids[0], ids[0], back.id] + ids
+        switcher.left(back, alive: Set(row), current: ids[0])
+        switcher.openedBehind(ids[99])
+        switcher.openedBehind(UUID()) // No longer in the row.
+        let rest = Array(ids[1...7])
+        XCTAssertEqual(switcher.ordered(row: row, current: ids[0], behindFirst: false),
+                       [ids[0], back.id, ids[99]] + rest)
+        XCTAssertEqual(switcher.ordered(row: row, current: ids[0], behindFirst: true),
+                       [ids[0], ids[99], back.id] + rest)
+        XCTAssertEqual(switcher.ordered(row: [], current: nil, behindFirst: true), [])
+    }
+
     func testResetCancelsDelayedRevealAndDiscardsPictures() async throws {
         let switcher = TabSwitcher()
         let first = UUID(), second = UUID()
