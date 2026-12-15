@@ -9608,6 +9608,13 @@ final class Browser: NSObject, ObservableObject {
                 }
                 switch answer as? String {
                 case "in":
+                    if quietly, tab.pageAddress?.host().map(Grounded.holds) == true {
+                        page?.evaluateInSearch(NativePiP.off)
+                        letGo()
+                        if let otherwise { return self.picture(otherwise, quietly: quietly, toggle: toggle, spaceRequest: spaceRequest) }
+                        if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
+                        return
+                    }
                     if self.finishSpaceFloat(spaceRequest, tab: tab, system: true) {
                         self.pictured = tab.id
                         if tab.built === page { tab.expectPictureInPicture() }
@@ -9819,6 +9826,12 @@ final class Browser: NSObject, ObservableObject {
             if !quietly { announce("Nothing is playing here") }
             return
         }
+        if quietly, tab.pageAddress?.host().map(Grounded.holds) == true {
+            tab.built?.evaluateInSearch(Isolate.off)
+            if let otherwise { return lift(otherwise, quietly: quietly, spaceRequest: spaceRequest) }
+            if let spaceRequest { _ = spaceFloat.finish(spaceRequest) }
+            return
+        }
         guard finishSpaceFloat(spaceRequest, tab: tab, system: false) else { return }
         // Out again before it had settled in its tab: the page isn't as it
         // was left yet, and the picture from the first time still is.
@@ -9964,6 +9977,8 @@ final class Browser: NSObject, ObservableObject {
         }
         tab.searchName = { [weak self] in self.map { $0.prefs.engine.name(custom: $0.prefs.customEngine) } }
         tab.onBookmark = { [weak self] tab in self?.bookmark(tab) }
+        tab.groundTitle = { [weak self] tab in self?.groundTitle(tab) }
+        tab.onGround = { [weak self] tab in self?.toggleGround(tab) }
         tab.isKept = { [weak self] tab in self.flatMap { browser in tab.address.map(browser.bookmarks.contains) } ?? false }
         tab.onSearch = { [weak self] tab, text in
             guard let self, let url = self.searchURL(for: text) else { return }
@@ -11551,9 +11566,11 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // Google Meet's own little window, which its page asked for just
         // now, on a click or Search's tab switch: a floating panel, not a
         // tab (see MeetPiP.swift).
-        if let pip = MeetPiP.take(for: opener, from: webView, action: action, features: windowFeatures,
-                                  configuration: configuration, browser: self) {
-            return pip
+        switch MeetPiP.take(for: opener, from: webView, action: action, features: windowFeatures,
+                            configuration: configuration, browser: self) {
+        case .open(let pip): return pip
+        case .refuse: return nil
+        case .pass: break
         }
         let clicked = opener.popupGesture.take(origin: PopupGesture.origin(action.sourceFrame), mainFrame: action.sourceFrame.isMainFrame)
         if !clicked {

@@ -314,33 +314,36 @@ enum MeetPiP {
     /// calls it on a tab switch.
     static let enter = "window.dispatchEvent(new CustomEvent('__searchDocPiP:enter')); 1"
 
+    enum Take { case open(WKWebView), refuse, pass }
+
     /// The panel WebKit's new window becomes, when the call's page asked for
-    /// it just now (requestWindow). nil: an ordinary window.open, left to
-    /// the usual paths.
+    /// it just now (requestWindow). `.pass`: an ordinary window.open, left to
+    /// the usual paths. `.refuse`: an auto-opened Meet PiP blocked by Grounded.
     @MainActor static func take(
         for opener: Tab, from webView: WKWebView, action: WKNavigationAction,
         features: WKWindowFeatures, configuration: WKWebViewConfiguration, browser: Browser
-    ) -> WKWebView? {
+    ) -> Take {
         let now = ProcessInfo.processInfo.systemUptime
         guard on, action.sourceFrame.isMainFrame, applies(webView.url),
               let asked = opener.meetPiPAsk, now - asked.at < 2
-        else { return nil }
+        else { return .pass }
         let target = action.request.url?.absoluteString ?? ""
-        guard target.isEmpty || target == "about:blank" else { return nil }
+        guard target.isEmpty || target == "about:blank" else { return .pass }
         // A click on the page, as for any window; or Search's own tab
         // switch, which is good for this window only and only once — never
         // for a pop-up of another kind.
         let switched = opener.meetPiPAuto.map { now - $0 < 3 } ?? false
         opener.meetPiPAuto = nil
-        guard switched || opener.popupGesture.take(origin: PopupGesture.origin(action.sourceFrame), mainFrame: true) else { return nil }
+        guard switched || opener.popupGesture.take(origin: PopupGesture.origin(action.sourceFrame), mainFrame: true) else { return .pass }
         opener.meetPiPAsk = nil
+        if switched, webView.url?.host().map(Grounded.holds) == true { return .refuse }
         let auto = switched
         MeetPiPWindow.all.filter { $0.openerID == opener.id }.forEach { $0.close() }
         let size = NSSize(width: features.width?.doubleValue ?? asked.width,
                           height: features.height?.doubleValue ?? asked.height)
         let window = MeetPiPWindow(opener: opener, browser: browser, configuration: configuration,
                                    size: size, host: webView.url?.host() ?? "", auto: auto)
-        return window.web
+        return .open(window.web)
     }
 
     /// The tab in front changed: a call left gets Meet's window, as in
@@ -350,6 +353,7 @@ enum MeetPiP {
             MeetPiPWindow.all.filter { $0.openerID == now.id && $0.auto }.forEach { $0.close() }
         }
         guard on, let left, left.meetPiPArmed, let web = left.built, applies(web.url),
+              web.url?.host().map(Grounded.holds) != true,
               StageView.onCall(web),
               !MeetPiPWindow.all.contains(where: { $0.openerID == left.id })
         else { return }
