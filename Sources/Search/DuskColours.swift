@@ -579,12 +579,24 @@ enum DuskColours {
         return present;
       };
 
+      var strip = function (root) {
+        root.adoptedStyleSheets = root.adoptedStyleSheets.filter(function (s) { return !mine.has(s) || others.indexOf(s) >= 0; });
+      };
+
       var refresh = function () {
         if (!started || over) return;
         took.refreshes++;
         var t = performance.now();
-        // A root whose host has left the page goes with it.
-        roots = roots.filter(function (r) { return r === doc || r.host.isConnected; });
+        // A page can bring the same host back with different styles. Remove our
+        // sheets while we still know which are ours, so they cannot become sources.
+        roots = roots.filter(function (r) {
+          if (r === doc || r.host.isConnected) return true;
+          strip(r);
+          rooted.delete(r);
+          var observer = observers.get(r);
+          if (observer) { observer.disconnect(); observers.delete(r); }
+          return false;
+        });
         var gone = forget(current());
         roots.forEach(function (root) {
           if (over) return;
@@ -623,7 +635,7 @@ enum DuskColours {
       // without touching the markup are looked for once a second in that
       // time. What stays for the page's life is small: the <head>, for a
       // new sheet, and a sheet's load.
-      var observers = [], ticker = 0, until = 0, awake = false, SPELL = 10000;
+      var observers = new Map(), ticker = 0, until = 0, awake = false, SPELL = 10000;
       var wake = function () {
         if (over) return;
         until = performance.now() + SPELL;
@@ -641,7 +653,7 @@ enum DuskColours {
         awake = false;
         clearInterval(ticker);
         observers.forEach(function (o) { o.disconnect(); });
-        observers = [];
+        observers.clear();
       };
       var rest = function () {
         unwatch();
@@ -659,9 +671,7 @@ enum DuskColours {
         twins.forEach(function (t) { gone.push(t.sheet); });
         twins.clear();
         // Not even the disabled sheets stay in the page's roots.
-        roots.forEach(function (root) {
-          root.adoptedStyleSheets = root.adoptedStyleSheets.filter(function (s) { return !mine.has(s) || others.indexOf(s) >= 0; });
-        });
+        roots.forEach(strip);
         release(gone);
         marks.replaceSync('');
         ground.replaceSync('');
@@ -745,7 +755,7 @@ enum DuskColours {
         var o = new MutationObserver(changed);
         o.observe(root, { childList: true, subtree: true, characterData: true,
                           attributes: true, attributeFilter: ['style', 'bgcolor', 'text', 'color', 'fill', 'stroke'] });
-        observers.push(o);
+        observers.set(root, o);
       };
 
       var head = null;
