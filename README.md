@@ -144,6 +144,8 @@ To let an agent use the Search you have open instead, turn on Settings › About
 
 ### Contributing
 
+If a new or waking tab sometimes stays blank for several seconds, [check for a delay in automatic proxy discovery](CONTRIBUTING.md#a-tab-sometimes-stays-blank-for-several-seconds).
+
 Issues and pull requests are genuinely welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for how this is reviewed and what tends to get merged. The short version: small changes, no new dependencies, nothing that phones home. Found a security problem? Please report it privately, as [SECURITY.md](SECURITY.md) says.
 
 ### License
