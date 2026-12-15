@@ -298,7 +298,7 @@ private struct GroupHeadingShared: ViewModifier {
                 Divider()
                 Button("Rename Group") { browser.editingGroupID = group.id }
                 Button(group.collapsed ? "Expand Group" : "Collapse Group") { browser.toggleTabGroup(group.id) }
-                Button("Colour…") { choosingColour = true }
+                Button("Color…") { choosingColour = true }
                 // The whole group into another space, still a group there: Arc's
                 // folders came in wherever Arc had them.
                 if browser.prefs.usesSpaces, browser.spaces.count > 1 {

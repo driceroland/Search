@@ -1110,6 +1110,7 @@ struct SideBar: View {
         let folders = prefs.showsPinFolders ? PinFolders.folders(space) : []
         let pinLines = folders.isEmpty ? listed.map { PinRowLine.pin($0, depth: 0) }
             : Browser.pinRowLines(listed, folders: folders, showing: row.active)
+        let bands = folders.isEmpty ? [:] : PinFolderBand.pieces(pinLines)
         let (groups, rest) = row.drawn(groupsOn: prefs.usesTabGroups, splitView: prefs.splitView)
         let keeps = showsLine(kept: pins.count + listed.count + groups.count, listed: listed.count, loose: rest.filter { !$0.isBlank }.count)
         let (lines, tints) = previewLines(row, pins: pinLines, groups: groups, rest: rest, keeps: keeps)
@@ -1159,6 +1160,11 @@ struct SideBar: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(shown) { line in
                         previewLine(line, row: row, pill: pill)
+                            .background {
+                                if case .pin(let pin) = line.kind {
+                                    bands[pin.id]?.background(compact: icons, dark: colourScheme == .dark, gap: Self.gap)
+                                }
+                            }
                             .padding(.bottom, line.inset + line.after)
                     }
                 }
@@ -1226,7 +1232,7 @@ struct SideBar: View {
         // to spare, which drawn here set every row under them 2 points low.
         for line in pins {
             switch line {
-            case .folder: add(line.id, .pin(line), heading)
+            case .folder: add(line.id, .pin(line), PinFolderHeading.height(prefs, compact: icons))
             case .item: add(line.id, .pin(line), rowHeight)
             case .pin(let tab, _): add(line.id, .pin(line), rowHeight, front: tab.id == front)
             }
@@ -1612,6 +1618,7 @@ struct SideBar: View {
             return true
         }
         if Store.testing { SideBar.drawnPinLines = lines.map(\.described) }
+        let bands = PinFolderBand.pieces(lines)
         let heading = PinFolderHeading.height(prefs, compact: icons)
         let lineSteps = lines.map { line -> CGFloat in
             switch line {
@@ -1648,6 +1655,9 @@ struct SideBar: View {
                                               faded: crossing?.tab == tab.id, holding: holdFolders,
                                               cancelsOnEscape: true) { _ in })
                     }
+                }
+                .background {
+                    bands[line.id]?.background(compact: icons, dark: colourScheme == .dark, gap: folderGap)
                 }
                 .modifier(RowDropMark(line: mark, id: line.id, compact: icons, gap: folderGap))
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("listed")) }) { [pinLineFrames] rect in

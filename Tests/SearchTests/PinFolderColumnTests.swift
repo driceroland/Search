@@ -95,6 +95,65 @@ final class PinFolderColumnTests: XCTestCase {
         _ = one
     }
 
+    func testFolderColorsFollowVisibleRowsAndClearIndependently() throws {
+        let browser = makeBrowser()
+        let (one, two, three, four) = try pinned(browser)
+        let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: one, rename: false))
+        let docs = try XCTUnwrap(browser.newPinFolder(named: "Docs", in: work, rename: false))
+        browser.movePin(two, into: docs)
+        let home = try XCTUnwrap(browser.newPinFolder(named: "Home", holding: three, rename: false))
+        let original = browser.pinFolders
+        let rows = described(browser)
+        func bands() -> [UUID: PinFolderBand] { PinFolderBand.pieces(browser.pinRowLines()) }
+        XCTAssertTrue(bands().isEmpty)
+        browser.setPinFolderColor(work, to: 2)
+        browser.setPinFolderColor(home, to: 2)
+        let inherited = bands()
+        XCTAssertEqual(inherited[two.id]?.folder, work)
+        XCTAssertNil(browser.pinFolders.first { $0.id == docs }?.color)
+        XCTAssertEqual(inherited[one.id]?.last, true)
+        XCTAssertEqual(inherited[home]?.first, true, "same color, separate folders")
+        XCTAssertNil(inherited[four.id], "loose pin")
+
+        browser.setPinFolderColor(docs, to: 5)
+        browser.setPinFolderColor(docs, to: -1)
+        browser.setPinFolderColor(docs, to: Spaces.colours.count)
+        browser.setPinFolderColor(UUID(), to: 3)
+        let nested = bands()
+        XCTAssertEqual(nested[docs]?.color, 5)
+        XCTAssertEqual(nested[two.id]?.folder, docs)
+        XCTAssertEqual(nested[one.id]?.folder, work, "the parent's own rows resume its color")
+        XCTAssertEqual(nested[one.id]?.first, true)
+        XCTAssertEqual(described(browser), rows)
+        browser.select(two)
+        browser.setPinFolderFolded(work, true)
+        XCTAssertNil(bands()[docs])
+        XCTAssertEqual(bands()[two.id]?.folder, work, "only the visible ancestor tints the active pin")
+        browser.select(four)
+        XCTAssertEqual(bands()[work]?.last, true)
+        browser.setPinFolderFolded(work, false)
+        XCTAssertEqual(bands(), nested)
+        browser.setPinFolderColor(docs, to: 0)
+        XCTAssertEqual(bands(), inherited)
+        browser.setPinFolderColor(work, to: 0)
+        browser.setPinFolderColor(home, to: 0)
+        XCTAssertEqual(browser.pinFolders, original)
+        XCTAssertTrue(bands().isEmpty)
+    }
+
+    func testLiveFolderColorStopsAtTheLastPost() throws {
+        let browser = makeBrowser()
+        let item = FeedItem(id: UUID(), title: "Post", link: URL(string: "https://example.com/post")!)
+        let live = PinFolder(id: UUID(), name: "News", feed: URL(string: "https://example.com/feed"), items: [item])
+        PinFolders.set(browser.spaceID, [live], from: nil)
+        browser.setPinFolderColor(live.id, to: 3)
+        let pieces = PinFolderBand.pieces(browser.pinRowLines())
+        XCTAssertEqual(pieces[live.id]?.last, false)
+        XCTAssertEqual(pieces[item.id]?.color, 3)
+        XCTAssertEqual(pieces[item.id]?.last, true)
+        XCTAssertEqual(browser.pinFolders.first?.items, [item])
+    }
+
     func testTheColumnDrawsTheFolders() async throws {
         let browser = makeBrowser()
         let (_, two, _, _) = try pinned(browser)

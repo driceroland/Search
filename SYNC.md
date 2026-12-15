@@ -33,7 +33,7 @@ One record type, `Item`. Its record name says what it holds:
 | `bookmarks` | `[Bookmark]`: the whole tree, or its first part (see "Big bookmark lists") | any device |
 | `bookmarks.2`, `bookmarks.3`… | `[Bookmark]`: the next parts of a tree too big for one record | any device |
 | `spaces` | `[Space]`: the Mac's spaces | the Mac |
-| `pinfolders.<space-uuid>` | `[{id, name, parent?, feed?}]`: one space's pin folders | the Mac; the iPhone keeps it as-is and doesn't apply it |
+| `pinfolders.<space-uuid>` | `[{id, name, parent?, feed?, color?}]`: one space's pin folders; `color` is the tab group palette index, omitted for None | the Mac; the iPhone keeps it as-is and doesn't apply it |
 | `settings` | `SharedSettings` | any device |
 
 Fields of every `Item`:

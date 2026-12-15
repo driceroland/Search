@@ -331,7 +331,7 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertEqual(try keys(space), ICloudMerge.known[.spaces])
         XCTAssertEqual(try keys(SharedSettings(engine: "e", custom: "c", suggest: "s", look: "l")),
                        ICloudMerge.known[.settings])
-        let folder = ICloudMerge.CloudFolder(id: UUID(), name: "n", parent: UUID(), feed: URL(string: "https://f.example/feed"))
+        let folder = ICloudMerge.CloudFolder(id: UUID(), name: "n", parent: UUID(), feed: URL(string: "https://f.example/feed"), color: 3)
         XCTAssertEqual(try keys(folder), ICloudMerge.known[.folders])
     }
 
@@ -1524,6 +1524,20 @@ final class ICloudSyncTests: XCTestCase {
         // The record: what the folder is, never how a Mac shows it.
         let sent = try XCTUnwrap(object(m.sa.outgoing(ICloudMerge.foldersKey(first))?.data) as? [[String: Any]])
         XCTAssertEqual(Set(sent[0].keys), ["id", "name"])
+    }
+
+    func testFolderColorAndNoneFollowWithoutChangingTheOtherMacsFold() async throws {
+        let m = try await twoMacs()
+        m.b.folderList[first]![0].collapsed = true
+        for color in [2, 5, nil] {
+            m.a.folderList[first]![0].color = color
+            m.sa.publish()
+            XCTAssertEqual(m.ea.saved, [ICloudMerge.foldersKey(first)])
+            try await relay(m.sa, m.ea, to: m.eb)
+            let received = try XCTUnwrap(m.b.pinFolders(first).first)
+            XCTAssertEqual(received.color, color)
+            XCTAssertTrue(received.collapsed)
+        }
     }
 
     func testRenamedNestedAndDeletedFoldersFollow() async throws {
