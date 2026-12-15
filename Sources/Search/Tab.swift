@@ -1607,7 +1607,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // extension can hand over one of its own.
         FrameRate.apply(to: configuration.preferences)
         ClickIDs.apply(to: configuration.preferences, shy: shy)
-        let web = PageView(frame: .zero, configuration: configuration)
+        // Born at the size pages last had in a window, not at none: WebKit's
+        // PDF viewer fits the pages to the width it has as it first lays
+        // them out and keeps that scale through every resize, so a PDF
+        // opened in a tab behind (a link's Open in New Tab) fitted a
+        // zero-wide view and stayed a thin strip that zoom couldn't bring
+        // to a readable size (#2488). An HTML page lays out again anyway.
+        let web = PageView(frame: NSRect(origin: .zero, size: PageView.lastSize), configuration: configuration)
         // The trackpad pinch is WebKit's own: it magnifies what is on screen
         // and lets you move around inside it, the way pinching does everywhere
         // else on a Mac. ⌘+ and ⌘- are the other thing — they lay the page out
@@ -4524,12 +4530,20 @@ final class PageView: WKWebView, NSTextContent {
     /// point wide on whole pixels.
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
+        if let window, window !== PageRoom.shared.window, !seenScaled,
+           newSize.width >= 320, newSize.height >= 240 {
+            PageView.lastSize = newSize
+        }
         for view in subviews where view.autoresizingMask.contains([.width, .height]) && view.frame != bounds {
             let off = [view.frame.minX - bounds.minX, view.frame.minY - bounds.minY,
                        view.frame.maxX - bounds.maxX, view.frame.maxY - bounds.maxY]
             if off.allSatisfy({ abs($0) < 1.5 }), seenScaled { view.frame = bounds }
         }
     }
+
+    /// The size the last page seen in a window was given, which a tab's new
+    /// page starts at (Tab.build, #2488) until its stage sizes it.
+    static var lastSize = NSSize(width: 1200, height: 800)
 
     /// Seen at another size than its own, as in a peek growing into place.
     private var seenScaled: Bool {
