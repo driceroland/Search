@@ -901,8 +901,16 @@ final class SpaceSwipe {
         let here = shown(browser)
         let blocked = !browser.spacesWrap
             && ((travel > 0 && here == 0 && browser.profileBeyond(-1) == nil) || (travel < 0 && here >= furthest(browser, stroke: true)))
-        return blocked ? travel / 4 : toCard(travel, in: browser) ? travel * 0.6 : travel
+        return blocked ? Self.blockedGive(travel, sidebar: browser.prefs.sidebar)
+            : toCard(travel, in: browser) ? travel * 0.6 : travel
     }
+
+    /// How far the rows follow fingers going where there is no space: a
+    /// quarter of the way sideways in the column, as a page gives at its
+    /// end; not at all in the bar across the top, only as tall as its tabs,
+    /// where a quarter took the whole row up or down out of it and back
+    /// (reported: "you can scroll tabs vertically").
+    nonisolated static func blockedGive(_ travel: CGFloat, sidebar: Bool) -> CGFloat { sidebar ? travel / 4 : 0 }
 
     /// Fingers going from the last space toward the card for a new one.
     private func toCard(_ travel: CGFloat, in browser: Browser) -> Bool {

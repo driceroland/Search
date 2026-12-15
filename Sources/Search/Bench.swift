@@ -4647,6 +4647,87 @@ final class Bench {
                 answer(["ok": true])
             }
 
+        case "topstroke":
+            // Two fingers up or down (DY), or sideways (DX), over the row of
+            // tabs across the top, at "x" points along the run (its middle
+            // without), handed in as AppKit hands a trackpad's events: to the
+            // space swipe's monitor first, then to the view under them. Says
+            // how far every scroll view there moved up or down at most while
+            // the fingers went, and where it rests after, with the run's frame
+            // before and after. Nothing is shown or brought forward. Test runs only.
+            guard Store.testing else { answer(["error": "topstroke only works on a --test run"]); return }
+            guard let window = browser.window, let frame = window.contentView?.superview, !browser.prefs.sidebar
+            else { answer(["error": "topstroke needs the tabs across the top"]); return }
+            let run = browser.topRun.frame
+            let height = Double(window.frame.height)
+            let x = request["x"].flatMap { $0 as? Double }.map { Double(run.minX) + $0 } ?? Double(run.midX)
+            let y = request["y"] as? Double ?? Double(run.midY)
+            let point = NSPoint(x: x, y: height - y)
+            let dx = request["dx"] as? Double ?? 0, dy = request["dy"] as? Double ?? 0
+            let steps = max(2, request["steps"] as? Int ?? 10)
+            let ms = max(1, request["ms"] as? Double ?? 200)
+            func scrolls(in view: NSView) -> [NSScrollView] {
+                (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrolls)
+            }
+            let under = scrolls(in: frame).filter { $0.convert($0.bounds, to: nil).contains(point) }
+            let start = under.map { $0.contentView.bounds.origin }
+            var most = under.map { _ in 0.0 }
+            var mostX = under.map { _ in 0.0 }
+            let before = run
+            let screen = window.convertPoint(toScreen: point)
+            let over = CGPoint(x: screen.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - screen.y)
+            func look() {
+                for (k, view) in under.enumerated() {
+                    let now = view.contentView.bounds.origin
+                    most[k] = max(most[k], abs(Double(now.y - start[k].y)))
+                    mostX[k] = max(mostX[k], abs(Double(now.x - start[k].x)))
+                }
+            }
+            func send(_ phase: Int64, _ momentum: Int64, _ x: Double, _ y: Double) {
+                guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(y), wheel2: Int32(x), wheel3: 0) else { return }
+                cg.location = over
+                cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+                cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
+                cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: y)
+                cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: x)
+                cg.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: Int64(y))
+                cg.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: Int64(x))
+                guard let event = NSEvent(cgEvent: cg) else { return }
+                if !SpaceSwipe.shared.feed(event, in: window, at: point) {
+                    frame.hitTest(frame.convert(point, from: nil))?.scrollWheel(with: event)
+                }
+                look()
+            }
+            send(128, 0, 0, 0)
+            send(1, 0, 0, 0)
+            let each = ms / 1000 / Double(steps)
+            var swiped = 0.0
+            for n in 1...steps {
+                DispatchQueue.main.asyncAfter(deadline: .now() + each * Double(n)) {
+                    send(2, 0, dx / Double(steps), dy / Double(steps))
+                    swiped = max(swiped, abs(Double(browser.spaceSwipe)))
+                    if n == steps { send(4, 0, 0, 0) }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000 + 0.8) {
+                look()
+                answer(["scrolls": under.enumerated().map { k, view -> [String: Any] in
+                    let rect = view.convert(view.bounds, to: nil)
+                    return ["rect": [Double(rect.minX), height - Double(rect.maxY), Double(rect.width), Double(rect.height)],
+                            "content": [Double(view.documentView?.frame.width ?? 0), Double(view.documentView?.frame.height ?? 0)],
+                            "mostY": most[k], "mostX": mostX[k],
+                            "restY": Double(view.contentView.bounds.origin.y - start[k].y),
+                            "restX": Double(view.contentView.bounds.origin.x - start[k].x),
+                            "vertical": view.verticalScrollElasticity.rawValue,
+                            "horizontal": view.horizontalScrollElasticity.rawValue]
+                },
+                "run": [Double(before.minX), Double(before.minY), Double(before.width), Double(before.height)],
+                "runAfter": [Double(browser.topRun.frame.minX), Double(browser.topRun.frame.minY),
+                             Double(browser.topRun.frame.width), Double(browser.topRun.frame.height)],
+                "overflowing": browser.topRun.overflowing, "spaceSwipe": swiped])
+            }
+
         case "columnscroll":
             // The column's rows and their scroll (Side.swift, idea 443): the
             // room under the pins, what the rows add up to and measure,
