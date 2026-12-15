@@ -59,11 +59,11 @@ final class PinAwakeRingTests: XCTestCase {
         let prefs = Shared.prefs
         let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass,
                       prefs.liquidTabs, prefs.pinColours, prefs.glyph, prefs.listsPins,
-                      prefs.keepsSitesAwake, prefs.awakeSites)
+                      prefs.keepsSitesAwake, prefs.awakeSites, prefs.ringsKeptAwakeTabs)
         restore = {
             (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass,
              prefs.liquidTabs, prefs.pinColours, prefs.glyph, prefs.listsPins,
-             prefs.keepsSitesAwake, prefs.awakeSites) = before
+             prefs.keepsSitesAwake, prefs.awakeSites, prefs.ringsKeptAwakeTabs) = before
         }
         prefs.sidebar = true
         prefs.sideHides = false
@@ -76,6 +76,7 @@ final class PinAwakeRingTests: XCTestCase {
         prefs.listsPins = false
         prefs.keepsSitesAwake = true
         prefs.awakeSites = []
+        prefs.ringsKeptAwakeTabs = true
 
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
@@ -107,6 +108,13 @@ final class PinAwakeRingTests: XCTestCase {
         let plain = try await picture(host, "not-kept")
         XCTAssertGreaterThan(count(kept, beyond: plain) { self.redness($0) > 0.25 }, 100,
                              "the ring comes with Keep This Site Awake")
+        prefs.ringsKeptAwakeTabs = false
+        browser.keepAwake(true, for: pins[1])
+        let switchedOff = try await picture(host, "ring-off")
+        prefs.ringsKeptAwakeTabs = true
+        XCTAssertLessThan(count(switchedOff, beyond: plain) { self.redness($0) > 0.25 }, 20,
+                          "off, the ring does not show")
+        browser.keepAwake(false, for: pins[1])
 
         pins[1].rest()
         let asleep = try await picture(host, "put-down")
@@ -125,11 +133,11 @@ final class PinAwakeRingTests: XCTestCase {
         let prefs = Shared.prefs
         let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass,
                       prefs.liquidTabs, prefs.pinColours, prefs.glyph, prefs.listsPins,
-                      prefs.keepsSitesAwake, prefs.awakeSites)
+                      prefs.keepsSitesAwake, prefs.awakeSites, prefs.ringsKeptAwakeTabs)
         restore = {
             (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass,
              prefs.liquidTabs, prefs.pinColours, prefs.glyph, prefs.listsPins,
-             prefs.keepsSitesAwake, prefs.awakeSites) = before
+             prefs.keepsSitesAwake, prefs.awakeSites, prefs.ringsKeptAwakeTabs) = before
         }
         prefs.sidebar = true
         prefs.sideHides = false
@@ -142,6 +150,7 @@ final class PinAwakeRingTests: XCTestCase {
         prefs.listsPins = true
         prefs.keepsSitesAwake = true
         prefs.awakeSites = []
+        prefs.ringsKeptAwakeTabs = true
 
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)

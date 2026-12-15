@@ -2952,10 +2952,11 @@ private struct PinSquare: View, Equatable {
     /// full strength.
     private var dimmed: Bool { tab.looksAsleep && !colours }
 
-    /// Marked **Keep This Site Awake** on its site card, and holding its page
-    /// now: the pin the column shows as kept awake. A site's choice follows
-    /// its host, and a pin waiting since launch or put down holds no page.
-    private var keptAwake: Bool { !tab.asleep && browser.keepsAwake(tab) }
+    /// Marked **Keep This Site Awake** on its site card, holding its page
+    /// now, and Ring kept-awake tabs on in Settings: the pin the column
+    /// rings. A site's choice follows its host, and a pin waiting since
+    /// launch or put down holds no page.
+    private var keptAwake: Bool { prefs.ringsKeptAwakeTabs && !tab.asleep && browser.keepsAwake(tab) }
 
     /// The icon whose colours the square's edge takes: the one drawn, when
     /// it is. A letter, a template symbol or Search's own page gives grey.
@@ -3280,10 +3281,10 @@ private struct SideRow: View, Equatable {
     /// Any other tab asleep, with Settings › Tabs › Dim sleeping tabs on:
     /// faded until the pointer is on it.
     private var dim: Bool { prefs.dimsSleepingTabs && tab.looksAsleep && !live && !hovering && !putAway }
-    /// Its site marked Keep This Site Awake on its card, while it holds a
-    /// page behind another tab: the row the column rings. Any tab, pinned
-    /// or loose.
-    private var keptAwake: Bool { !tab.asleep && browser.keepsAwake(tab) }
+    /// Its site marked Keep This Site Awake on its card, holding a page
+    /// behind another tab, and Ring kept-awake tabs on in Settings: the row
+    /// the column rings. Any tab, pinned or loose.
+    private var keptAwake: Bool { prefs.ringsKeptAwakeTabs && !tab.asleep && browser.keepsAwake(tab) }
     /// The icon whose colours the ring takes: the one drawn, when it is.
     private var keptAwakeIcon: NSImage? {
         prefs.glyph == .icons && tab.icon?.isTemplate == false ? tab.icon : nil

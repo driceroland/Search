@@ -748,6 +748,12 @@ final class Preferences: ObservableObject {
     @Published var awakeSites: Set<String> {
         didSet { store.set(Array(awakeSites).sorted(), forKey: "tabs.awakeSites") }
     }
+    /// A tab whose site is kept awake on its card wears a ring in its icon's
+    /// colours while it holds its page behind another tab (Side.swift). Off
+    /// unless turned on: the column is as it was.
+    @Published var ringsKeptAwakeTabs: Bool {
+        didSet { store.set(ringsKeptAwakeTabs, forKey: "tabs.keepAwakeRing") }
+    }
     /// Sized website pop-ups may use small windows instead of tabs (#552).
     /// On unless turned off.
     @Published var popupWindows: Bool {
@@ -2177,6 +2183,7 @@ final class Preferences: ObservableObject {
             .flatMap { try? JSONDecoder().decode([Keyword].self, from: $0) } ?? []
         tabsGive = Retired.off("tabs.give", store)
         awakeSites = Set(store.stringArray(forKey: "tabs.awakeSites") ?? [])
+        ringsKeptAwakeTabs = store.bool(forKey: "tabs.keepAwakeRing")
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         popupWindows = Retired.on("tabs.popupWindows", store)
         popupSites = Set(store.stringArray(forKey: "privacy.popupSites") ?? [])
@@ -2614,6 +2621,7 @@ final class Preferences: ObservableObject {
         take(\.showsTabShortcuts, store.bool(forKey: "tabs.shortcuts"))
         take(\.copiesSelectedTabAddresses, store.bool(forKey: "tabs.copySelectedAddresses"))
         take(\.showsPullRequestStatus, store.bool(forKey: "tabs.pullRequestStatus"))
+        take(\.ringsKeptAwakeTabs, store.bool(forKey: "tabs.keepAwakeRing"))
         take(\.spacesOnCommand, store.bool(forKey: Preferences.spacesOnCommandKey))
         take(\.bookmarksBar, store.bool(forKey: "bookmarks.bar"))
         take(\.bookmarksInSidebar, store.bool(forKey: "bookmarks.side"))
