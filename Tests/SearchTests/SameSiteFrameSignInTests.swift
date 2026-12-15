@@ -16,6 +16,20 @@ final class SameSiteFrameSignInTests: XCTestCase {
         ["com", "co.uk", "org", "github.io"].contains(s)
     }
 
+    /// A same-site sign-in frame is offered by its own host, so a box there
+    /// that only might be a sign-in never gets the page's own accounts; a
+    /// payment frame's host, or none, leaves the page's.
+    func testAccountsAreLookedUpByTheSignInFramesOwnHost() {
+        XCTAssertEqual(FormRelay.accountsHost(page: "appstoreconnect.apple.com", frame: "idmsa.apple.com", signInFrame: true),
+                       "idmsa.apple.com")
+        XCTAssertEqual(FormRelay.accountsHost(page: "appstoreconnect.apple.com", frame: "IDMSA.apple.com", signInFrame: true),
+                       "idmsa.apple.com")
+        XCTAssertEqual(FormRelay.accountsHost(page: "shop.example.com", frame: "js.stripe.com", signInFrame: false),
+                       "shop.example.com")
+        XCTAssertEqual(FormRelay.accountsHost(page: "example.com", frame: nil, signInFrame: true), "example.com")
+        XCTAssertEqual(FormRelay.accountsHost(page: "example.com", frame: "", signInFrame: true), "example.com")
+    }
+
     func testSameSiteFrameAllowsAppleSignInIframesAndBlocksAttacks() {
         let asc = URL(string: "https://appstoreconnect.apple.com/apps")!
         let account = URL(string: "https://account.apple.com/")!

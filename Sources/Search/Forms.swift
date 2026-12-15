@@ -223,6 +223,14 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         return true
     }
 
+    /// The host whose accounts a sign-in box is offered: the page's, or a
+    /// same-site sign-in frame's own (#2320). Only a frame `sameSiteFrame`
+    /// let through counts; a payment frame's host never does.
+    nonisolated static func accountsHost(page: String, frame: String?, signInFrame: Bool) -> String {
+        guard signInFrame, let frame = frame?.lowercased(), !frame.isEmpty else { return page }
+        return frame
+    }
+
     /// Whether sites are offered passkeys here (Settings › Passwords).
     ///
     /// A build without Apple's browser entitlement can't do them: WebKit then
