@@ -83,7 +83,7 @@ enum ExtensionShims {
     nonisolated static let stamp = ".search-shim"
     /// Raised when `prepare` changes what it does to a package, so that
     /// extensions prepared before are prepared again.
-    nonisolated private static let preparation = "11"
+    nonisolated private static let preparation = "12"
     nonisolated static let version: String = {
         SHA256.hash(data: Data((script + PasskeyRelay.page + pageIdle + preparation).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() + (Store.testing ? "-test" : "")
     }()
@@ -343,6 +343,7 @@ enum ExtensionShims {
         // page. A UTF-8 signature keeps the script's text independent of
         // the page without changing the page's own encoding or scripts.
         let signature = Data([0xEF, 0xBB, 0xBF])
+        let framesSandbox = ExtensionSandbox.sandboxPages(manifest)?.isEmpty == false
         let walker = files.enumerator(at: folder, includingPropertiesForKeys: [.isSymbolicLinkKey, .isRegularFileKey])
         while let url = walker?.nextObject() as? URL {
             guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
@@ -371,6 +372,7 @@ enum ExtensionShims {
             var html = page.hasPrefix("\u{FEFF}") || !bytes.starts(with: signature) ? page : "\u{FEFF}" + page
             if let chained = chainModules(html, page: url, folder: folder) { html = chained }
             html = withShim(html)
+            if framesSandbox { html = ExtensionSandbox.widened(html) }
             let written = Data(html.utf8)
             guard written != bytes else { continue }
             try? written.write(to: url, options: .atomic)
@@ -1395,10 +1397,10 @@ enum ExtensionShims {
       // A frame on one of the extension's sandbox pages is pointed at
       // ExtensionSandbox, which serves it as Chrome does, before its first
       // load commits. Only in the views Search gives that handler: not
-      // WebKit's background page, nor a page framed in a website. Not a
-      // frame with a sandbox attribute of its own, whose scripts couldn't
-      // load from there; and one the page's own policy refuses there gets
-      // its address back, and loads as it did before.
+      // WebKit's background page, nor a page framed in a website. One the
+      // page's own policy refuses there gets its address back, and loads as
+      // it did before. A shadow root's frames are its own to tell of, and
+      // Zotero Connector keeps its in a closed one (#2541).
       const listed = (manifest.sandbox || {}).pages;
       const sandboxPages = new Set((Array.isArray(listed) ? listed : []).map((p) => "/" + String(p).replace(/^\/+/, "")));
       if (sandboxPages.size && !background && !embedded && !inContent && typeof MutationObserver === "function"
@@ -1408,7 +1410,7 @@ enum ExtensionShims {
         const point = (frame) => {
           const src = frame.getAttribute("src");
           let url, path;
-          if (!src || refused.has(frame) || frame.hasAttribute("sandbox")) return;
+          if (!src || refused.has(frame)) return;
           try { url = new URL(src, document.baseURI); path = decodeURIComponent(url.pathname); } catch (e) { return; }
           if (url.origin === location.origin && sandboxPages.has(path)) {
             const to = sandboxOrigin + url.pathname + url.search + url.hash;
@@ -1417,8 +1419,15 @@ enum ExtensionShims {
           }
         };
         const look = (node) => node instanceof HTMLIFrameElement ? point(node) : node.querySelectorAll && node.querySelectorAll("iframe[src]").forEach(point);
-        new MutationObserver((records) => { for (const r of records) r.type === "attributes" ? look(r.target) : r.addedNodes.forEach(look); })
-          .observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+        const watcher = new MutationObserver((records) => { for (const r of records) r.type === "attributes" ? look(r.target) : r.addedNodes.forEach(look); });
+        const watch = (node) => watcher.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+        watch(document);
+        const attachShadow = Element.prototype.attachShadow;
+        Element.prototype.attachShadow = function () {
+          const shadow = attachShadow.apply(this, arguments);
+          watch(shadow);
+          return shadow;
+        };
         document.addEventListener("securitypolicyviolation", (e) => {
           if (!/^(frame|child|default)-src/.test(e.effectiveDirective || e.violatedDirective || "") || !String(e.blockedURI).startsWith(sandboxOrigin)) return;
           for (const [frame, src] of pointed) {
@@ -3512,8 +3521,18 @@ enum ExtensionShims {
           return told ? told.then(() => open(options, ...rest)) : open(options, ...rest);
         });
       }
-      define("offscreen", ["createDocument", "closeDocument", "hasDocument"], [],
-        { Reason: new Proxy({}, { get: (_, key) => String(key) }) });
+      const offscreen = ["createDocument", "closeDocument", "hasDocument"];
+      const Reason = new Proxy({}, { get: (_, key) => String(key) });
+      define("offscreen", offscreen, [], { Reason });
+      // WebKit has an offscreen of its own since macOS 27.3, but its document
+      // can't load the sandbox pages Search serves, nor keeps the worker
+      // awake (ExtensionOffscreen does both), and it has no Reason. WebKit's
+      // object can't be replaced, only what is on it.
+      for (const space of [chrome.offscreen, root.browser && root.browser.offscreen]) {
+        if (!space) continue;
+        for (const m of offscreen) put(space, m, call("offscreen." + m));
+        put(space, "Reason", Reason);
+      }
       define("tabGroups", ["get", "query", "update", "move"],
         ["onCreated", "onRemoved", "onUpdated", "onMoved"], { TAB_GROUP_ID_NONE: -1,
           // Read as the worker starts: Claude's lists its colours in a class.
