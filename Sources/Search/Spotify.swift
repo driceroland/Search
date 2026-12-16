@@ -263,11 +263,13 @@ final class SpotifyPlayer: ObservableObject {
     @Published private(set) var state: State = .notRunning
     @Published private(set) var track: SpotifyTrack?
     @Published private(set) var permission: Permission = .unknown
-    /// Paused from the row, so it stays with its play and cross, as a tab's
-    /// row does, until it plays again or is put away.
+    /// Paused from the row, so it stays with its play, as a tab's row does,
+    /// until it plays again or is closed.
     @Published private(set) var pausedByUs = false
-    /// Put away while paused: hidden until Spotify plays again.
+    /// Closed while paused: hidden until Spotify plays again.
     private var away = false
+    /// Closed while this song plays: hidden until another song starts.
+    @Published private var hiddenTrack: SpotifyTrack?
 
     private let source: SpotifySource
     private var task: Task<Void, Never>?
@@ -282,9 +284,9 @@ final class SpotifyPlayer: ObservableObject {
     var label: String { track?.label ?? "Spotify" }
 
     /// Whether the row itself has something to show: playing, or paused
-    /// from the row and not put away.
+    /// from the row and not closed, and this song not closed.
     var showsRow: Bool {
-        guard track != nil else { return false }
+        guard let track, track != hiddenTrack else { return false }
         switch state {
         case .playing: return true
         case .paused: return pausedByUs && !away
@@ -381,6 +383,7 @@ final class SpotifyPlayer: ObservableObject {
             if state != .paused { state = .paused }
         case .playing(let now):
             away = false
+            if let hidden = hiddenTrack, hidden != now { hiddenTrack = nil }
             if pausedByUs { pausedByUs = false }
             if track != now { track = now }
             if state != .playing { state = .playing }
@@ -392,6 +395,7 @@ final class SpotifyPlayer: ObservableObject {
         if track != nil { track = nil }
         if pausedByUs { pausedByUs = false }
         away = false
+        if hiddenTrack != nil { hiddenTrack = nil }
     }
 
     private func setPermission(_ value: Permission) {
@@ -443,11 +447,17 @@ final class SpotifyPlayer: ObservableObject {
         send(.next)
     }
 
-    /// Put away while paused: gone until Spotify plays again.
-    func putAway() {
-        guard pausedFromHere else { return }
-        pausedByUs = false
-        away = true
+    /// The row's close: while this song plays, hidden until another song
+    /// starts; while paused from the row, hidden until Spotify plays again.
+    /// Closing never pauses or stops the music itself.
+    func close() {
+        guard showsRow else { return }
+        if state == .playing, let track {
+            hiddenTrack = track
+        } else {
+            pausedByUs = false
+            away = true
+        }
     }
 
     /// A click on the row brings the Spotify app to the front.
@@ -481,8 +491,12 @@ struct SpotifyRow: View {
         }
     }
 
-    /// The cover's side: 4 or 5 points inside the row above and below.
+    /// The cover's side: 4 points inside the row above and below.
     private var coverSide: CGFloat { prefs.roomyTabs ? 42 : 36 }
+    /// The taller card keeps the cover's 4-point inset on every side; the
+    /// thin row follows the tab rows' leading room.
+    private var leadingInset: CGFloat { prefs.spotifyRowStyle == .artwork ? 4 : 10 }
+    private var trailingInset: CGFloat { prefs.spotifyRowStyle == .artwork ? 4 : 7 }
     private var titleColour: Color { hovering ? Palette.ink.opacity(0.7) : Palette.muted }
     private var artistColour: Color { hovering ? Palette.ink.opacity(0.55) : Palette.muted.opacity(0.8) }
 
@@ -495,8 +509,8 @@ struct SpotifyRow: View {
             thinLine
             compactLine
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 7)
+        .padding(.leading, leadingInset)
+        .padding(.trailing, trailingInset)
         .frame(height: Self.height(prefs: prefs))
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
@@ -507,6 +521,12 @@ struct SpotifyRow: View {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .strokeBorder(Palette.hairline, lineWidth: 1)
         )
+        // The close badge sits on the card's top-right corner as a whole,
+        // straddling the hairline, rather than on the cover inside it.
+        .overlay(alignment: .topTrailing) {
+            closeBadge
+                .offset(x: 7, y: -7)
+        }
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .onTapGesture { player.activate() }
         .onHover { hovering = $0 }
@@ -516,12 +536,11 @@ struct SpotifyRow: View {
     }
 
     private var artworkLine: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             SpotifyArtworkView(urlString: player.track?.artworkURL, side: coverSide)
-                .overlay(alignment: .topTrailing) { putAway }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 MarqueeText(text: player.track?.title ?? player.label, size: prefs.sideTitle,
-                            colour: titleColour, hovering: hovering)
+                            weight: .medium, colour: titleColour, hovering: hovering)
                 MarqueeText(text: player.track?.artist ?? "",
                             size: max(10.5, prefs.sideTitle - 1.5),
                             colour: artistColour, hovering: hovering)
@@ -534,7 +553,6 @@ struct SpotifyRow: View {
     private var thinLine: some View {
         HStack(spacing: 8) {
             Mark(icon: Self.icon, letter: "S", size: prefs.roomyTabs ? 17 : 15)
-                .overlay(alignment: .topTrailing) { putAway }
             MarqueeText(text: player.label, size: prefs.sideTitle,
                         colour: titleColour, hovering: hovering)
                 .frame(minWidth: 48, maxWidth: .infinity)
@@ -543,32 +561,94 @@ struct SpotifyRow: View {
     }
 
     private var compactLine: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {
             Mark(icon: Self.icon, letter: "S", size: prefs.roomyTabs ? 17 : 15)
-                .overlay(alignment: .topTrailing) { putAway }
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
             transport
         }
     }
 
     @ViewBuilder
-    private var putAway: some View {
-        if player.pausedFromHere && hovering {
-            PlayerButton(symbol: "xmark", help: "Put Away") { player.putAway() }
-                .background(Palette.ground.opacity(0.9), in: Circle())
-                .transition(.opacity)
+    private var closeBadge: some View {
+        if hovering {
+            SpotifyCloseBadge { player.close() }
+                .transition(.scale(scale: 0.9).combined(with: .opacity))
         }
     }
 
     private var transport: some View {
         HStack(spacing: 1) {
-            PlayerButton(symbol: "backward.fill", help: "Previous") { player.previousFromRow() }
-            PlayerButton(symbol: player.pausedFromHere ? "play.fill" : "pause.fill",
-                         help: player.pausedFromHere ? "Play" : "Pause") {
+            SpotifyControlButton(symbol: "backward.fill", help: "Previous") { player.previousFromRow() }
+            SpotifyControlButton(symbol: player.pausedFromHere ? "play.fill" : "pause.fill",
+                                 help: player.pausedFromHere ? "Play" : "Pause") {
                 if player.pausedFromHere { player.playFromRow() } else { player.pauseFromRow() }
             }
-            PlayerButton(symbol: "forward.fill", help: "Next") { player.nextFromRow() }
+            SpotifyControlButton(symbol: "forward.fill", help: "Next") { player.nextFromRow() }
         }
+    }
+}
+
+/// A transport button on the Spotify row: a 20-point target for a 9-point
+/// glyph, with a quiet disc under the pointer and a small press response.
+private struct SpotifyControlButton: View {
+    let symbol: String
+    let help: String
+    let act: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: act) {
+            Image(systemName: symbol)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(hovering ? Palette.ink.opacity(0.82) : Palette.muted)
+                .frame(width: 20, height: 20)
+                .background(Palette.ink.opacity(hovering ? 0.075 : 0), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(SpotifyPressStyle())
+        .onHover { hovering = $0 }
+        .help(help)
+        .animation(Motion.quick, value: hovering)
+    }
+}
+
+/// The close button, a small badge on the leading icon's or cover's corner
+/// under the pointer. Its ground, hairline and shadow keep it legible over
+/// light and dark album art alike.
+private struct SpotifyCloseBadge: View {
+    let action: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 7.5, weight: .bold))
+                .foregroundStyle(hovering ? Palette.ink : Palette.muted)
+                .frame(width: 14, height: 14)
+                .background(hovering ? Palette.wash : Palette.ground, in: Circle())
+                .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 1))
+                .shadow(color: .black.opacity(0.16), radius: 2, y: 1)
+                .scaleEffect(hovering ? 1.05 : 1)
+                .frame(width: 18, height: 18)
+                .contentShape(Circle())
+        }
+        .buttonStyle(SpotifyPressStyle())
+        .onHover { hovering = $0 }
+        .help("Close")
+        .animation(Motion.quick, value: hovering)
+    }
+}
+
+/// A press is felt, not waited on: a small inset and dim, quick enough to
+/// answer before the next frame.
+private struct SpotifyPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .opacity(configuration.isPressed ? 0.82 : 1)
+            .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.12), value: configuration.isPressed)
     }
 }
 
@@ -667,6 +747,7 @@ final class SpotifyArtwork {
 struct MarqueeText: View {
     let text: String
     let size: CGFloat
+    var weight: Font.Weight = .regular
     let colour: Color
     let hovering: Bool
 
@@ -687,7 +768,7 @@ struct MarqueeText: View {
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { boxWidth = $0 }
             .background(alignment: .leading) {
                 Text(text)
-                    .font(.system(size: size))
+                    .font(.system(size: size, weight: weight))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                     .hidden()
@@ -696,14 +777,14 @@ struct MarqueeText: View {
             .overlay(alignment: .leading) {
                 if hovering && overflow > 0.5 {
                     Text(text)
-                        .font(.system(size: size))
+                        .font(.system(size: size, weight: weight))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(colour)
                         .offset(x: offset)
                 } else {
                     Text(text)
-                        .font(.system(size: size))
+                        .font(.system(size: size, weight: weight))
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .foregroundStyle(colour)
@@ -725,12 +806,13 @@ struct MarqueeText: View {
             return
         }
         // Start from the beginning again without animating back there, then
-        // ease across and back for as long as the pointer rests on the row.
+        // glide across and back for as long as the pointer rests on the row.
+        // The shared curve eases the ends so the turn never snaps.
         var reset = Transaction()
         reset.disablesAnimations = true
         withTransaction(reset) { offset = 0 }
-        let duration = max(1.2, Double(overflow) / 26)
-        withAnimation(.easeInOut(duration: duration).repeatForever(autoreverses: true)) {
+        let duration = max(1.1, Double(overflow) / 30)
+        withAnimation(.timingCurve(0.77, 0, 0.175, 1, duration: duration).repeatForever(autoreverses: true)) {
             offset = -overflow
         }
     }

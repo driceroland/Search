@@ -157,7 +157,7 @@ final class SpotifyTests: XCTestCase {
         }
     }
 
-    func testPausedOutsideHidesAndPutAwayStaysGoneUntilPlayback() async {
+    func testPausedOutsideHidesAndCloseStaysGoneUntilPlayback() async {
         let fake = FakeSpotify()
         let player = SpotifyPlayer(source: fake.source())
         fake.reply = .playing(SpotifyTrack(title: "First", artist: "Artist"))
@@ -171,18 +171,56 @@ final class SpotifyTests: XCTestCase {
         fake.reply = .playing(SpotifyTrack(title: "First", artist: "Artist"))
         await player.refresh()
         player.pauseFromRow()
-        player.putAway()
+        player.close()
         XCTAssertFalse(player.showsRow)
         XCTAssertFalse(player.pausedFromHere)
 
         fake.reply = .paused
         await player.refresh()
-        XCTAssertFalse(player.showsRow, "Put away stays away while paused")
+        XCTAssertFalse(player.showsRow, "Closed while paused stays hidden while paused")
 
         fake.reply = .playing(SpotifyTrack(title: "Second", artist: "Band"))
         await player.refresh()
         XCTAssertTrue(player.showsRow, "Played again: back, naming the new song")
         XCTAssertEqual(player.label, "Second · Band")
+    }
+
+    func testCloseWhilePlayingHidesUntilTheNextSong() async {
+        let fake = FakeSpotify()
+        let player = SpotifyPlayer(source: fake.source())
+        let first = SpotifyTrack(title: "First", artist: "Artist")
+        fake.reply = .playing(first)
+        await player.refresh()
+        XCTAssertTrue(player.showsRow)
+
+        player.close()
+        XCTAssertFalse(player.showsRow, "Closed: the row goes, the music carries on")
+        XCTAssertEqual(player.state, .playing, "Closing doesn't pause Spotify")
+
+        fake.reply = .playing(first)
+        await player.refresh()
+        XCTAssertFalse(player.showsRow, "Same song playing: still closed")
+
+        let second = SpotifyTrack(title: "Second", artist: "Artist")
+        fake.reply = .playing(second)
+        await player.refresh()
+        XCTAssertTrue(player.showsRow, "Next song: the row is back")
+        XCTAssertEqual(player.label, "Second · Artist")
+    }
+
+    func testClosingWhilePlayingSurvivesPauseAndResumeOfTheSameSong() async {
+        let fake = FakeSpotify()
+        let player = SpotifyPlayer(source: fake.source())
+        let song = SpotifyTrack(title: "Song", artist: "Artist")
+        fake.reply = .playing(song)
+        await player.refresh()
+        player.close()
+        fake.reply = .paused
+        await player.refresh()
+        XCTAssertFalse(player.showsRow)
+        fake.reply = .playing(song)
+        await player.refresh()
+        XCTAssertFalse(player.showsRow, "The same song stays closed until another starts")
     }
 
     func testTrackChangeWhilePlayingUpdatesTheLabel() async {
@@ -277,7 +315,6 @@ final class SpotifyTests: XCTestCase {
         XCTAssertTrue(SpotifyBridge.queryScript.contains("artwork url"))
     }
 
-
     func testTrackCarriesItsArtwork() {
         let plain = SpotifyTrack(title: "Song", artist: "Artist")
         let withArt = SpotifyTrack(title: "Song", artist: "Artist", artworkURL: "https://i.scdn.co/image/abc")
@@ -285,7 +322,6 @@ final class SpotifyTests: XCTestCase {
         XCTAssertNil(plain.artworkURL)
         XCTAssertEqual(withArt.artworkURL, "https://i.scdn.co/image/abc")
     }
-
 
     func testSpotifyRowStyleIsThinByDefaultFindableAndPersisted() throws {
         let keys = [SpotifyRowStyle.key, SpotifyPlayer.settingKey, "sidebar", "sidebar.icons"]
@@ -329,7 +365,6 @@ final class SpotifyTests: XCTestCase {
         XCTAssertEqual(Preferences().spotifyRowStyle, .artwork)
         XCTAssertEqual(Store.settings.string(forKey: SpotifyRowStyle.key), "artwork")
     }
-
 
     func testSettingIsOffByDefaultFindableAndOnlyWithSidebarTitles() throws {
         let key = SpotifyPlayer.settingKey
