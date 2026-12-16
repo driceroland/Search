@@ -569,7 +569,8 @@ struct PeekPanel: View {
                             // A page that never came, or kept crashing, says
                             // so with Try again, as in a tab.
                             if let failure = tab.failure {
-                                Trouble(message: failure) { tab.reload() }
+                                Trouble(message: failure, address: tab.failedAt ?? tab.address,
+                                        back: tab.canGoBack ? { tab.back() } : nil) { tab.reload() }
                                     .transition(.opacity)
                             }
                         }

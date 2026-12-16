@@ -793,7 +793,8 @@ struct LittleView: View {
                 if let cards { CardsOverPage(browser: cards, tab: tab.id) }
                 // A page that never came says so, with Try again, as in a tab.
                 if let failure = tab.failure {
-                    Trouble(message: failure) { tab.reload() }
+                    Trouble(message: failure, address: tab.failedAt ?? tab.address,
+                            back: tab.canGoBack ? { tab.back() } : nil) { tab.reload() }
                         .transition(.opacity)
                 }
                 Swiping(pulling: tab.pulling)
