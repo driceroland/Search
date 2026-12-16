@@ -7,6 +7,18 @@ final class FuzzyTests: XCTestCase {
         Fuzzy.nearly(Array(typed.utf8), in: text.lowercased())
     }
 
+    func testTypoLimitsAndSwapsCountLettersAcrossScripts() {
+        XCTAssertFalse(nearly("서울", "서운"))
+        XCTAssertFalse(nearly("한글날", "한글달"))
+        XCTAssertTrue(nearly("대한민국", "대한국민"))
+        XCTAssertTrue(nearly("기차시간", "예매・기차간시"))
+        XCTAssertTrue(nearly("안녕하세요", "녕안하세요"))
+        XCTAssertTrue(nearly("カタカナ", "カカタナ"))
+        XCTAssertTrue(nearly("café", "cafe"))
+        XCTAssertTrue(nearly("café".decomposedStringWithCanonicalMapping, "cafe"))
+        XCTAssertFalse(nearly("대한민국", "대한사회"))
+    }
+
     func testASlipFindsTheWordItMeant() {
         XCTAssertTrue(nearly("githb", "GitHub"), "a letter left out")
         XCTAssertTrue(nearly("gihtub", "github.com"), "two letters swapped")
