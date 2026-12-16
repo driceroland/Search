@@ -42,11 +42,11 @@ struct SpotifyTrack: Equatable {
     }
 }
 
-enum SpotifyCommand: Equatable {
-    case previous
+enum SpotifyCommand: String {
+    case previous = "previous track"
     case pause
     case play
-    case next
+    case next = "next track"
 }
 
 /// What one look at Spotify found.
@@ -222,16 +222,9 @@ final class SpotifyBridge: @unchecked Sendable {
     """
 
     static func script(_ command: SpotifyCommand) -> String {
-        let verb: String
-        switch command {
-        case .previous: verb = "previous track"
-        case .pause: verb = "pause"
-        case .play: verb = "play"
-        case .next: verb = "next track"
-        }
-        return """
+        """
         with timeout of 2 seconds
-          tell application id "com.spotify.client" to \(verb)
+          tell application id "com.spotify.client" to \(command.rawValue)
         end timeout
         """
     }
@@ -266,8 +259,6 @@ final class SpotifyPlayer: ObservableObject {
     /// Paused from the row, so it stays with its play, as a tab's row does,
     /// until it plays again or is closed.
     @Published private(set) var pausedByUs = false
-    /// Closed while paused: hidden until Spotify plays again.
-    private var away = false
     /// Closed while this song plays: hidden until another song starts.
     @Published private var hiddenTrack: SpotifyTrack?
 
@@ -289,13 +280,13 @@ final class SpotifyPlayer: ObservableObject {
         guard let track, track != hiddenTrack else { return false }
         switch state {
         case .playing: return true
-        case .paused: return pausedByUs && !away
+        case .paused: return pausedByUs
         case .notRunning, .stopped: return false
         }
     }
 
     /// Whether it was paused from this row, so the button is a play.
-    var pausedFromHere: Bool { state == .paused && pausedByUs && !away }
+    var pausedFromHere: Bool { state == .paused && pausedByUs }
 
     /// Whether this window's sidebar shows the row: the setting on, and the
     /// same room the tabs' rows have (titles down a side, not icons only).
@@ -382,7 +373,6 @@ final class SpotifyPlayer: ObservableObject {
         case .paused:
             if state != .paused { state = .paused }
         case .playing(let now):
-            away = false
             if let hidden = hiddenTrack, hidden != now { hiddenTrack = nil }
             if pausedByUs { pausedByUs = false }
             if track != now { track = now }
@@ -394,7 +384,6 @@ final class SpotifyPlayer: ObservableObject {
         if state != .notRunning { state = .notRunning }
         if track != nil { track = nil }
         if pausedByUs { pausedByUs = false }
-        away = false
         if hiddenTrack != nil { hiddenTrack = nil }
     }
 
@@ -430,7 +419,6 @@ final class SpotifyPlayer: ObservableObject {
         guard pausedFromHere else { return }
         send(.play)
         pausedByUs = false
-        away = false
         if track != nil { state = .playing }
     }
 
@@ -456,7 +444,6 @@ final class SpotifyPlayer: ObservableObject {
             hiddenTrack = track
         } else {
             pausedByUs = false
-            away = true
         }
     }
 
@@ -622,9 +609,9 @@ private struct SpotifyControlButton: View {
     }
 }
 
-/// The close button, a small badge on the leading icon's or cover's corner
-/// under the pointer. Its ground, hairline and shadow keep it legible over
-/// light and dark album art alike.
+/// The close button, a small badge on the card's top-right corner under the
+/// pointer. Its ground, hairline and shadow keep it legible over the column
+/// and over light or dark album art alike.
 private struct SpotifyCloseBadge: View {
     let action: () -> Void
 
@@ -650,8 +637,7 @@ private struct SpotifyCloseBadge: View {
     }
 }
 
-/// A press is felt, not waited on: a small inset and dim, quick enough to
-/// answer before the next frame.
+/// A press is felt, not waited on: a small inset and dim, answered at once.
 private struct SpotifyPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -704,7 +690,7 @@ final class SpotifyArtwork {
 
     private let cache: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
-        cache.totalCostLimit = 24 * 1024 * 1024
+        cache.countLimit = 40
         return cache
     }()
     private var tasks: [String: Task<NSImage?, Never>] = [:]
@@ -742,10 +728,7 @@ final class SpotifyArtwork {
         tasks[key] = task
         let loaded = await task.value
         tasks[key] = nil
-        if let loaded {
-            let cost = Int(max(loaded.size.width, 1) * max(loaded.size.height, 1) * 4)
-            cache.setObject(loaded, forKey: key as NSString, cost: cost)
-        }
+        if let loaded { cache.setObject(loaded, forKey: key as NSString) }
         return loaded
     }
 }
