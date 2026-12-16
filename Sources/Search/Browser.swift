@@ -326,6 +326,7 @@ final class Browser: NSObject, ObservableObject {
     /// With ⌘T's field up over a page and an address typed into it, that
     /// address is the one kept, not the page under the field (#2210).
     func bookmarkCurrent() {
+        if toLittle("bookmarks.add") { return }
         if launching, let url = Address.url(from: typed),
            ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host()?.isEmpty == false {
             dismiss()
@@ -363,19 +364,29 @@ final class Browser: NSObject, ObservableObject {
     }
 
     private func bookmark(_ url: URL, title: String) {
+        guard let (id, said) = file(url, title: title) else { return }
+        guard !folded, !prefs.hidesBookmarksDoor else { return announce(said) }
+        bookmarkCard = id
+        bookmarksOpen = true
+    }
+
+    /// A small window's page kept, where there is no card to show it on
+    /// (#2548): what to say there.
+    func bookmarkWithoutCard(_ tab: Tab) -> String? {
+        guard let url = tab.address else { return nil }
+        return file(url, title: tab.title)?.said
+    }
+
+    /// The bookmark for a place, made if new, and what to say of it.
+    private func file(_ url: URL, title: String) -> (id: Bookmark.ID, said: String)? {
         let kept = bookmarks.bookmark(for: url)
-        guard let id = (kept ?? bookmarks.add(url, title: title))?.id else { return }
+        guard let id = (kept ?? bookmarks.add(url, title: title))?.id else { return nil }
         // A new one goes into the folder picked last on the card, not the
         // top level every time. One kept before stays where it is.
         let folder = kept == nil ? bookmarks.lastFolder : nil
         if let folder { bookmarks.move(id, into: folder) }
-        guard !folded, !prefs.hidesBookmarksDoor else {
-            let name = folder.flatMap { bookmarks.bookmark($0)?.title }
-            announce(kept == nil ? name.map { "Bookmarked in \($0)" } ?? "Bookmarked" : "Already a bookmark")
-            return
-        }
-        bookmarkCard = id
-        bookmarksOpen = true
+        let name = folder.flatMap { bookmarks.bookmark($0)?.title }
+        return (id, kept == nil ? name.map { "Bookmarked in \($0)" } ?? "Bookmarked" : "Already a bookmark")
     }
 
     /// The button: the list, never a card left from before.
@@ -823,6 +834,7 @@ final class Browser: NSObject, ObservableObject {
     @Published var settingsFind = 0
 
     func openFind() {
+        if toLittle("edit.find") { return }
         if active?.page?.kind == .settings {
             settingsFind += 1
             return
@@ -966,6 +978,7 @@ final class Browser: NSObject, ObservableObject {
 
     /// ⌘⇧M. Whatever is making noise in this tab stops making noise.
     func pauseMedia() {
+        if toLittle("tabs.mute") { return }
         guard let tab = active else { return }
         // An empty handler, not nil: see Tab.discard (#1031).
         tab.web.pauseAllMediaPlayback {}
@@ -3560,6 +3573,7 @@ final class Browser: NSObject, ObservableObject {
 
     /// ⌥⇧⌘C. The address without its tracking parameters (CleanLink).
     func copyCleanLink(of tab: Tab? = nil) {
+        if tab == nil, toLittle("edit.copyCleanLink") { return }
         guard let url = (tab ?? tabInFront)?.address else { return }
         CleanLink.copy(url)
         announce("Clean link copied")
@@ -6803,6 +6817,7 @@ final class Browser: NSObject, ObservableObject {
 
     /// ⇧⌘W: the whole window, its tabs with it, as the red button closes it.
     func closeWindow() {
+        if toLittle("file.closeWindow") { return }
         window?.performClose(nil)
     }
 
@@ -9227,6 +9242,7 @@ final class Browser: NSObject, ObservableObject {
     /// ⌘⇧V, when nothing is being typed. What is in the clipboard, if it is a
     /// place — or a search — in the tab you're on.
     func pasteAndGo() {
+        if toLittle("tabs.pasteAndGo") { return }
         guard let text = NSPasteboard.general.string(forType: .string),
               let url = destination(for: text.trimmingCharacters(in: .whitespacesAndNewlines))
         else {
@@ -9241,8 +9257,9 @@ final class Browser: NSObject, ObservableObject {
     /// File › Export as PDF…. Unlike Print, this keeps the page's screen
     /// layout and takes its whole current length. WebKit splits only a page
     /// taller than a PDF page can be (200 inches).
-    func exportPDF() {
-        askWhereToSave(active, as: .pdf, ending: "pdf") { [weak self] tab, file in
+    func exportPDF(_ tab: Tab? = nil) {
+        if tab == nil, toLittle("file.exportPDF") { return }
+        askWhereToSave(tab ?? active, as: .pdf, ending: "pdf") { [weak self] tab, file in
             self?.exportPDF(tab, to: file)
         }
     }
@@ -9250,8 +9267,9 @@ final class Browser: NSObject, ObservableObject {
     /// File › Save Page As…: the page with its pictures and styles in one
     /// web archive, as Safari's Save As makes it. It opens again in Search
     /// or Safari, offline too.
-    func savePage() {
-        askWhereToSave(active, as: .webArchive, ending: "webarchive") { [weak self] tab, file in
+    func savePage(_ tab: Tab? = nil) {
+        if tab == nil, toLittle("file.savePage") { return }
+        askWhereToSave(tab ?? active, as: .webArchive, ending: "webarchive") { [weak self] tab, file in
             self?.savePage(tab, to: file)
         }
     }
@@ -9386,6 +9404,7 @@ final class Browser: NSObject, ObservableObject {
 
     /// ⌘P. The system's print sheet, where a paginated PDF can also be saved.
     func printPage() {
+        if toLittle("file.print") { return }
         guard let tab = active, tab.isWeb, let window = NSApp.keyWindow else { return }
         Browser.printing(tab.web).runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
     }
@@ -9752,6 +9771,7 @@ final class Browser: NSObject, ObservableObject {
 
     /// ⌘⇧P, for lifting one out by hand.
     func toggleFloat() {
+        if toLittle("view.float") { return }
         guard spaceFloat.pending == nil else { return }
         if floater.showing {
             land()
@@ -11176,6 +11196,7 @@ final class Browser: NSObject, ObservableObject {
     /// ⇧⌘D: the site you're on, darkened or left as it is, the other way
     /// from now. Kept for the site; in a private tab, for this page alone.
     func toggleDusk() {
+        if toLittle("view.dusk") { return }
         guard canDusk, let tab = active else { return }
         dusk(!tab.dusked, tab)
     }
@@ -11243,6 +11264,7 @@ final class Browser: NSObject, ObservableObject {
     }
 
     func toggleReader() {
+        if toLittle("view.reader") { return }
         guard let tab = active else { return }
         tab.toggleReader { [weak self] worked in
             guard !worked else { return }
@@ -11264,7 +11286,18 @@ final class Browser: NSObject, ObservableObject {
     }
 
     private var siteDataReloadTab: Tab? {
-        LittleWindow.owning(NSApp.keyWindow)?.tab ?? (peekInFront ? peekTab : active)
+        littleInFront?.tab ?? (peekInFront ? peekTab : active)
+    }
+
+    /// A small window with the keys: the menus' page commands are its page's,
+    /// not the tab of this window behind it (#2548, LittleWindow.run).
+    var littleInFront: LittleWindow? { LittleWindow.owning(NSApp.keyWindow) }
+
+    /// Hands a page command to the small window in front, if one is.
+    private func toLittle(_ id: String) -> Bool {
+        guard let little = littleInFront else { return false }
+        little.run(id)
+        return true
     }
 
     var canClearSiteAndReload: Bool { SiteDataReload.site(at: siteDataReloadTab?.siteDataReloadAddress) != nil }
