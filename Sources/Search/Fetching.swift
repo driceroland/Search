@@ -394,8 +394,14 @@ final class Fetches: ObservableObject {
         if let made = gauges[profile] { return made }
         let made = FetchGauge()
         made.listed = entries.contains { $0.profile == profile }
-        gauges[profile] = made
+        // A download can still report progress after its window and
+        // profile have gone (#2118). Don't put its button back.
+        if !Loot.wasDeleted(profile) { gauges[profile] = made }
         return made
+    }
+
+    func forgetGauge(of profile: UUID) {
+        gauges.removeValue(forKey: profile)?.leaving?.cancel()
     }
 
     private func relist() {
@@ -746,7 +752,7 @@ final class Fetches: ObservableObject {
     /// leave a spinning ring behind.
     private func settle(_ profile: UUID, succeeded: Bool) {
         guard !running.values.contains(where: { $0.profile == profile }) else { return measure() }
-        let gauge = gauge(of: profile)
+        guard let gauge = gauges[profile] else { return }
         guard succeeded else {
             gauge.showing = false
             gauge.done = false
@@ -812,7 +818,7 @@ final class Fetches: ObservableObject {
         for (profile, sum) in sums {
             let now: Double? = sum.sized && sum.total > 0
                 ? (Double(sum.completed) / Double(sum.total) * 100).rounded() / 100 : nil
-            let gauge = gauge(of: profile)
+            guard let gauge = gauges[profile] else { continue }
             if now != gauge.fraction { gauge.fraction = now }
         }
     }
