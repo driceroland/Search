@@ -1094,6 +1094,15 @@ struct SideBar: View {
     /// Where those lines' own space starts down the window. Test runs only.
     @MainActor static var drawnPinTop: CGFloat?
 
+    /// The hosted drag tests read the headings as drawn, independently of
+    /// dropFrames(). A preference follows the current stack when scrolling
+    /// replaces it; the outgoing stack can't clear the new one's readings.
+    final class GroupDrawing {
+        var lifted: UUID?
+        var insertion: RowPlacement?
+    }
+    var groupDrawing: GroupDrawing?
+
     /// Another space's rows, drawn with the same pieces as this one's so the
     /// two read as one column while they pass — and nothing to press until
     /// it is the one on screen.
@@ -2004,6 +2013,8 @@ struct SideBar: View {
         // as the scroll moves it on, only the window is drawn again, not the
         // column around it and every space's page of the map.
         let active = activeRect(plan)
+        groupDrawing?.lifted = liftedGroup
+        groupDrawing?.insertion = insertion
         return ZStack(alignment: .top) {
             ColumnWindow(plan: plan, space: browser.spaceID, active: active, whole: fits, room: room) { unit in
                 if case .row(let row) = unit.kind {
@@ -2161,6 +2172,15 @@ struct SideBar: View {
                                   holding: { holdGroup(group, $0) }, placement: rowPlacement(.group(group.id)),
                                   heading: group.name, editingHeading: browser.editingGroupID == group.id) { _ in })
                 .modifier(RowDropMark(line: insertion?.line, id: group.id, compact: icons))
+                .background {
+                    if groupDrawing != nil {
+                        GeometryReader { geometry in
+                            Color.clear.preference(key: GroupDropFrames.self, value: [
+                                group.id: GroupDropFrame(group: group.id, rect: geometry.frame(in: .global))
+                            ])
+                        }
+                    }
+                }
             groupRows(group, members: members, ghost: ghost)
         }
         .padding(.bottom, groupBottomInset(group, hasRows: !members.isEmpty || ghost != nil))

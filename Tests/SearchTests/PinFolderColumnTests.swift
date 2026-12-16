@@ -36,7 +36,9 @@ final class PinFolderColumnTests: XCTestCase {
         // shown (PopupGestureRelayTests, SidePanelPrivacyTests,
         // WebsitePopupTests) failed on it.
         for window in windows { window.contentView = nil; window.close() }
+        TabDrag.testPointer = nil
         for browser in browsers {
+            browser.window = nil
             PinFolders.set(browser.spaceID, [], from: nil)
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
             browser.closeAll()
@@ -308,6 +310,7 @@ final class PinFolderColumnTests: XCTestCase {
         window.contentView = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs))
         // Ordered in far off every screen, as PinDragTests does: a window
         // never ordered in gets no drag. The app may not activate.
+        browser.window = window
         window.orderFrontRegardless()
         XCTAssertFalse(NSScreen.screens.contains { $0.frame.intersects(window.frame) }, "never on a screen")
         windows.append(window)
@@ -373,11 +376,12 @@ final class PinFolderColumnTests: XCTestCase {
     }
 
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow, copy: Bool = false) async throws {
+        TabDrag.testPointer = window.convertPoint(toScreen: point)
         let event = try XCTUnwrap(NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: copy ? .option : [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1))
-        if copy { NSApp.sendEvent(event) } else { window.sendEvent(event) }
+        NSApp.sendEvent(event)
         try await Task.sleep(for: .milliseconds(30))
     }
 

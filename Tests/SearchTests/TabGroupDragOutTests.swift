@@ -13,6 +13,8 @@ import XCTest
 final class TabGroupDragOutTests: XCTestCase {
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
+    private let drawing = SideBar.GroupDrawing()
+    private var headings: [UUID: CGRect] = [:]
     private var restorePreferences: (() -> Void)?
     private var activationPolicy: NSApplication.ActivationPolicy?
 
@@ -30,8 +32,9 @@ final class TabGroupDragOutTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        CarryGuard.endAll()
         for window in windows { window.contentView = nil; window.close() }
-        for browser in browsers { browser.closeAll() }
+        for browser in browsers { browser.window = nil; browser.closeAll() }
         restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         TabDrag.testPointer = nil
@@ -318,7 +321,6 @@ final class TabGroupDragOutTests: XCTestCase {
         let ids = browser.tabs.map(\.id)
         let window = try makeTopRow(browser)
         try await settle()
-        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
         let y = Metrics.strip / 2
         try await send(.leftMouseDown, at: NSPoint(x: 160, y: y), in: window)
         for x in stride(from: CGFloat(170), through: 950, by: 20) {
@@ -329,7 +331,7 @@ final class TabGroupDragOutTests: XCTestCase {
         XCTAssertEqual(first.groupID, group, "reordering keeps the dormant membership")
     }
 
-    func testMovingAndOptionCopyingAGroupFromItsHeading() async throws {
+    func testMovingAGroupFromItsHeading() async throws {
         let browser = makeBrowser()
         let t = browser.tabs
         let first = browser.addTabGroup(containing: t[0])
@@ -338,26 +340,32 @@ final class TabGroupDragOutTests: XCTestCase {
         let second = browser.addTabGroup(containing: t[2])
         browser.editingGroupID = nil
         browser.select(t[1])
-        let window = makeWindow(browser)
-        try await settle()
-
-        // Across the entire second group, rather than onto its heading.
-        try await gesture(from: 12, to: 195, in: window)
+        try await dragHeading(first, before: nil, in: browser)
         XCTAssertEqual(browser.tabGroups.map(\.id), [second, first])
         XCTAssertEqual(browser.tabs(in: first).map(\.id), [t[0].id, t[1].id])
+        XCTAssertEqual(browser.activeID, t[1].id)
+    }
 
-        browser.toggleTabGroup(first)
-        try await settle()
-        // Folded, it still carries the members that aren't drawn.
-        let original = try XCTUnwrap(browser.tabGroups.last)
-        try await gesture(from: 66, to: 8, in: window, copy: true)
-        XCTAssertEqual(browser.tabGroups.count, 3)
-        let copy = try XCTUnwrap(browser.tabGroups.first)
-        XCTAssertNotEqual(copy.id, original.id)
+    func testOptionCopyingAFoldedGroupFromItsHeading() async throws {
+        let browser = makeBrowser()
+        let t = browser.tabs
+        let other = browser.addTabGroup(containing: t[2])
+        let source = browser.addTabGroup(containing: t[0])
+        browser.move(t[1], toGroup: source)
+        browser.setTabGroupColour(source, to: 2)
+        browser.editingGroupID = nil
+        browser.select(t[1])
+        browser.toggleTabGroup(source)
+        let original = try XCTUnwrap(browser.tabGroups.first { $0.id == source })
+        XCTAssertTrue(original.collapsed)
+        try await dragHeading(source, before: other, in: browser, copy: true)
+        let copy = try XCTUnwrap(browser.tabGroups.first { $0.id != source && $0.id != other }, "no new group after release")
+        XCTAssertEqual(browser.tabGroups.map(\.id), [copy.id, other, source])
         XCTAssertEqual(copy.name, original.name)
         XCTAssertEqual(copy.colour, original.colour)
         XCTAssertEqual(copy.collapsed, original.collapsed)
-        XCTAssertEqual(browser.tabs(in: copy.id).map(\.address), browser.tabs(in: first).map(\.address))
+        XCTAssertEqual(browser.tabs(in: source).map(\.id), [t[0].id, t[1].id])
+        XCTAssertEqual(browser.tabs(in: copy.id).map(\.address), [t[0].address, t[1].address])
         XCTAssertTrue(Set(browser.tabs(in: copy.id).map(\.id)).isDisjoint(with: t.map(\.id)))
         XCTAssertEqual(browser.activeID, t[1].id)
     }
@@ -392,22 +400,53 @@ final class TabGroupDragOutTests: XCTestCase {
         let first = browser.addTabGroup(containing: t[0])
         let second = browser.addTabGroup(containing: t[1])
         browser.editingGroupID = nil
-        let window = makeWindow(browser)
-        try await settle()
-        try await gesture(from: 12, to: 150, in: window, copy: true, cancel: true)
+        browser.select(t[0])
+        try await dragHeading(first, before: nil, in: browser, copy: true, release: .escape)
         XCTAssertEqual(browser.tabGroups.map(\.id), [first, second])
         XCTAssertEqual(browser.tabs.map(\.id), t.map(\.id))
 
-        try await send(.leftMouseDown, at: point(y: 12, in: window), in: window, keys: .option)
-        for y in stride(from: 22, through: 152, by: 10) {
-            try await send(.leftMouseDragged, at: point(y: CGFloat(y), in: window),
-                           in: window, keys: y < 80 ? .option : [])
-        }
-        try await send(.leftMouseUp, at: point(y: 152, in: window), in: window, keys: [])
-        try await settle()
-        XCTAssertEqual(browser.tabGroups.dropLast().map(\.id), [first, second])
-        let copy = try XCTUnwrap(browser.tabGroups.last)
+        try await dragHeading(first, before: nil, in: browser, copy: true, release: .letGoOfOption)
+        let copy = try XCTUnwrap(browser.tabGroups.first { $0.id != first && $0.id != second }, "no new group after release")
+        XCTAssertEqual(browser.tabGroups.map(\.id), [first, second, copy.id])
         XCTAssertEqual(browser.tabs(in: copy.id).map(\.address), [t[0].address])
+    }
+
+    func testHeadingReleasedOutsideTheWindow() async throws {
+        let browser = makeBrowser()
+        let tabs = browser.tabs
+        let first = browser.addTabGroup(containing: tabs[0])
+        let second = browser.addTabGroup(containing: tabs[1])
+        browser.editingGroupID = nil
+        // The last drag event shows a valid guide; only mouse-up is outside.
+        try await dragHeading(first, before: nil, in: browser, copy: true, release: .outside)
+        XCTAssertEqual(browser.tabGroups.map(\.id), [first, second])
+        XCTAssertEqual(browser.tabs.map(\.id), tabs.map(\.id))
+    }
+
+    func testHeadingBelowTheNavigationButtonsInANarrowColumn() async throws {
+        let browser = makeBrowser()
+        let width = browser.prefs.sideWidth
+        defer { browser.prefs.sideWidth = width }
+        browser.prefs.sideWidth = 140
+        let first = browser.addTabGroup(containing: browser.tabs[0])
+        let second = browser.addTabGroup(containing: browser.tabs[1])
+        browser.editingGroupID = nil
+        try await dragHeading(first, before: nil, in: browser)
+        let top = try XCTUnwrap(headings[second]).minY
+        XCTAssertGreaterThan(top, Metrics.strip, "navigation takes its own row")
+        XCTAssertEqual(browser.tabGroups.map(\.id), [second, first])
+    }
+
+    func testHeadingInAScrollingColumn() async throws {
+        let browser = makeBrowser()
+        let tabs = browser.tabs
+        let first = browser.addTabGroup(containing: tabs[0])
+        let second = browser.addTabGroup(containing: tabs[1])
+        browser.editingGroupID = nil
+        browser.select(tabs[0])
+        try await dragHeading(first, before: nil, in: browser, height: 275)
+        XCTAssertNotNil(browser.columnScrolled, "the rows needed a scroll view")
+        XCTAssertEqual(browser.tabGroups.map(\.id), [second, first])
     }
 
     func testOptionDragWithGroupsAndSplitViewOff() async throws {
@@ -489,18 +528,7 @@ final class TabGroupDragOutTests: XCTestCase {
         browser.select(t[4])
         // Leave room for all five tiles so revealing the active one can't
         // scroll the folded heading out from under the test's mouse.
-        let window = makeWindow(browser, height: 600)
-        try await settle()
-        XCTAssertEqual(browser.tabGroups.map(\.id), [first, second])
-        // Both headings precede the first visible tile, with three 2 pt gaps.
-        let tile = try XCTUnwrap(IconTiles.frames[t[1].id])
-        let top = tile.minY - 2 * GroupHeading.compactHeight - 6
-        for (type, y) in [(NSEvent.EventType.leftMouseDown, CGFloat(9)), (.leftMouseDragged, 20),
-                          (.leftMouseDragged, 100), (.leftMouseUp, 100)] {
-            let point = NSPoint(x: tile.midX, y: window.frame.height - top - y)
-            try await send(type, at: point, in: window, keys: [])
-        }
-        try await settle()
+        try await dragHeading(first, before: nil, in: browser, height: 600)
         XCTAssertEqual(browser.tabGroups.map(\.id), [second, first])
         XCTAssertTrue(browser.tabGroups.last?.collapsed == true)
         XCTAssertEqual(browser.tabs(in: first).map(\.id), [t[0].id])
@@ -516,7 +544,6 @@ final class TabGroupDragOutTests: XCTestCase {
         browser.select(t[4])
         let window = makeWindow(browser)
         try await settle()
-        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
         // Down the rows from their top: the heading 0–28, one 30–58, two
         // 60–88, then three, four, five and New tab; empty from about 190.
         let grab: CGFloat = 44
@@ -578,7 +605,6 @@ final class TabGroupDragOutTests: XCTestCase {
         browser.select(t[4])
         let window = try makeTopRow(browser)
         try await settle()
-        TabDrag.testPointer = NSPoint(x: window.frame.midX, y: window.frame.midY)
         let y = Metrics.strip / 2
         // The heading at about 100, one from 160 to 300, then two, three,
         // four, and five ending near 930, before the buttons.
@@ -625,7 +651,11 @@ final class TabGroupDragOutTests: XCTestCase {
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: browser.prefs.columnWidth, height: height),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs).accentColor(accent))
+        browser.window = window
+        let column = SideBar(browser: browser, prefs: browser.prefs, groupDrawing: drawing)
+            .accentColor(accent)
+            .onPreferenceChange(GroupDropFrames.self) { [weak self] in self?.headings = $0.mapValues(\.rect) }
+        window.contentView = NSHostingView(rootView: column)
         window.orderFrontRegardless()
         XCTAssertFalse(NSScreen.screens.contains { $0.frame.intersects(window.frame) }, "never on a screen")
         windows.append(window)
@@ -637,6 +667,7 @@ final class TabGroupDragOutTests: XCTestCase {
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1100, height: Metrics.strip),
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        browser.window = window
         window.contentView = NSHostingView(rootView: TabBar(browser: browser).environment(\.recordsBands, true))
         window.orderFrontRegardless()
         windows.append(window)
@@ -660,6 +691,78 @@ final class TabGroupDragOutTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(250))
     }
 
+    private enum Release { case inside, escape, letGoOfOption, outside }
+
+    /// A missed pickup must fail here, even for Escape, where an unchanged
+    /// model alone would pass. Wait for SwiftUI to publish each stage.
+    private func require(_ stage: String, _ ready: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !ready() {
+            if ContinuousClock.now >= deadline {
+                struct DragFailure: Error, CustomStringConvertible { let description: String }
+                throw DragFailure(description: "\(stage): carries=\(CarryGuard.count), lifted=\(String(describing: drawing.lifted)), "
+                                  + "guide=\(String(describing: drawing.insertion)), headings=\(headings)")
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    /// These fixtures have two groups. Drag onto the first heading or past
+    /// the final group's single visible member, using window-local points.
+    private func dragHeading(_ source: UUID, before anchor: UUID?, in browser: Browser,
+                             copy: Bool = false, release: Release = .inside, height: CGFloat = 400) async throws {
+        let window = browser.window ?? makeWindow(browser, height: height)
+        let target = try XCTUnwrap(anchor ?? browser.tabGroups.last?.id)
+        let groups = browser.tabGroups
+        let tabs = browser.tabs.map(\.id)
+        try await require("headings laid out") {
+            guard let rows = browser.columnRows, let from = headings[source],
+                  let to = headings[target] else { return false }
+            return !from.isEmpty && !to.isEmpty
+                && rows.contains(CGPoint(x: from.midX, y: from.midY))
+                && rows.contains(CGPoint(x: to.midX, y: to.midY))
+        }
+        let from = try XCTUnwrap(headings[source])
+        let to = try XCTUnwrap(headings[target])
+        let end = anchor == nil ? to.maxY + 2 * browser.prefs.sideRow : to.midY
+        func at(_ y: CGFloat) -> NSPoint { NSPoint(x: from.midX, y: window.frame.height - y) }
+        var flags: NSEvent.ModifierFlags = copy ? .option : []
+        XCTAssertEqual(CarryGuard.count, 0)
+        try await send(.leftMouseDown, at: at(from.midY), in: window, keys: flags)
+        XCTAssertEqual(TabClick.dragCopies, copy, "Option at pickup")
+        // Cross the five-point drag threshold while still inside the heading.
+        let pickup = from.midY + (end > from.midY ? 7 : -7)
+        try await send(.leftMouseDragged, at: at(pickup), in: window, keys: flags)
+        try await require("pickup of \(source)") { CarryGuard.count == 1 && drawing.lifted == source }
+        for step in 1...12 {
+            if release == .letGoOfOption && step == 6 { flags = [] }
+            let y = pickup + (end - pickup) * CGFloat(step) / 12
+            try await send(.leftMouseDragged, at: at(y), in: window, keys: flags)
+        }
+        try await require("guide before \(String(describing: anchor))") {
+            CarryGuard.count == 1 && drawing.lifted == source && drawing.insertion?.destination == .group(before: anchor)
+        }
+        XCTAssertEqual(browser.tabGroups, groups, "groups unchanged until release")
+        XCTAssertEqual(browser.tabs.map(\.id), tabs, "tabs unchanged until release")
+        if release == .escape {
+            try escape(in: window, flags: flags)
+            try await require("Escape before mouse-up") { CarryGuard.count == 0 && drawing.insertion == nil }
+        }
+        var up = at(end)
+        if release == .outside { up.x = window.frame.width + 40 }
+        try await send(.leftMouseUp, at: up, in: window, keys: flags)
+        try await require("cleanup after mouse-up") {
+            CarryGuard.count == 0 && drawing.lifted == nil && drawing.insertion == nil
+        }
+    }
+
+    private func escape(in window: NSWindow, flags: NSEvent.ModifierFlags) throws {
+        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53))
+        NSApp.sendEvent(event)
+    }
+
     private func gesture(from: CGFloat, to: CGFloat, in window: NSWindow, copy: Bool = false,
                          cancel: Bool = false) async throws {
         let flags: NSEvent.ModifierFlags = copy ? .option : []
@@ -669,23 +772,23 @@ final class TabGroupDragOutTests: XCTestCase {
             try await send(.leftMouseDragged, at: point(y: y, in: window), in: window, keys: flags)
         }
         if cancel {
-            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53))
-            NSApp.sendEvent(event)
+            try await require("member pickup and guide") { CarryGuard.count == 1 && drawing.insertion != nil }
+            try escape(in: window, flags: flags)
+            try await require("member Escape") { CarryGuard.count == 0 && drawing.insertion == nil }
         }
         try await send(.leftMouseUp, at: point(y: to, in: window), in: window, keys: flags)
         try await settle()
     }
 
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow,
-                      keys: NSEvent.ModifierFlags? = nil) async throws {
+                      keys: NSEvent.ModifierFlags = []) async throws {
+        TabDrag.testPointer = window.convertPoint(toScreen: point)
         let event = try XCTUnwrap(NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: keys ?? [], timestamp: ProcessInfo.processInfo.systemUptime,
+            with: type, location: point, modifierFlags: keys, timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1
         ))
-        if keys != nil { NSApp.sendEvent(event) } else { window.sendEvent(event) }
+        NSApp.sendEvent(event)
         try await Task.sleep(for: .milliseconds(30))
     }
 }
