@@ -25,8 +25,18 @@ import SwiftUI
 struct SpotifyTrack: Equatable {
     let title: String
     let artist: String
+    /// The track's album cover, as Spotify's apple event gives it (usually
+    /// https, sometimes a spotify:image: URI). Nil or unloadable: the row
+    /// keeps its music-note placeholder.
+    let artworkURL: String?
 
-    /// What the row says, as a browser's now playing usually does.
+    init(title: String, artist: String, artworkURL: String? = nil) {
+        self.title = title
+        self.artist = artist
+        self.artworkURL = artworkURL
+    }
+
+    /// What the thin row says, as a browser's now playing usually does.
     var label: String {
         artist.isEmpty ? title : "\(title) · \(artist)"
     }
@@ -153,7 +163,8 @@ final class SpotifyBridge: @unchecked Sendable {
                         continuation.resume(returning: .failed)
                         return
                     }
-                    continuation.resume(returning: .playing(SpotifyTrack(title: parts[1], artist: parts[2])))
+                    let artwork = parts.count > 3 && !parts[3].isEmpty ? parts[3] : nil
+                    continuation.resume(returning: .playing(SpotifyTrack(title: parts[1], artist: parts[2], artworkURL: artwork)))
                 case "paused":
                     continuation.resume(returning: .paused)
                 case "stopped":
@@ -196,7 +207,11 @@ final class SpotifyBridge: @unchecked Sendable {
         set s to player state
         if s is playing then
           set t to current track
-          return "playing" & (character id 31) & (name of t) & (character id 31) & (artist of t)
+          set art to ""
+          try
+            set art to (artwork url of t) as text
+          end try
+          return "playing" & (character id 31) & (name of t) & (character id 31) & (artist of t) & (character id 31) & art
         else if s is paused then
           return "paused"
         else
@@ -441,10 +456,11 @@ final class SpotifyPlayer: ObservableObject {
     }
 }
 
-/// The Spotify app's row at the foot of the sidebar. A card's hairline like
-/// PlayerRow's, so it reads as a player and not as a tab; its previous,
-/// pause/play and next act on the Spotify app, and the rest of the row
-/// brings it forward.
+/// The Spotify app's row at the foot of the sidebar, in one of two looks:
+/// thin like the tab rows, or taller with the album cover and the song and
+/// artist on two lines. A card's hairline like PlayerRow's, so it reads as
+/// a player and not as a tab; its previous, pause/play and next act on the
+/// Spotify app, and the rest of the row brings it forward.
 struct SpotifyRow: View {
     @Environment(\.greys) private var greys
     @ObservedObject var prefs: Preferences
@@ -457,28 +473,31 @@ struct SpotifyRow: View {
         return NSWorkspace.shared.icon(forFile: url.path)
     }()
 
+    /// The row's height, which the column's foot leaves room for.
+    static func height(prefs: Preferences) -> CGFloat {
+        switch prefs.spotifyRowStyle {
+        case .thin: return prefs.sideRow
+        case .artwork: return prefs.roomyTabs ? 50 : 44
+        }
+    }
+
+    /// The cover's side: 4 or 5 points inside the row above and below.
+    private var coverSide: CGFloat { prefs.roomyTabs ? 42 : 36 }
+    private var titleColour: Color { hovering ? Palette.ink.opacity(0.7) : Palette.muted }
+    private var artistColour: Color { hovering ? Palette.ink.opacity(0.55) : Palette.muted.opacity(0.8) }
+
     var body: some View {
-        HStack(spacing: 8) {
-            Mark(icon: Self.icon, letter: "S", size: prefs.roomyTabs ? 17 : 15)
-            MarqueeText(text: player.label, size: prefs.sideTitle,
-                        colour: hovering ? Palette.ink.opacity(0.7) : Palette.muted,
-                        hovering: hovering)
-            HStack(spacing: 1) {
-                PlayerButton(symbol: "backward.fill", help: "Previous") { player.previousFromRow() }
-                PlayerButton(symbol: player.pausedFromHere ? "play.fill" : "pause.fill",
-                             help: player.pausedFromHere ? "Play" : "Pause") {
-                    if player.pausedFromHere { player.playFromRow() } else { player.pauseFromRow() }
-                }
-                PlayerButton(symbol: "forward.fill", help: "Next") { player.nextFromRow() }
-                if player.pausedFromHere && hovering {
-                    PlayerButton(symbol: "xmark", help: "Put Away") { player.putAway() }
-                        .transition(.opacity)
-                }
-            }
+        // In a narrow column the words are what give way first: the taller
+        // look falls back to the thin one, and then to the icon and controls
+        // alone, so the buttons never spill past the column's edge.
+        ViewThatFits(in: .horizontal) {
+            if prefs.spotifyRowStyle == .artwork { artworkLine }
+            thinLine
+            compactLine
         }
         .padding(.leading, 10)
         .padding(.trailing, 7)
-        .frame(height: prefs.sideRow)
+        .frame(height: Self.height(prefs: prefs))
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -494,6 +513,151 @@ struct SpotifyRow: View {
         .help("Go to Spotify")
         .animation(Motion.quick, value: hovering)
         .animation(Motion.quick, value: player.pausedFromHere)
+    }
+
+    private var artworkLine: some View {
+        HStack(spacing: 6) {
+            SpotifyArtworkView(urlString: player.track?.artworkURL, side: coverSide)
+                .overlay(alignment: .topTrailing) { putAway }
+            VStack(alignment: .leading, spacing: 1) {
+                MarqueeText(text: player.track?.title ?? player.label, size: prefs.sideTitle,
+                            colour: titleColour, hovering: hovering)
+                MarqueeText(text: player.track?.artist ?? "",
+                            size: max(10.5, prefs.sideTitle - 1.5),
+                            colour: artistColour, hovering: hovering)
+            }
+            .frame(minWidth: 48, maxWidth: .infinity, alignment: .leading)
+            transport
+        }
+    }
+
+    private var thinLine: some View {
+        HStack(spacing: 8) {
+            Mark(icon: Self.icon, letter: "S", size: prefs.roomyTabs ? 17 : 15)
+                .overlay(alignment: .topTrailing) { putAway }
+            MarqueeText(text: player.label, size: prefs.sideTitle,
+                        colour: titleColour, hovering: hovering)
+                .frame(minWidth: 48, maxWidth: .infinity)
+            transport
+        }
+    }
+
+    private var compactLine: some View {
+        HStack(spacing: 8) {
+            Mark(icon: Self.icon, letter: "S", size: prefs.roomyTabs ? 17 : 15)
+                .overlay(alignment: .topTrailing) { putAway }
+            Spacer(minLength: 0)
+            transport
+        }
+    }
+
+    @ViewBuilder
+    private var putAway: some View {
+        if player.pausedFromHere && hovering {
+            PlayerButton(symbol: "xmark", help: "Put Away") { player.putAway() }
+                .background(Palette.ground.opacity(0.9), in: Circle())
+                .transition(.opacity)
+        }
+    }
+
+    private var transport: some View {
+        HStack(spacing: 1) {
+            PlayerButton(symbol: "backward.fill", help: "Previous") { player.previousFromRow() }
+            PlayerButton(symbol: player.pausedFromHere ? "play.fill" : "pause.fill",
+                         help: player.pausedFromHere ? "Play" : "Pause") {
+                if player.pausedFromHere { player.playFromRow() } else { player.pauseFromRow() }
+            }
+            PlayerButton(symbol: "forward.fill", help: "Next") { player.nextFromRow() }
+        }
+    }
+}
+
+/// The track's album cover for the taller row, with a muted music note until
+/// it arrives or when Spotify gives no usable address. Kept in memory by
+/// address, so the every-interval look at Spotify never fetches it again.
+struct SpotifyArtworkView: View {
+    let urlString: String?
+    let side: CGFloat
+    @State private var image: NSImage?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Palette.ink.opacity(0.07))
+            if let image {
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fill)
+            } else {
+                Image(systemName: "music.note")
+                    .font(.system(size: side * 0.36, weight: .medium))
+                    .foregroundStyle(Palette.muted.opacity(0.7))
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .task(id: urlString) {
+            image = nil
+            let loaded = await SpotifyArtwork.shared.image(for: urlString)
+            guard !Task.isCancelled else { return }
+            image = loaded
+        }
+    }
+}
+
+/// Album covers fetched from the address Spotify's scripting dictionary
+/// gives for the track. One fetch per address at a time, cached in memory;
+/// a missing, failed or non-web address simply leaves the placeholder.
+@MainActor
+final class SpotifyArtwork {
+    static let shared = SpotifyArtwork()
+
+    private let cache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.totalCostLimit = 24 * 1024 * 1024
+        return cache
+    }()
+    private var tasks: [String: Task<NSImage?, Never>] = [:]
+
+    nonisolated static func url(from string: String?) -> URL? {
+        guard var raw = string?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        if raw.hasPrefix("spotify:image:") {
+            let id = raw.dropFirst("spotify:image:".count)
+            guard !id.isEmpty else { return nil }
+            raw = "https://i.scdn.co/image/\(id)"
+        }
+        guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else { return nil }
+        return url
+    }
+
+    func image(for string: String?) async -> NSImage? {
+        guard let url = Self.url(from: string) else { return nil }
+        let key = url.absoluteString
+        if let hit = cache.object(forKey: key as NSString) { return hit }
+        if let running = tasks[key] { return await running.value }
+        let session = ProxyNetwork.kept("spotify-artwork") {
+            let config = URLSessionConfiguration.ephemeral
+            config.timeoutIntervalForRequest = 8
+            ProxyNetwork.stamp(config)
+            return URLSession(configuration: config)
+        }
+        let task = Task<NSImage?, Never> {
+            guard let (data, response) = try? await session.data(from: url),
+                  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+                  data.count > 60, data.count < 4_000_000,
+                  let image = NSImage(data: data), image.isValid else { return nil }
+            return image
+        }
+        tasks[key] = task
+        let loaded = await task.value
+        tasks[key] = nil
+        if let loaded {
+            let cost = Int(max(loaded.size.width, 1) * max(loaded.size.height, 1) * 4)
+            cache.setObject(loaded, forKey: key as NSString, cost: cost)
+        }
+        return loaded
     }
 }
 

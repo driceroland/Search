@@ -474,7 +474,8 @@ struct SideBar: View {
             .animation(doorsFoot ? SideBar.footIn : SideBar.doorsOut) {
                 $0.modifier(EndInset(bottom: footHeight))
             }
-            .padding(.bottom, CGFloat(browser.players.count + (spotifyHere ? 1 : 0)) * (rowHeight + SideBar.playerGap)
+            .padding(.bottom, CGFloat(browser.players.count) * (rowHeight + SideBar.playerGap)
+                     + (spotifyHere ? SpotifyRow.height(prefs: prefs) + SideBar.playerGap : 0)
                      + (!icons ? agentCards : 0)
                      + (updateHere ? rowHeight + SideBar.playerGap : 0))
 
@@ -660,6 +661,7 @@ struct SideBar: View {
         .animation(Motion.quick, value: landing)
         .animation(Motion.quick, value: browser.players.map(\.id))
         .animation(Motion.quick, value: spotifyHere)
+        .animation(Motion.quick, value: prefs.spotifyRowStyle)
         .animation(Motion.glide, value: browser.activeID)
         .animation(Motion.glide, value: browser.editingTab)
         .animation(Motion.settle, value: browser.tabs.map(\.id))

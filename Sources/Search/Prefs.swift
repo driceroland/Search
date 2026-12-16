@@ -29,6 +29,24 @@ enum Glyph: String, CaseIterable, Identifiable {
     }
 }
 
+/// How Spotify's row at the foot of the sidebar is drawn: one thin line as
+/// the tab rows are, or taller with the album cover and the song and artist
+/// on two lines (Spotify.swift).
+enum SpotifyRowStyle: String, CaseIterable, Identifiable {
+    case thin, artwork
+
+    nonisolated static let key = "sidebar.spotify.style"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .thin: return "Thin"
+        case .artwork: return "Album art"
+        }
+    }
+}
+
 /// Peek uses modified left clicks, leaving plain clicks and Control-click alone.
 enum PeekClick: String, CaseIterable {
     case shift, optionShift, optionCommand
@@ -655,6 +673,11 @@ final class Preferences: ObservableObject {
             store.set(showsSpotifyPlayer, forKey: SpotifyPlayer.settingKey)
             SpotifyPlayer.shared.setEnabled(showsSpotifyPlayer)
         }
+    }
+    /// Thin, or taller with the album cover and two lines (Spotify.swift).
+    /// Thin unless chosen.
+    @Published var spotifyRowStyle: SpotifyRowStyle {
+        didSet { store.set(spotifyRowStyle.rawValue, forKey: SpotifyRowStyle.key) }
     }
     /// One tab's line in the column, and the size its title is set in.
     var sideRow: CGFloat { iconColumn ? Metrics.iconTile : roomyTabs ? 36 : 28 }
@@ -2292,6 +2315,7 @@ final class Preferences: ObservableObject {
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         showsPlayer = Retired.on("sidebar.player", store)
         showsSpotifyPlayer = store.bool(forKey: SpotifyPlayer.settingKey)
+        spotifyRowStyle = store.string(forKey: SpotifyRowStyle.key).flatMap(SpotifyRowStyle.init) ?? .thin
         let width = store.object(forKey: "sidebar.width") as? Double ?? Double(Metrics.side)
         sideWidth = min(Metrics.sideMax, max(Metrics.sideMin, CGFloat(width)))
         cards = store.object(forKey: "layout.cards") as? Bool ?? true
@@ -2738,6 +2762,7 @@ final class Preferences: ObservableObject {
         take(\.stripHelm, store.bool(forKey: "sidebar.narrowIcons.helm"))
         take(\.narrowed, store.bool(forKey: "sidebar.narrowed"))
         take(\.showsSpotifyPlayer, store.bool(forKey: SpotifyPlayer.settingKey))
+        take(\.spotifyRowStyle, SpotifyRowStyle.key, store.string(forKey: SpotifyRowStyle.key).flatMap(SpotifyRowStyle.init), or: .thin)
         take(\.sideWidth, "sidebar.width", (store.object(forKey: "sidebar.width") as? Double).map { CGFloat($0) }
             .flatMap { (Metrics.sideMin...Metrics.sideMax).contains($0) ? $0 : nil }, or: Metrics.side)
         take(\.sidePanelWidth, "sidepanel.width", (store.object(forKey: "sidepanel.width") as? Double).map { CGFloat($0) }
