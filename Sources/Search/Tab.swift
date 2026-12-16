@@ -4352,10 +4352,12 @@ final class PageView: WKWebView, NSTextContent {
 
     @objc private func inspectFromPage(_ item: NSMenuItem) {
         if let point = inspectPoint, let browser, DevToolsPackages.inspect(at: point, in: self, browser: browser) { return }
-        DevToolsPackages.yieldInspector(self)
-        guard let action = inspectItem.action else { return }
-        NSApp.sendAction(action, to: inspectItem.target, from: item)
-        browser?.dressInspector(of: self)
+        let target = inspectItem.target, action = inspectItem.action
+        DevToolsPackages.yieldInspector(self) { [weak self] in
+            guard let self, let action else { return }
+            NSApp.sendAction(action, to: target, from: item)
+            self.browser?.dressInspector(of: self)
+        }
     }
 
     /// WebKit's Open Link in New Window, handed on once the tab it makes is
