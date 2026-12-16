@@ -14,6 +14,20 @@ final class HomeGridTests: XCTestCase {
 
     private func site(_ title: String) -> Bookmark { .site(title, URL(string: "https://\(title.lowercased()).example/")!) }
 
+    func testHomeStopsAfterEnoughAcceptedSites() {
+        let list = Bookmarks(file: "home-grid-limit.json")
+        defer { list.retire() }
+        let entries = [site("A"), Bookmark.folder("Nested", [site("Hidden")]), site("B"), site("C"), site("D")]
+        list.adopt([.folder("Home", entries)])
+        var visited: [URL] = []
+        let shown = list.homeSites(limit: 2) { address in
+            visited.append(address)
+            return address.host() != "b.example"
+        }
+        XCTAssertEqual(shown.map(\.title), ["A", "C"])
+        XCTAssertEqual(visited, entries.prefix(4).compactMap(\.address))
+    }
+
     func testHomeSitesAreTheTopLevelHomeFoldersPages() {
         _ = NSApplication.shared
         let list = Bookmarks(file: "home-grid-test.json")

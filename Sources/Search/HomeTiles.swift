@@ -147,7 +147,7 @@ extension Bookmarks {
     /// `HomeTiles.most` at most. A bookmarklet or a file kept there is left
     /// out, not opened from a new tab.
     var tiles: [Bookmark] {
-        Array((homeFolder?.children ?? []).filter { !$0.isFolder && ($0.address.map(TileAddress.allowed) ?? false) }.prefix(HomeTiles.most))
+        homeSites(limit: HomeTiles.most, accepting: TileAddress.allowed)
     }
 
     /// A site at the end of the tiles, its folder made if there is none.
