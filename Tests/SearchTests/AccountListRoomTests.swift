@@ -48,6 +48,25 @@ final class AccountListRoomTests: XCTestCase {
         return card
     }
 
+    func testSignInListFollowsWindowGlass() {
+        let browser = Browser(record: WindowRecord())
+        let prefs = browser.prefs
+        let previous = prefs.glass
+        defer { prefs.glass = previous; browser.closeAll() }
+        let accounts = list(2, at: 120)
+        prefs.glass = false
+        XCTAssertFalse(AccountList(browser: browser, asked: accounts).usesGlass)
+        prefs.glass = true
+        XCTAssertTrue(AccountList(browser: browser, asked: accounts).usesGlass)
+        XCTAssertFalse(AccountList(browser: browser, asked: accounts, top: 34).usesGlass)
+        var passkeys = list(0, at: 120)
+        XCTAssertFalse(AccountList(browser: browser, asked: passkeys).usesGlass)
+        passkeys.passkeys = [.init(id: Data([1]), name: "test", provider: nil)]
+        XCTAssertTrue(AccountList(browser: browser, asked: passkeys).usesGlass)
+        browser.fullScreen = true
+        XCTAssertFalse(AccountList(browser: browser, asked: accounts).usesGlass)
+    }
+
     func testPlacement() {
         let spot = CGRect(x: 40, y: 120, width: 280, height: 30)
         let under = AccountList.place(spot: spot, height: 600)

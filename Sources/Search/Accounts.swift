@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// The accounts kept for a site, hanging from the sign-in box the caret is
-/// in. The same white and hairline as everything else that floats over a
-/// page; one line per account, the name in ink and the site under it in
+/// in. One line per account, the name in ink and the site under it in
 /// grey; a click puts both into the form. The Mac's passkeys for a page
 /// waiting for one come first; a click on one brings up the
 /// Mac's sheet for it. Under a box for your name, email, phone or address,
@@ -14,6 +13,7 @@ import SwiftUI
 /// a row lit from the keyboard is scrolled to.
 struct AccountList: View {
     @ObservedObject var browser: Browser
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let asked: Browser.Suggesting
     /// Where the card came out in its host, for a host that has to know
     /// where it is to keep a click on it (see PaneStage's AccountHost).
@@ -84,7 +84,9 @@ struct AccountList: View {
         }
         .frame(width: max(240, min(360, asked.spot.width)), alignment: .leading)
         }
-        .background(Palette.ground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background {
+            PanelGround(glassy: usesGlass && !reduceTransparency, style: browser.prefs.glassStyle, cornerRadius: 10)
+        }
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -162,6 +164,14 @@ struct AccountList: View {
             Row(mark: .symbol("creditcard"), name: card.title, detail: card.detail, lit: lit) { browser.choose(card) }
                 .help("Asks for Touch ID, then fills the card. Type the security code yourself.")
         }
+    }
+
+    /// Follow the address field for sign-ins. Contact and payment rows
+    /// share this host, as do small windows with no glass of their own.
+    var usesGlass: Bool {
+        browser.glassy && !browser.isPopup && top == 0 &&
+            (!asked.logins.isEmpty || !asked.passkeys.isEmpty || !asked.apple.isEmpty || !asked.codes.isEmpty ||
+             asked.appleConnect || asked.appleOpen || asked.appleOffer != nil)
     }
 
     /// Nothing but the offer: no footer under it, the row says it all.
