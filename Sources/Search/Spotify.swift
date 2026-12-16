@@ -477,6 +477,12 @@ struct SpotifyRow: View {
     @ObservedObject var player: SpotifyPlayer
 
     @State private var hovering = false
+    /// Each line of the taller row slides only under its own pointer, not
+    /// whenever the whole card is hovered.
+    @State private var hoveringTitle = false
+    @State private var hoveringArtist = false
+    /// The thin row's one line slides under its pointer too.
+    @State private var hoveringLabel = false
 
     private static let icon: NSImage? = {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SpotifyBridge.bundleID) else { return nil }
@@ -540,10 +546,12 @@ struct SpotifyRow: View {
             SpotifyArtworkView(urlString: player.track?.artworkURL, side: coverSide)
             VStack(alignment: .leading, spacing: 2) {
                 MarqueeText(text: player.track?.title ?? player.label, size: prefs.sideTitle,
-                            weight: .medium, colour: titleColour, hovering: hovering)
+                            weight: .medium, colour: titleColour, hovering: hoveringTitle)
+                    .onHover { hoveringTitle = $0 }
                 MarqueeText(text: player.track?.artist ?? "",
                             size: max(10.5, prefs.sideTitle - 1.5),
-                            colour: artistColour, hovering: hovering)
+                            colour: artistColour, hovering: hoveringArtist)
+                    .onHover { hoveringArtist = $0 }
             }
             .frame(minWidth: 48, maxWidth: .infinity, alignment: .leading)
             transport
@@ -554,7 +562,8 @@ struct SpotifyRow: View {
         HStack(spacing: 8) {
             Mark(icon: Self.icon, letter: "S", size: prefs.roomyTabs ? 17 : 15)
             MarqueeText(text: player.label, size: prefs.sideTitle,
-                        colour: titleColour, hovering: hovering)
+                        colour: titleColour, hovering: hoveringLabel)
+                .onHover { hoveringLabel = $0 }
                 .frame(minWidth: 48, maxWidth: .infinity)
             transport
         }
