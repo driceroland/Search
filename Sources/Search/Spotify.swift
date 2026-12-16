@@ -460,12 +460,9 @@ struct SpotifyRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Mark(icon: Self.icon, letter: "S", size: prefs.roomyTabs ? 17 : 15)
-            Text(player.label)
-                .font(.system(size: prefs.sideTitle))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .foregroundStyle(hovering ? Palette.ink.opacity(0.7) : Palette.muted)
-            Spacer(minLength: 0)
+            MarqueeText(text: player.label, size: prefs.sideTitle,
+                        colour: hovering ? Palette.ink.opacity(0.7) : Palette.muted,
+                        hovering: hovering)
             HStack(spacing: 1) {
                 PlayerButton(symbol: "backward.fill", help: "Previous") { player.previousFromRow() }
                 PlayerButton(symbol: player.pausedFromHere ? "play.fill" : "pause.fill",
@@ -500,3 +497,77 @@ struct SpotifyRow: View {
     }
 }
 
+/// One line of text that slides sideways under the pointer while it is
+/// longer than the room it has, so a whole song and artist can be read in
+/// the column. Still by Reduce animations: the cut-off line stays then.
+struct MarqueeText: View {
+    let text: String
+    let size: CGFloat
+    let colour: Color
+    let hovering: Bool
+
+    @State private var textWidth: CGFloat = 0
+    @State private var boxWidth: CGFloat = 0
+    @State private var offset: CGFloat = 0
+
+    private var overflow: CGFloat { max(0, textWidth - boxWidth) }
+    private var slides: Bool { hovering && overflow > 0.5 && !Motion.reduced }
+
+    var body: some View {
+        // A clear, flexible placeholder gives the row its room; the text
+        // sits over it, so a long song never pushes the icon or buttons out
+        // of the column.
+        Color.clear
+            .frame(height: size * 1.45)
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { boxWidth = $0 }
+            .background(alignment: .leading) {
+                Text(text)
+                    .font(.system(size: size))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .hidden()
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { textWidth = $0 }
+            }
+            .overlay(alignment: .leading) {
+                if hovering && overflow > 0.5 {
+                    Text(text)
+                        .font(.system(size: size))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundStyle(colour)
+                        .offset(x: offset)
+                } else {
+                    Text(text)
+                        .font(.system(size: size))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .foregroundStyle(colour)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .clipped()
+            .onChange(of: overflow) { _, _ in restart() }
+            .onChange(of: hovering) { _, _ in restart() }
+            .onChange(of: text) { _, _ in restart() }
+            .accessibilityLabel(text)
+    }
+
+    private func restart() {
+        guard slides else {
+            if offset != 0 {
+                withAnimation(.easeOut(duration: Motion.seconds(0.15))) { offset = 0 }
+            }
+            return
+        }
+        // Start from the beginning again without animating back there, then
+        // ease across and back for as long as the pointer rests on the row.
+        var reset = Transaction()
+        reset.disablesAnimations = true
+        withTransaction(reset) { offset = 0 }
+        let duration = max(1.2, Double(overflow) / 26)
+        withAnimation(.easeInOut(duration: duration).repeatForever(autoreverses: true)) {
+            offset = -overflow
+        }
+    }
+}
