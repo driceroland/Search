@@ -204,15 +204,14 @@ final class SpotifyBridge: @unchecked Sendable {
     static let queryScript = """
     with timeout of 5 seconds
       tell application id "com.spotify.client"
-        set s to player state
-        if s is playing then
+        if player state is playing then
           set t to current track
           set art to ""
           try
             set art to (artwork url of t) as text
           end try
           return "playing" & (character id 31) & (name of t) & (character id 31) & (artist of t) & (character id 31) & art
-        else if s is paused then
+        else if player state is paused then
           return "paused"
         else
           return "stopped"
@@ -266,6 +265,9 @@ final class SpotifyPlayer: ObservableObject {
     private var task: Task<Void, Never>?
     private var nudge: Task<Void, Never>?
     private var enabled = false
+    /// Bumped by a command or reset, so a look that started before either
+    /// can't put back the state it was asked to leave.
+    private var look = 0
 
     init(source: SpotifySource) {
         self.source = source
@@ -355,8 +357,10 @@ final class SpotifyPlayer: ObservableObject {
             }
         }
         guard permission == .allowed else { return }
+        look &+= 1
+        let token = look
         let reply = await source.query()
-        if Task.isCancelled { return }
+        if Task.isCancelled || token != look { return }
         apply(reply)
     }
 
@@ -381,6 +385,7 @@ final class SpotifyPlayer: ObservableObject {
     }
 
     private func reset() {
+        look &+= 1
         if state != .notRunning { state = .notRunning }
         if track != nil { track = nil }
         if pausedByUs { pausedByUs = false }
@@ -395,6 +400,7 @@ final class SpotifyPlayer: ObservableObject {
     /// interval: a skip changes the song's name, and play or pause should
     /// be confirmed as it took at Spotify rather than waiting out the beat.
     private func send(_ command: SpotifyCommand) {
+        look &+= 1
         source.send(command)
         guard source.polls else { return }
         nudge?.cancel()

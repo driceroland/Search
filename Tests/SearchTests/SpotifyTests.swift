@@ -22,6 +22,8 @@ final class SpotifyTests: XCTestCase {
         var queries = 0
         var sent: [SpotifyCommand] = []
         var activated = 0
+        var holdNextQuery = false
+        var heldQuery: CheckedContinuation<SpotifyReply, Never>?
 
         func source() -> SpotifySource {
             var source = SpotifySource(
@@ -34,6 +36,10 @@ final class SpotifyTests: XCTestCase {
                 query: { [weak self] in
                     guard let self else { return .failed }
                     self.queries += 1
+                    if self.holdNextQuery {
+                        self.holdNextQuery = false
+                        return await withCheckedContinuation { self.heldQuery = $0 }
+                    }
                     return self.reply
                 },
                 send: { [weak self] command in self?.sent.append(command) },
@@ -127,6 +133,35 @@ final class SpotifyTests: XCTestCase {
         await player.refresh()
         XCTAssertEqual(player.state, .paused)
         XCTAssertFalse(player.showsRow)
+    }
+
+    func testAQueryInFlightBeforePauseDoesNotDropThePausedRow() async {
+        let fake = FakeSpotify()
+        let player = SpotifyPlayer(source: fake.source())
+        let song = SpotifyTrack(title: "Song", artist: "Artist")
+        fake.reply = .playing(song)
+        await player.refresh()
+
+        // A look at Spotify starts, then the pause button is pressed before
+        // Spotify answers that look with the old playing state.
+        fake.holdNextQuery = true
+        let stale = Task { await player.refresh() }
+        while fake.heldQuery == nil { await Task.yield() }
+        player.pauseFromRow()
+        fake.reply = .paused
+        let held = fake.heldQuery
+        fake.heldQuery = nil
+        held?.resume(returning: .playing(song))
+        await stale.value
+
+        XCTAssertEqual(player.state, .paused, "The stale look is ignored")
+        XCTAssertTrue(player.pausedFromHere)
+        XCTAssertTrue(player.showsRow, "Paused from the row, the row and its badge stay")
+
+        await player.refresh()
+        XCTAssertEqual(player.state, .paused)
+        XCTAssertTrue(player.pausedFromHere)
+        XCTAssertTrue(player.showsRow)
     }
 
     func testPreviousNextAndPausePlaySendTheirCommands() async {
