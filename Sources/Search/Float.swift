@@ -1882,6 +1882,105 @@ enum Isolate {
     })();
     """
 
+    /// Isolate the iframe holding an embedded player (e.g. Google Drive's
+    /// youtube.googleapis.com frame, #851) so the subframe fills the floating
+    /// window while `Isolate.on` isolates the video inside it.
+    static func frameOn(url: String) -> String {
+        let encoded = (try? JSONSerialization.data(withJSONObject: [url]))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+        return """
+        (function () {
+          var target = (\(encoded))[0] || '';
+          var targetURL = null;
+          try { if (target) targetURL = new URL(target); } catch (e) {}
+          var frames = document.querySelectorAll('iframe');
+          var best = null, bestRank = 0, bestArea = 0;
+          for (var i = 0; i < frames.length; i++) {
+            var f = frames[i];
+            var r = f.getBoundingClientRect();
+            var area = r.width * r.height;
+            if (area <= 0) continue;
+            var rank = 0;
+            try {
+              if (f.contentDocument && f.contentDocument.querySelector('[data-office-float]')) rank = 4;
+            } catch (e) {}
+            if (!rank && target) {
+              var raw = f.getAttribute('src') || f.src || '';
+              if (raw) {
+                try {
+                  var u = new URL(raw, location.href);
+                  if (u.href === target) rank = 3;
+                  else if (targetURL && u.origin === targetURL.origin && u.pathname === targetURL.pathname) rank = 2;
+                  else if (targetURL && u.origin === targetURL.origin) rank = 1;
+                } catch (e) {}
+              }
+            }
+            if (rank > bestRank || (rank === bestRank && rank > 0 && area > bestArea)) {
+              best = f; bestRank = rank; bestArea = area;
+            }
+          }
+          if (!best) return 'none';
+
+          var r = best.getBoundingClientRect();
+          var wait = window.__officeFloatWait;
+          if (!window.__officeFloatHome || !(window.__officeFloatLanding || (wait && wait.landing && !wait.settled))) {
+            window.__officeFloatHome = {
+              box: [r.left + scrollX, r.top + scrollY, r.width, r.height],
+              size: [best.offsetWidth, best.offsetHeight],
+              wide: innerWidth, high: innerHeight,
+              chat: false
+            };
+          }
+          window.__officeFloatLanding = null;
+          window.__officeFloatWait = null;
+          best.setAttribute('data-office-float', '');
+          var sheet = document.getElementById('office-float');
+          if (!sheet) {
+            sheet = document.createElement('style');
+            sheet.id = 'office-float';
+            (document.head || document.documentElement).appendChild(sheet);
+          }
+          sheet.textContent = [
+            'html.office-floating, html.office-floating body {',
+            'background:#000 !important; overflow:hidden !important; margin:0 !important}',
+            'html.office-floating body > * { visibility:hidden !important }',
+            'html.office-floating body *:not([data-office-float]):not(:has([data-office-float])) { visibility:hidden !important }',
+            'html.office-floating [data-office-float] {',
+            'visibility:visible !important; position:fixed !important;',
+            'left:0 !important; top:0 !important; right:0 !important; bottom:0 !important;',
+            'width:100vw !important; height:100vh !important;',
+            'max-width:none !important; max-height:none !important;',
+            'min-width:0 !important; min-height:0 !important; margin:0 !important; padding:0 !important; border:0 !important;',
+            'clip-path:none !important; mask:none !important; -webkit-mask:none !important;',
+            'transform:none !important; translate:none !important; rotate:none !important; scale:none !important;',
+            'opacity:1 !important; z-index:2147483647 !important}',
+            'html.office-floating body :has([data-office-float]) {',
+            'overflow:visible !important;',
+            'transform:none !important; translate:none !important; rotate:none !important; scale:none !important;',
+            'filter:none !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important;',
+            'perspective:none !important; contain:none !important; container-type:normal !important;',
+            'will-change:auto !important; content-visibility:visible !important;',
+            'transition:none !important; animation:none !important;',
+            'clip-path:none !important; mask:none !important; -webkit-mask:none !important;',
+            'opacity:1 !important}'
+          ].join('');
+          document.documentElement.classList.add('office-floating');
+          if (window.__officeFloatUnwatch) window.__officeFloatUnwatch();
+          clearInterval(window.__officeFloatWatch);
+          var keepRoot = new MutationObserver(function () {
+            var root = document.documentElement;
+            if (!root.classList.contains('office-floating')) root.classList.add('office-floating');
+          });
+          keepRoot.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+          window.__officeFloatUnwatch = function () {
+            keepRoot.disconnect();
+            window.__officeFloatUnwatch = null;
+          };
+          return { floating: true, page: [innerWidth, innerHeight] };
+        })();
+        """
+    }
+
     /// Whether the page has settled where it now is: see `fits` and `off`,
     /// which set what this reads.
     static let settled = "!!(window.__officeFloatWait && window.__officeFloatWait.settled)"
@@ -2006,7 +2105,7 @@ enum Isolate {
             requestAnimationFrame(function () {
               if (root.classList.contains('office-floating')) return;
               var v = video && video.isConnected ? video : document.querySelector('video');
-              if (!v) return;
+              if (!v || v.tagName !== 'VIDEO') return;
               var shown = v.style.display;
               v.style.display = 'none';
               requestAnimationFrame(function () { v.style.display = shown; });

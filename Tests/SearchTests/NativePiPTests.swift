@@ -338,4 +338,13 @@ final class NativePiPTests: XCTestCase {
         browser.windowReturned(appActive: true)
         XCTAssertFalse(browser.liftedAway, "Auto-PiP returns once the browser window is back on the active Space")
     }
+
+    func testIframeFloatIsolationScriptAndSubframeWatch() {
+        let js = Isolate.frameOn(url: "https://youtube.googleapis.com/embed/abc?q=\"1\"")
+        XCTAssertTrue(js.contains("office-floating"))
+        XCTAssertTrue(js.contains("data-office-float"))
+        XCTAssertTrue(js.contains("\\\"1\\\""))
+        XCTAssertFalse(MediaKeys.watch.contains("if (window.top !== window) return;"))
+        XCTAssertTrue(Isolate.off.contains("v.tagName !== 'VIDEO'"))
+    }
 }

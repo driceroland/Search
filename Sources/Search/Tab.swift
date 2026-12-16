@@ -1091,6 +1091,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private let images = ImageRelay()
     private let selections = SelectionRelay()
     private let media = MediaKeys()
+    var mediaFrames: [WKFrameInfo] { media.frames }
     /// Counting down once the page's sound stops, to give the media keys
     /// back (see MediaKeys.swift). One at most.
     private var quiet: Timer?
@@ -1981,9 +1982,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Every frame, in Search's world: a paused video gives the media keys
         // back (see MediaKeys.swift).
         add(MediaKeys.watch, .atDocumentStart, mainFrameOnly: false, in: Web.world)
-        // The main frame, where the float looks: a video WebKit paused as
-        // the page went out of sight still floats (see Isolate.watch).
-        add(Isolate.watch, .atDocumentStart, mainFrameOnly: true, in: Web.world)
+        // Every frame, so a video WebKit paused as the page went out of sight
+        // still floats, including embedded players (see Isolate.watch).
+        add(Isolate.watch, .atDocumentStart, mainFrameOnly: false, in: Web.world)
         // The store's "Add to Search" only where Search can add extensions.
         // Before macOS 15.4 it was drawn all the same, and pressing it did
         // nothing at all; Settings › Extensions says what they need instead.
@@ -5825,8 +5826,8 @@ extension WKWebView {
     /// JavaScript run in Search's own world (see Web.world), where its page
     /// scripts are, answered the way `evaluateJavaScript` answers: the value,
     /// or nil for none or an error.
-    func evaluateInSearch(_ js: String, then: ((Any?) -> Void)? = nil) {
-        evaluateJavaScript(js, in: nil, in: Web.world) { result in
+    func evaluateInSearch(_ js: String, in frame: WKFrameInfo? = nil, then: ((Any?) -> Void)? = nil) {
+        evaluateJavaScript(js, in: frame, in: Web.world) { result in
             then?(try? result.get())
         }
     }

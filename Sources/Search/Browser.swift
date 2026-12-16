@@ -4273,7 +4273,7 @@ final class Browser: NSObject, ObservableObject {
             guard let self, let id = self.floating,
                   let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
             else { return }
-            tab.web.evaluateInSearch(Isolate.skip(seconds))
+            tab.web.evaluateInSearch(Isolate.skip(seconds), in: self.floatingFrame)
             Store.interacted(with: tab.web)
         }
         floater.onSkipAd = { [weak self] in
@@ -4293,8 +4293,9 @@ final class Browser: NSObject, ObservableObject {
                   let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id }),
                   let page = tab.built
             else { return }
-            let hosts = YouTubePiPSkip.enabled && YouTubePiPSkip.isYouTube(page.url) ? YouTubeAds.hostsThisRun : []
-            page.evaluateInSearch(Isolate.controls(skipAdHosts: hosts)) { found in
+            let hosts = self.floatingFrame == nil && YouTubePiPSkip.enabled && YouTubePiPSkip.isYouTube(page.url)
+                ? YouTubeAds.hostsThisRun : []
+            page.evaluateInSearch(Isolate.controls(skipAdHosts: hosts), in: self.floatingFrame) { found in
                 MainActor.assumeIsolated {
                     guard let state = found as? [Any], state.count == 3,
                           let through = state[0] as? Double,
@@ -4308,7 +4309,7 @@ final class Browser: NSObject, ObservableObject {
             guard let self, let id = self.floating,
                   let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
             else { return }
-            tab.web.evaluateInSearch(Isolate.toggle) { playing in
+            tab.web.evaluateInSearch(Isolate.toggle, in: self.floatingFrame) { playing in
                 MainActor.assumeIsolated { answer((playing as? Bool) ?? true) }
             }
             Store.interacted(with: tab.web)
@@ -4317,7 +4318,7 @@ final class Browser: NSObject, ObservableObject {
             guard let self, let id = self.floating,
                   let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
             else { return }
-            tab.web.evaluateInSearch(Isolate.gone) { gone in
+            tab.web.evaluateInSearch(Isolate.gone, in: self.floatingFrame) { gone in
                 MainActor.assumeIsolated { answer((gone as? Bool) == true) }
             }
         }
@@ -9644,13 +9645,14 @@ final class Browser: NSObject, ObservableObject {
         if let id = pictured, visibleTabIDs.contains(id) { unpicture() }
     }
 
-    private func finishSpaceFloat(_ request: UUID?, tab: Tab, system: Bool) -> Bool {
+    private func finishSpaceFloat(_ request: UUID?, tab: Tab, system: Bool, frame: WKFrameInfo? = nil) -> Bool {
         guard let request else { return true }
         let current = spaceFloat.finish(request)
         guard current, (tabs + parkedTabs).contains(where: { $0 === tab }),
               !visibleTabIDs.contains(tab.id), !floater.showing,
               !hasPictureInPicture(besides: system ? tab : nil) else {
-            tab.built?.evaluateInSearch(system ? NativePiP.off : Isolate.off)
+            tab.built?.evaluateInSearch(system ? NativePiP.off : Isolate.off, in: frame)
+            if !system, frame != nil { tab.built?.evaluateInSearch(Isolate.off) }
             return false
         }
         return true
@@ -9768,6 +9770,10 @@ final class Browser: NSObject, ObservableObject {
     /// (Settings › General › The floating video), to bring back when you
     /// return to it, as Search's own window lands.
     private(set) var pictured: Tab.ID?
+    /// The subframe holding `pictured`, when the video lives in an iframe (#851).
+    private(set) var picturedFrame: WKFrameInfo?
+    /// The subframe holding `floating`, when the video lives in an iframe (#851).
+    private(set) var floatingFrame: WKFrameInfo?
 
     /// The video playing in `tab` into picture in picture (NativePiP).
     /// `toggle`: ⇧⌘P, which also brings one back.
@@ -9786,69 +9792,102 @@ final class Browser: NSObject, ObservableObject {
         let stage = page.superview as? StageView
         stage?.keep(page)
         let held = quietly ? holdPlayers(for: tab, otherwise: otherwise) : []
-        page.evaluateInSearch(NativePiP.script(toggle: toggle)) { [weak self, weak tab, weak stage, weak page] answer in
-            MainActor.assumeIsolated {
-                defer { self?.releasePlayers(held) }
-                // Let go of the page held, never `tab.web`: a tab put down or
-                // asleep in the meantime would build a page anew for it.
-                let letGo = { if let page { stage?.letGo(page) } }
-                guard let self else {
-                    letGo()
-                    return
-                }
-                guard let tab else {
-                    letGo()
-                    if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
-                    return
-                }
-                switch answer as? String {
-                case "in":
-                    if quietly, tab.pageAddress?.host().map(Grounded.holds) == true {
-                        page?.evaluateInSearch(NativePiP.off)
-                        letGo()
-                        if let otherwise { return self.picture(otherwise, quietly: quietly, toggle: toggle, spaceRequest: spaceRequest) }
+        var candidates: [WKFrameInfo?] = []
+        if toggle, pictured == tab.id, let activeFrame = picturedFrame {
+            candidates.append(activeFrame)
+        }
+        candidates.append(nil)
+        candidates.append(contentsOf: tab.mediaFrames.reversed().map { Optional($0) })
+        let script = NativePiP.script(toggle: toggle)
+
+        func finish() {
+            releasePlayers(held)
+            stage?.letGo(page)
+        }
+
+        func tryCandidate(_ index: Int) {
+            let frame = candidates[index]
+            page.evaluateInSearch(script, in: frame) { [weak self, weak tab, weak page] answer in
+                MainActor.assumeIsolated {
+                    guard let self else {
+                        if let page { stage?.letGo(page) }
+                        return
+                    }
+                    guard let tab else {
+                        finish()
                         if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
                         return
                     }
-                    if self.finishSpaceFloat(spaceRequest, tab: tab, system: true) {
-                        self.pictured = tab.id
-                        if tab.built === page { tab.expectPictureInPicture() }
+                    switch answer as? String {
+                    case "in":
+                        if quietly, tab.pageAddress?.host().map(Grounded.holds) == true {
+                            page?.evaluateInSearch(NativePiP.off, in: frame)
+                            finish()
+                            if let otherwise { return self.picture(otherwise, quietly: quietly, toggle: toggle, spaceRequest: spaceRequest) }
+                            if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
+                            return
+                        }
+                        if self.finishSpaceFloat(spaceRequest, tab: tab, system: true, frame: frame) {
+                            self.pictured = tab.id
+                            self.picturedFrame = frame
+                            if tab.built === page { tab.expectPictureInPicture() }
+                        }
+                        finish()
+                    case "out":
+                        if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
+                        if self.pictured == tab.id {
+                            self.pictured = nil
+                            self.picturedFrame = nil
+                        }
+                        finish()
+                    case "refused":
+                        if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
+                        finish()
+                        if !quietly { self.announce("This page keeps its video to itself") }
+                    default:
+                        if index + 1 < candidates.count {
+                            tryCandidate(index + 1)
+                            return
+                        }
+                        finish()
+                        if let otherwise { return self.picture(otherwise, quietly: quietly, toggle: toggle, spaceRequest: spaceRequest) }
+                        if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
+                        if !quietly { self.announce("Nothing is playing here") }
                     }
-                    letGo()
-                case "out":
-                    if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
-                    if self.pictured == tab.id { self.pictured = nil }
-                    letGo()
-                case "refused":
-                    if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
-                    letGo()
-                    if !quietly { self.announce("This page keeps its video to itself") }
-                default:
-                    letGo()
-                    if let otherwise { return self.picture(otherwise, quietly: quietly, toggle: toggle, spaceRequest: spaceRequest) }
-                    if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
-                    if !quietly { self.announce("Nothing is playing here") }
                 }
             }
         }
+        tryCandidate(0)
     }
 
     /// Back into its tab, from macOS's picture in picture.
     func unpicture(_ tab: Tab? = nil) {
         if let tab {
-            if pictured == tab.id { pictured = nil }
+            let frame = pictured == tab.id ? picturedFrame : nil
+            if pictured == tab.id {
+                pictured = nil
+                picturedFrame = nil
+            }
+            if let frame { tab.built?.evaluateInSearch(NativePiP.off, in: frame) }
             tab.built?.evaluateInSearch(NativePiP.off)
             return
         }
         guard let id = pictured else { return }
+        let frame = picturedFrame
         pictured = nil
-        (tabs + parkedTabs).first { $0.id == id }?.built?.evaluateInSearch(NativePiP.off)
+        picturedFrame = nil
+        let target = (tabs + parkedTabs).first { $0.id == id }?.built
+        if let frame { target?.evaluateInSearch(NativePiP.off, in: frame) }
+        target?.evaluateInSearch(NativePiP.off)
     }
 
     /// Clear PiP tracking when a tab's page process terminates.
     func clearPictureInPicture(for tab: Tab) {
         tab.setPictureInPicture(false)
-        if pictured == tab.id { pictured = nil }
+        if pictured == tab.id {
+            pictured = nil
+            picturedFrame = nil
+        }
     }
 
     /// WebKit's own report that a tab's page entered or left macOS's picture
@@ -9865,6 +9904,7 @@ final class Browser: NSObject, ObservableObject {
         // "in", so a PiP from the page's own button is never taken back.
         if !hasVideo, pictured == tab.id {
             pictured = nil
+            picturedFrame = nil
             if !floater.showing { liftedAway = false }
         }
     }
@@ -9882,7 +9922,10 @@ final class Browser: NSObject, ObservableObject {
             switchSpace(to: space)
         }
         guard tabs.contains(where: { $0 === tab }) else { return }
-        if pictured == tab.id { pictured = nil }
+        if pictured == tab.id {
+            pictured = nil
+            picturedFrame = nil
+        }
         liftedAway = false
         select(tab, floatPrevious: false)
         Browsers.show(self)
@@ -9983,9 +10026,21 @@ final class Browser: NSObject, ObservableObject {
         let held = quietly ? holdPlayers(for: tab, otherwise: otherwise) : []
         func all() {
             guard let shot, let found, let alone else { return }
-            defer { releasePlayers(held) }
-            lifted(tab, shot: shot, alone: alone, found: found, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
-            stage?.letGo(tab.web)
+            if let dict = found as? [String: Any], dict["floating"] as? Bool == true {
+                defer { releasePlayers(held) }
+                lifted(tab, shot: shot, alone: alone, found: found, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
+                stage?.letGo(tab.web)
+                return
+            }
+            let frames = Array(tab.mediaFrames.reversed())
+            guard !frames.isEmpty else {
+                defer { releasePlayers(held) }
+                lifted(tab, shot: shot, alone: alone, found: found, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
+                stage?.letGo(tab.web)
+                return
+            }
+            liftSubframe(tab, frames: frames, index: 0, shot: shot, picture: picture,
+                         stage: stage, held: held, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
         }
         tab.web.takeSnapshot(with: picture) { image, _ in
             MainActor.assumeIsolated {
@@ -10014,9 +10069,69 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
+    /// Try embedded frames that played media (e.g. Google Drive's
+    /// youtube.googleapis.com player, #851) when the main frame has no video.
+    private func liftSubframe(
+        _ tab: Tab,
+        frames: [WKFrameInfo],
+        index: Int,
+        shot: NSImage?,
+        picture: WKSnapshotConfiguration,
+        stage: StageView?,
+        held: [Tab.ID],
+        quietly: Bool,
+        otherwise: Tab?,
+        spaceRequest: UUID?
+    ) {
+        guard index < frames.count else {
+            releasePlayers(held)
+            lifted(tab, shot: shot, alone: nil, found: nil, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
+            stage?.letGo(tab.web)
+            return
+        }
+        let frame = frames[index]
+        let page = tab.web
+        page.evaluateInSearch(quietly ? Isolate.quietly : Isolate.on, in: frame) { [weak self, weak tab, weak page] answer in
+            MainActor.assumeIsolated {
+                guard let self, let tab, let page else {
+                    if let page { stage?.letGo(page) }
+                    return
+                }
+                guard let dict = answer as? [String: Any], dict["floating"] as? Bool == true else {
+                    self.liftSubframe(tab, frames: frames, index: index + 1, shot: shot, picture: picture,
+                                      stage: stage, held: held, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
+                    return
+                }
+                let frameURL = frame.request.url?.absoluteString ?? ""
+                page.evaluateInSearch(Isolate.frameOn(url: frameURL)) { [weak self, weak tab, weak page] hostAnswer in
+                    MainActor.assumeIsolated {
+                        guard let self, let tab, let page else {
+                            if let page { stage?.letGo(page) }
+                            return
+                        }
+                        guard let host = hostAnswer as? [String: Any], host["floating"] as? Bool == true else {
+                            page.evaluateInSearch(Isolate.off, in: frame)
+                            self.liftSubframe(tab, frames: frames, index: index + 1, shot: shot, picture: picture,
+                                              stage: stage, held: held, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
+                            return
+                        }
+                        page.takeSnapshot(with: picture) { aloneImage, _ in
+                            MainActor.assumeIsolated {
+                                defer { self.releasePlayers(held) }
+                                self.lifted(tab, shot: shot, alone: aloneImage, found: host, frame: frame,
+                                            quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
+                                stage?.letGo(page)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// The page isolated, or not, and pictured as it was before: into the
     /// little window, or on to the other page of a pair.
-    private func lifted(_ tab: Tab, shot: NSImage?, alone: NSImage?, found answer: Any?, quietly: Bool, otherwise: Tab?, spaceRequest: UUID? = nil) {
+    private func lifted(_ tab: Tab, shot: NSImage?, alone: NSImage?, found answer: Any?, frame: WKFrameInfo? = nil, quietly: Bool, otherwise: Tab?, spaceRequest: UUID? = nil) {
         guard let found = answer as? [String: Any], found["floating"] as? Bool == true else {
             if let otherwise { return lift(otherwise, quietly: quietly, spaceRequest: spaceRequest) }
             if let spaceRequest { _ = spaceFloat.finish(spaceRequest) }
@@ -10024,12 +10139,13 @@ final class Browser: NSObject, ObservableObject {
             return
         }
         if quietly, tab.pageAddress?.host().map(Grounded.holds) == true {
+            if let frame { tab.built?.evaluateInSearch(Isolate.off, in: frame) }
             tab.built?.evaluateInSearch(Isolate.off)
             if let otherwise { return lift(otherwise, quietly: quietly, spaceRequest: spaceRequest) }
             if let spaceRequest { _ = spaceFloat.finish(spaceRequest) }
             return
         }
-        guard finishSpaceFloat(spaceRequest, tab: tab, system: false) else { return }
+        guard finishSpaceFloat(spaceRequest, tab: tab, system: false, frame: frame) else { return }
         // Out again before it had settled in its tab: the page isn't as it
         // was left yet, and the picture from the first time still is.
         var left = shot
@@ -10039,6 +10155,7 @@ final class Browser: NSObject, ObservableObject {
         }
         leftAs = left.map { (tab.id, $0) }
         floating = tab.id
+        floatingFrame = frame
         tab.floating = true
         ownFloater()
         let still = alone.flatMap { alone in
@@ -10076,6 +10193,8 @@ final class Browser: NSObject, ObservableObject {
         if floater.showing { floater.drop() }
         let left = leftAs
         leftAs = nil
+        let frame = floatingFrame
+        floatingFrame = nil
         guard let id = floating, let tab = (tabs + parkedTabs).first(where: { $0.id == id }) else { return }
         floating = nil
         // One landing at a time: one still settling elsewhere is uncovered now.
@@ -10085,6 +10204,7 @@ final class Browser: NSObject, ObservableObject {
             landed = left
         }
         tab.floating = false
+        if let frame { tab.web.evaluateInSearch(Isolate.off, in: frame) }
         tab.web.evaluateInSearch(Isolate.off)
         guard landed != nil else { return }
         landing.watch(tab.web, within: 1.5) { [weak self, weak tab] in
