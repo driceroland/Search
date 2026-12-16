@@ -220,6 +220,7 @@ final class Browser: NSObject, ObservableObject {
     /// than trusted to stay in step.
     @Published private(set) var floating: Tab.ID? {
         didSet {
+            if floating != oldValue { floatingFrame = nil }
             guard floating == nil, floater.showing else { return }
             floater.drop()
         }
@@ -4277,7 +4278,7 @@ final class Browser: NSObject, ObservableObject {
             Store.interacted(with: tab.web)
         }
         floater.onSkipAd = { [weak self] in
-            guard YouTubePiPSkip.enabled, let self, let id = self.floating,
+            guard YouTubePiPSkip.enabled, let self, self.floatingFrame == nil, let id = self.floating,
                   let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id }),
                   let page = tab.built, YouTubePiPSkip.isYouTube(page.url)
             else { return }
@@ -4318,8 +4319,26 @@ final class Browser: NSObject, ObservableObject {
             guard let self, let id = self.floating,
                   let tab = (self.tabs + self.parkedTabs).first(where: { $0.id == id })
             else { return }
-            tab.web.evaluateInSearch(Isolate.gone, in: self.floatingFrame) { gone in
-                MainActor.assumeIsolated { answer((gone as? Bool) == true) }
+            guard let frame = self.floatingFrame else {
+                tab.web.evaluateInSearch(Isolate.gone) { gone in
+                    MainActor.assumeIsolated { answer((gone as? Bool) == true) }
+                }
+                return
+            }
+            tab.web.evaluateInSearch(Isolate.frameGone) { [weak tab] hostGone in
+                MainActor.assumeIsolated {
+                    if (hostGone as? Bool) == true {
+                        answer(true)
+                        return
+                    }
+                    guard let tab else { answer(true); return }
+                    tab.web.evaluateInSearch(Isolate.gone, in: frame) { frameGone in
+                        MainActor.assumeIsolated {
+                            // nil means the subframe navigated or was destroyed.
+                            answer((frameGone as? Bool) ?? true)
+                        }
+                    }
+                }
             }
         }
         floater.onClose = { [weak self] in self?.land() }
@@ -9769,7 +9788,9 @@ final class Browser: NSObject, ObservableObject {
     /// The tab whose video Search last sent to macOS's picture in picture
     /// (Settings › General › The floating video), to bring back when you
     /// return to it, as Search's own window lands.
-    private(set) var pictured: Tab.ID?
+    private(set) var pictured: Tab.ID? {
+        didSet { if pictured != oldValue { picturedFrame = nil } }
+    }
     /// The subframe holding `pictured`, when the video lives in an iframe (#851).
     private(set) var picturedFrame: WKFrameInfo?
     /// The subframe holding `floating`, when the video lives in an iframe (#851).
@@ -9799,6 +9820,7 @@ final class Browser: NSObject, ObservableObject {
         candidates.append(nil)
         candidates.append(contentsOf: tab.mediaFrames.reversed().map { Optional($0) })
         let script = NativePiP.script(toggle: toggle)
+        var sawRefused = false
 
         func finish() {
             releasePlayers(held)
@@ -9835,12 +9857,14 @@ final class Browser: NSObject, ObservableObject {
                         finish()
                     case "out":
                         if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
-                        if self.pictured == tab.id {
-                            self.pictured = nil
-                            self.picturedFrame = nil
-                        }
+                        if self.pictured == tab.id { self.pictured = nil }
                         finish()
                     case "refused":
+                        sawRefused = true
+                        if index + 1 < candidates.count {
+                            tryCandidate(index + 1)
+                            return
+                        }
                         if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
                         finish()
                         if !quietly { self.announce("This page keeps its video to itself") }
@@ -9850,6 +9874,11 @@ final class Browser: NSObject, ObservableObject {
                             return
                         }
                         finish()
+                        if sawRefused {
+                            if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
+                            if !quietly { self.announce("This page keeps its video to itself") }
+                            return
+                        }
                         if let otherwise { return self.picture(otherwise, quietly: quietly, toggle: toggle, spaceRequest: spaceRequest) }
                         if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
                         if !quietly { self.announce("Nothing is playing here") }
@@ -10039,8 +10068,9 @@ final class Browser: NSObject, ObservableObject {
                 stage?.letGo(tab.web)
                 return
             }
-            liftSubframe(tab, frames: frames, index: 0, shot: shot, picture: picture,
-                         stage: stage, held: held, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
+            let attempt = SubframeLift(tab: tab, page: tab.web, shot: shot, stage: stage,
+                                       held: held, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
+            liftSubframes(frames, attempt: attempt)
         }
         tab.web.takeSnapshot(with: picture) { image, _ in
             MainActor.assumeIsolated {
@@ -10069,60 +10099,102 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
-    /// Try embedded frames that played media (e.g. Google Drive's
-    /// youtube.googleapis.com player, #851) when the main frame has no video.
-    private func liftSubframe(
-        _ tab: Tab,
-        frames: [WKFrameInfo],
-        index: Int,
-        shot: NSImage?,
-        picture: WKSnapshotConfiguration,
-        stage: StageView?,
-        held: [Tab.ID],
-        quietly: Bool,
-        otherwise: Tab?,
-        spaceRequest: UUID?
-    ) {
+    private struct SubframeLift {
+        weak var tab: Tab?
+        let page: PageView
+        let shot: NSImage?
+        let stage: StageView?
+        let held: [Tab.ID]
+        let quietly: Bool
+        let otherwise: Tab?
+        let spaceRequest: UUID?
+    }
+
+    /// Rank candidate subframes by largest playing video area when more than
+    /// one subframe has played media, then isolate the winning frame (#851).
+    private func liftSubframes(_ frames: [WKFrameInfo], attempt: SubframeLift) {
+        if frames.count <= 1 {
+            trySubframes(frames, index: 0, attempt: attempt)
+            return
+        }
+        let probe = Isolate.videoArea(quietly: attempt.quietly)
+        var areas = Array(repeating: 0.0, count: frames.count)
+        var remaining = frames.count
+        for (i, frame) in frames.enumerated() {
+            attempt.page.evaluateInSearch(probe, in: frame) { [weak self] result in
+                MainActor.assumeIsolated {
+                    areas[i] = (result as? NSNumber)?.doubleValue ?? 0
+                    remaining -= 1
+                    guard remaining == 0 else { return }
+                    guard let self else {
+                        attempt.stage?.letGo(attempt.page)
+                        return
+                    }
+                    let ranked = frames.indices
+                        .sorted { areas[$0] > areas[$1] }
+                        .map { frames[$0] }
+                    self.trySubframes(ranked, index: 0, attempt: attempt)
+                }
+            }
+        }
+    }
+
+    /// Try embedded frames in order (e.g. Google Drive's youtube.googleapis.com
+    /// player, #851) when the main frame has no video.
+    private func trySubframes(_ frames: [WKFrameInfo], index: Int, attempt: SubframeLift) {
+        func finish() {
+            releasePlayers(attempt.held)
+            attempt.stage?.letGo(attempt.page)
+        }
+        guard let tab = attempt.tab else {
+            finish()
+            if let spaceRequest = attempt.spaceRequest { _ = spaceFloat.finish(spaceRequest) }
+            return
+        }
         guard index < frames.count else {
-            releasePlayers(held)
-            lifted(tab, shot: shot, alone: nil, found: nil, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
-            stage?.letGo(tab.web)
+            finish()
+            lifted(tab, shot: attempt.shot, alone: nil, found: nil,
+                   quietly: attempt.quietly, otherwise: attempt.otherwise, spaceRequest: attempt.spaceRequest)
             return
         }
         let frame = frames[index]
-        let page = tab.web
-        page.evaluateInSearch(quietly ? Isolate.quietly : Isolate.on, in: frame) { [weak self, weak tab, weak page] answer in
+        attempt.page.evaluateInSearch(attempt.quietly ? Isolate.quietly : Isolate.on, in: frame) { [weak self] answer in
             MainActor.assumeIsolated {
-                guard let self, let tab, let page else {
-                    if let page { stage?.letGo(page) }
+                guard let self else {
+                    attempt.stage?.letGo(attempt.page)
+                    return
+                }
+                guard let tab = attempt.tab else {
+                    finish()
+                    if let spaceRequest = attempt.spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
                     return
                 }
                 guard let dict = answer as? [String: Any], dict["floating"] as? Bool == true else {
-                    self.liftSubframe(tab, frames: frames, index: index + 1, shot: shot, picture: picture,
-                                      stage: stage, held: held, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
+                    self.trySubframes(frames, index: index + 1, attempt: attempt)
                     return
                 }
                 let frameURL = frame.request.url?.absoluteString ?? ""
-                page.evaluateInSearch(Isolate.frameOn(url: frameURL)) { [weak self, weak tab, weak page] hostAnswer in
+                attempt.page.evaluateInSearch(Isolate.frameOn(url: frameURL)) { [weak self] hostAnswer in
                     MainActor.assumeIsolated {
-                        guard let self, let tab, let page else {
-                            if let page { stage?.letGo(page) }
+                        guard let self else {
+                            attempt.stage?.letGo(attempt.page)
+                            return
+                        }
+                        guard let tab = attempt.tab else {
+                            attempt.page.evaluateInSearch(Isolate.off, in: frame)
+                            attempt.page.evaluateInSearch(Isolate.off)
+                            finish()
+                            if let spaceRequest = attempt.spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
                             return
                         }
                         guard let host = hostAnswer as? [String: Any], host["floating"] as? Bool == true else {
-                            page.evaluateInSearch(Isolate.off, in: frame)
-                            self.liftSubframe(tab, frames: frames, index: index + 1, shot: shot, picture: picture,
-                                              stage: stage, held: held, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
+                            attempt.page.evaluateInSearch(Isolate.off, in: frame)
+                            self.trySubframes(frames, index: index + 1, attempt: attempt)
                             return
                         }
-                        page.takeSnapshot(with: picture) { aloneImage, _ in
-                            MainActor.assumeIsolated {
-                                defer { self.releasePlayers(held) }
-                                self.lifted(tab, shot: shot, alone: aloneImage, found: host, frame: frame,
-                                            quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
-                                stage?.letGo(page)
-                            }
-                        }
+                        finish()
+                        self.lifted(tab, shot: attempt.shot, alone: nil, found: host, frame: frame,
+                                    quietly: attempt.quietly, otherwise: attempt.otherwise, spaceRequest: attempt.spaceRequest)
                     }
                 }
             }

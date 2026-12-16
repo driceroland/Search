@@ -124,6 +124,19 @@ def main():
         t.ok("after return: parent restored iframe to original size",
              after["floating"] is False and abs(after["w"] - 640) <= 2
              and abs(after["h"] - 360) <= 2, after)
+
+        # 2. Removing the iframe while floating closes the floating window (#851).
+        up2 = sv.cmd({"do": "float", "action": "lift", "wait": 1.5})
+        t.ok("second lift: cross-origin iframe video floats again",
+             up2.get("showing") is True and bool(up2.get("floating")), up2)
+        sv.ev(tab, "document.getElementById('player').remove(); 1")
+        closed = False
+        for _ in range(12):
+            time.sleep(0.3)
+            if sv.cmd({"do": "float", "action": "showing"}).get("showing") is False:
+                closed = True
+                break
+        t.ok("iframe removed while floating: floating window closes", closed)
     finally:
         sv.quit()
         parent_srv.shutdown()

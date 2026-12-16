@@ -344,7 +344,9 @@ final class NativePiPTests: XCTestCase {
         XCTAssertTrue(js.contains("office-floating"))
         XCTAssertTrue(js.contains("data-office-float"))
         XCTAssertTrue(js.contains("\\\"1\\\""))
-        XCTAssertFalse(MediaKeys.watch.contains("if (window.top !== window) return;"))
+        XCTAssertTrue(Isolate.frameGone.contains("iframe[data-office-float]"))
+        XCTAssertTrue(Isolate.videoArea(quietly: true).contains("__officeFloatOnly"))
+        XCTAssertTrue(MediaKeys.watch.contains("pagehide"))
         XCTAssertTrue(Isolate.off.contains("v.tagName !== 'VIDEO'"))
     }
 }
