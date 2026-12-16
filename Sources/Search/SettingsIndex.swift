@@ -952,6 +952,10 @@ enum SettingsIndex {
               title: "Recent places in the new tab", detail: "Before you type, ⌘T's field lists the last three places you went",
               more: "Open Blank Tab is selected first. Press ↓ for a recent place from History on this Mac. Pages already open are left out, and private tabs offer no recent places.",
               keys: ["newtab.recent"], words: ["recent", "history", "suggestions", "cmd t", "last visited"], kind: .note, findOnly: true),
+        .init(id: "field.bookmarksAfter", group: "opening", icon: "list.number",
+              title: "Bookmarks after places you've been", detail: "In the address field's list, History comes first and your bookmarks follow",
+              more: "Typing in ⌘T's or ⌘L's field lists your bookmarks first, then where you have been. With this on, the place you most likely mean from History comes first, and a bookmark that matches comes right after it. A page that is both still shows once, as the bookmark.",
+              keys: ["field.bookmarksAfter"], words: ["bookmarks", "history", "order", "suggestions", "cmd t", "cmd l", "first", "top", "list", "address"], advanced: true, within: "field.extras"),
         .init(id: "newtab.arc", group: "opening", icon: "rectangle.stack",
               title: "⌘T finds your open tabs", detail: "As you type, an open tab or a pin that matches is picked, and Return goes to it",
               more: "As you type, an open tab that matches is picked, else a pin, else the place from history the field completes to, so Return switches to a page you have instead of opening it again. ↑ lets go of the tab, and Return opens what you typed.",
@@ -1828,6 +1832,9 @@ extension SettingsIndex {
         case "downloads.speed":
             guard let on = value as? Bool else { return false }
             prefs.showsDownloadSpeed = on
+        case "field.bookmarksAfter":
+            guard let on = value as? Bool else { return false }
+            prefs.bookmarksAfterHistory = on
         case "sidebar.floating":
             guard let on = value as? Bool else { return false }
             prefs.floatingColumn = on
