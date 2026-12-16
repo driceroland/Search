@@ -23,6 +23,16 @@ final class FuzzyTests: XCTestCase {
         XCTAssertFalse(nearly("hello", "world wide web"))
     }
 
+    func testSlipsAtTheEdgesOfTheDistanceBand() {
+        XCTAssertTrue(nearly("abcdefgh", "abefgh"), "two letters left out")
+        XCTAssertTrue(nearly("abcdefgh", "a12bcdefgh"), "two extra letters")
+        XCTAssertTrue(nearly("abcdefgh", "axxxx a1bcedfgh"), "extra letter and a swap")
+        XCTAssertFalse(nearly("abcdefgh", "abcxxx abcxxxzzz abcdxxxx"), "no old row may match")
+        let prefix = String(repeating: "x", count: 1024)
+        XCTAssertTrue(nearly(prefix + "ab", prefix + "ba"))
+        XCTAssertFalse(nearly(prefix + "abc", prefix + "xyz"))
+    }
+
     func testLettersInOrderAbbreviate() {
         XCTAssertTrue(Fuzzy.abbreviates("dwn", "downloads"))
         XCTAssertFalse(Fuzzy.abbreviates("wnd", "downloads"))
