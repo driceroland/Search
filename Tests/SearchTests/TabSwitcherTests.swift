@@ -58,6 +58,49 @@ final class TabSwitcherTests: XCTestCase {
         }
     }
 
+    func testClosingABackgroundTabDropsItsPictureWithoutAnotherSwitch() throws {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let first = try XCTUnwrap(browser.active)
+        let tabs = try pages(2)
+        let switcher = browser.tabSwitcher
+        let image = NSImage(size: NSSize(width: 8, height: 8))
+        for tab in tabs {
+            browser.prepare(tab)
+            browser.insert(tab, at: browser.tabs.count)
+            switcher.left(tab, alive: Set(browser.tabs.map(\.id)), current: first.id)
+            switcher.cachePreview(image, for: tab.id, address: try XCTUnwrap(tab.address))
+        }
+        let address = try XCTUnwrap(tabs[0].address)
+        XCTAssertNotNil(switcher.preview(for: tabs[0].id, address: address))
+        browser.close(tabs[0])
+        XCTAssertEqual(browser.activeID, first.id)
+        XCTAssertNil(switcher.preview(for: tabs[0].id, address: address))
+        XCTAssertNotNil(switcher.preview(for: tabs[1].id, address: tabs[1].address))
+    }
+
+    func testForgettingAPageDropsQueuedAndLatePictures() throws {
+        let tabs = try pages(3)
+        defer { tabs.forEach { $0.close() } }
+        var requests: [Tab.ID] = []
+        var finish: ((NSImage?) -> Void)?
+        let switcher = TabSwitcher { tab, done in
+            requests.append(tab.id)
+            finish = done
+        }
+        defer { switcher.reset() }
+        let row = tabs.map(\.id)
+        for tab in tabs.prefix(2) { switcher.left(tab, alive: Set(row), current: row.last) }
+        switcher.step(row: row, current: row[2], backwards: false)
+        XCTAssertEqual(requests, [row[1]])
+        switcher.forget(row[0])
+        switcher.forget(row[1])
+        finish?(NSImage(size: NSSize(width: 8, height: 8)))
+        XCTAssertEqual(requests, [row[1]])
+        XCTAssertNil(switcher.preview(for: row[1], address: tabs[1].address))
+    }
+
     func testBurstOnlyPicturesTheLastTenOneAtATime() throws {
         let tabs = try pages(14)
         let row = tabs.map(\.id)

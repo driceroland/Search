@@ -363,6 +363,14 @@ final class TabSwitcher: ObservableObject {
         recentIDs.prefix(Self.maxCards).contains(id)
     }
 
+    /// Closing a background tab needn't change the selection. Drop its
+    /// picture now, including one still queued or on its way from WebKit.
+    func forget(_ id: Tab.ID) {
+        leftBehind[id] = nil
+        previewRequests[id] = nil
+        if previews[id] != nil { previews[id] = nil }
+    }
+
     /// Turned off: nothing kept, not the order and not the pictures.
     func reset() {
         cancel()
