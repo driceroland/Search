@@ -25,6 +25,7 @@ struct SettingsPanel: View {
     @Environment(\.asTab) private var asTab
 
     @ObservedObject private var updater = Updater.shared
+    @ObservedObject private var spotify = SpotifyPlayer.shared
     @ObservedObject private var shield = Shield.shared
     @ObservedObject private var sync = Sync.shared
     @ObservedObject private var icloud = ICloudSync.shared
@@ -828,6 +829,11 @@ struct SettingsPanel: View {
         case "shield": return shield.trouble ?? item.detail
         case "updates.version": return versionDetail
         case "arc.import": return arcHere ? item.detail : "Arc isn't on this Mac. Bring Things Over can read an export"
+        case SpotifyPlayer.settingKey:
+            // Denied once in macOS's question: say where to allow it again.
+            return prefs.showsSpotifyPlayer && spotify.permission == .denied
+                ? "macOS didn't allow it: System Settings › Privacy & Security › Automation"
+                : item.detail
         default: return item.detail
         }
     }
@@ -1004,6 +1010,7 @@ struct SettingsPanel: View {
                      ))
         case "sidebar.hides": Switch(on: $prefs.sideHides)
         case "sidebar.slides": Switch(on: $prefs.slidesColumn)
+        case SpotifyPlayer.settingKey: Switch(on: $prefs.showsSpotifyPlayer)
         case "sidebar.foldIcons": Switch(on: $prefs.foldsToIcons)
         case "sidebar.icons.pills": Switch(on: $prefs.openedIconPills)
         case "sidebar.icons.crossMiddle": Switch(on: $prefs.iconCrossInMiddle)

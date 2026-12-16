@@ -199,9 +199,10 @@ struct PlayerRow: View {
     }
 }
 
-/// One of the row's buttons, drawn as the tab's speaker is: a symbol, with
-/// the cross's faint disc behind it under the pointer.
-private struct PlayerButton: View {
+/// One of a player row's buttons, drawn as the tab's speaker is: a symbol,
+/// with the cross's faint disc behind it under the pointer. Shared by
+/// PlayerRow and SpotifyRow.
+struct PlayerButton: View {
     let symbol: String
     let help: String
     let act: () -> Void

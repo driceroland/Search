@@ -1,0 +1,279 @@
+import AppKit
+import XCTest
+@testable import Search
+
+/// The Spotify app's song at the foot of the sidebar (Spotify.swift):
+/// which look at Spotify shows the row, its pause and play, and what it
+/// keeps when paused or put away. A stand-in source answers instead of
+/// Spotify, so nothing is asked of the app or of macOS.
+@MainActor
+final class SpotifyTests: XCTestCase {
+    override class func setUp() {
+        TestWorld.enter()
+        super.setUp()
+    }
+
+    @MainActor
+    private final class FakeSpotify {
+        var pid: pid_t? = 42
+        var permissionReply: SpotifyPermissionReply = .allowed
+        var reply: SpotifyReply = .stopped
+        var asked: [Bool] = []
+        var queries = 0
+        var sent: [SpotifyCommand] = []
+        var activated = 0
+
+        func source() -> SpotifySource {
+            var source = SpotifySource(
+                running: { [weak self] in self?.pid },
+                permission: { [weak self] _, ask in
+                    guard let self else { return .failed }
+                    self.asked.append(ask)
+                    return self.permissionReply
+                },
+                query: { [weak self] in
+                    guard let self else { return .failed }
+                    self.queries += 1
+                    return self.reply
+                },
+                send: { [weak self] command in self?.sent.append(command) },
+                activate: { [weak self] in self?.activated += 1 }
+            )
+            source.polls = false
+            return source
+        }
+    }
+
+    private func withPrefs(_ body: (Preferences) throws -> Void) rethrows {
+        let keys = ["sidebar", "sidebar.icons", "sidebar.player", SpotifyPlayer.settingKey,
+                    "sidebar.narrowIcons", "sidebar.narrowed", "sidebar.foldIcons", "sidebar.foldTurned"]
+        let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
+        let wasEnabled = Shared.prefs.showsSpotifyPlayer
+        defer {
+            Shared.prefs.showsSpotifyPlayer = wasEnabled
+            for (key, value) in saved {
+                if let value { Store.settings.set(value, forKey: key) }
+                else { Store.settings.removeObject(forKey: key) }
+            }
+            SpotifyPlayer.shared.setEnabled(false)
+        }
+        try body(Preferences())
+    }
+
+    func testPlayingSongShowsTheRowOnlyWithRoom() async {
+        let fake = FakeSpotify()
+        let player = SpotifyPlayer(source: fake.source())
+        let track = SpotifyTrack(title: "One More Time", artist: "Daft Punk")
+        fake.reply = .playing(track)
+        await player.refresh()
+
+        XCTAssertEqual(player.state, .playing)
+        XCTAssertEqual(player.label, "One More Time · Daft Punk")
+        XCTAssertTrue(player.showsRow)
+        XCTAssertFalse(player.pausedFromHere, "Playing, not paused from our row")
+        XCTAssertEqual(fake.asked, [true], "The first look asks permission once")
+
+        await player.refresh()
+        XCTAssertEqual(fake.asked, [true], "Allowed since, so no second question")
+        XCTAssertEqual(fake.queries, 2)
+
+        withPrefs { prefs in
+            prefs.showsPlayer = true
+            prefs.showsSpotifyPlayer = true
+            prefs.sidebar = true
+            prefs.sideIcons = false
+            prefs.iconsOpened = false
+            XCTAssertTrue(player.shows(in: prefs))
+            prefs.showsSpotifyPlayer = false
+            XCTAssertFalse(player.shows(in: prefs), "The setting off")
+            prefs.showsSpotifyPlayer = true
+            prefs.showsPlayer = false
+            XCTAssertFalse(player.shows(in: prefs), "What's playing in other tabs off")
+            prefs.showsPlayer = true
+            prefs.sidebar = false
+            XCTAssertFalse(player.shows(in: prefs), "Tabs across the top")
+            prefs.sidebar = true
+            prefs.sideIcons = true
+            XCTAssertFalse(player.shows(in: prefs), "Icons only")
+        }
+    }
+
+    func testLabelKeepsJustASongWithNoArtist() {
+        XCTAssertEqual(SpotifyTrack(title: "Interlude", artist: "").label, "Interlude")
+    }
+
+    func testPauseAndPlayFromTheRow() async {
+        let fake = FakeSpotify()
+        let player = SpotifyPlayer(source: fake.source())
+        fake.reply = .playing(SpotifyTrack(title: "Song", artist: "Artist"))
+        await player.refresh()
+
+        player.pauseFromRow()
+        XCTAssertEqual(fake.sent, [.pause])
+        XCTAssertEqual(player.state, .paused)
+        XCTAssertTrue(player.pausedFromHere)
+        XCTAssertTrue(player.showsRow, "Paused from the row: it stays with its play")
+        XCTAssertEqual(player.label, "Song · Artist", "Still naming the song")
+
+        player.playFromRow()
+        XCTAssertEqual(fake.sent, [.pause, .play])
+        XCTAssertFalse(player.pausedFromHere)
+        XCTAssertEqual(player.state, .playing)
+        XCTAssertTrue(player.showsRow)
+
+        // The play didn't take at Spotify: the next look says paused and
+        // the row goes, as a tab paused in its page does.
+        fake.reply = .paused
+        await player.refresh()
+        XCTAssertEqual(player.state, .paused)
+        XCTAssertFalse(player.showsRow)
+    }
+
+    func testPausedOutsideHidesAndPutAwayStaysGoneUntilPlayback() async {
+        let fake = FakeSpotify()
+        let player = SpotifyPlayer(source: fake.source())
+        fake.reply = .playing(SpotifyTrack(title: "First", artist: "Artist"))
+        await player.refresh()
+        XCTAssertTrue(player.showsRow)
+
+        fake.reply = .paused
+        await player.refresh()
+        XCTAssertFalse(player.showsRow, "Paused in Spotify itself: nothing to show")
+
+        fake.reply = .playing(SpotifyTrack(title: "First", artist: "Artist"))
+        await player.refresh()
+        player.pauseFromRow()
+        player.putAway()
+        XCTAssertFalse(player.showsRow)
+        XCTAssertFalse(player.pausedFromHere)
+
+        fake.reply = .paused
+        await player.refresh()
+        XCTAssertFalse(player.showsRow, "Put away stays away while paused")
+
+        fake.reply = .playing(SpotifyTrack(title: "Second", artist: "Band"))
+        await player.refresh()
+        XCTAssertTrue(player.showsRow, "Played again: back, naming the new song")
+        XCTAssertEqual(player.label, "Second · Band")
+    }
+
+    func testTrackChangeWhilePlayingUpdatesTheLabel() async {
+        let fake = FakeSpotify()
+        let player = SpotifyPlayer(source: fake.source())
+        fake.reply = .playing(SpotifyTrack(title: "First", artist: "Artist"))
+        await player.refresh()
+        fake.reply = .playing(SpotifyTrack(title: "Second", artist: "Artist"))
+        await player.refresh()
+        XCTAssertEqual(player.label, "Second · Artist")
+    }
+
+    func testDeniedPermissionSendsNoSpotifyEvents() async {
+        let fake = FakeSpotify()
+        let player = SpotifyPlayer(source: fake.source())
+        fake.permissionReply = .denied
+        await player.refresh()
+        XCTAssertEqual(player.permission, .denied)
+        XCTAssertEqual(fake.queries, 0, "Denied: never asks Spotify")
+        XCTAssertFalse(player.showsRow)
+
+        // Allowed later in System Settings, without turning the switch off and on.
+        fake.permissionReply = .allowed
+        fake.reply = .playing(SpotifyTrack(title: "Song", artist: "Artist"))
+        await player.refresh()
+        XCTAssertEqual(player.permission, .allowed)
+        XCTAssertEqual(fake.queries, 1)
+        XCTAssertTrue(player.showsRow)
+        XCTAssertEqual(fake.asked, [true, false], "The later look checks without asking again")
+    }
+
+    func testDeniedBySpotifyHidesTheRow() async {
+        let fake = FakeSpotify()
+        let player = SpotifyPlayer(source: fake.source())
+        fake.reply = .playing(SpotifyTrack(title: "Song", artist: "Artist"))
+        await player.refresh()
+        XCTAssertTrue(player.showsRow)
+
+        fake.reply = .denied
+        await player.refresh()
+        XCTAssertEqual(player.permission, .denied)
+        XCTAssertFalse(player.showsRow)
+    }
+
+    func testSpotifyNotRunningHidesTheRowAndNeverLaunchesIt() async {
+        let fake = FakeSpotify()
+        let player = SpotifyPlayer(source: fake.source())
+        fake.reply = .playing(SpotifyTrack(title: "Song", artist: "Artist"))
+        await player.refresh()
+        XCTAssertTrue(player.showsRow)
+
+        fake.pid = nil
+        await player.refresh()
+        XCTAssertEqual(player.state, .notRunning)
+        XCTAssertFalse(player.showsRow)
+        XCTAssertEqual(fake.queries, 1, "Not open: no script is run that would launch it")
+
+        // No running app means the play/pause buttons have nothing to ask.
+        player.pauseFromRow()
+        XCTAssertTrue(fake.sent.isEmpty)
+    }
+
+    func testClickingTheRowBringsSpotifyForward() async {
+        let fake = FakeSpotify()
+        let player = SpotifyPlayer(source: fake.source())
+        fake.reply = .playing(SpotifyTrack(title: "Song", artist: "Artist"))
+        await player.refresh()
+        player.activate()
+        XCTAssertEqual(fake.activated, 1)
+    }
+
+    func testSlowSpotifyKeepsTheLastRow() async {
+        let fake = FakeSpotify()
+        let player = SpotifyPlayer(source: fake.source())
+        fake.reply = .playing(SpotifyTrack(title: "Song", artist: "Artist"))
+        await player.refresh()
+        fake.reply = .failed
+        await player.refresh()
+        XCTAssertTrue(player.showsRow, "A slow or busy look doesn't flicker the row away")
+        XCTAssertEqual(player.label, "Song · Artist")
+    }
+
+    func testSettingIsOffByDefaultFindableAndOnlyWithSidebarTitles() throws {
+        let key = SpotifyPlayer.settingKey
+        let saved = Store.settings.object(forKey: key)
+        let sidebar = Store.settings.object(forKey: "sidebar")
+        let icons = Store.settings.object(forKey: "sidebar.icons")
+        let wasEnabled = Shared.prefs.showsSpotifyPlayer
+        defer {
+            Shared.prefs.showsSpotifyPlayer = wasEnabled
+            SpotifyPlayer.shared.setEnabled(false)
+            for (name, value) in [(key, saved), ("sidebar", sidebar), ("sidebar.icons", icons)] {
+                if let value { Store.settings.set(value, forKey: name) }
+                else { Store.settings.removeObject(forKey: name) }
+            }
+        }
+        Store.settings.removeObject(forKey: key)
+        Store.settings.removeObject(forKey: "sidebar")
+        Store.settings.removeObject(forKey: "sidebar.icons")
+
+        let row = try XCTUnwrap(SettingsIndex.item(key))
+        XCTAssertEqual(row.page, .appearance)
+        XCTAssertEqual(row.group, "tablook")
+        XCTAssertFalse(row.advanced)
+        XCTAssertFalse(row.findOnly)
+        XCTAssertTrue(SettingsIndex.find("spotify").contains { $0.id == key })
+
+        let prefs = Preferences()
+        XCTAssertFalse(prefs.showsSpotifyPlayer, "Off until turned on")
+        XCTAssertNil(Store.settings.object(forKey: key), "Nothing written just by reading it")
+        prefs.sidebar = false
+        XCTAssertFalse(SettingsIndex.applies(row, prefs))
+        XCTAssertEqual(SettingsIndex.needs(row), "Only with titles in the sidebar")
+        prefs.sidebar = true
+        prefs.sideIcons = false
+        XCTAssertTrue(SettingsIndex.applies(row, prefs))
+
+        prefs.showsSpotifyPlayer = true
+        XCTAssertTrue(Preferences().showsSpotifyPlayer)
+        XCTAssertEqual(Store.settings.object(forKey: key) as? Bool, true)
+    }
+}

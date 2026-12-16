@@ -647,6 +647,15 @@ final class Preferences: ObservableObject {
     @Published var showsPlayer: Bool {
         didSet { store.set(showsPlayer, forKey: "sidebar.player") }
     }
+    /// The Spotify app's song shows at the foot of the sidebar too, with its
+    /// pause (see Spotify.swift). Off until turned on: it asks macOS to let
+    /// Search control Spotify.
+    @Published var showsSpotifyPlayer: Bool {
+        didSet {
+            store.set(showsSpotifyPlayer, forKey: SpotifyPlayer.settingKey)
+            SpotifyPlayer.shared.setEnabled(showsSpotifyPlayer)
+        }
+    }
     /// One tab's line in the column, and the size its title is set in.
     var sideRow: CGFloat { iconColumn ? Metrics.iconTile : roomyTabs ? 36 : 28 }
     var sideTitle: CGFloat { roomyTabs ? 14 : 12.5 }
@@ -2282,6 +2291,7 @@ final class Preferences: ObservableObject {
         narrowed = store.bool(forKey: "sidebar.narrowed")
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         showsPlayer = Retired.on("sidebar.player", store)
+        showsSpotifyPlayer = store.bool(forKey: SpotifyPlayer.settingKey)
         let width = store.object(forKey: "sidebar.width") as? Double ?? Double(Metrics.side)
         sideWidth = min(Metrics.sideMax, max(Metrics.sideMin, CGFloat(width)))
         cards = store.object(forKey: "layout.cards") as? Bool ?? true
@@ -2652,6 +2662,7 @@ final class Preferences: ObservableObject {
         for key in ["mind.model", "mind.effort", "mind.acting", "mind.width", "mind.open"] {
             store.removeObject(forKey: key)
         }
+        SpotifyPlayer.shared.setEnabled(showsSpotifyPlayer)
     }
 
     /// The folder the settings file is in, watched for as long as the app
@@ -2726,6 +2737,7 @@ final class Preferences: ObservableObject {
         take(\.narrowsToIcons, store.object(forKey: "sidebar.narrowIcons") as? Bool ?? true)
         take(\.stripHelm, store.bool(forKey: "sidebar.narrowIcons.helm"))
         take(\.narrowed, store.bool(forKey: "sidebar.narrowed"))
+        take(\.showsSpotifyPlayer, store.bool(forKey: SpotifyPlayer.settingKey))
         take(\.sideWidth, "sidebar.width", (store.object(forKey: "sidebar.width") as? Double).map { CGFloat($0) }
             .flatMap { (Metrics.sideMin...Metrics.sideMax).contains($0) ? $0 : nil }, or: Metrics.side)
         take(\.sidePanelWidth, "sidepanel.width", (store.object(forKey: "sidepanel.width") as? Double).map { CGFloat($0) }
