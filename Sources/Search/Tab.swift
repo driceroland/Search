@@ -1942,7 +1942,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Every frame: the Return that picks a composed word (Chinese,
         // Japanese input) isn't a page's "send" (CompositionReturn.swift).
         add(CompositionReturn.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
-        add(CanvasKana.script, .atDocumentEnd, mainFrameOnly: true, in: Web.world)
+        add(CanvasFontFallback.script, .atDocumentEnd, mainFrameOnly: true, in: Web.world)
         add(ModernKeys.pageScript, .atDocumentEnd, mainFrameOnly: true, in: Web.world)
         // Every frame: one of the page's own origin offers its sign-in's
         // boxes the page's accounts; any other returns at once (see the
