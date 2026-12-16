@@ -153,6 +153,38 @@ final class Extensions: NSObject, ObservableObject {
     /// the browser starting (see `installReason`).
     private let controllerMade: Date
     @Published private(set) var installed: [Installed] = []
+    /// The copy of uBlock Origin whose listener is asked about requests:
+    /// Settings › Extensions › Request blocking, nil unless
+    /// turned on, and this profile's own (ExtensionRequestBlocking.swift).
+    @Published private(set) var blockingID: String?
+    /// The first thing that went unchecked since the switch was turned,
+    /// said under it.
+    @Published private(set) var blockingWarning: String?
+
+    func selectBlocker(_ id: String?) {
+        guard id != blockingID else { return }
+        // Tabs asking the copy chosen before are let go; each takes up the
+        // new choice at its next load.
+        ExtensionRequestBlocking.stop(in: self)
+        blockingWarning = nil
+        blockingID = id
+        if let id { defaults.set(id, forKey: ExtensionRequestBlocking.key) }
+        else { defaults.removeObject(forKey: ExtensionRequestBlocking.key) }
+        ExtensionRequestBlocking.chose(id, in: self)
+    }
+
+    func missedRequest(_ reason: String) {
+        if blockingID != nil, blockingWarning == nil { blockingWarning = reason }
+    }
+
+    /// The chosen copy, while it is still to load at launch and `url` is a
+    /// page it would be asked about. Nil with the switch off.
+    func blockerStarting(for url: URL) -> String? {
+        guard let id = blockingID, starting, contexts[id] == nil, ["http", "https"].contains(url.scheme),
+              installed.contains(where: { $0.id == id && $0.enabled }) else { return nil }
+        return id
+    }
+
     /// The loaded ones, by id.
     @Published private(set) var contexts: [String: WKWebExtensionContext] = [:]
     /// Bumped when any extension's button changes — icon, badge, enabled.
@@ -268,6 +300,7 @@ final class Extensions: NSObject, ObservableObject {
         guard existing != nil || FileManager.default.fileExists(atPath: root(profile).path) else { return }
         if let owner = existing {
             owner.retired = true
+            ExtensionRequestBlocking.chose(nil, in: owner)
             owner.updateClock?.invalidate()
             owner.updateRound?.cancel()
             for id in Array(owner.contexts.keys) { owner.unload(id) }
@@ -362,6 +395,11 @@ final class Extensions: NSObject, ObservableObject {
         let read = InstalledList.read(list)
         installed = read.items
         listWritable = read.writable
+        // Kept only for a copy still installed.
+        if let id = defaults.string(forKey: ExtensionRequestBlocking.key), installed.contains(where: { $0.id == id }) {
+            blockingID = id
+            ExtensionRequestBlocking.chose(id, in: self)
+        }
         // An extension that held the proxy at quit holds it again, as in Chrome.
         BrowserProxy.shared.extensionsChanged(self)
     }
@@ -544,6 +582,11 @@ final class Extensions: NSObject, ObservableObject {
     /// on its tab, at any depth of its stack.
     func peekOwner(of tab: Tab) -> Browser? {
         browsers.first { $0.allPeekPages.contains { $0 === tab } }
+    }
+
+    /// Whether `tab` belongs to a window's tab row (not a small window or Peek).
+    func inRow(_ tab: Tab) -> Bool {
+        browsers.contains { $0.tabs.contains { $0 === tab } }
     }
 
     /// A window's tabs as WebKit is given them: the row, then the peek
@@ -1036,8 +1079,9 @@ final class Extensions: NSObject, ObservableObject {
     /// WebAssembly isn't supported (#1383, #716). On macOS 26 it runs. It is
     /// WebKit's to allow; said here so the extension isn't taken for broken.
     static func cantDo(_ manifest: [String: Any],
-                       macOS: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion) -> String? {
-        let limits = [blocking(manifest), wasm(manifest, macOS: macOS)].compactMap { $0 }
+                       macOS: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+                       requestBlocking: Bool = false) -> String? {
+        let limits = [requestBlocking ? nil : blocking(manifest), wasm(manifest, macOS: macOS)].compactMap { $0 }
         return limits.isEmpty ? nil : limits.joined(separator: " ")
     }
 
@@ -1073,6 +1117,8 @@ final class Extensions: NSObject, ObservableObject {
         loadTickets[id, default: 0] += 1
         notStarted[id] = nil
         guard let context = contexts[id] else { return false }
+        // Requests held for its answer are sent before it goes.
+        if blockingID == id { ExtensionRequestBlocking.stop(in: self) }
         var unloaded = false
         do { try controller.unload(context); unloaded = true } catch {}
         // All paths retire the same endpoint: recovery, reload, disable and
@@ -1618,6 +1664,7 @@ final class Extensions: NSObject, ObservableObject {
     }
 
     func remove(_ id: String) {
+        if blockingID == id { selectBlocker(nil) }
         unload(id)
         ExtensionCapture.forget(id, in: self)
         ExtensionShims.forgetClipboard(id, in: self)
@@ -3004,6 +3051,11 @@ final class ExtensionTab: NSObject, WKWebExtensionTab {
         try checkAccess(context)
         guard let tab else { return }
         try Extensions.mayOpen(url)
+        // Request blocking, when it holds a request of this tab
+        // for an answer: cancelled before the tab's page goes, where it would
+        // be sent as the page goes (ExtensionRequestBlocking.drop).
+        await ExtensionRequestBlocking.drop(tab.built)
+        try checkAccess(context)
         // A website's tab sent to one of an extension's own pages — 1Password
         // does, once a sign-in in its tab has added the account. The page
         // can only be served to a view built from that extension's

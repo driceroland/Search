@@ -30,8 +30,9 @@ extension Browser {
     func toggleWebInspector() {
         guard let tab = active, tab.isWeb else { return }
         DevToolsPackages.yieldInspector(tab.web) { [weak self, weak tab] in
-            guard let self, let tab, tab === self.active, tab.isWeb,
-                  let inspector = Self.inspector(of: tab.web) else { return }
+            guard let self, let tab, tab === self.active, tab.isWeb else { return }
+            if #available(macOS 15.4, *) { ExtensionRequestBlocking.yield(tab.web) }
+            guard let inspector = Self.inspector(of: tab.web) else { return }
             if Self.asks(inspector, "isVisible") {
                 Self.send(inspector, "close")
             } else {
@@ -44,7 +45,9 @@ extension Browser {
     /// Opens Web Inspector on a page, leaving it up if it is already there.
     func showWebInspector(on web: WKWebView) {
         DevToolsPackages.yieldInspector(web) { [weak self, weak web] in
-            guard let self, let web, let inspector = Self.inspector(of: web) else { return }
+            guard let self, let web else { return }
+            if #available(macOS 15.4, *) { ExtensionRequestBlocking.yield(web) }
+            guard let inspector = Self.inspector(of: web) else { return }
             if !Self.asks(inspector, "isVisible") {
                 Self.send(inspector, "show")
                 self.watch(inspector, tries: 12)
@@ -61,8 +64,9 @@ extension Browser {
     func showWebConsole() {
         guard let tab = active, tab.isWeb else { return }
         DevToolsPackages.yieldInspector(tab.web) { [weak self, weak tab] in
-            guard let self, let tab, tab === self.active, tab.isWeb,
-                  let inspector = Self.inspector(of: tab.web) else { return }
+            guard let self, let tab, tab === self.active, tab.isWeb else { return }
+            if #available(macOS 15.4, *) { ExtensionRequestBlocking.yield(tab.web) }
+            guard let inspector = Self.inspector(of: tab.web) else { return }
             Self.send(inspector, "showConsole")
             self.watch(inspector, tries: 12)
         }
@@ -78,8 +82,9 @@ extension Browser {
     func inspectWebElement() {
         guard let tab = active, tab.isWeb else { return }
         DevToolsPackages.yieldInspector(tab.web) { [weak self, weak tab] in
-            guard let self, let tab, tab === self.active, tab.isWeb,
-                  let inspector = Self.inspector(of: tab.web) else { return }
+            guard let self, let tab, tab === self.active, tab.isWeb else { return }
+            if #available(macOS 15.4, *) { ExtensionRequestBlocking.yield(tab.web) }
+            guard let inspector = Self.inspector(of: tab.web) else { return }
             if !Self.asks(inspector, "isVisible") { Self.send(inspector, "show") }
             Self.send(inspector, "toggleElementSelection")
             self.watch(inspector, tries: 12)

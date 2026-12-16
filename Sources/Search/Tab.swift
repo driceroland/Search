@@ -2803,12 +2803,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 guard let tab, tab.loadGeneration == token else { return }
                 // Out of sight, in its turn (LoadTurns).
                 let view = tab.web
-                view.inTurn { [weak tab, weak view] in
-                    guard let tab, let view, tab.loadGeneration == token, tab.built === view else { return false }
-                    view.open(url)
-                    // Back, from a page that came out of one of Search's own, goes there.
-                    tab.steps()
-                    return true
+                tab.withExtensionRequestBlocking(view, url: url) { [weak tab, weak view] in
+                    guard let tab, let view else { return }
+                    view.inTurn { [weak tab, weak view] in
+                        guard let tab, let view, tab.loadGeneration == token, tab.built === view else { return false }
+                        view.open(url)
+                        // Back, from a page that came out of one of Search's own, goes there.
+                        tab.steps()
+                        return true
+                    }
                 }
             }
             SharedSignIns.beforeLoad(in: tab.store) { ready() }
@@ -2818,11 +2821,23 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     private var waitingForExternal: UInt64?
 
+    /// Request blocking (Settings › Extensions), off unless
+    /// turned on: with it off `load` runs within this call, as it did before
+    /// there was a switch. On, the load follows the page's inspector, two
+    /// seconds at most (ExtensionRequestBlocking.swift).
+    private func withExtensionRequestBlocking(_ view: PageView, url: @autoclosure () -> URL?, load: @escaping @MainActor () -> Void) {
+        if #available(macOS 15.4, *) { ExtensionRequestBlocking.prepare(self, view: view, url: url(), then: load) }
+        else { load() }
+    }
+
     /// At launch a page may need an extension's bridge from its first script.
     private func whenExternalReady(for url: URL, token: UInt64, _ load: @escaping (Tab) -> Void) {
         guard #available(macOS 15.4, *), !shy || carriesExtensions else { return load(self) }
         let extensions = extensionOwner
-        let ids = extensions.pendingExternalIDs(for: url)
+        var ids = extensions.pendingExternalIDs(for: url)
+        // With request blocking on, the first page of a launch waits for
+        // uBlock Origin as it does for an extension the page talks to.
+        if !shy, let id = extensions.blockerStarting(for: url) { ids.insert(id) }
         guard !ids.isEmpty else { return load(self) }
         waitingForExternal = token
         extensions.whenLoaded(ids: ids, within: Extensions.externalStartupLimit) { [weak self] in
@@ -3123,6 +3138,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     @discardableResult
     func recoverFromCrash(_ end: PageEnd = .unknown, at now: Date = Date()) -> Bool {
         guard let address else { return false }
+        if #available(macOS 15.4, *) { ExtensionRequestBlocking.release(built) }
         guard crashes.another(at: now) else {
             failure = end.message
             dead = true
@@ -3149,7 +3165,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             // Not before Shield's list is ready, at launch (see Shield.whenReady).
             Shield.shared.whenReady { [weak tab] in
                 guard let view else { return }
-                tab?.continueLoadAndVerify(url, state: state, view: view, token: token, waited: false)
+                guard let tab else { return }
+                tab.withExtensionRequestBlocking(view, url: url) { [weak tab, weak view] in
+                    guard let view else { return }
+                    tab?.continueLoadAndVerify(url, state: state, view: view, token: token, waited: false)
+                }
             }
         }
         // Waking, its sign-ins first: session cookies lost with a network
@@ -3390,7 +3410,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // The failure stays up until that load arrives or fails again.
         if let failedAt, failure != nil, built != nil {
             loadGeneration &+= 1
-            web.open(failedAt)
+            let token = loadGeneration, view = web
+            withExtensionRequestBlocking(view, url: failedAt) { [weak self, weak view] in
+                guard let self, let view, self.loadGeneration == token, self.built === view else { return }
+                view.open(failedAt)
+            }
             return
         }
         // Try again on a page that kept crashing: its process is gone, so
@@ -3404,16 +3428,19 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Out of sight, in its turn (LoadTurns).
         loadGeneration &+= 1
         let token = loadGeneration, view = web, again = address.flatMap { hollow || $0.isFileURL ? $0 : nil }
-        view.inTurn { [weak self, weak view] in
-            guard let self, let view, self.loadGeneration == token, self.built === view else { return false }
-            if let again {
-                view.open(again)
-            } else if fromOrigin {
-                view.reloadFromOrigin()
-            } else {
-                view.reload()
+        withExtensionRequestBlocking(view, url: again ?? view.url) { [weak self, weak view] in
+            guard let self, let view else { return }
+            view.inTurn { [weak self, weak view] in
+                guard let self, let view, self.loadGeneration == token, self.built === view else { return false }
+                if let again {
+                    view.open(again)
+                } else if fromOrigin {
+                    view.reloadFromOrigin()
+                } else {
+                    view.reload()
+                }
+                return true
             }
-            return true
         }
     }
     var siteDataReloadAddress: URL? {
@@ -3828,6 +3855,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         DevToolsPackages.unload(web)
         (delegate as? Browser)?.cancelDisplay(for: web)
+        if #available(macOS 15.4, *) { ExtensionRequestBlocking.release(built, closing: true) }
         built = nil
         // A process too busy to hear the view go would outlive it (#1264).
         Stuck.watch(web)
@@ -4520,6 +4548,7 @@ final class PageView: WKWebView, NSTextContent {
         let target = inspectItem.target, action = inspectItem.action
         DevToolsPackages.yieldInspector(self) { [weak self] in
             guard let self, let action else { return }
+            if #available(macOS 15.4, *) { ExtensionRequestBlocking.yield(self) }
             NSApp.sendAction(action, to: target, from: item)
             self.browser?.dressInspector(of: self)
         }
