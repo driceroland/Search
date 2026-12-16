@@ -3,16 +3,17 @@ import Carbon
 import SwiftUI
 
 // The Spotify app on this Mac, at the foot of the sidebar beside the tabs
-// that play out of sight (Player.swift): its song, its pause and play, and
-// a click to bring Spotify forward.
+// that play out of sight (Player.swift): its song, its previous, pause/play
+// and next, and a click to bring Spotify forward.
 //
 // Nothing is connected to a Spotify account and nothing is sent over the
 // network. Spotify has an AppleScript dictionary of its own (Spotify.sdef,
-// in the app) that says what is playing and takes play and pause. Sending
-// it an Apple event is what macOS asks permission for once: Search says why
-// in its Info.plist (NSAppleEventsUsageDescription), and the answer lives in
-// System Settings › Privacy & Security › Automation. Until that is allowed,
-// and while the setting is off, no event is sent.
+// in the app) that says what is playing and takes play, pause, next track
+// and previous track. Sending it an Apple event is what macOS asks
+// permission for once: Search says why in its Info.plist
+// (NSAppleEventsUsageDescription), and the answer lives in System Settings ›
+// Privacy & Security › Automation. Until that is allowed, and while the
+// setting is off, no event is sent.
 //
 // Spotify doesn't announce changes, so while the setting is on and the app
 // is open the player asks once every interval, off the main thread. Asking
@@ -32,8 +33,10 @@ struct SpotifyTrack: Equatable {
 }
 
 enum SpotifyCommand: Equatable {
+    case previous
     case pause
     case play
+    case next
 }
 
 /// What one look at Spotify found.
@@ -204,7 +207,13 @@ final class SpotifyBridge: @unchecked Sendable {
     """
 
     static func script(_ command: SpotifyCommand) -> String {
-        let verb = command == .play ? "play" : "pause"
+        let verb: String
+        switch command {
+        case .previous: verb = "previous track"
+        case .pause: verb = "pause"
+        case .play: verb = "play"
+        case .next: verb = "next track"
+        }
         return """
         with timeout of 2 seconds
           tell application id "com.spotify.client" to \(verb)
@@ -247,6 +256,7 @@ final class SpotifyPlayer: ObservableObject {
 
     private let source: SpotifySource
     private var task: Task<Void, Never>?
+    private var nudge: Task<Void, Never>?
     private var enabled = false
 
     init(source: SpotifySource) {
@@ -288,6 +298,8 @@ final class SpotifyPlayer: ObservableObject {
         } else {
             task?.cancel()
             task = nil
+            nudge?.cancel()
+            nudge = nil
             reset()
         }
     }
@@ -371,10 +383,24 @@ final class SpotifyPlayer: ObservableObject {
         if permission != value { permission = value }
     }
 
+    /// Sends a command and, when polling, looks again sooner than the next
+    /// interval: a skip changes the song's name, and play or pause should
+    /// be confirmed as it took at Spotify rather than waiting out the beat.
+    private func send(_ command: SpotifyCommand) {
+        source.send(command)
+        guard source.polls else { return }
+        nudge?.cancel()
+        nudge = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            await self?.refresh()
+        }
+    }
+
     /// The row's pause: Spotify paused, the row kept with its play.
     func pauseFromRow() {
         guard state == .playing, track != nil else { return }
-        source.send(.pause)
+        send(.pause)
         pausedByUs = true
         state = .paused
     }
@@ -383,10 +409,23 @@ final class SpotifyPlayer: ObservableObject {
     /// the next look says otherwise.
     func playFromRow() {
         guard pausedFromHere else { return }
-        source.send(.play)
+        send(.play)
         pausedByUs = false
         away = false
         if track != nil { state = .playing }
+    }
+
+    /// The row's previous track. Works while paused from the row too, as
+    /// Spotify's own player buttons do; the next look tells what it plays.
+    func previousFromRow() {
+        guard state == .playing || pausedFromHere else { return }
+        send(.previous)
+    }
+
+    /// The row's next track, as above.
+    func nextFromRow() {
+        guard state == .playing || pausedFromHere else { return }
+        send(.next)
     }
 
     /// Put away while paused: gone until Spotify plays again.
@@ -403,8 +442,9 @@ final class SpotifyPlayer: ObservableObject {
 }
 
 /// The Spotify app's row at the foot of the sidebar. A card's hairline like
-/// PlayerRow's, so it reads as a player and not as a tab; its pause and
-/// play act on the Spotify app, and the rest of the row brings it forward.
+/// PlayerRow's, so it reads as a player and not as a tab; its previous,
+/// pause/play and next act on the Spotify app, and the rest of the row
+/// brings it forward.
 struct SpotifyRow: View {
     @Environment(\.greys) private var greys
     @ObservedObject var prefs: Preferences
@@ -426,13 +466,17 @@ struct SpotifyRow: View {
                 .truncationMode(.tail)
                 .foregroundStyle(hovering ? Palette.ink.opacity(0.7) : Palette.muted)
             Spacer(minLength: 0)
-            if player.pausedFromHere && hovering {
-                PlayerButton(symbol: "xmark", help: "Put Away") { player.putAway() }
-                    .transition(.opacity)
-            }
-            PlayerButton(symbol: player.pausedFromHere ? "play.fill" : "pause.fill",
-                         help: player.pausedFromHere ? "Play" : "Pause") {
-                if player.pausedFromHere { player.playFromRow() } else { player.pauseFromRow() }
+            HStack(spacing: 1) {
+                PlayerButton(symbol: "backward.fill", help: "Previous") { player.previousFromRow() }
+                PlayerButton(symbol: player.pausedFromHere ? "play.fill" : "pause.fill",
+                             help: player.pausedFromHere ? "Play" : "Pause") {
+                    if player.pausedFromHere { player.playFromRow() } else { player.pauseFromRow() }
+                }
+                PlayerButton(symbol: "forward.fill", help: "Next") { player.nextFromRow() }
+                if player.pausedFromHere && hovering {
+                    PlayerButton(symbol: "xmark", help: "Put Away") { player.putAway() }
+                        .transition(.opacity)
+                }
             }
         }
         .padding(.leading, 10)

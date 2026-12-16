@@ -129,6 +129,34 @@ final class SpotifyTests: XCTestCase {
         XCTAssertFalse(player.showsRow)
     }
 
+    func testPreviousNextAndPausePlaySendTheirCommands() async {
+        let fake = FakeSpotify()
+        let player = SpotifyPlayer(source: fake.source())
+        // Nothing playing out of sight: no transport button sends anything.
+        player.previousFromRow()
+        player.nextFromRow()
+        XCTAssertTrue(fake.sent.isEmpty)
+
+        fake.reply = .playing(SpotifyTrack(title: "Song", artist: "Artist"))
+        await player.refresh()
+        player.previousFromRow()
+        player.nextFromRow()
+        player.pauseFromRow()
+        // Skipping works while paused from the row too.
+        player.nextFromRow()
+        player.previousFromRow()
+        player.playFromRow()
+        XCTAssertEqual(fake.sent, [.previous, .next, .pause, .next, .previous, .play])
+    }
+
+    func testEachCommandNamesSpotifysOwnVerb() {
+        for (command, verb) in [(SpotifyCommand.previous, "previous track"), (.pause, "pause"),
+                                (.play, "play"), (.next, "next track")] {
+            let script = SpotifyBridge.script(command)
+            XCTAssertTrue(script.contains("tell application id \"com.spotify.client\" to \(verb)"), script)
+        }
+    }
+
     func testPausedOutsideHidesAndPutAwayStaysGoneUntilPlayback() async {
         let fake = FakeSpotify()
         let player = SpotifyPlayer(source: fake.source())
