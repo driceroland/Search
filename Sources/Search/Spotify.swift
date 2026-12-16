@@ -566,7 +566,10 @@ struct SpotifyRow: View {
 
     @ViewBuilder
     private var closeBadge: some View {
-        if hovering {
+        // Paused from the row, the close badge stays in sight with the play
+        // button: closing is then the way to dismiss the paused card, not
+        // moving the pointer away. Playing, it follows the pointer as before.
+        if hovering || player.pausedFromHere {
             SpotifyCloseBadge { player.close() }
                 .transition(.scale(scale: 0.9).combined(with: .opacity))
         }
