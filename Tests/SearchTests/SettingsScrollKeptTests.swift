@@ -60,6 +60,32 @@ final class SettingsScrollKeptTests: XCTestCase {
         XCTAssertEqual(again.contentView.bounds.origin.y, 500, accuracy: 1)
     }
 
+    func testClosingSettingsForgetsOnlyThatTabsState() throws {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let first = try XCTUnwrap(browser.active)
+        first.restore(url: URL(string: "about:blank#page")!, title: "Page")
+        let settings = browser.show(InternalPage(.settings, "privacy"))
+        let other = UUID()
+        for id in [settings.id, other] {
+            browser.settingsQueries[id] = "find"
+            browser.settingsAdvanced[id] = [.privacy]
+            for page in [SettingsPanel.Page.privacy, .tabs] {
+                browser.settingsScrolls[SettingsPanel.scrollKey(tab: id, page: page)] = 100
+            }
+        }
+        browser.select(first)
+        XCTAssertEqual(browser.settingsQueries[settings.id], "find")
+        browser.close(settings)
+        XCTAssertEqual(browser.settingsQueries, [other: "find"])
+        XCTAssertEqual(browser.settingsAdvanced, [other: [.privacy]])
+        XCTAssertEqual(browser.settingsScrolls, [
+            SettingsPanel.scrollKey(tab: other, page: .privacy): 100,
+            SettingsPanel.scrollKey(tab: other, page: .tabs): 100
+        ])
+    }
+
     func testASettingsTabKeepsItsPlaceAcrossATabSwitch() async throws {
         _ = NSApplication.shared
         let policy = NSApp.activationPolicy()
