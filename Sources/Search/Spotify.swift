@@ -763,6 +763,10 @@ struct MarqueeText: View {
     @State private var textWidth: CGFloat = 0
     @State private var boxWidth: CGFloat = 0
     @State private var offset: CGFloat = 0
+    /// Kept on the moving drawing while the line glides back after the
+    /// pointer leaves, so it never snaps to the resting ellipsis first.
+    @State private var showsSliding = false
+    @State private var backTask: Task<Void, Never>?
 
     private var overflow: CGFloat { max(0, textWidth - boxWidth) }
     private var slides: Bool { hovering && overflow > 0.5 && !Motion.reduced }
@@ -784,7 +788,7 @@ struct MarqueeText: View {
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { textWidth = $0 }
             }
             .overlay(alignment: .leading) {
-                if hovering && overflow > 0.5 {
+                if showsSliding && overflow > 0.5 {
                     Text(text)
                         .font(.system(size: size, weight: weight))
                         .lineLimit(1)
@@ -804,25 +808,46 @@ struct MarqueeText: View {
             .onChange(of: overflow) { _, _ in restart() }
             .onChange(of: hovering) { _, _ in restart() }
             .onChange(of: text) { _, _ in restart() }
+            .onDisappear { backTask?.cancel() }
             .accessibilityLabel(text)
     }
 
     private func restart() {
-        guard slides else {
-            if offset != 0 {
-                withAnimation(.easeOut(duration: Motion.seconds(0.15))) { offset = 0 }
+        backTask?.cancel()
+        backTask = nil
+        if slides {
+            showsSliding = true
+            // Start from the beginning again without animating back there,
+            // then glide across and back while the pointer rests on the line.
+            var reset = Transaction()
+            reset.disablesAnimations = true
+            withTransaction(reset) { offset = 0 }
+            let duration = max(1.1, Double(overflow) / 30)
+            withAnimation(.timingCurve(0.77, 0, 0.175, 1, duration: duration).repeatForever(autoreverses: true)) {
+                offset = -overflow
             }
             return
         }
-        // Start from the beginning again without animating back there, then
-        // glide across and back for as long as the pointer rests on the row.
-        // The shared curve eases the ends so the turn never snaps.
-        var reset = Transaction()
-        reset.disablesAnimations = true
-        withTransaction(reset) { offset = 0 }
-        let duration = max(1.1, Double(overflow) / 30)
-        withAnimation(.timingCurve(0.77, 0, 0.175, 1, duration: duration).repeatForever(autoreverses: true)) {
-            offset = -overflow
+        guard showsSliding else { return }
+        if Motion.reduced || overflow <= 0.5 {
+            var reset = Transaction()
+            reset.disablesAnimations = true
+            withTransaction(reset) {
+                offset = 0
+                showsSliding = false
+            }
+            return
+        }
+        // Pointer gone: glide back from wherever the line is, then settle
+        // into the resting ellipsis once it has reached the start.
+        let back: TimeInterval = 0.24
+        withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: back)) { offset = 0 }
+        backTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(260))
+            guard !Task.isCancelled, !slides else { return }
+            var reset = Transaction()
+            reset.disablesAnimations = true
+            withTransaction(reset) { showsSliding = false }
         }
     }
 }
