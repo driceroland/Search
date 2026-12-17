@@ -2379,7 +2379,7 @@ struct TabMenu: View {
         if !others.isEmpty, picked.allSatisfy({ $0.pin == nil && !$0.bench }) {
             Menu("Move to Window") {
                 ForEach(Array(others.enumerated()), id: \.offset) { _, other in
-                    Button(other.windowName) { for each in picked { browser.moveToWindow(each, other) } }
+                    Button(other.windowName) { browser.moveToWindow(picked, other) }
                 }
             }
         }
