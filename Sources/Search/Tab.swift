@@ -519,6 +519,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// connection, and which passwords a sign-in box is offered, go by this
     /// one, set when the new page has arrived.
     @Published private(set) var committed: URL?
+    var printCancellations: PrintSheet.Cancellations?
     /// The view has drawn its first frame; until then the peek shows its
     /// skeleton (see PeekSkeleton). True from the start on a WebKit that
     /// doesn't say when.
@@ -590,6 +591,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // one before it, and is offered nothing that belonged to it.
         if let built {
             if let url = built.url { committed = url }
+            PrintSheet.didCommit(self)
             DevToolsPackages.documentChanged(built)
         }
         // A link followed out of an article is a page, not an article: ⇧⌘R
@@ -3412,6 +3414,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         (delegate as? Browser)?.tabSwitcher.forget(id)
         sleepingSession = nil
         sleepingPlace = nil
+        printCancellations = nil
         // Background operations (removing a space, retiring a window) can
         // reach teardown without going through Close Tab or windowShouldClose.
         // Move the actual draft, even if its file no longer exists.
