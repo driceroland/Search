@@ -1517,6 +1517,7 @@ struct SpaceButtons: View {
     /// When a drag last ended: the click that ends it isn't a click.
     @MainActor static var dropped = Date.distantPast
     private static let gap: CGFloat = 2
+    @State private var widths: [UUID: CGFloat] = [:]
     private static let row = "spaceButtons"
 
     var body: some View {
@@ -1524,7 +1525,7 @@ struct SpaceButtons: View {
             let layout = vertical ? AnyLayout(VStackLayout(spacing: Self.gap)) : AnyLayout(HStackLayout(spacing: Self.gap))
             let here = browser.spaceHeading ?? browser.spaceID
             let dots = browser.prefs.spaceDots
-            let sizes = browser.spaces.map { SpaceButton.slot(dot: dots && $0.id != here) }
+            let sizes = Self.sizes(for: browser.spaces, current: here, dots: dots, widths: widths)
             let numbers = browser.spaceShortcutNumbers
             let from = held.flatMap { id in browser.spaces.firstIndex { $0.id == id } }
             layout {
@@ -1533,6 +1534,12 @@ struct SpaceButtons: View {
                     SpaceButton(browser: browser, space: space, index: index, current: space.id == here,
                                 squeezes: squeezes, number: numbers[space.id], dots: dots, vertical: vertical,
                                 carried: space.id == held)
+                        // The foot can squeeze each button independently. Measure
+                        // before the drag moves it or its neighbours out of place.
+                        .onGeometryChange(for: CGFloat?.self, of: { [measure = squeezes && !vertical] proxy in
+                            measure ? proxy.size.width : nil
+                        }) { widths[space.id] = $0 }
+                        .onDisappear { widths[space.id] = nil }
                         .offset(x: vertical ? 0 : shift, y: vertical ? shift : 0)
                         // Under the fingers exactly; the others make room on a spring.
                         .transaction { if space.id == held { $0.animation = nil } }
@@ -1545,6 +1552,10 @@ struct SpaceButtons: View {
             }
             .coordinateSpace(name: Self.row)
         }
+    }
+
+    static func sizes(for spaces: [Space], current: UUID, dots: Bool, widths: [UUID: CGFloat]) -> [CGFloat] {
+        spaces.map { widths[$0.id] ?? SpaceButton.slot(dot: dots && $0.id != current) }
     }
 
     /// Where a button is drawn while one is in hand: the held one under the
