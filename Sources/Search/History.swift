@@ -603,11 +603,17 @@ final class History: ObservableObject {
     }
 
     func forget(_ key: String) {
-        if loading != nil { duringLoad.append { $0.forget(key) } }
-        // Its page's icon is a trace of the visit too.
-        if let url = visits[key].flatMap({ URL(string: $0.url) }) { Favicons.shared.forget(url) }
-        visits[key] = nil
-        forgetText(for: key)
+        forget(keys: [key])
+    }
+
+    func forget(keys: Set<String>) {
+        if keys.isEmpty { return }
+        if loading != nil { duringLoad.append { $0.forget(keys: keys) } }
+        for key in keys {
+            if let url = visits[key].flatMap({ URL(string: $0.url) }) { Favicons.shared.forget(url) }
+            visits[key] = nil
+            forgetText(for: key)
+        }
         save()
     }
 
