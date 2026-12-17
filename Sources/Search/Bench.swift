@@ -7435,7 +7435,7 @@ final class Bench {
                     "size": [Double(size.width), Double(size.height)],
                     "least": [Double(StylePanel.least.width), Double(StylePanel.least.height)]])
 
-        case "extensions", "ext-add", "ext-crx", "ext-fetches", "ext-folder", "ext-safari", "ext-press", "ext-remove", "ext-reload", "ext-page", "ext-popup", "ext-menu", "ext-pin", "ext-shot", "ext-answer", "ext-check", "ext-enable", "ext-private", "ext-sites", "ext-blocking", "capture", "capture-stop":
+        case "extensions", "ext-add", "ext-crx", "ext-release", "ext-fetches", "ext-folder", "ext-safari", "ext-press", "ext-remove", "ext-reload", "ext-page", "ext-popup", "ext-menu", "ext-pin", "ext-shot", "ext-answer", "ext-check", "ext-enable", "ext-private", "ext-sites", "ext-blocking", "capture", "capture-stop":
             guard #available(macOS 15.4, *) else {
                 answer(["error": "extensions need macOS 15.4"])
                 return
@@ -8035,6 +8035,7 @@ final class Bench {
                     "action": action?.label ?? "", "badge": action?.badgeText ?? "",
                     "popup": action?.presentsPopup ?? false,
                     "pinned": item.pinned ?? false, "source": item.source ?? "",
+                    "fromRelease": item.fromRelease ?? "",
                     "held": item.heldUpdate ?? "",
                     // Its commands, with the key each has now (Settings › Shortcuts).
                     "commands": (context?.commands ?? []).map { command -> [String: Any] in
@@ -8053,6 +8054,9 @@ final class Bench {
                   let data = FileManager.default.contents(atPath: path)
             else { answer(["error": "ext-crx needs a path and an id"]); return }
             Task { await extensions.installForTests(crx: data, id: id) }
+            answer(["started": true])
+        case "ext-release":
+            Task { await extensions.installRelease(.uBlockOrigin, confirm: !skip) }
             answer(["started": true])
         case "ext-fetches":
             // Test runs only: what went through ExtensionFetch — addresses,

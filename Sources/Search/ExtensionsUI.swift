@@ -136,6 +136,22 @@ struct ExtensionsPage: View {
                     }
                 }
 
+                Card {
+                    Line("uBlock Origin", "The latest stable Manifest V2 release from gorhill/uBlock on GitHub — signature-checked and kept up to date. The Chrome Web Store only carries uBlock Origin Lite.") {
+                        if extensions.busy.contains(ExtensionRelease.uBlockOrigin.id) {
+                            Ring(size: 12)
+                        } else if extensions.installed.contains(where: { $0.id == ExtensionRelease.uBlockOrigin.id }) {
+                            Text("Installed")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Palette.muted)
+                        } else {
+                            Pill("Install") {
+                                Task { await extensions.installRelease(.uBlockOrigin) }
+                            }
+                        }
+                    }
+                }
+
                 FromSafariApps(extensions: extensions, profiles: profiles)
             }
         }
@@ -385,10 +401,10 @@ struct ExtensionsPage: View {
             if context?.optionsPageURL != nil {
                 Button("Options") { extensions.openOptions(item.id) }
             }
-            if item.source != nil || !item.fromStore {
+            if item.source != nil || !item.isAutoUpdated {
                 Button("Reload") { extensions.reload(item.id) }
             }
-            if item.fromStore, item.heldUpdate != nil {
+            if item.isAutoUpdated, item.heldUpdate != nil {
                 Button("Review Update…") { extensions.reviewUpdate(item.id) }
             }
             if let context {
@@ -415,7 +431,8 @@ struct ExtensionsPage: View {
         }
 
         private func detail(_ context: WKWebExtensionContext?) -> String {
-            var parts = ["Version \(item.version)", item.fromStore ? "Chrome Web Store" : folder]
+            let source = item.fromStore ? "Chrome Web Store" : (item.fromRelease.map { "GitHub · \($0)" } ?? folder)
+            var parts = ["Version \(item.version)", source]
             if let held = item.heldUpdate { parts.append("update \(held) waiting for your OK") }
             if item.enabled, context == nil, extensions.notStarted[item.id] == nil { parts.append("couldn't start") }
             if extensions.newTabPageID == item.id {
