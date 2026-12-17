@@ -54,6 +54,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- Long words pasted into the address field take much less work to check for typos: only the edit distances that can still match are worked out. `swift test --filter FuzzyTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2566](https://github.com/driceroland/Search/pull/2566))
 - New tabs stop reading the Home folder as soon as they have enough sites for the tiles or grid. `swift test --filter 'HomeTilesTests|HomeGridTests'` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2558](https://github.com/driceroland/Search/pull/2558))
 - History › Archived Tabs reuses the saved order and skips searching titles and addresses until you type a word. `swift test --filter ArchiveTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2557](https://github.com/driceroland/Search/pull/2557))
 - A tab carried down the column now shows where it will land the whole way: the ghost stood a row above where it would land going down, never appeared under the last tab at the very bottom or on the tab's own place, and vanished while the hand crossed a tab's middle, and all of it trailed the hand on the column's settle spring. The ghost now stands where the tab lands, after the last tab at the bottom, from the moment it is picked up, gliding quick behind the hand; the landing still settles. `swift test --filter 'PinDragTests|RowCarryTests|ColumnDragPaceTests'` Thanks [@stas-grgv](https://github.com/stas-grgv) ([#2499](https://github.com/driceroland/Search/pull/2499))

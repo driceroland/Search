@@ -95,7 +95,13 @@ enum Fuzzy {
             for i in 1...typed.count {
                 row[0] = i
                 var least = i
-                for j in 1...columns {
+                // A length difference alone costs that many edits. Only
+                // visit the band that can still match. Fence off both
+                // edges since the reused rows can hold an earlier word.
+                let low = max(1, i - allowed), high = min(columns, i + allowed)
+                if low > 1 { row[low - 1] = allowed + 1 }
+                if high < columns { row[high + 1] = allowed + 1 }
+                for j in low...high {
                     var best = min(above[j] + 1, row[j - 1] + 1, above[j - 1] + (typed[i - 1] == word[j - 1] ? 0 : 1))
                     if i > 1, j > 1, typed[i - 1] == word[j - 2], typed[i - 2] == word[j - 1] {
                         best = min(best, before[j - 2] + 1)
@@ -107,7 +113,7 @@ enum Fuzzy {
                 if least > allowed { far = true; break }
                 (before, above, row) = (above, row, before)
             }
-            if !far, above[1...columns].contains(where: { $0 <= allowed }) { return true }
+            if !far, above[(typed.count - allowed)...columns].contains(where: { $0 <= allowed }) { return true }
         }
         return false
     }
