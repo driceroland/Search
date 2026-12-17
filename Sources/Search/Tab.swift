@@ -3396,6 +3396,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         if showsMarkdown { showsMarkdown = false; markdown = nil; markdownEditor = nil }
         clearMarkdownHistory()
+        (delegate as? Browser)?.forgetSettings(for: id)
         TidyTitles.closed(self)
         onZoom = nil
         onLink = nil
