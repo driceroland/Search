@@ -1319,7 +1319,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private(set) var pending: URL? {
         didSet {
             if pending == nil, oldValue != nil { TidyTitles.saw(self) }
-            if pending == nil { restored = false }
+            if pending == nil {
+                restored = false
+                tucked = false
+            }
+            if pending == nil, oldValue != nil { keptInViewChanged() }
             if pending == nil, sleepConfirmation != nil { sleepConfirmation = nil }
         }
     }
@@ -1328,6 +1332,32 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// back (from the last session, or reopened): not let go of, as a tab
     /// put down with ⌘W or put to sleep is.
     private(set) var restored = false
+
+    /// Put down with ⌘W (`rest`) and not opened since: told apart from a
+    /// tab the browser put to sleep, which `sleep(picture:)` leaves asleep
+    /// just the same. In memory only, as `restored` is (#1603). Mostly
+    /// asleep too; on one of Search's own pages, which has no page to let
+    /// go of, it is the only sign of the ⌘W.
+    private(set) var tucked = false
+
+    /// Kept in view under its folded folder, with Settings › Spaces & Pins ›
+    /// Open pins stay under a folded folder on (Browser.pinRowLines): open,
+    /// or put to sleep by the browser, by the clock or by hand. Not one
+    /// waiting since launch, nor one closed with ⌘W: only that tucks it
+    /// back in (#1603).
+    var keptInView: Bool { Tab.keptInView(asleep: asleep, restored: restored, tucked: tucked) }
+
+    nonisolated static func keptInView(asleep: Bool, restored: Bool, tucked: Bool) -> Bool {
+        !tucked && !(asleep && restored)
+    }
+
+    /// The column works a folded folder's lines out from the browser: a
+    /// pin woken, or closed with ⌘W, says so, and only while that switch
+    /// is on.
+    private func keptInViewChanged() {
+        guard pin != nil, Shared.prefs.folderKeepsOpen else { return }
+        (delegate as? Browser)?.objectWillChange.send()
+    }
 
     /// Shown faded, as a tab holding no page is: not a pin that is only
     /// waiting to be opened since launch. Pins stay awake, and one that was
@@ -2791,7 +2821,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Browser.close passes it when the tab was on an extension's page and
     /// `home` is a website (see there).
     func rest(at home: URL? = nil, websiteConfiguration: WKWebViewConfiguration? = nil) {
-        guard let url = home ?? address else { return }
+        guard let url = home ?? address else {
+            // On one of Search's own pages there is no page to let go of,
+            // but the pin is still put away in its folded folder (#1603).
+            if page != nil {
+                tucked = true
+                keptInViewChanged()
+            }
+            return
+        }
         guard leaveMarkdown() else { return }
         clearMarkdownHistory()
         // The title was the page it is leaving; the host stands in until the
@@ -2802,6 +2840,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
         pending = url
         restored = false
+        tucked = true
+        keptInViewChanged()
         memory = nil
         picture = nil
         reading = 0
@@ -3185,6 +3225,12 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// with a second one of its own for the same address.
     @discardableResult
     func wake() -> Bool {
+        // One of Search's own pages, put away with ⌘W, had nothing to wake:
+        // opened again, it is out of its folded folder all the same.
+        if tucked, pending == nil {
+            tucked = false
+            keptInViewChanged()
+        }
         guard let url = pending else { return false }
         if markdown != nil {
             pending = nil
