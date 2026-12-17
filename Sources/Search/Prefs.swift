@@ -763,13 +763,13 @@ final class Preferences: ObservableObject {
     @Published var glass: Bool {
         didSet { store.set(glass, forKey: "window.glass") }
     }
-    /// How much grain lies over it, nought to one (GlassGround.mostGrain).
     /// The pages on the glass too: they leave out the ground they draw
     /// under themselves, so where a site leaves its own background out
     /// (an extension's styles, say) the glass shows through the page.
     @Published var glassPages: Bool {
         didSet { store.set(glassPages, forKey: "window.glass.pages") }
     }
+    /// How much grain lies over it, nought to one (GlassGround.mostGrain).
     @Published var glassGrain: Double {
         didSet { store.set(glassGrain, forKey: "window.glass.grain") }
     }

@@ -94,7 +94,11 @@ extension Browser {
         } else {
             window.backgroundColor = asCards ? Palette.NS.frame : Palette.NS.ground
         }
-        ClearPages.on = pagesOnGlass
+        // Off and staying off, the pages are left as they are: Dusk keeps
+        // the shade it gave under them.
+        let clear = pagesOnGlass
+        guard clear || ClearPages.on else { return }
+        ClearPages.on = clear
         for tab in tabs { if let web = tab.built { ClearPages.apply(web) } }
     }
 }
