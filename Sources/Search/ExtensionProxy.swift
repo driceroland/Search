@@ -443,7 +443,17 @@ final class ExtensionProxyRelay: @unchecked Sendable {
             var path = address.percentEncodedPath.isEmpty ? "/" : address.percentEncodedPath
             if let query = address.percentEncodedQuery { path += "?" + query }
             lines[0] = "\(request[0]) \(path) \(request[2])"
-            lines = lines.filter { !$0.lowercased().hasPrefix("proxy-") }
+            // One request per connection, as inside a tunnel to port 80: the
+            // client's next request on a kept-alive connection could be for
+            // another host, which would go where the rules sent this one.
+            let upgrade = lines.contains { $0.lowercased().hasPrefix("upgrade:") }
+            lines = lines.filter { line in
+                let name = line.lowercased()
+                return !name.hasPrefix("proxy-") && (upgrade || !(name.hasPrefix("connection:") || name.hasPrefix("keep-alive:")))
+            }
+            while lines.last == "" { lines.removeLast() }
+            if !upgrade { lines.append("Connection: close") }
+            lines += ["", ""]
             let url = "http://" + ProxyRoute.authority(host, port, implied: 80) + path
             return Head(method: method, host: host, port: port, url: url,
                         forward: lines.joined(separator: "\r\n").data(using: .isoLatin1))

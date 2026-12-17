@@ -92,7 +92,16 @@ final class ExtensionProxyTests: XCTestCase {
             "GET http://nas.local:8080/a?b=1 HTTP/1.1\r\nHost: nas.local:8080\r\nProxy-Connection: keep-alive\r\n\r\n".utf8)))
         XCTAssertEqual(plain.url, "http://nas.local:8080/a?b=1")
         XCTAssertEqual(String(decoding: try XCTUnwrap(plain.forward), as: UTF8.self),
-                       "GET /a?b=1 HTTP/1.1\r\nHost: nas.local:8080\r\n\r\n", "origin form, the Proxy- headers left behind")
+                       "GET /a?b=1 HTTP/1.1\r\nHost: nas.local:8080\r\nConnection: close\r\n\r\n",
+                       "origin form, the Proxy- headers left behind, one request per connection")
+        let kept = try XCTUnwrap(ExtensionProxyRelay.Head.read(Data(
+            "GET http://h/ HTTP/1.1\r\nHost: h\r\nConnection: keep-alive\r\nKeep-Alive: timeout=5\r\n\r\n".utf8)))
+        XCTAssertEqual(String(decoding: try XCTUnwrap(kept.forward), as: UTF8.self),
+                       "GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n", "a kept-alive connection could carry a request for another host")
+        let socket = try XCTUnwrap(ExtensionProxyRelay.Head.read(Data(
+            "GET http://h/ws HTTP/1.1\r\nHost: h\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n".utf8)))
+        XCTAssertEqual(String(decoding: try XCTUnwrap(socket.forward), as: UTF8.self),
+                       "GET /ws HTTP/1.1\r\nHost: h\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n", "an upgrade keeps its connection")
         XCTAssertNil(ExtensionProxyRelay.Head.read(Data("GET / HTTP/1.1\r\n\r\n".utf8)))
         // The host asked for is a name or an address, as a proxy's is, and
         // no port is swapped for another.
