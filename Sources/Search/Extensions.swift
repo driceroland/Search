@@ -1620,6 +1620,7 @@ final class Extensions: NSObject, ObservableObject {
     func remove(_ id: String) {
         unload(id)
         ExtensionCapture.forget(id, in: self)
+        ExtensionShims.forgetClipboard(id, in: self)
         errors[id] = nil
         setSettings([:], for: id)
         defaults.removeObject(forKey: "extensions.granted.\(id)")
@@ -1799,6 +1800,7 @@ final class Extensions: NSObject, ObservableObject {
         } else {
             unload(id)
             ExtensionCapture.forget(id, in: self)
+            ExtensionShims.forgetClipboard(id, in: self)
         }
         BrowserProxy.shared.extensionsChanged(self)
     }
@@ -1991,12 +1993,17 @@ final class Extensions: NSObject, ObservableObject {
     /// every update: WebKit's permissions, the sites it reaches, and the
     /// APIs Search answers for it (history, bookmarks…) — an update that
     /// adds any of them is asked about again.
-    /// What an update or reload is compared on and kept with. The proxy is
-    /// asked about on its own (BrowserProxy.askAboutProxy), so one added
-    /// before Search asked, or told no, isn't asking for more for having it,
-    /// and isn't given it by saying yes to something else.
+    /// What an update or reload is compared on and kept with. Permissions
+    /// Search started asking about later (proxy, clipboardRead) are asked
+    /// about on their own, so an extension added before Search asked, or told
+    /// no, isn't asking for more for having them, and isn't given them by
+    /// saying yes to something else.
     nonisolated static func unasked(_ wants: [String], had: [String]) -> [String] {
-        had.contains("search:proxy") ? wants : wants.filter { $0 != "search:proxy" }
+        var out = wants
+        for key in ["search:proxy", "search:clipboardRead"] where !had.contains(key) {
+            out = out.filter { $0 != key }
+        }
+        return out
     }
 
     static func grants(_ found: WKWebExtension, in folder: URL) -> [String] {
@@ -2282,6 +2289,7 @@ final class Extensions: NSObject, ObservableObject {
         ("tabCapture", "Record a tab, when you ask it to"),
         // Chrome counts it as reading everything on every site.
         ("proxy", "Send what you browse through a proxy it chooses (video calls go around it)"),
+        ("clipboardRead", "Read what's on your clipboard"),
     ]
 
     /// What an extension wants, in words.
@@ -2485,14 +2493,22 @@ final class Extensions: NSObject, ObservableObject {
     /// ExtensionCapture).
     static var pressed: [String: Date] = [:]
 
+    /// A weakly held web view so closed tabs or popups are freed.
+    struct WeakWebView { weak var view: WKWebView? }
+
     /// When you last clicked or typed in one of each extension's own pages —
     /// its popup, or a page of its in a tab. Real events only: a page's
     /// script can dispatch one, but it never reaches here.
     static var touched: [String: Date] = [:]
+    /// Which of the extension's own visible views got that click or key.
+    static var touchedView: [String: WeakWebView] = [:]
     /// When you last clicked or typed in any web page: an extension frame
     /// embedded in a website has no page of the extension's own to touch
-    /// (see ExtensionShims, "permissions.confirmAllHosts").
+    /// (see ExtensionShims, "permissions.confirmAllHosts" and clipboard).
     var pageTouched: Date?
+    /// The exact web page view that got `pageTouched`, checked on Search's
+    /// side so background pages and offscreen documents can't use it.
+    weak var pageTouchedView: WKWebView?
     /// What every extension page's view shares, by which a tab knows it
     /// shows one (see ExtensionPageDelegate).
     static weak var pages: WKUserContentController?
@@ -2511,9 +2527,13 @@ final class Extensions: NSObject, ObservableObject {
                 : event.window?.contentView?.superview?.hitTest(event.locationInWindow)
             while let found = view, !(found is WKWebView) { view = found.superview }
             guard let web = view as? WKWebView, let owner = Extensions.owner(of: web) else { return event }
-            owner.pageTouched = Date()
-            if let url = web.url, url.scheme?.lowercased() == Extensions.scheme, let id = url.host() {
-                Extensions.touched[owner.scoped(id)] = Date()
+            if let url = web.url, let scheme = url.scheme, Browser.extensionScheme(scheme), let id = url.host() {
+                let scope = owner.scoped(id)
+                Extensions.touched[scope] = Date()
+                Extensions.touchedView[scope] = WeakWebView(view: web)
+            } else {
+                owner.pageTouched = Date()
+                owner.pageTouchedView = web
             }
             return event
         }

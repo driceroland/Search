@@ -3866,6 +3866,77 @@ enum ExtensionShims {
           if (typeof navigator[name] !== "function") put(root.Navigator.prototype, name, legacy);
         }
       }
+      // Clipboard in an extension's own pages: WebKit refuses writeText and
+      // readText in a hidden or framed extension page (such as Vimium's HUD
+      // iframe or an offscreen document) when there is no synchronous click in
+      // that frame (#2311). Let WebKit try first; when it refuses with
+      // NotAllowedError, ask Search, which checks permissions, real user
+      // interaction, and one-time consent before touching the Mac's clipboard.
+      if (!inContent && !worker && typeof navigator !== "undefined" && navigator.clipboard) {
+        const clip = navigator.clipboard;
+        const target = (typeof root.Clipboard === "function" && root.Clipboard.prototype
+          && Object.prototype.isPrototypeOf.call(root.Clipboard.prototype, clip))
+          ? root.Clipboard.prototype : clip;
+        const realWriteText = typeof clip.writeText === "function" ? clip.writeText.bind(clip) : null;
+        const realWrite = typeof clip.write === "function" ? clip.write.bind(clip) : null;
+        const realReadText = typeof clip.readText === "function" ? clip.readText.bind(clip) : null;
+        const denied = (e) => !!e && (e.name === "NotAllowedError" || e.name === "SecurityError");
+        const notAllowed = (e) => {
+          const message = String((e && e.message) || e || "Clipboard request was not allowed");
+          if (typeof root.DOMException === "function") return new root.DOMException(message, "NotAllowedError");
+          const error = new Error(message);
+          error.name = "NotAllowedError";
+          return error;
+        };
+        // One-time token consumed by Search directly inside this frame so
+        // Swift can verify the call came from this frame in the touched tab
+        // (or a visible extension page), never a background/offscreen page.
+        const pendingTokens = new Set();
+        const tokenSymbol = Symbol.for("search.ext.clipboardToken");
+        try {
+          Object.defineProperty(root, tokenSymbol, {
+            value: (t) => typeof t === "string" && pendingTokens.delete(t),
+            configurable: false, writable: false, enumerable: false,
+          });
+        } catch (e) {}
+        const askNative = (api, args) => {
+          const token = (root.crypto && typeof root.crypto.randomUUID === "function")
+            ? root.crypto.randomUUID()
+            : Math.random().toString(36).slice(2) + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+          pendingTokens.add(token);
+          return native(api, [...args, token]).finally(() => { pendingTokens.delete(token); });
+        };
+        if (realWriteText) {
+          put(target, "writeText", function (text) {
+            const value = text === undefined ? "" : String(text);
+            return Promise.resolve().then(() => realWriteText(value)).catch((err) => {
+              if (!denied(err)) throw err;
+              return askNative("clipboard.writeText", [value]).then(() => undefined, (e) => { throw notAllowed(e); });
+            });
+          });
+        }
+        if (realWrite) {
+          put(target, "write", function (items) {
+            return Promise.resolve().then(() => realWrite(items)).catch(async (err) => {
+              if (!denied(err) || !Array.isArray(items) || items.length !== 1) throw err;
+              const item = items[0];
+              const types = item && Array.isArray(item.types) ? item.types : [];
+              if (types.length !== 1 || types[0] !== "text/plain" || typeof item.getType !== "function") throw err;
+              const blob = await item.getType("text/plain");
+              const value = await blob.text();
+              try { await askNative("clipboard.writeText", [value]); } catch (e) { throw notAllowed(e); }
+            });
+          });
+        }
+        if (realReadText) {
+          put(target, "readText", function () {
+            return Promise.resolve().then(() => realReadText()).catch((err) => {
+              if (!denied(err)) throw err;
+              return askNative("clipboard.readText", []).then((value) => (typeof value === "string" ? value : ""), (e) => { throw notAllowed(e); });
+            });
+          });
+        }
+      }
       if (declares("desktopCapture")) {
         let asks = 0;
         const cancelled = new Set();
@@ -7018,6 +7089,239 @@ enum ExtensionShims {
         return url
     }
 
+    /// Where extension clipboard shims read and write: the Mac's clipboard,
+    /// or a private pasteboard in tests so unit tests never touch the user's.
+    static var clipboardBoard: NSPasteboard = .general
+    /// Extensions refused clipboard reading this run, so one can't nag.
+    private static var clipboardReadRefused: Set<String> = []
+    /// How long after a real click or key an extension page may use the clipboard.
+    static let clipboardGestureWindow: TimeInterval = 5
+
+    /// Which visible surface authorized a gesture-gated clipboard request.
+    enum ClipboardGestureSource: Equatable {
+        case touchedTabFrame(shy: Bool)
+        case touchedExtensionPage
+    }
+
+    static func clipboardReadKey(_ id: String) -> String { "extensions.clipboardRead.\(id)" }
+
+    static func forgetClipboard(_ id: String, in owner: Extensions) {
+        owner.defaults.removeObject(forKey: clipboardReadKey(id))
+        let scope = owner.scoped(id)
+        clipboardReadRefused.remove(scope)
+        Extensions.touchedView[scope] = nil
+    }
+
+    /// True only when the user approved `clipboardRead` — at install time
+    /// (after Search warned about it) or through `permissions.request`.
+    /// Extensions installed before this change never saw the wording, so their
+    /// manifest declaration alone does not skip the one-time confirmation.
+    static func hasApprovedClipboardRead(_ id: String, installed: [Installed], defaults: UserDefaults) -> Bool {
+        if installed.first(where: { $0.id == id })?.permissions.contains("search:clipboardRead") == true {
+            return true
+        }
+        return (defaults.stringArray(forKey: "extensions.granted.\(id)") ?? []).contains("clipboardRead")
+    }
+
+    static func hasApprovedClipboardRead(_ id: String, owner: Extensions) -> Bool {
+        hasApprovedClipboardRead(id, installed: owner.installed, defaults: owner.defaults)
+    }
+
+    /// Enumerates child frames of `web` whose securityOrigin belongs to
+    /// extension `id` (or matches `host` for tests).
+    static func childFrames(of web: WKWebView, matchingExtension id: String? = nil) async -> [WKFrameInfo] {
+        let pick = NSSelectorFromString("_frames:")
+        guard web.responds(to: pick) else { return [] }
+        typealias Frames = @convention(c) (AnyObject, Selector, @escaping @convention(block) (AnyObject?) -> Void) -> Void
+        let query = unsafeBitCast(web.method(for: pick), to: Frames.self)
+        return await withCheckedContinuation { continuation in
+            query(web, pick) { root in
+                MainActor.assumeIsolated {
+                    var nodes: [AnyObject] = root.map { [$0] } ?? []
+                    var matched: [WKFrameInfo] = []
+                    var seen = 0
+                    while let node = nodes.popLast(), seen < 200 {
+                        seen += 1
+                        if let info = node.value(forKey: "info") as? WKFrameInfo, !info.isMainFrame {
+                            if let id {
+                                let origin = info.securityOrigin
+                                if Browser.extensionScheme(origin.protocol),
+                                   origin.host.lowercased() == id.lowercased() {
+                                    matched.append(info)
+                                }
+                            } else {
+                                matched.append(info)
+                            }
+                        }
+                        if let kids = node.value(forKey: "childFrames") as? [AnyObject] {
+                            nodes.append(contentsOf: kids)
+                        }
+                    }
+                    continuation.resume(returning: matched)
+                }
+            }
+        }
+    }
+
+    /// Evaluates a boolean JS expression in `frame` (nil = main frame) of `web`.
+    private static func evaluateClipboardToken(_ token: String, in frame: WKFrameInfo?, of web: WKWebView) async -> Bool {
+        await withCheckedContinuation { continuation in
+            web.callAsyncJavaScript(
+                "return Boolean(globalThis[Symbol.for('search.ext.clipboardToken')]?.(token));",
+                arguments: ["token": token], in: frame, in: .page
+            ) { result in
+                MainActor.assumeIsolated {
+                    if case .success(let value) = result {
+                        continuation.resume(returning: (value as? Bool) ?? ((value as? NSNumber)?.boolValue ?? false))
+                    } else {
+                        continuation.resume(returning: false)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Verifies on Search's side that `token` belongs to a live frame of
+    /// extension `id` inside `web` and consumes it once.
+    static func claimClipboardToken(_ token: String, for id: String, in web: WKWebView, embeddedOnly: Bool) async -> Bool {
+        if !embeddedOnly {
+            guard let url = web.url, let scheme = url.scheme, Browser.extensionScheme(scheme),
+                  url.host()?.lowercased() == id.lowercased() else { return false }
+            return await evaluateClipboardToken(token, in: nil, of: web)
+        }
+        let frames = await childFrames(of: web, matchingExtension: id)
+        for frame in frames {
+            if await evaluateClipboardToken(token, in: frame, of: web) { return true }
+        }
+        return false
+    }
+
+    /// Verifies that the clipboard request came from either:
+    /// 1) extension `id`'s own child frame inside the exact web page tab that
+    ///    just received a real click or key (`pageTouchedView`), or
+    /// 2) a visible page belonging to extension `id` (popup, side panel, or
+    ///    extension tab — never an offscreen document or background page).
+    /// Consumes the gesture immediately once verified so a single click or key
+    /// cannot authorize repeated clipboard operations.
+    static func verifyAndConsumeClipboardGesture(
+        id: String,
+        token: String,
+        context: WKWebExtensionContext?,
+        owner: Extensions,
+        now: Date = Date(),
+        claimInWeb: (@MainActor (WKWebView, String, Bool) async -> Bool)? = nil
+    ) async -> ClipboardGestureSource? {
+        guard !token.isEmpty, token.count <= 128 else { return nil }
+        let scope = owner.scoped(id)
+        let claim: @MainActor (WKWebView, String, Bool) async -> Bool = claimInWeb ?? { web, token, embeddedOnly in
+            await Self.claimClipboardToken(token, for: id, in: web, embeddedOnly: embeddedOnly)
+        }
+
+        if let when = owner.pageTouched, now.timeIntervalSince(when) < clipboardGestureWindow,
+           let web = owner.pageTouchedView, web.window != nil || Store.testing {
+            let tab = owner.browsers.lazy.flatMap(\.tabs).first { $0.built === web }
+            let privateOK = tab.map { !$0.shy || (context?.hasAccessToPrivateData ?? false) } ?? true
+            if privateOK, await claim(web, token, true) {
+                // Re-check that the same gesture wasn't already consumed while awaiting.
+                guard let currentWhen = owner.pageTouched, currentWhen == when,
+                      owner.pageTouchedView === web else { return nil }
+                owner.pageTouched = nil
+                owner.pageTouchedView = nil
+                return .touchedTabFrame(shy: tab?.shy ?? false)
+            }
+        }
+
+        let extWhen = [Extensions.touched[scope], Extensions.clicked[scope]].compactMap { $0 }.max()
+        if let extWhen, now.timeIntervalSince(extWhen) < clipboardGestureWindow {
+            var candidates: [WKWebView] = []
+            if let touched = Extensions.touchedView[scope]?.view,
+               ExtensionOffscreen.reasons(of: touched) == nil,
+               touched.window != nil || Store.testing {
+                candidates.append(touched)
+            }
+            if let popup = ExtensionPopup.shared.webView(for: id, owner: owner),
+               !candidates.contains(where: { $0 === popup }) {
+                candidates.append(popup)
+            }
+            for web in candidates {
+                if await claim(web, token, false) {
+                    let latest = [Extensions.touched[scope], Extensions.clicked[scope]].compactMap { $0 }.max()
+                    guard latest == extWhen else { return nil }
+                    Extensions.touched[scope] = nil
+                    Extensions.clicked[scope] = nil
+                    Extensions.touchedView[scope] = nil
+                    return .touchedExtensionPage
+                }
+            }
+        }
+
+        return nil
+    }
+
+    static func writeClipboardText(_ text: String, passing: Bool, to board: NSPasteboard? = nil) {
+        let board = board ?? clipboardBoard
+        if passing {
+            board.prepareForNewContents(with: .currentHostOnly)
+            board.setString(text, forType: .string)
+            board.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+        } else {
+            board.clearContents()
+            board.setString(text, forType: .string)
+        }
+    }
+
+    static func writeClipboard(
+        _ text: String, id: String, token: String, hasWritePermission: Bool,
+        activeShy: Bool, context: WKWebExtensionContext? = nil, owner: Extensions,
+        now: Date = Date(), to board: NSPasteboard? = nil,
+        claimInWeb: (@MainActor (WKWebView, String, Bool) async -> Bool)? = nil
+    ) async throws {
+        if hasWritePermission {
+            writeClipboardText(text, passing: activeShy, to: board)
+            return
+        }
+        guard let source = await verifyAndConsumeClipboardGesture(
+            id: id, token: token, context: context, owner: owner, now: now, claimInWeb: claimInWeb
+        ) else {
+            throw Unsupported(what: "Clipboard write requires a user gesture in the extension's frame or the clipboardWrite permission.")
+        }
+        let passing: Bool
+        switch source {
+        case .touchedTabFrame(let shy): passing = shy
+        case .touchedExtensionPage: passing = activeShy
+        }
+        writeClipboardText(text, passing: passing, to: board)
+    }
+
+    static func readClipboard(
+        id: String, token: String, hasApprovedRead: Bool,
+        context: WKWebExtensionContext? = nil, owner: Extensions,
+        now: Date = Date(), from board: NSPasteboard? = nil,
+        claimInWeb: (@MainActor (WKWebView, String, Bool) async -> Bool)? = nil,
+        ask: () async -> Bool
+    ) async throws -> String {
+        let board = board ?? clipboardBoard
+        let scope = owner.scoped(id)
+        if !hasApprovedRead {
+            guard await verifyAndConsumeClipboardGesture(
+                id: id, token: token, context: context, owner: owner, now: now, claimInWeb: claimInWeb
+            ) != nil else {
+                throw Unsupported(what: "Clipboard read requires a user gesture in the extension's frame.")
+            }
+            if !owner.defaults.bool(forKey: clipboardReadKey(id)) {
+                guard !clipboardReadRefused.contains(scope) else {
+                    throw Unsupported(what: "Clipboard read was refused.")
+                }
+                guard await ask() else {
+                    clipboardReadRefused.insert(scope)
+                    throw Unsupported(what: "Clipboard read was refused.")
+                }
+                owner.defaults.set(true, forKey: clipboardReadKey(id))
+            }
+        }
+        return board.string(forType: .string) ?? ""
+    }
+
     static func allowed(_ id: String, context: WKWebExtensionContext) -> Set<String> {
         let asked = (context.webExtension.manifest["permissions"] as? [Any] ?? []).compactMap { $0 as? String }
         // No owner, no grants kept: never another profile's (Personal's).
@@ -7737,6 +8041,32 @@ enum ExtensionShims {
             let had = owner.defaults.stringArray(forKey: "extensions.granted.\(id)") ?? []
             owner.defaults.set(had.filter { !gone.contains($0) }, forKey: "extensions.granted.\(id)")
             return true
+
+        // MARK: clipboard for hidden or framed extension pages (#2311)
+        case "clipboard.writeText":
+            let text = first as? String ?? ""
+            let token = args.dropFirst().first as? String ?? ""
+            let hasWrite = context.hasPermission(.clipboardWrite) || allowed(id, context: context).contains("clipboardWrite")
+            try await writeClipboard(
+                text, id: id, token: token,
+                hasWritePermission: hasWrite, activeShy: browser.active?.shy == true,
+                context: context, owner: owner
+            )
+            return nil
+        case "clipboard.readText":
+            let name = context.webExtension.displayName ?? "An extension"
+            let token = first as? String ?? ""
+            let hasApprovedRead = hasApprovedClipboardRead(id, owner: owner)
+            return try await readClipboard(
+                id: id, token: token, hasApprovedRead: hasApprovedRead,
+                context: context, owner: owner
+            ) {
+                await owner.ask(
+                    "wants to read your clipboard",
+                    detail: "Allow \u{201C}\(name)\u{201D} to read text on your clipboard when you press a key or click? Search remembers your choice until you remove the extension.",
+                    context: context
+                )
+            }
 
         // MARK: tabs, by where they are in the row
         case "tabs.describe":
