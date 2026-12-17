@@ -6,10 +6,11 @@ import SwiftUI
 // that play out of sight (Player.swift): its song, its previous, pause/play
 // and next, and a click to bring Spotify forward.
 //
-// Nothing is connected to a Spotify account and nothing is sent over the
-// network. Spotify has an AppleScript dictionary of its own (Spotify.sdef,
-// in the app) that says what is playing and takes play, pause, next track
-// and previous track. Sending it an Apple event is what macOS asks
+// Nothing is connected to a Spotify account; the only request over the
+// network is the Album art row's cover, from Spotify's image server
+// (SpotifyArtworkView). Spotify has an AppleScript dictionary of its own
+// (Spotify.sdef, in the app) that says what is playing and takes play,
+// pause, next track and previous track. Sending it an Apple event is what macOS asks
 // permission for once: Search says why in its Info.plist
 // (NSAppleEventsUsageDescription), and the answer lives in System Settings ›
 // Privacy & Security › Automation. Until that is allowed, and while the

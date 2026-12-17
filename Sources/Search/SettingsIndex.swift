@@ -446,7 +446,7 @@ enum SettingsIndex {
               keys: ["sidebar.player"], words: ["media", "music", "now playing", "pause", "player", "sound", "audio"], kind: .note, findOnly: true),
         .init(id: SpotifyPlayer.settingKey, group: "tablook", icon: "music.note",
               title: "Spotify in the sidebar", detail: "The song playing in your Spotify app shows at the foot of the sidebar",
-              more: "Pause, play, skip or go back, or bring Spotify to the front from its row. macOS asks once whether Search may control Spotify; no Spotify account is connected and nothing leaves this Mac.",
+              more: "Pause, play, skip or go back, or bring Spotify to the front from its row. macOS asks once whether Search may control Spotify; no Spotify account is connected. The Album art row loads the song’s cover from Spotify’s image server.",
               keys: [SpotifyPlayer.settingKey],
               words: ["spotify", "music", "now playing", "song", "track", "player", "pause", "play", "audio"]),
         .init(id: SpotifyRowStyle.key, group: "tablook", icon: "rectangle.portrait",

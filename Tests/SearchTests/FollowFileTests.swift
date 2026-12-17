@@ -92,6 +92,8 @@ final class FollowFileTests: XCTestCase {
             "ringsKeptAwakeTabs",
             // The opened icons as one pill per tab (#2483).
             "openedIconPills",
+            // Spotify in the sidebar and its row style.
+            "showsSpotifyPlayer", "spotifyRowStyle",
         ])
     }
 
