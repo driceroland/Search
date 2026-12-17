@@ -374,9 +374,11 @@ final class SpotifyTests: XCTestCase {
 
         let row = try XCTUnwrap(SettingsIndex.item(SpotifyRowStyle.key))
         XCTAssertEqual(row.page, .appearance)
-        XCTAssertEqual(row.group, "tablook")
-        XCTAssertEqual(row.within, SpotifyPlayer.settingKey)
+        XCTAssertEqual(row.group, "window")
+        XCTAssertEqual(row.within, "tabs.layout")
         XCTAssertEqual(row.kind, .wide)
+        XCTAssertTrue(SettingsIndex.lines(of: "tabs.layout").contains { $0.id == SpotifyRowStyle.key })
+        XCTAssertTrue(SettingsIndex.lines(of: "tabs.layout").contains { $0.id == SpotifyPlayer.settingKey })
         XCTAssertTrue(SettingsIndex.find("album art").contains { $0.id == SpotifyRowStyle.key })
         XCTAssertEqual(SettingsIndex.needs(row), "Only with titles in the sidebar")
 
@@ -422,7 +424,8 @@ final class SpotifyTests: XCTestCase {
 
         let row = try XCTUnwrap(SettingsIndex.item(key))
         XCTAssertEqual(row.page, .appearance)
-        XCTAssertEqual(row.group, "tablook")
+        XCTAssertEqual(row.group, "window")
+        XCTAssertEqual(row.within, "tabs.layout")
         XCTAssertFalse(row.advanced)
         XCTAssertFalse(row.findOnly)
         XCTAssertTrue(SettingsIndex.find("spotify").contains { $0.id == key })
