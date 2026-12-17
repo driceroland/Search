@@ -117,7 +117,6 @@ in it is stale. Whoever works on Search keeps it that way, with `./ideas`
 - [ ] **Why a tab stays awake** A small view listing which tabs sleep and why the others stay awake. Off by default. *([#624](https://github.com/driceroland/Search/issues/624), [#628](https://github.com/driceroland/Search/pull/628))*
 - [ ] **A quick drawer to switch spaces** Click the space mark for a small panel of spaces to switch, drag to reorder and add; settings move to a right-click. *([#682](https://github.com/driceroland/Search/issues/682))*
 - [ ] **Raycast extension** Search tabs, spaces and bookmarks from Raycast. Search already speaks AppleScript (Search.sdef), so an extension can be built on it; idea 389 brings a tab to the front. *(email)*
-- [ ] **Open in another browser** Right-click a link, a tab or a bookmark › Open in Chrome, Firefox or another browser installed on the Mac, as Orion and Quiche do. *(email)*
 - [ ] **Hide the buttons under the column** Choose which of the buttons at the foot of the column show: extensions, bookmarks, profiles. *(email)*
 - [ ] **Sleep tabs by memory** When Search's pages pass a share of the Mac's memory, the least recently used tabs sleep first, like Chrome's Memory Saver. Off by default. *(X)*
 - [ ] **A tab's memory on hover** Hovering a tab shows how much memory its page uses, as in Chrome. Off by default. *(X)*

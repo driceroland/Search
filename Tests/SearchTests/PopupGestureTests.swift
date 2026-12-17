@@ -276,6 +276,15 @@ final class PopupGestureTests: XCTestCase {
         """)
         XCTAssertEqual(context.evaluateScript("JSON.stringify(sent)")?.toString(),
                        #"["input+mouse\nhttps://other.example/x","input+mouse","input\nhttps://other.example/x"]"#)
+        context.evaluateScript("""
+        sent = [];
+        function menu() { listeners.contextmenu({ type: 'contextmenu', isTrusted: true, composedPath: function () { return [span, link]; } }); }
+        menu();
+        link.href += 'x'.repeat(2000);
+        menu();
+        """)
+        XCTAssertEqual(context.evaluateScript("JSON.stringify(sent)")?.toString(),
+                       #"["menu+mouse\nhttps://other.example/x","menu+mouse"]"#)
         XCTAssertNil(context.exception)
     }
 

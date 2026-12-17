@@ -2583,6 +2583,9 @@ struct TabMenu: View {
                     .disabled(!browser.liftable(tab))
             }
         }
+        if let browsers = OtherBrowsers(tab.address, from: tab, enabled: browser.prefs.offersOtherBrowsers) {
+            browsers.menu
+        }
         Divider()
         Button("Rename") { browser.beginTabRename(tab) }
         Button("Duplicate") { browser.duplicate(tab) }

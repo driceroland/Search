@@ -271,6 +271,9 @@ struct BookmarkActions: View {
             Button("Open in Split View") { browser.openInSplit(url) }
         }
         Button("Open in Private Tab") { browser.openShy(url) }
+        if let browsers = OtherBrowsers(url, from: browser.tabInFront, enabled: browser.prefs.offersOtherBrowsers) {
+            browsers.menu
+        }
         Divider()
         Button("Rename…") { bookmarks.askRename(node) }
         Button("Edit Address…") { bookmarks.askAddress(node) }

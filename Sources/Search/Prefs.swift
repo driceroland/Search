@@ -1817,6 +1817,9 @@ final class Preferences: ObservableObject {
     @Published var goToSelection: Bool {
         didSet { store.set(goToSelection, forKey: "menu.goToSelection") }
     }
+    @Published var offersOtherBrowsers: Bool {
+        didSet { store.set(offersOtherBrowsers, forKey: "menu.otherBrowsers") }
+    }
     /// Whether the bookmarks bar is in the column now: the bar shown, asked
     /// for there, and the tabs down a side. With the bar hidden it is hidden
     /// in the column too (Show Bookmarks Bar still says where it is); with
@@ -2609,6 +2612,7 @@ final class Preferences: ObservableObject {
         bookmarksNewTabOnly = store.bool(forKey: "bookmarks.newTabOnly")
         bookmarksFromMenu = store.bool(forKey: "bookmarks.fromMenu")
         goToSelection = store.object(forKey: "menu.goToSelection") as? Bool ?? true
+        offersOtherBrowsers = store.bool(forKey: "menu.otherBrowsers")
         alwaysShowsDownloads = store.bool(forKey: "downloads.button")
         downloadIcons = store.bool(forKey: "downloads.icons")
         showsDownloadSpeed = store.bool(forKey: "downloads.speed")
