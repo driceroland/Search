@@ -1,0 +1,48 @@
+import AppKit
+import WebKit
+import XCTest
+@testable import Search
+
+@MainActor
+final class TypedAddressHistoryTests: XCTestCase {
+    override class func setUp() {
+        TestWorld.enter()
+        super.setUp()
+    }
+
+    func testOnlyTheTypedNavigationCanCreditItsSource() async throws {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let tab = try XCTUnwrap(browser.active)
+        let page = LocalPageServer.Page(type: "text/html", body: "<title>Done</title>")
+        let target = try LocalPageServer(["/done": page])
+        defer { target.stop() }
+        let url = try XCTUnwrap(URL(string: target.url("/done").absoluteString
+            .replacingOccurrences(of: "127.0.0.1", with: "localhost")))
+        let server = try LocalPageServer(["/redirect": .init(status: "302 Found", type: "text/html",
+            body: "", headers: ["Location": url.absoluteString])])
+        defer { server.stop() }
+        let dead = try LocalPageServer([:])
+        let failed = dead.url("/missing")
+        dead.stop()
+        let history = browser.history(of: tab)
+        func recorded(_ address: URL) -> Bool { history.everything().contains { $0.url == address } }
+        browser.submit(address: failed)
+        try await wait { tab.failure != nil }
+        tab.go(to: url)
+        try await wait { recorded(url) }
+        XCTAssertFalse(recorded(failed))
+        browser.submit(address: server.url("/redirect"))
+        try await wait { recorded(server.url("/redirect")) }
+        XCTAssertEqual(tab.committed, url)
+    }
+
+    private func wait(until ready: () -> Bool) async throws {
+        for _ in 0..<250 {
+            if ready() { return }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTFail("The navigation did not settle")
+    }
+}

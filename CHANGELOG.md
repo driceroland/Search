@@ -56,6 +56,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- An address typed in the field that fails to load no longer turns up in History when the same tab opens another site a moment later: only the page it was typed for can keep it under the name it was typed by. `swift test --filter TypedAddressHistoryTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2596](https://github.com/driceroland/Search/pull/2596))
 - With many tabs in groups, the column works out its height from the rows it already keeps by group, instead of looking every tab up again twice: about ten times less work at 400 tabs. `swift test --filter LooseRowTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2595](https://github.com/driceroland/Search/pull/2595))
 - Two search shortcuts to the same site no longer count its visits twice when the address field picks which site a few letters mean, and one shortcut named in full skips History altogether. `swift test --filter SiteSearchVisitTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2594](https://github.com/driceroland/Search/pull/2594))
 - With Show only the site, the toolbar no longer flashes white before a dark page draws, and a page that finished loading in the background takes its header's colour when you come back to it. `swift test --filter ArcToolbarTests` ([#2574](https://github.com/driceroland/Search/issues/2574)) Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2590](https://github.com/driceroland/Search/pull/2590))

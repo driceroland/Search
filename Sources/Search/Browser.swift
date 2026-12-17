@@ -2683,10 +2683,6 @@ final class Browser: NSObject, ObservableObject {
     private(set) static var displayAnswered: Int?
     private var askedAbout = ""
     private var askedRevision: UInt?
-    /// An address typed into the field, by the tab it was sent to, until
-    /// that tab's page has come in (see didFinish).
-    private var typedTo: [Tab.ID: (url: URL, at: Date)] = [:]
-
     func allowCapture() { answerCapture(.grant) }
     func allowCaptureOnce() { answerCapture(.grant, keep: false) }
     func denyCapture() { answerCapture(.deny) }
@@ -11167,7 +11163,9 @@ final class Browser: NSObject, ObservableObject {
             going = active ?? tabs.first
             going?.go(to: url)
         }
-        if typedAddress, let going { typedTo[going.id] = (url, Date()) }
+        if let going {
+            going.typedAddress = typedAddress && !going.shy && !going.bench ? (url, Date(), nil) : nil
+        }
         if guessed, let going { going.dnsRetry.typedGuess(url) }
         editing = false
         typed = ""
@@ -11651,7 +11649,12 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
         }
         guard let navigation else { return }
-        tab(for: webView)?.extensionReturn.started(navigation, at: webView.url)
+        guard let tab = tab(for: webView) else { return }
+        tab.extensionReturn.started(navigation, at: webView.url)
+        if let typed = tab.typedAddress {
+            tab.typedAddress = typed.navigation == nil && typed.url == webView.url
+                ? (typed.url, typed.at, navigation) : nil
+        }
     }
 
     func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
@@ -12716,7 +12719,9 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        tab(for: webView)?.extensionReturn.finished(navigation)
+        let page = tab(for: webView)
+        page?.extensionReturn.finished(navigation)
+        _ = page?.finishTypedAddress(navigation)
         fail(webView, error)
     }
 
@@ -12725,7 +12730,9 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         didFailProvisionalNavigation navigation: WKNavigation!,
         withError error: Error
     ) {
-        tab(for: webView)?.extensionReturn.finished(navigation)
+        let page = tab(for: webView)
+        page?.extensionReturn.finished(navigation)
+        _ = page?.finishTypedAddress(navigation)
         fail(webView, error, provisional: true)
     }
 
@@ -12918,7 +12925,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         }
         tab.readPullRequestStatus(enabled: prefs.showsPullRequestStatus)
         if ownBoxWatch?.tab == tab.id { watchOwnBox(tab) }
-        let typed = typedTo.removeValue(forKey: tab.id)
+        let typed = tab.finishTypedAddress(navigation)
         tab.uncover()
         // And again once it has all come in, for a page that drew its look
         // late, or never had a first frame to say so.
@@ -12945,9 +12952,8 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // to x.com — is kept too, as Chrome keeps it, so its first letters
         // finish it next time: otherwise only the site it went to was ever
         // in History, and "tw" never became twitter.com again.
-        if let typed, Date().timeIntervalSince(typed.at) < 30,
-           History.stripped(typed.url.host() ?? "") != History.stripped(url.host() ?? "") {
-            history(of: tab).record(typed.url, title: tab.title)
+        if let typed, History.stripped(typed.host() ?? "") != History.stripped(url.host() ?? "") {
+            history(of: tab).record(typed, title: tab.title)
         }
         // A site's home page that says where its search is (OpenSearch):
         // with Search a site on, it joins the list (see SiteSearch.learn).
