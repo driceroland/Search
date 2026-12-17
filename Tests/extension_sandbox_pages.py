@@ -19,9 +19,13 @@ sandbox page framed by its offscreen document, under a policy of its own
   loaded as an ordinary extension page;
 - they can't read a site the extension may (its own page can);
 - the extension's own page still refuses eval, new Function, inline script;
-- the same from an offscreen document;
-- a frame with a sandbox attribute of its own is left alone, and one a page's
-  own policy won't let it frame there loads as before, without eval;
+- the same from an offscreen document, and from a closed shadow root in one,
+  as Zotero Connector frames its since 5.0.218 (#2541);
+- the same for a frame with a sandbox attribute of its own, which stays as
+  given: one that takes itself to an ordinary page of the extension's still
+  has an opaque origin there;
+- the same on a page whose own policy frames only its own origin; where the
+  manifest's policy says so, the frames load as before, without eval;
 - one whose own pages' policy asks for 'unsafe-eval', which Chrome refuses in
   Manifest V3: its pages still refuse eval, and WebKit's mode stays, so only
   sandbox pages without a script-src of their own eval;
@@ -80,7 +84,7 @@ def package(name, policy=None):
         "description": "Frames its sandbox pages and asks them to eval.",
         "host_permissions": ["http://127.0.0.1/*"],
         "background": {"service_worker": "sw.js"},
-        "sandbox": {"pages": ["sb.html", "own.html"]},
+        "sandbox": {"pages": ["sb.html", "own.html", "away.html"]},
     }
     if policy:
         manifest["content_security_policy"] = {"extension_pages": policy}
@@ -95,6 +99,11 @@ def package(name, policy=None):
         "strict.html": '<!doctype html><meta http-equiv="Content-Security-Policy" content="frame-src \'self\'">'
                        '<title>strict</title><script src="page.js"></script><iframe src="sb.html?strict"></iframe>',
         "page.js": PAGE_JS,
+        # A sandbox page that takes itself to an ordinary page of the extension's.
+        "leaving.html": '<!doctype html><title>leaving</title><script src="page.js"></script><iframe sandbox="allow-scripts" src="away.html"></iframe>',
+        "away.html": '<!doctype html><script>location.href = "chrome-extension://" + location.host + "/arrived.html"</script>',
+        "arrived.html": '<!doctype html><script src="arrived.js"></script>',
+        "arrived.js": "parent.postMessage({ which: 'arrived', origin: String(self.origin) }, '*');",
         "sb.html": SANDBOX,
         "own.html": OWN_POLICY,
         "sb.js": SANDBOX_JS,
@@ -113,13 +122,41 @@ OFFSCREEN = {
     }),
     "sw.js": """
 chrome.runtime.onMessage.addListener((m) => { if (m && m.said) chrome.storage.local.set({ said: m.said }); });
-chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: ['DOM_PARSER'], justification: 'test' });
+chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: [chrome.offscreen.Reason.DOM_PARSER], justification: 'test' });
 """,
     "offscreen.html": '<!doctype html><title>offscreen</title><script src="off.js"></script><iframe src="own.html?offscreen"></iframe>',
     "off.js": "window.addEventListener('message', (e) => chrome.runtime.sendMessage({ said: Object.assign({ sender: e.origin }, e.data) }));",
     "page.html": "<!doctype html><title>page</title>",
     "own.html": OWN_POLICY,
     "sb.js": SANDBOX_JS,
+}
+
+# As Zotero Connector frames it since 5.0.218 (zoteroFrame.js): made by a
+# script inside a closed shadow root, with a sandbox attribute, and handed a
+# port the moment it has loaded.
+SHADOWED = {
+    **OFFSCREEN,
+    "manifest.json": OFFSCREEN["manifest.json"].replace("SandboxOffscreen", "SandboxShadowed"),
+    "offscreen.html": '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; frame-src \'self\'; object-src \'none\'; base-uri \'none\'">'
+                      '<title>offscreen</title><body><script src="off.js"></script></body>',
+    "off.js": """
+const holder = document.createElement('div');
+const root = holder.attachShadow({ mode: 'closed' });
+const frame = document.createElement('iframe');
+root.appendChild(frame);
+frame.setAttribute('src', chrome.runtime.getURL('own.html?shadowed'));
+frame.setAttribute('sandbox', 'allow-scripts');
+let loads = 0;
+frame.onload = () => {
+  loads++;
+  const channel = new MessageChannel();
+  channel.port1.onmessage = (e) => chrome.runtime.sendMessage({ said: Object.assign({ loads }, e.data) });
+  frame.contentWindow.postMessage('port', '*', [channel.port2]);
+};
+document.body.appendChild(holder);
+""",
+    "sb.js": SANDBOX_JS.replace("parent.postMessage(r, '*')", "port.then((p) => p.postMessage(r))")
+             + "const port = new Promise((done) => addEventListener('message', (e) => { if (e.data === 'port') done(e.ports[0]); }));\n",
 }
 
 # Manifest V2, its background a page that frames its sandbox page and keeps
@@ -217,9 +254,8 @@ def main():
         print(f"       frames: {got}\n       its own page: {own}")
         t.ok("each frame speaks once, from an opaque origin: never first as an ordinary extension page",
              len(said) == 4 and all(g.get("sender") == "null" for g in said), said)
-        t.ok("a frame with a sandbox attribute of its own is left alone, and loads",
-             got.get("attr", {}).get("eval") == "refused", got.get("attr"))
-        for which, how in (("html", "framed in its page's HTML"), ("script", "framed by a script"), ("own", "with a policy of its own, as Zotero's")):
+        for which, how in (("html", "framed in its page's HTML"), ("script", "framed by a script"), ("own", "with a policy of its own, as Zotero's"),
+                           ("attr", "in a frame with a sandbox attribute")):
             f = got.get(which, {})
             t.ok(f"{how}: the sandbox page evals", f.get("eval") == 42 and f.get("fn") == 7, f)
             t.ok("… with an opaque origin, no extension APIs and no storage",
@@ -231,9 +267,21 @@ def main():
         t.ok("… and may read that site, as the extension's pages may", own.get("fetch") == "read", own)
         got, _, said = frames(ext, want=2, path="strict.html")
         print(f"       a page whose policy frames only its own origin: {got}")
-        origin = f"chrome-extension://{ext['id']}"
-        t.ok("a page whose own policy won't frame them there: its frames load as before, without eval",
-             {g.get("which") for g in said} == {"strict", "script"} and all(g.get("sender") == origin and g.get("eval") == "refused" for g in said), said)
+        t.ok("a page whose own policy frames only its own origin: its sandbox frames eval, apart",
+             {g.get("which") for g in said} == {"strict", "script"} and all(g.get("sender") == "null" and g.get("eval") == 42 for g in said), said)
+        got, _, _ = frames(ext, want=2, path="leaving.html")
+        t.ok("a frame with a sandbox attribute that takes itself to the extension's own page has no origin there either",
+             got.get("arrived", {}).get("origin") == "null", got)
+
+        strict = install("SandboxStrict", "script-src 'self'; object-src 'self'; frame-src 'self'")
+        t.ok("an extension whose manifest lets its pages frame only their own origin loads", strict is not None)
+        if strict:
+            got, _, said = frames(strict)
+            print(f"       refused frames: {got}")
+            origin = f"chrome-extension://{strict['id']}"
+            t.ok("… and its frames load as before, without eval",
+                 len(said) == 4 and all(g.get("eval") == "refused" for g in said) and got.get("html", {}).get("sender") == origin, said)
+            t.ok("… the one with a sandbox attribute with it still on", got.get("attr", {}).get("sender") == "null", got.get("attr"))
 
         off = install("SandboxOffscreen", files=OFFSCREEN)
         t.ok("an extension whose offscreen document frames its sandbox page loads", off is not None)
@@ -241,6 +289,15 @@ def main():
             said = kept(off)
             print(f"       offscreen frame: {said}")
             t.ok("… and that frame evals, apart", bool(said) and said.get("eval") == 42 and said.get("sender") == "null", said)
+
+        shadowed = install("SandboxShadowed", files=SHADOWED)
+        t.ok("an extension that frames its sandbox page as Zotero does loads", shadowed is not None)
+        if shadowed:
+            said = kept(shadowed)
+            print(f"       frame in a closed shadow root, with a sandbox attribute: {said}")
+            t.ok("… and that frame evals, apart, and takes the port given as it loads",
+                 bool(said) and said.get("eval") == 42 and said.get("origin") == "null" and said.get("apis") is False
+                 and said.get("fetch") == "refused" and said.get("loads") == 1, said)
 
         more = install("SandboxAskingMore", "script-src 'self' 'unsafe-eval'; object-src 'self'")
         t.ok("an extension whose own policy asks for 'unsafe-eval' loads", more is not None)
