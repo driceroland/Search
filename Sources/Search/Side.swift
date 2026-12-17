@@ -1355,15 +1355,13 @@ struct SideBar: View {
     /// up the same way, with a few points to spare: what decides whether
     /// they scroll.
     private var rowsHeight: CGFloat {
-        let displayed = browser.displayedTabs
+        let looseTabs = browser.looseRow
         let listed = browser.listedPins.count
-        let ungrouped = browser.looseRow.count
+        let ungrouped = looseTabs.count
         let listBlock = listedHeight(listed)
             + (showsLine(kept: keptCount, listed: listed, loose: ungrouped) ? KeepLine.height + SideBar.gap : 0)
         let grouped = prefs.usesTabGroups ? browser.tabGroups.map { browser.visibleTabs(in: $0) } : []
-        let rows = prefs.usesTabGroups
-            ? displayed.filter { $0.pin == nil && browser.group(of: $0) == nil } + grouped.flatMap { $0 }
-            : displayed.filter { $0.pin == nil }
+        let rows = looseTabs + grouped.flatMap { $0 }
         // A split is a line for each page (see SplitTabItem): the lines
         // past the first. One line, side by side, has none.
         let pairs = prefs.splitsInOneLine ? 0
