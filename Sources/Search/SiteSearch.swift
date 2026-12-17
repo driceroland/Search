@@ -140,6 +140,7 @@ enum SiteSearch {
         guard found.count > 1 else { return found.first?.site }
         let whole = found.filter(\.whole)
         let pool = whole.isEmpty ? found : whole
+        guard pool.count > 1 else { return pool.first?.site }
         // History is read only when it has something to decide.
         let seen = visits(pool.map(\.site))
         func count(_ one: Found) -> Int { seen[one.site.host] ?? 0 }
