@@ -125,6 +125,7 @@ final class HomeTilesTests: XCTestCase {
     func testBadFilesAndBadEntriesDoNoHarm() throws {
         _ = NSApplication.shared
         let file = "home-tiles-bad.json"
+        try FileManager.default.createDirectory(at: Store.folder, withIntermediateDirectories: true)
         try Data("{not json".utf8).write(to: Store.file(file))
         let broken = Bookmarks(file: file)
         XCTAssertTrue(broken.tiles.isEmpty, "a file that doesn't read is no tiles")
@@ -215,6 +216,7 @@ final class HomeTilesTests: XCTestCase {
     func testOffUntilTurnedOnAndAPrivateTabChangesNothing() {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
+        _ = browser.newTab()
         let saved = browser.bookmarks.roots
         let was = browser.prefs.homeTiles
         defer { browser.prefs.homeTiles = was; browser.bookmarks.adopt(saved); browser.closeAll() }
@@ -271,6 +273,7 @@ final class HomeTilesTests: XCTestCase {
     func testHeightFollowsRowsAndWidth() {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
+        _ = browser.newTab()
         let saved = browser.bookmarks.roots
         let was = browser.prefs.homeTiles
         defer { browser.prefs.homeTiles = was; browser.bookmarks.adopt(saved); browser.closeAll() }
@@ -402,6 +405,7 @@ final class HomeTilesTests: XCTestCase {
     func testPictures() throws {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
+        _ = browser.newTab()
         let saved = browser.bookmarks.roots
         let was = browser.prefs.homeTiles
         defer { browser.prefs.homeTiles = was; browser.bookmarks.adopt(saved); browser.closeAll() }
