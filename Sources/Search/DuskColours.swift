@@ -21,6 +21,8 @@ import Foundation
 enum DuskColours {
     /// Where the engine goes in the page script (Dusk.script).
     static let slot = "/*COLOURS*/"
+    /// Where the engine learns whether pages are on the glass.
+    static let glassSlot = "/*GLASSPAGES*/false"
 
     /// A function of the page script's, called once per page with the
     /// document and the page script's own sheets, which aren't the page's.
@@ -31,9 +33,16 @@ enum DuskColours {
       // --office-dusk-keep says: 1 on what is laid over a picture (see the
       // page script's frames), where dark writing on a light photo must
       // stay dark, and nothing everywhere else.
-      var curve = function (to) {
-        return function (v) { return 'oklch(from ' + v + ' calc(' + to + ' + (l - (' + to + ')) * var(--office-dusk-keep, 0)) c h / alpha)'; };
+      var curve = function (to, a) {
+        return function (v) { return 'oklch(from ' + v + ' calc(' + to + ' + (l - (' + to + ')) * var(--office-dusk-keep, 0)) c h / ' + (a || 'alpha') + ')'; };
       };
+      // Pages on the glass (Glass.swift): a ground that was white or nearly
+      // goes clear rather than dark, as Dark Reader with Zen Internet does
+      // in Zen, so the glass shows where the site had its paper. Darker or
+      // coloured grounds still go dark; an icon painted through a mask, and
+      // anything laid over a picture, keep theirs.
+      var glass = /*GLASSPAGES*/false;
+      var clearing = glass ? 'calc(alpha * max(var(--office-dusk-mask, 0), var(--office-dusk-keep, 0), clamp(0, (0.93 - l) * 20, 1)))' : null;
       // Writing: dark goes light, light stays light. Black lands at 0.87.
       var fg = 'max(0.25 + l * 0.75, 0.87 - l * 0.5)';
       // A ground: light goes dark, dark stays dark. White lands at 0.2. A
@@ -44,7 +53,7 @@ enum DuskColours {
       // any rule that gives a mask, turns its ground into writing, whichever
       // rule the colour came from.
       var bg = 'min(l, min(l * 0.8, 0.6 - l * 0.4) + c * 1.2)';
-      var BG = curve('(' + bg + ' + (' + fg + ' - ' + bg + ') * var(--office-dusk-mask, 0))');
+      var BG = curve('(' + bg + ' + (' + fg + ' - ' + bg + ') * var(--office-dusk-mask, 0))', clearing);
       var FG = curve(fg);
       // A line: between the two, so a border still shows on its ground.
       var LINE = curve('min(l * 0.9, 0.75 - l * 0.45)');

@@ -1665,6 +1665,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // zero-wide view and stayed a thin strip that zoom couldn't bring
         // to a readable size (#2488). An HTML page lays out again anyway.
         let web = PageView(frame: NSRect(origin: .zero, size: PageView.lastSize), configuration: configuration)
+        ClearPages.apply(web)
         // The trackpad pinch is WebKit's own: it magnifies what is on screen
         // and lets you move around inside it, the way pinching does everywhere
         // else on a Mac. ⌘+ and ⌘- are the other thing — they lay the page out

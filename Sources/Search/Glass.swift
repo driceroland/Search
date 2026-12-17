@@ -30,6 +30,10 @@ extension Browser {
     /// Whether this window is glass right now.
     var glassy: Bool { prefs.glass && !fullScreen }
 
+    /// Settings › Glass › Pages on the glass, and the glass on now: the
+    /// stage under the pages is left clear, as for a Home background.
+    var pagesOnGlass: Bool { glassy && prefs.glassPages }
+
     /// Whether the column lies on the glass, and so leaves out a ground of
     /// its own: not while it is folded, when it is out over the page
     /// whenever it shows, sliding out or back in included.
@@ -90,6 +94,21 @@ extension Browser {
         } else {
             window.backgroundColor = asCards ? Palette.NS.frame : Palette.NS.ground
         }
+        ClearPages.on = pagesOnGlass
+        for tab in tabs { if let web = tab.built { ClearPages.apply(web) } }
+    }
+}
+
+/// Settings › Appearance › Glass › Pages on the glass: every page leaves
+/// out the ground WebKit draws under it, so the glass shows wherever the
+/// site itself paints nothing.
+enum ClearPages {
+    static var on = false
+
+    static func apply(_ web: WKWebView) {
+        guard web.responds(to: NSSelectorFromString("_setDrawsBackground:")) else { return }
+        web.setValue(!on, forKey: "drawsBackground")
+        web.underPageBackgroundColor = on ? .clear : nil
     }
 }
 

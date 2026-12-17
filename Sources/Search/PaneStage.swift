@@ -803,7 +803,7 @@ final class PaneStage: NSView {
     private func unbackPages() {
         rebacking?.cancel()
         rebacking = nil
-        for web in unbacked.allObjects { _ = Self.drawsBackground(web, true) }
+        for web in unbacked.allObjects { _ = Self.drawsBackground(web, !ClearPages.on) }
         unbacked.removeAllObjects()
         for slot in slots { slot.layer?.backgroundColor = nil }
         // The glass may leave the pages out of its blur again (GlassPanes).
