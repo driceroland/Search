@@ -11652,9 +11652,12 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         guard let navigation else { return }
         guard let tab = tab(for: webView) else { return }
         tab.extensionReturn.started(navigation, at: webView.url)
+        // The first navigation after the address was sent is the one it
+        // started. Not matched by URL: WebKit writes "https://x.com" as
+        // "https://x.com/", and Search itself may send a bare youtube.com
+        // to www., so the typed address and webView.url seldom agree.
         if let typed = tab.typedAddress {
-            tab.typedAddress = typed.navigation == nil && typed.url == webView.url
-                ? (typed.url, typed.at, navigation) : nil
+            tab.typedAddress = typed.navigation == nil ? (typed.url, typed.at, navigation) : nil
         }
     }
 

@@ -20,9 +20,12 @@ final class TypedAddressHistoryTests: XCTestCase {
         defer { target.stop() }
         let url = try XCTUnwrap(URL(string: target.url("/done").absoluteString
             .replacingOccurrences(of: "127.0.0.1", with: "localhost")))
-        let server = try LocalPageServer(["/redirect": .init(status: "302 Found", type: "text/html",
-            body: "", headers: ["Location": url.absoluteString])])
+        let moved = LocalPageServer.Page(status: "302 Found", type: "text/html",
+            body: "", headers: ["Location": url.absoluteString])
+        let server = try LocalPageServer(["/redirect": moved])
         defer { server.stop() }
+        let root = try LocalPageServer(["/": moved])
+        defer { root.stop() }
         let dead = try LocalPageServer([:])
         let failed = dead.url("/missing")
         dead.stop()
@@ -36,6 +39,14 @@ final class TypedAddressHistoryTests: XCTestCase {
         browser.submit(address: server.url("/redirect"))
         try await wait { recorded(server.url("/redirect")) }
         XCTAssertEqual(tab.committed, url)
+        // Typed as a bare host, which WebKit loads as ".../": still kept,
+        // a visit more to the host it was typed by.
+        let bare = root.url("")
+        XCTAssertFalse(bare.absoluteString.hasSuffix("/"))
+        func host() -> Int { history.visits(to: ["127.0.0.1"])["127.0.0.1"] ?? 0 }
+        let before = host()
+        browser.submit(address: bare)
+        try await wait { host() > before }
     }
 
     private func wait(until ready: () -> Bool) async throws {
