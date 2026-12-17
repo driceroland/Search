@@ -15,18 +15,23 @@ import XCTest
 final class OneWindowSwipeTests: XCTestCase {
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
-    private var opened: [Browser] = []
     private var motion: Bool?
 
     override func setUp() {
         super.setUp()
         motion = Motion.testReduceMotion
+        // A profile switch can open a Personal window as well as the
+        // two being exercised. Run last, after the profiles are removed.
+        let existing = Set(Browsers.all.map(ObjectIdentifier.init))
+        addTeardownBlock {
+            for browser in Browsers.all where !existing.contains(ObjectIdentifier(browser)) {
+                Browsers.discard(browser)
+            }
+        }
         Motion.testReduceMotion = false
     }
 
     override func tearDown() {
-        for browser in opened where Browsers.all.contains(where: { $0 === browser }) { Browsers.discard(browser) }
-        opened = []
         Motion.testReduceMotion = motion
         super.tearDown()
     }
@@ -53,7 +58,6 @@ final class OneWindowSwipeTests: XCTestCase {
         let window = Browser(record: WindowRecord(space: first.home))
         window.tucked = true
         Browsers.open(window, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
-        opened.append(window)
         return (window, next)
     }
 
@@ -78,7 +82,6 @@ final class OneWindowSwipeTests: XCTestCase {
         XCTAssertTrue(windows(of: next).isEmpty)
         window.makeBeyond()
         let made = try XCTUnwrap(windows(of: next).first, "made as the stroke sets off")
-        opened.append(made)
         XCTAssertTrue(made.tucked, "out of sight until the switch")
         XCTAssertEqual(windows(of: next).count, 1)
         window.makeBeyond()
@@ -91,7 +94,6 @@ final class OneWindowSwipeTests: XCTestCase {
         let (window, next) = atTheLastSpace()
         SpaceSwipe.switchProfile(window, to: next.home, arriving: 1)
         let front = try XCTUnwrap(OneWindow.head(of: window))
-        opened.append(front)
         XCTAssertEqual(front.profileID, next.id)
         XCTAssertEqual(front.spaceID, next.home)
         XCTAssertEqual(front.spaceStep, 1)
