@@ -1294,7 +1294,7 @@ private struct TabPill: View, Equatable {
             // A pinned square is already its page: a click on it does no more.
             guard !(live && pinned) else { return }
             browser.clearTabSelection()
-            if live { browser.beginTabEdit(tab) } else { browser.select(tab, taking: true) }
+            if live { browser.clickedTabOnScreen(tab, clicks: TabClick.clicks) } else { browser.select(tab, taking: true) }
         })
         .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: !editing))
         // Its page plays sound, or was muted: the icons-only tile's speaker,

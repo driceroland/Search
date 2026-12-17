@@ -250,7 +250,7 @@ private struct SplitTabHalf: View {
             .modifier(OneClick(double: false) {
                 guard interactive, !stacked || !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
                 browser.clearTabSelection()
-                if focused { browser.beginTabEdit(tab) }
+                if focused { browser.clickedTabOnScreen(tab, clicks: TabClick.clicks) }
                 else { browser.focusPane(tab) }
             })
             .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: interactive && !editing))
