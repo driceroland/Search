@@ -89,6 +89,26 @@ final class SpaceShortcutHintTests: XCTestCase {
         XCTAssertEqual(resting, again)
     }
 
+    func testCarriedNameClearsTheIconStripOnEitherSide() throws {
+        for right in [false, true] {
+            let strip = Color.clear.frame(width: 52, height: 80)
+                .anchorPreference(key: CarriedSpace.self, value: .center) {
+                    CarriedSpace(name: "Reading", centre: $0)
+                }
+                .clipped()
+                .spaceDragNames(onRight: right)
+                .frame(width: 280, alignment: right ? .trailing : .leading)
+            let host = NSHostingView(rootView: strip)
+            host.frame = NSRect(x: 0, y: 0, width: 280, height: 80)
+            host.layoutSubtreeIfNeeded()
+            let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            let scale = rep.pixelsWide / 280
+            let x = (right ? 200 : 80) * scale
+            XCTAssertGreaterThan(rep.colorAt(x: x, y: rep.pixelsHigh / 2)?.alphaComponent ?? 0, 0.9)
+        }
+    }
+
     private func picture(_ browser: Browser) throws -> Data {
         let host = NSHostingView(rootView: SpaceButtons(browser: browser).frame(width: 120, height: 30))
         host.appearance = NSAppearance(named: .aqua)

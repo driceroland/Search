@@ -54,6 +54,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- In the column of icons, the name of a space being dragged to a new place shows whole beside the column, facing the page on either side of the window, instead of cut off by the column. `swift test --filter SpaceShortcutHintTests` Reported by [@maxikobi](https://github.com/maxikobi) ([#2552](https://github.com/driceroland/Search/issues/2552)) Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2589](https://github.com/driceroland/Search/pull/2589))
 - Deleting a space lets go of the blank tab a swipe towards it had drawn and of its scroll place, when the swipe was turned back. `swift test --filter BlankAheadTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2588](https://github.com/driceroland/Search/pull/2588))
 - Deleting a profile lets go of its Downloads button, and a download reporting back late doesn't bring it back. `swift test --filter DeletedProfileDownloadsTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2565](https://github.com/driceroland/Search/pull/2565))
 - Closing a Settings tab forgets its search, opened sections and scroll positions; switching tabs still keeps them. `swift test --filter SettingsScrollKeptTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2564](https://github.com/driceroland/Search/pull/2564))

@@ -593,6 +593,7 @@ struct SideBar: View {
         }
         // Rows on their way to or from another space stay in the column.
         .clipped()
+        .spaceDragNames(onRight: onRight)
         .onAppear { SpaceSwipe.shared.start(for: browser) }
         .background {
             let overHome = browser.homeBehindChrome && !browser.folded
