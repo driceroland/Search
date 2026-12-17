@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import XCTest
 @testable import Search
 
@@ -29,8 +30,16 @@ final class LittleWindowCommandsTests: XCTestCase {
             with: .keyDown, location: .zero, modifierFlags: flags,
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: little.windowNumber,
             context: nil, characters: chars, charactersIgnoringModifiers: chars,
-            isARepeat: false, keyCode: code)!
+            isARepeat: false, keyCode: Self.keyCode(typing: chars, or: code))!
         return little.take(event)
+    }
+
+    /// The key that types `letter` in the layout in use, as shortcuts read
+    /// it: on an AZERTY Mac code 13 is z and 46 is a comma, not w and m.
+    private static func keyCode(typing letter: String, or qwerty: UInt16) -> UInt16 {
+        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+              let layout = KeyLayout.Layout(source) else { return qwerty }
+        return (0..<128).map(UInt16.init).first { layout.type($0, modifiers: 0) == letter.lowercased() } ?? qwerty
     }
 
     func testEachPageCommandHasAKeyTheSmallWindowTakes() throws {
