@@ -61,6 +61,19 @@ final class ArchiveTests: XCTestCase {
         XCTAssertEqual(archive.listed(now: now.addingTimeInterval(Archive.lasts)).count, 0)
     }
 
+    func testListingExpiresOnlyTheTailEvenWithoutSearchWords() {
+        let archive = fresh()
+        let now = Date()
+        archive.add(site(1), title: "Match", at: now)
+        archive.add(site(2), title: "Match", at: now.addingTimeInterval(-1))
+        archive.add(site(3), title: "New", at: now.addingTimeInterval(1))
+
+        let later = now.addingTimeInterval(Archive.lasts)
+        XCTAssertEqual(archive.listed(matching: "  ", now: later).map(\.url), [site(3), site(1)])
+        XCTAssertEqual(archive.listed(matching: "match", now: later).map(\.url), [site(1)])
+        XCTAssertEqual(archive.tabs.count, 3, "listing leaves the stored tabs alone")
+    }
+
     func testSearchMatchesTitleAndAddress() {
         let archive = fresh()
         archive.add(URL(string: "https://docs.example/swift")!, title: "Swift Guide")
