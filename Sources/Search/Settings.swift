@@ -1404,6 +1404,7 @@ struct SettingsPanel: View {
             .pickerStyle(.menu)
             .fixedSize()
         case "links.peek.stays": Switch(on: $prefs.peekStays)
+        case "links.peek.mission": Switch(on: $prefs.peekMissionControl)
         case "links.optionSplit": Switch(on: $prefs.optionClickSplits)
         case "split.controls": Switch(on: $prefs.splitControls)
         case "tabs.dropOnto": Switch(on: $prefs.splitsOnDrop)

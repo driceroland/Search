@@ -1349,14 +1349,14 @@ struct ContentView: View {
             }
             .overlay(alignment: .bottom) { bars }
             .overlay {
-                // Over the page only: the column, the strip and the bookmarks
-                // bar stay as they are, uncovered and in reach.
-                PeekLayer(browser: browser)
-                    .padding(.leading, sideOnRight ? 0 : chrome.width)
-                    .padding(.trailing, sideOnRight ? chrome.width : 0)
-                    .padding(.top, chrome.height)
-                    // From the window's own top edge, as the page is:
-                    // the title bar's band is page too.
+                // The peeks over the page, and their Mission Control over the
+                // whole window: the layer knows where the page sits, so the
+                // peeks can move out from it to the grid.
+                PeekLayer(browser: browser,
+                          pageInsets: EdgeInsets(top: chrome.height,
+                                                 leading: sideOnRight ? 0 : chrome.width,
+                                                 bottom: 0,
+                                                 trailing: sideOnRight ? chrome.width : 0))
                     .ignoresSafeArea()
             }
             .overlay { field }
@@ -2245,6 +2245,16 @@ struct ContentView: View {
         guard !ShortcutStore.shared.recording else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.shortcutCharacters
+        // The Mission Control over the peeks is in front: Escape puts it away
+        // and leaves the peek where it was, and a key typed with nothing held
+        // doesn't reach the page behind it.
+        if browser.peekMission {
+            if event.keyCode == 53 {
+                browser.closePeekMission()
+                return true
+            }
+            if flags.intersection([.command, .option, .control]).isEmpty { return true }
+        }
         if let tab = browser.active, tab.markdown != nil, !browser.peekInFront,
            key == "s", flags == .command || flags == [.command, .shift] {
             if !event.isARepeat { tab.saveMarkdown(as: flags.contains(.shift)) }
@@ -2423,11 +2433,12 @@ struct ContentView: View {
         if event.keyCode == 36 || event.keyCode == 76,
            flags.intersection([.command, .shift, .option, .control]) == .command
             || (browser.prefs.splitView && flags.intersection([.command, .shift, .option, .control]) == [.command, .option]),
-           browser.peekInFront, let peek = browser.peekTab, !peek.typing, peek.built?.inputContext == nil {
+           browser.peekInFront, !browser.peekMission, let peek = browser.peekTab, !peek.typing, peek.built?.inputContext == nil {
             browser.keepPeek(beside: flags.contains(.option))
             return true
         }
-        if key == "o", flags.intersection([.command, .shift, .option, .control]) == .command, browser.peekInFront {
+        if key == "o", flags.intersection([.command, .shift, .option, .control]) == .command,
+           browser.peekInFront, !browser.peekMission {
             browser.keepPeek()
             return true
         }

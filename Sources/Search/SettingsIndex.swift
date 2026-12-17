@@ -1074,6 +1074,9 @@ enum SettingsIndex {
         .init(id: "links.peek.stays", group: "mouse", icon: "eye.slash",
               title: "Peek stays with its tab", detail: "Another tab hides it, with its video and sound paused, and coming back shows it",
               keys: ["links.peek.stays"], words: ["peek", "keep peek", "switch tabs"], advanced: true, within: "peek.split"),
+        .init(id: "links.peek.mission", group: "mouse", icon: "rectangle.3.group",
+              title: "Mission Control for peeks", detail: "A button beside a peek lays every peek in the window out as cards",
+              keys: ["links.peek.mission"], words: ["mission control", "overview", "grid", "all peeks", "every peek", "pictures", "cards"], advanced: true, within: "peek.split"),
         .init(id: "links.optionSplit", group: "mouse", icon: "rectangle.split.2x1",
               title: "⌥-click a link opens it in Split View", detail: "Its page beside the one you're reading, as Open Link in Split View",
               more: "Off, ⌥-click follows the link as a click does. In Safari it downloads the link instead.",
@@ -1394,7 +1397,7 @@ enum SettingsIndex {
         case "tabs.frontBeside", "tabs.newAfterCurrent": return prefs.newTabPlace == .next
         case "newtab.recent", "newtab.arc": return prefs.floatingNewTab
         case "mail.default": return prefs.webmail != .none
-        case "links.peek.stays": return prefs.peeksLinks || prefs.pinsPeek
+        case "links.peek.stays", "links.peek.mission": return prefs.peeksLinks || prefs.pinsPeek
         case "tabs.dropOnto": return prefs.sidebar
         case "tabs.splitRow": return prefs.sidebar && prefs.splitsOnDrop
         case "launcher.key", "launcher.inSearch": return prefs.launcher
@@ -1453,7 +1456,7 @@ enum SettingsIndex {
         case "tabs.frontBeside", "tabs.newAfterCurrent": return "Only with New tab position on After current"
         case "newtab.recent", "newtab.arc": return "Only with the new tab in a floating field"
         case "mail.default": return "Only with a webmail chosen for email links"
-        case "links.peek.stays": return "Only when links or pins open peeks"
+        case "links.peek.stays", "links.peek.mission": return "Only when links or pins open peeks"
         case "tabs.splitRow": return "Only with Drop a tab onto another to split them on"
         case "launcher.key", "launcher.inSearch": return "Only with the address field from any app on"
         case "bookmarks.side": return "Only with the bookmarks bar shown and the tabs down a side"

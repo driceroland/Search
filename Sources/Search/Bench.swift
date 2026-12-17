@@ -1727,6 +1727,7 @@ final class Bench {
             // The whole front stack, bottom first, and the tabs of the pages
             // showing with it (see Peek.swift).
             out["peeks"] = browser.allPeekPages.map { $0.address?.absoluteString ?? "" }
+            out["peekMission"] = browser.peekMission
             out["peeksShown"] = browser.peekInFront
                 ? (browser.peekBelow + [browser.peekTab].compactMap { $0 }).map { Bench.short($0) }
                 : []

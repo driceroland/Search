@@ -331,7 +331,25 @@ extension Browser {
             if left.isEmpty { parkedPeeks.removeValue(forKey: id) } else { parkedPeeks[id] = left }
             closePeekPage(page)
             if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
+            settlePeekMission()
             return
+        }
+    }
+
+    /// One page of a peek stack put away for good, wherever it sits: in
+    /// front, under it, or waiting on its tab. The stack closes over it.
+    /// What a page closing itself does, and the × on a card in the Mission
+    /// Control.
+    func removePeekPage(_ page: Tab) {
+        if page === peekTab {
+            dismissPeek()
+        } else if let at = peekBelow.firstIndex(where: { $0 === page }) {
+            withAnimation(Motion.quick) { peekBelow.remove(at: at) }
+            closePeekPage(page)
+            if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
+            settlePeekMission()
+        } else {
+            removeParkedPeekPage(page)
         }
     }
 
@@ -342,6 +360,7 @@ extension Browser {
         let pages = parkedPeeks.values.flatMap { $0 }
         parkedPeeks.removeAll()
         for page in pages { closePeekPage(page) }
+        settlePeekMission()
     }
 
     /// Every peek the window keeps: the one in front and those waiting.
@@ -355,6 +374,7 @@ extension Browser {
         if peekFrom == tab.id { closePeek() }
         if let waiting = parkedPeeks.removeValue(forKey: tab.id) {
             for page in waiting { closePeekPage(page) }
+            settlePeekMission()
         }
     }
 
@@ -375,6 +395,7 @@ extension Browser {
         }
         for page in pages { closePeekPage(page) }
         if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
+        settlePeekMission()
     }
 
     /// The peek in front put away: the one under it comes forward, and with
@@ -397,6 +418,7 @@ extension Browser {
         if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
         // The page coming forward plays again, and its questions are asked.
         followPeek()
+        settlePeekMission()
     }
 
     /// Its tab's page gone to another window, picked there (see
@@ -433,6 +455,7 @@ extension Browser {
         if wasInFront {
             if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
         }
+        settlePeekMission()
         return handed
     }
 
@@ -503,139 +526,96 @@ extension Browser {
         // may have gone with the selection (see select); if it stays, it
         // plays again as the page in front of it has gone.
         followPeek()
+        settlePeekMission()
+    }
+
+    // MARK: - every peek laid out
+
+    /// Every peek stack in the window for the Mission Control: the one in
+    /// front first, then those waiting on their tabs in the row's order.
+    /// Each stack's pages are bottom first, as they lie.
+    var peekStacks: [PeekStack] {
+        var stacks: [PeekStack] = []
+        if let from = peekFrom, let top = peekTab, let owner = tabs.first(where: { $0.id == from }) {
+            stacks.append(PeekStack(owner: owner, pages: peekBelow + [top]))
+        }
+        let places = Dictionary(uniqueKeysWithValues: tabs.enumerated().map { ($1.id, $0) })
+        let waiting = parkedPeeks.filter { !$0.value.isEmpty && $0.key != peekFrom }
+            .sorted { (places[$0.key] ?? .max) < (places[$1.key] ?? .max) }
+        for (id, pages) in waiting {
+            guard let owner = tabs.first(where: { $0.id == id }) else { continue }
+            stacks.append(PeekStack(owner: owner, pages: pages))
+        }
+        return stacks
+    }
+
+    /// The peek's button that lays every peek in the window out as pictures,
+    /// like Mission Control. Nothing to lay out leaves the view shut.
+    func openPeekMission() {
+        guard !allPeekPages.isEmpty else { return }
+        putAwayPeekField()
+        peekMission = true
+    }
+
+    /// Put the Mission Control away: the peeks stay as they were.
+    func closePeekMission() {
+        guard peekMission else { return }
+        peekMission = false
+    }
+
+    /// A card picked in the Mission Control: that peek comes to the front of
+    /// the stack in front, or, if it waits on another tab, that tab comes
+    /// forward with its stack and the peek on top. Its neighbours keep their
+    /// order under it, and the view goes away.
+    func bringPeekToFront(_ page: Tab) {
+        guard allPeekPages.contains(where: { $0 === page }) else { return closePeekMission() }
+        closePeekMission()
+        if isFrontPeek(page) {
+            promotePeek(page)
+            return
+        }
+        guard let from = parkedPeeks.first(where: { $0.value.contains { $0 === page } })?.key,
+              let owner = tabs.first(where: { $0.id == from }) else { return }
+        if activeID != owner.id {
+            select(owner)
+        } else if peekFrom != owner.id {
+            if peekTab != nil { parkPeek(notify: false) }
+            restorePeek(for: owner.id)
+            followPeek()
+        }
+        if isFrontPeek(page) { promotePeek(page) }
+    }
+
+    /// `page`, already in the stack in front, made its top: the pages that
+    /// were over it go under it, their order kept.
+    private func promotePeek(_ page: Tab) {
+        guard isFrontPeek(page), page !== peekTab else { return }
+        var stack = peekBelow + [peekTab].compactMap { $0 }
+        guard let at = stack.firstIndex(where: { $0 === page }) else { return }
+        stack.remove(at: at)
+        stack.append(page)
+        putAwayPeekField()
+        withAnimation(Motion.settle) {
+            peekBelow = Array(stack.dropLast())
+            peekTab = page
+        }
+        followPeek()
+    }
+
+    /// No peek left in the window while the Mission Control is up: it goes
+    /// with the last one.
+    private func settlePeekMission() {
+        guard peekMission, peekTab == nil, parkedPeeks.isEmpty else { return }
+        closePeekMission()
     }
 }
 
-/// The peek over the page: the page dimmed around it, and the panels. A
-/// peek opened from another sits over it, the one under moving down and
-/// left as it goes back (see showPeek).
-struct PeekLayer: View {
-    @ObservedObject var browser: Browser
-
-    var body: some View {
-        let pages = browser.peekBelow + [browser.peekTab].compactMap { $0 }
-        ZStack {
-            if browser.peekInFront {
-                // The dimming only fades. Grown and shrunk with the panel, its
-                // edges travelled across the window as it came (Drice, 24 Sep 2026).
-                Color.black.opacity(0.22)
-                    .contentShape(Rectangle())
-                    .onTapGesture { browser.dismissPeek() }
-                    .transition(.opacity)
-                ForEach(Array(pages.enumerated()), id: \.element.id) { index, tab in
-                    let depth = pages.count - 1 - index
-                    PeekPanel(browser: browser, tab: tab, depth: depth)
-                        .id(tab.id)
-                        .zIndex(Double(index))
-                        // Only the one in front takes a click: the edges of
-                        // the ones under are a way to put it away, as the
-                        // dimmed page is.
-                        .allowsHitTesting(depth == 0)
-                        .accessibilityHidden(depth != 0)
-                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
-                }
-            }
-        }
-    }
-}
-
-/// The panel itself, in the middle of the page.
-struct PeekPanel: View {
-    @ObservedObject var browser: Browser
-    @ObservedObject var tab: Tab
-    /// How far under the one in front it is: 0 in front, 1 the one just
-    /// under it, and so on. Each goes a step down and left, a little
-    /// smaller, so the stack reads as pages on top of each other.
-    var depth: Int = 0
-
-    /// Grown to the page it is about to become (Browser.peekFill), it wears
-    /// the page's corners, so nothing changes when it becomes the tab.
-    private var corner: CGFloat { browser.peekFill ? (browser.asCards ? Metrics.cardRadius : 0) : 12 }
-
-    var body: some View {
-        let step = CGFloat(min(depth, 4))
-        GeometryReader { geo in
-            ZStack {
-                HStack(alignment: .top, spacing: 10) {
-                    // Solid underneath, as the page in the window is (see
-                    // Stage): until the page draws its first frame, the
-                    // panel was only its border over the page behind.
-                    Page(tab: tab)
-                        .background(Palette.ground)
-                        .overlay {
-                            if !tab.painted && tab.failure == nil {
-                                PeekSkeleton().transition(.opacity.animation(Motion.quick))
-                            }
-                            // A page that never came, or kept crashing, says
-                            // so with Try again, as in a tab.
-                            if let failure = tab.failure {
-                                Trouble(message: failure) { tab.reload() }
-                                    .transition(.opacity)
-                            }
-                        }
-                        .animation(Motion.quick, value: tab.failure)
-                        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                                .strokeBorder(Palette.hairline, lineWidth: 1)
-                        )
-                        .shadow(color: .black.opacity(0.25), radius: 30, y: 10)
-                    if !browser.peekFill {
-                        VStack(spacing: 8) {
-                            Knob("xmark", help: "Close (esc)") { browser.dismissPeek() }
-                            // ⌥ on it keeps the page beside this one, with Split
-                            // View on, as the button under it does.
-                            Knob("arrow.up.left.and.arrow.down.right", help: "Open as a tab (⌘O or ⌘↩)") {
-                                browser.keepPeek(beside: NSEvent.modifierFlags.contains(.option))
-                            }
-                            if browser.prefs.splitView {
-                                Knob("rectangle.split.2x1", help: "Keep beside this page (⌥⌘↩)") { browser.keepPeek(beside: true) }
-                            }
-                        }
-                        // The ones under keep the room for the buttons, so
-                        // their page is the same size as the one in front,
-                        // but show none of them: they are not the page being
-                        // read.
-                        .opacity(depth == 0 ? 1 : 0)
-                        .accessibilityHidden(depth != 0)
-                    }
-                }
-                .frame(width: geo.size.width * (browser.peekFill ? 1 : 0.82), height: geo.size.height * (browser.peekFill ? 1 : 0.86))
-                .offset(x: browser.peekFill ? 0 : 21 - step * 15,
-                        y: browser.peekFill ? 0 : step * 15)
-                .scaleEffect(browser.peekFill ? 1 : (1 + 0.04 * browser.peekPinch) * (1 - step * 0.02))
-                .brightness(-0.02 * Double(step))
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-        }
-    }
-
-    private struct Knob: View {
-        let symbol: String
-        let help: String
-        let act: () -> Void
-        @State private var hovering = false
-
-        init(_ symbol: String, help: String, act: @escaping () -> Void) {
-            self.symbol = symbol
-            self.help = help
-            self.act = act
-        }
-
-        var body: some View {
-            Button(action: act) {
-                Image(systemName: symbol)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Palette.ink)
-                    .frame(width: 28, height: 28)
-                    .background(hovering ? Palette.hover : Palette.ground, in: Circle())
-                    .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .help(help)
-            .onHover { hovering = $0 }
-        }
-    }
+/// A tab's peek stack as the Mission Control lays it out: the tab the peeks
+/// were opened from, and their pages bottom first, as they lie in the stack.
+struct PeekStack: Identifiable {
+    let owner: Tab
+    let pages: [Tab]
+    var id: Tab.ID { owner.id }
 }
 
 /// The peek's icon, worn by the tab it was opened from while it is open:

@@ -18,7 +18,7 @@ final class SettingsIndexTests: XCTestCase {
                            "tabs.memory", "tabs.pullRequestStatus", "fold.loadingLine", "pins.colours", "pins.sameTab",
                            "passwords.apple", "passwords.apple.keep", "passwords.messages", "passwords.apple.save", "window.glass", "layout.cards", "markdown.local",
                            "tabs.closeGroupedTabs", "tabs.copySelectedAddresses", "tabs.groupColourBelow", "find.center",
-                           "float.style", YouTubePiPSkip.key, "tabs.keepAwakeRing"]
+                           "float.style", YouTubePiPSkip.key, "tabs.keepAwakeRing", "links.peek.mission"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -161,6 +161,26 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertEqual(row?.group, "window")
         for word in ["full URL", "address bar", "HTTPS", "protocol"] {
             XCTAssertTrue(SettingsIndex.find(word).contains { $0.id == "address.shown" }, word)
+        }
+    }
+
+    func testMissionControlForPeeksIsFindableAndOptIn() throws {
+        let key = "links.peek.mission"
+        let row = try XCTUnwrap(SettingsIndex.item(key))
+        XCTAssertEqual(row.group, "mouse")
+        XCTAssertTrue(row.advanced)
+        XCTAssertEqual(row.within, "peek.split")
+        for words in ["mission control", "every peek", "grid", "overview"] {
+            XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == key }, words)
+        }
+        fresh {
+            let prefs = Preferences()
+            XCTAssertFalse(prefs.peekMissionControl)
+            XCTAssertNil(Store.settings.object(forKey: key))
+            prefs.peekMissionControl = true
+            XCTAssertTrue(Preferences().peekMissionControl)
+            prefs.peekMissionControl = false
+            XCTAssertFalse(Preferences().peekMissionControl)
         }
     }
 
