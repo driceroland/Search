@@ -38,7 +38,9 @@ final class ExtensionLoadRaceTests: XCTestCase {
         defer { extensions.remove(id) }
 
         extensions.installFolder(at: source, confirm: false)
-        let installed = try await waitForContext(id, extensions)
+        // The first WebKit context in a fresh process can take over five
+        // seconds. Only the setup gets extra time, not either race below.
+        let installed = try await waitForContext(id, extensions, limit: 10)
         XCTAssertTrue(installed, "the installed extension never loaded")
         XCTAssertEqual(loaded(id, extensions), 1)
 
