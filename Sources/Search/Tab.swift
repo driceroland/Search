@@ -431,6 +431,16 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
     let extensionReturn = ExtensionReturnNavigation()
 
+    /// A typed address may go into history alongside the page it redirects
+    /// to, but only if it was this navigation that reached that page.
+    var typedAddress: (url: URL, at: Date, navigation: WKNavigation?)?
+
+    func finishTypedAddress(_ navigation: WKNavigation?) -> URL? {
+        guard let navigation, let typedAddress, typedAddress.navigation === navigation else { return nil }
+        self.typedAddress = nil
+        return Date().timeIntervalSince(typedAddress.at) < 30 ? typedAddress.url : nil
+    }
+
     /// Whether its page was made with the extension controller in it — every
     /// ordinary tab, and a private one only when extensions were allowed
     /// there as it was made (a controller can't be added to a page later).
@@ -3628,6 +3638,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         clearPullRequestStatus()
         pullRequestPreference = nil
         loadGeneration &+= 1
+        typedAddress = nil
         seekingTwin = false
         sent = nil
         popupGesture.clear()
