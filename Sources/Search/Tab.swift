@@ -3381,6 +3381,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Called when the tab is thrown away. Without it the view keeps running
     /// whatever the page left behind — timers, video, sockets.
     func close() {
+        (delegate as? Browser)?.tabSwitcher.forget(id)
         sleepingSession = nil
         sleepingPlace = nil
         // Background operations (removing a space, retiring a window) can
