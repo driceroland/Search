@@ -283,7 +283,8 @@ struct ProxyCredentials: Equatable, Sendable {
 
 /// The proxy every store and session is pointed at while an extension holds
 /// the proxy. It speaks just enough HTTP to read where a connection is for
-/// — CONNECT host:port — then asks the rules and joins the two ends.
+/// — CONNECT host:port, or a plain request with its full address — then
+/// asks the rules and joins the two ends.
 final class ExtensionProxyRelay: @unchecked Sendable {
     private let queue = DispatchQueue(label: "search.proxy-relay")
     private let lock = NSLock()
@@ -420,20 +421,32 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         let port: UInt16
         /// What the rules are given.
         let url: String
+        /// For a plain request: the head to send on, in origin form, without
+        /// the Proxy- headers that were for this relay.
+        let forward: Data?
 
-        /// CONNECT only: WebKit asks for every page through a proxy with a
-        /// tunnel, http:// ones too. A plain request with its full address
-        /// is not read, so it is answered 400.
         static func read(_ data: Data) -> Head? {
             guard let text = String(data: data, encoding: .isoLatin1) else { return nil }
-            let lines = text.components(separatedBy: "\r\n")
+            var lines = text.components(separatedBy: "\r\n")
             let request = lines.first?.split(separator: " ").map(String.init) ?? []
             guard request.count == 3, ["HTTP/1.1", "HTTP/1.0"].contains(request[2]) else { return nil }
             let method = request[0].uppercased(), target = request[1]
-            guard method == "CONNECT", let (host, port) = ProxyRoute.hostPort(target, defaultPort: 443) else { return nil }
-            let implied: UInt16 = port == 80 ? 80 : 443
-            let url = (port == 80 ? "http://" : "https://") + ProxyRoute.authority(host, port, implied: implied) + "/"
-            return Head(method: method, host: host, port: port, url: url)
+            if method == "CONNECT" {
+                guard let (host, port) = ProxyRoute.hostPort(target, defaultPort: 443) else { return nil }
+                let implied: UInt16 = port == 80 ? 80 : 443
+                let url = (port == 80 ? "http://" : "https://") + ProxyRoute.authority(host, port, implied: implied) + "/"
+                return Head(method: method, host: host, port: port, url: url, forward: nil)
+            }
+            guard let address = URLComponents(string: target), address.scheme?.lowercased() == "http",
+                  let host = address.host, !host.isEmpty else { return nil }
+            let port = UInt16(clamping: address.port ?? 80)
+            var path = address.percentEncodedPath.isEmpty ? "/" : address.percentEncodedPath
+            if let query = address.percentEncodedQuery { path += "?" + query }
+            lines[0] = "\(request[0]) \(path) \(request[2])"
+            lines = lines.filter { !$0.lowercased().hasPrefix("proxy-") }
+            let url = "http://" + ProxyRoute.authority(host, port, implied: 80) + path
+            return Head(method: method, host: host, port: port, url: url,
+                        forward: lines.joined(separator: "\r\n").data(using: .isoLatin1))
         }
     }
 
@@ -466,14 +479,20 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         // No rules is no way out, not direct: the relay is only listened to
         // while an extension's proxy is followed.
         let routes = await rules?.routes(url: head.url, host: head.host) ?? []
-        // A plain http:// page (port 80) goes to an HTTP proxy through a
-        // tunnel with CONNECT, like any other port, not as Chrome sends it.
-        // Some HTTP proxies refuse CONNECT to port 80; such a page then
-        // gets a 502.
+        // A plain http:// address goes to an HTTP proxy as Chrome sends it:
+        // the request itself, its full address on the first line, not a
+        // tunnel. Some proxies only take port 443 through a tunnel, and
+        // Tailchrome's helper answers its sign-in probe
+        // (http://tailchrome-proxy-auth.invalid/) only when asked that way.
+        let plain = head.forward != nil || head.port == 80
         var upstream: NWConnection?
         var refusal = "502 Bad Gateway"
         for route in routes {
             do {
+                if plain, case .http(let host, let port) = route {
+                    try await relayPlain(client, head: head, rest: rest, proxy: host, port: port)
+                    return
+                }
                 upstream = try await open(route, to: head)
                 break
             } catch let error as Refusal {
@@ -488,13 +507,101 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         }
         hold(upstream)
         do {
-            try await client.sendAll(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
-            if !rest.isEmpty { try await upstream.sendAll(rest) }
+            if let forward = head.forward {
+                try await upstream.sendAll(forward + rest)
+            } else {
+                try await client.sendAll(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
+                if !rest.isEmpty { try await upstream.sendAll(rest) }
+            }
         } catch {
             drop(client); drop(upstream)
             return
         }
         join(client, upstream)
+    }
+
+    /// One plain HTTP request through an HTTP proxy, in absolute form. A
+    /// tunnel to port 80 (WebKit asks for every page with CONNECT) is
+    /// answered here, and the request read from inside it. The request goes
+    /// with "Connection: close", so the next one on the same connection —
+    /// which would come in origin form — comes on a new connection instead.
+    /// Throws, so the next route is tried, only while nothing has been said
+    /// to the client yet.
+    private func relayPlain(_ client: NWConnection, head: Head, rest: Data, proxy host: String, port: UInt16) async throws {
+        let endpoint = try Self.endpoint(host, port)
+        let connection = NWConnection(to: endpoint, using: .tcp)
+        do { try await connection.ready(on: queue) } catch { connection.cancel(); throw error }
+        var request: Data, body: Data
+        if let forward = head.forward {
+            (request, body) = (forward, rest)
+        } else {
+            do {
+                try await client.sendAll(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
+                // The request inside the tunnel has as long to come as the
+                // CONNECT had: a client silent in there is let go too.
+                var read = Self.split(rest)
+                if rest.range(of: Data("\r\n\r\n".utf8)) == nil {
+                    try await answered(client) { read = try await client.readHead(after: rest) }
+                }
+                (request, body) = read
+            } catch {
+                connection.cancel(); drop(client)
+                return
+            }
+        }
+        guard let sent = Self.absolute(request, host: head.host, port: head.port) else {
+            connection.cancel()
+            await refuse(client, "400 Bad Request")
+            return
+        }
+        do {
+            try await connection.sendAll(sent + body)
+            let (answer, after) = try await connection.readHead()
+            // The proxy's answer is the answer, a 407 too: nobody is asked
+            // for a sign-in.
+            try await client.sendAll(answer + after)
+        } catch {
+            connection.cancel(); drop(client)
+            return
+        }
+        hold(connection)
+        join(client, connection)
+    }
+
+    /// A head and what came after its blank line.
+    static func split(_ data: Data) -> (Data, Data) {
+        guard let end = data.range(of: Data("\r\n\r\n".utf8)) else { return (data, Data()) }
+        return (data.subdata(in: data.startIndex..<end.upperBound), data.subdata(in: end.upperBound..<data.endIndex))
+    }
+
+    /// An origin-form request head made absolute for a proxy: its full
+    /// address on the first line, and "Connection: close" unless it asks
+    /// for an upgrade (a WebSocket).
+    static func absolute(_ request: Data, host: String, port: UInt16) -> Data? {
+        guard let text = String(data: request, encoding: .isoLatin1) else { return nil }
+        var lines = text.components(separatedBy: "\r\n")
+        while lines.last == "" { lines.removeLast() }
+        let first = lines.first?.split(separator: " ").map(String.init) ?? []
+        guard first.count == 3, ["HTTP/1.1", "HTTP/1.0"].contains(first[2]) else { return nil }
+        // The rules were asked about the CONNECT's host: a request inside
+        // its tunnel for another one would go where they never said.
+        if first[1].hasPrefix("http://") {
+            guard let address = URLComponents(string: first[1]), address.host?.lowercased() == host.lowercased(),
+                  UInt16(clamping: address.port ?? 80) == port else { return nil }
+        } else if !first[1].hasPrefix("/") {
+            return nil
+        }
+        let target = first[1].hasPrefix("/") ? "http://" + ProxyRoute.authority(host, port, implied: 80) + first[1] : first[1]
+        let upgrade = lines.contains { $0.lowercased().hasPrefix("upgrade:") }
+        var out = ["\(first[0]) \(target) \(first[2])"]
+        for line in lines.dropFirst() {
+            let name = line.lowercased()
+            if name.hasPrefix("proxy-") { continue }
+            if !upgrade, name.hasPrefix("connection:") || name.hasPrefix("keep-alive:") { continue }
+            out.append(line)
+        }
+        if !upgrade { out.append("Connection: close") }
+        return (out.joined(separator: "\r\n") + "\r\n\r\n").data(using: .isoLatin1)
     }
 
     /// A proxy's answer the client should see instead of a 502: a proxy
@@ -702,8 +809,8 @@ extension NWConnection {
 
     /// An HTTP head up to its blank line, and whatever came after it in the
     /// same read. 64 KB at most: anything longer is no proxy request.
-    func readHead() async throws -> (Data, Data) {
-        var buffer = Data()
+    func readHead(after start: Data = Data()) async throws -> (Data, Data) {
+        var buffer = start
         let end = Data("\r\n\r\n".utf8)
         while buffer.count < 64 * 1024 {
             guard let more = try await receiveSome() else { throw Closed() }
