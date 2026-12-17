@@ -24,6 +24,24 @@ final class BlankAheadTests: XCTestCase {
         }
     }
 
+    func testForgettingASpaceDiscardsOnlyItsUnclaimedPreview() {
+        withSpaces(3) { browser in
+            let removed = browser.spaces[1].id, kept = browser.spaces[2].id
+            for id in [removed, kept] {
+                browser.parked[id] = Parked(tabs: [], active: nil)
+                _ = browser.arrivingRow(id)
+                browser.mapScrolled[id] = 42
+            }
+            let preview = browser.blanksAhead[kept]
+            XCTAssertNotNil(browser.blanksAhead[removed])
+            browser.forget(space: removed)
+            XCTAssertNil(browser.blanksAhead[removed])
+            XCTAssertNil(browser.mapScrolled[removed])
+            XCTAssertTrue(browser.blanksAhead[kept] === preview)
+            XCTAssertEqual(browser.mapScrolled[kept], 42)
+        }
+    }
+
     func testARowWithATabInFrontIsDrawnAsItIs() {
         withSpaces(2) { browser in
             let other = browser.spaces[1].id
