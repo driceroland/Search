@@ -343,6 +343,7 @@ final class SpotifyTests: XCTestCase {
                        "https://i.scdn.co/image/abc123")
         XCTAssertEqual(SpotifyArtwork.url(from: "https://i.scdn.co/image/def456")?.absoluteString,
                        "https://i.scdn.co/image/def456")
+        XCTAssertNil(SpotifyArtwork.url(from: "http://i.scdn.co/image/plain"))
         XCTAssertNil(SpotifyArtwork.url(from: nil))
         XCTAssertNil(SpotifyArtwork.url(from: "   "))
         XCTAssertNil(SpotifyArtwork.url(from: "file:///etc/passwd"))
