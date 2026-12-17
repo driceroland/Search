@@ -1,8 +1,11 @@
 import SwiftUI
 
+private extension EnvironmentValues {
+    @Entry var onAccountGlass = false
+}
+
 /// The accounts kept for a site, hanging from the sign-in box the caret is
-/// in. The same white and hairline as everything else that floats over a
-/// page; one line per account, the name in ink and the site under it in
+/// in. One line per account, the name in ink and the site under it in
 /// grey; a click puts both into the form. The Mac's passkeys for a page
 /// waiting for one come first; a click on one brings up the
 /// Mac's sheet for it. Under a box for your name, email, phone or address,
@@ -14,6 +17,7 @@ import SwiftUI
 /// a row lit from the keyboard is scrolled to.
 struct AccountList: View {
     @ObservedObject var browser: Browser
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let asked: Browser.Suggesting
     /// Where the card came out in its host, for a host that has to know
     /// where it is to keep a click on it (see PaneStage's AccountHost).
@@ -52,6 +56,8 @@ struct AccountList: View {
         }
     }
 
+    private var onGlass: Bool { usesGlass && !reduceTransparency }
+
     private func card(room: CGFloat) -> some View {
         Capped(room: room) {
         VStack(alignment: .leading, spacing: 0) {
@@ -76,7 +82,7 @@ struct AccountList: View {
                     .font(.system(size: 10.5))
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(Palette.faint)
+            .foregroundStyle(onGlass ? Palette.ink : Palette.faint)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .background(Palette.wash.opacity(0.5))
@@ -84,7 +90,15 @@ struct AccountList: View {
         }
         .frame(width: max(240, min(360, asked.spot.width)), alignment: .leading)
         }
-        .background(Palette.ground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .environment(\.onAccountGlass, onGlass)
+        .background {
+            PanelGround(glassy: onGlass, style: browser.prefs.glassStyle, cornerRadius: 10)
+            // The page can be bright under a dark window, or the reverse.
+            // Keep a little of the window's ground behind the small print.
+            if #available(macOS 26, *), onGlass, browser.prefs.glassStyle == .liquid {
+                Palette.ground.opacity(0.35)
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -107,7 +121,7 @@ struct AccountList: View {
                 if at == othersFrom {
                     Text("Other accounts on \(Vault.registrable(asked.host))")
                         .font(.system(size: 10.5))
-                        .foregroundStyle(Palette.faint)
+                        .foregroundStyle(onGlass ? Palette.ink : Palette.faint)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 5)
@@ -164,6 +178,14 @@ struct AccountList: View {
         }
     }
 
+    /// Follow the address field for sign-ins. Contact and payment rows
+    /// share this host, as do small windows with no glass of their own.
+    var usesGlass: Bool {
+        browser.glassy && !browser.isPopup && top == 0 &&
+            (!asked.logins.isEmpty || !asked.passkeys.isEmpty || !asked.apple.isEmpty || !asked.codes.isEmpty ||
+             asked.appleConnect || asked.appleOpen || asked.appleOffer != nil)
+    }
+
     /// Nothing but the offer: no footer under it, the row says it all.
     private var offerOnly: Bool {
         asked.appleOffer != nil && asked.logins.isEmpty && asked.passkeys.isEmpty && asked.apple.isEmpty && asked.codes.isEmpty && !asked.appleConnect
@@ -218,6 +240,7 @@ struct AccountList: View {
         /// Come to with ↓ and ↑: Return takes it, as a click on it.
         var lit = false
         let pick: () -> Void
+        @Environment(\.onAccountGlass) private var onGlass
         @State private var hovering = false
 
         var body: some View {
@@ -231,7 +254,7 @@ struct AccountList: View {
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
-                .foregroundStyle(hovering || lit ? Palette.ink : Palette.muted)
+                .foregroundStyle(hovering || lit || onGlass ? Palette.ink : Palette.muted)
                 .padding(.leading, 10)
                 .padding(.trailing, 8)
                 .padding(.vertical, 6)
@@ -252,6 +275,7 @@ struct AccountList: View {
         var lit = false
         let use: () -> Void
         let never: () -> Void
+        @Environment(\.onAccountGlass) private var onGlass
         @State private var hovering = false
         @State private var onCross = false
 
@@ -267,7 +291,7 @@ struct AccountList: View {
                             .lineLimit(1)
                         Spacer(minLength: 0)
                     }
-                    .foregroundStyle((hovering && !onCross) || lit ? Palette.ink : Palette.muted)
+                    .foregroundStyle((hovering && !onCross) || lit || onGlass ? Palette.ink : Palette.muted)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -275,7 +299,7 @@ struct AccountList: View {
                 Button(action: never) {
                     Image(systemName: "xmark")
                         .font(.system(size: 7.5, weight: .semibold))
-                        .foregroundStyle(Palette.faint)
+                        .foregroundStyle(onGlass ? Palette.ink : Palette.faint)
                         .frame(width: 16, height: 16)
                         .background(Palette.ink.opacity(onCross ? 0.07 : 0), in: Circle())
                         .contentShape(Circle())
@@ -302,6 +326,7 @@ struct AccountList: View {
         /// Come to with ↓ and ↑: lit as under the pointer.
         var lit = false
         let pick: () -> Void
+        @Environment(\.onAccountGlass) private var onGlass
         @State private var hovering = false
 
         var body: some View {
@@ -318,12 +343,12 @@ struct AccountList: View {
                     .background(Palette.wash, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(name)
-                            .font(.system(size: 12.5))
+                            .font(.system(size: 12.5, weight: onGlass ? .medium : .regular))
                             .foregroundStyle(Palette.ink)
                             .lineLimit(1)
                         Text(detail)
                             .font(.system(size: 10.5))
-                            .foregroundStyle(Palette.muted)
+                            .foregroundStyle(onGlass ? Palette.ink : Palette.muted)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
