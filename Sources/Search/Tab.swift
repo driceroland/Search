@@ -547,6 +547,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     func didCommit() {
         documentGeneration &+= 1
+        needsTopColor = true
+        if pageColor != nil { pageColor = nil }
         codeFieldID = nil
         built?.clearMessageCodeHint()
         built?.stopSmartZoom()
@@ -1361,28 +1363,42 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     private var watch: [NSKeyValueObservation] = []
 
-    /// The page's background, then, once it has drawn, the colour along its
-    /// top edge, which is what the row above meets: a site's header is
-    /// often darker or brighter than the page under it (GitHub's).
+    /// The toolbar meets the header, which can be a different colour from
+    /// the page. Sample only when that toolbar is in use (#2250).
+    private var needsTopColor = true
+    private var colorRequest = 0
+
     private func takeColor() {
-        guard let web = built else { return }
-        let color: NSColor? = web.underPageBackgroundColor ?? web.themeColor
-        if pageColor == nil, color != pageColor { pageColor = color }
-        sampleTop()
+        needsTopColor = true
+        refreshPageColor()
     }
 
-    private func sampleTop() {
-        // Only for the row that wears it (Show only the site): a snapshot of
-        // every page as it loads costs, for a colour nobody would see.
-        guard Shared.prefs.siteOnlyAddress, Shared.prefs.toolbar else { return }
-        guard let web = built, web.bounds.width > 8, web.window != nil else { return }
+    /// A background load may finish with no window to sample. Try again
+    /// when the page or the site-only toolbar comes back into view.
+    func refreshPageColor() {
+        // WebKit can report white before it presents even a dark page.
+        guard needsTopColor, let web = built, !web.unpainted, !web.isLoading, web.url != nil else { return }
+        guard Shared.prefs.siteOnlyAddress, Shared.prefs.toolbar else {
+            // A little window also uses the page background under its line.
+            let color: NSColor? = web.underPageBackgroundColor ?? web.themeColor
+            if color != pageColor { pageColor = color }
+            return
+        }
+        guard web.bounds.width > 8, web.window != nil else { return }
+        needsTopColor = false
+        colorRequest &+= 1
+        let request = colorRequest, document = documentGeneration
         let config = WKSnapshotConfiguration()
         config.rect = CGRect(x: 0, y: web.isFlipped ? 0 : web.bounds.height - 2, width: web.bounds.width, height: 2)
         config.snapshotWidth = 96
-        config.afterScreenUpdates = false
-        web.takeSnapshot(with: config) { [weak self] image, _ in
+        web.takeSnapshot(with: config) { [weak self, weak web] image, _ in
             MainActor.assumeIsolated {
-                guard let self, let image, let color = Tab.commonColor(in: image) else { return }
+                guard let self, let web, self.built === web, self.documentGeneration == document,
+                      self.colorRequest == request else { return }
+                guard web.window != nil, let image, let color = Tab.commonColor(in: image) else {
+                    self.needsTopColor = true
+                    return
+                }
                 if color != self.pageColor { self.pageColor = color }
             }
         }
@@ -1680,8 +1696,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             guard let self else { return }
             self.onOpenHistory?(self, url, foreground)
         }
+        web.onAttached = { [weak self] in self?.refreshPageColor() }
         web.onFirstFrame = { [weak self] in
             self?.painted = true
+            self?.takeColor()
             // A tab waking from sleep: this view is the page coming back.
             // WebKit puts a page back where it was scrolled to as it first
             // lays it out, which is ahead of this, so nothing moves under the
@@ -4477,6 +4495,8 @@ final class PageView: WKWebView, NSTextContent {
     /// Zooms its tab's page by a factor: ⌘ and a mouse wheel's notch, with
     /// Settings asking (WheelZoom).
     var onWheelZoom: ((CGFloat) -> Void)?
+    /// Called after the stage has had a turn to size a newly attached view.
+    var onAttached: (() -> Void)?
     /// The page's first frame is on screen (see showFirstFrame).
     var onFirstFrame: (() -> Void)?
     /// Told when the keys come to this page, however they got here — a
@@ -4715,13 +4735,14 @@ final class PageView: WKWebView, NSTextContent {
             LoadTurns.shared.shown(self)
             DNSRetry.shown(self)
         }
-        guard window != nil, onWindow != nil else { return }
+        guard window != nil, onWindow != nil || onAttached != nil else { return }
         // Not in this very step: the stage puts the view in its window and
         // only then gives it its size, and a page asked to load before that
         // starts out laid out at no size.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.window != nil else { return }
             self.arrived()
+            self.onAttached?()
         }
     }
 
