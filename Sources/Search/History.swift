@@ -730,7 +730,7 @@ final class History: ObservableObject {
     /// host's subdomains, or under its path for one like google.com/maps —
     /// so a site counts at least as often as any part of it.
     func visits(to sites: [String]) -> [String: Int] {
-        let wanted = sites.map { site -> (site: String, host: String, path: String) in
+        let wanted = Set(sites).map { site -> (site: String, host: String, path: String) in
             let bare = site.lowercased().hasPrefix("www.") ? String(site.lowercased().dropFirst(4)) : site.lowercased()
             let host = bare.split(separator: "/", maxSplits: 1).first.map(String.init) ?? bare
             return (site, host, String(bare.dropFirst(host.count)))

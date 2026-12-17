@@ -56,6 +56,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- Two search shortcuts to the same site no longer count its visits twice when the address field picks which site a few letters mean, and one shortcut named in full skips History altogether. `swift test --filter SiteSearchVisitTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2594](https://github.com/driceroland/Search/pull/2594))
 - With Show only the site, the toolbar no longer flashes white before a dark page draws, and a page that finished loading in the background takes its header's colour when you come back to it. `swift test --filter ArcToolbarTests` ([#2574](https://github.com/driceroland/Search/issues/2574)) Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2590](https://github.com/driceroland/Search/pull/2590))
 - Dragging a space's button along a row where the buttons are squeezed lands it where you let go: the drag counted each button at its full width. `swift test --filter SpaceButtonsDragTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2591](https://github.com/driceroland/Search/pull/2591))
 - In the column of icons, the name of a space being dragged to a new place shows whole beside the column, facing the page on either side of the window, instead of cut off by the column. `swift test --filter SpaceShortcutHintTests` Reported by [@maxikobi](https://github.com/maxikobi) ([#2552](https://github.com/driceroland/Search/issues/2552)) Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2589](https://github.com/driceroland/Search/pull/2589))
