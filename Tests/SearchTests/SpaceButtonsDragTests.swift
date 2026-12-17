@@ -18,6 +18,21 @@ final class SpaceButtonsDragTests: XCTestCase {
         XCTAssertEqual(SpaceButtons.target(from: 3, travel: -500, sizes: even), 0)
     }
 
+    @MainActor
+    func testSqueezedButtonsUseTheirDrawnCentresInBothDirections() {
+        let spaces = (0..<5).map { Space(id: UUID(), name: "Space \($0)", colour: 0) }
+        for width: CGFloat in [20, 22, 26] {
+            let widths = Dictionary(uniqueKeysWithValues: spaces.map { ($0.id, width) })
+            let sizes = SpaceButtons.sizes(for: spaces, current: spaces[0].id, dots: false, widths: widths)
+            let across = 4 * (width + 2)
+            XCTAssertEqual(SpaceButtons.target(from: 0, travel: across - 1, sizes: sizes), 3)
+            XCTAssertEqual(SpaceButtons.target(from: 0, travel: across + 1, sizes: sizes), 4)
+            XCTAssertEqual(SpaceButtons.target(from: 4, travel: -across - 1, sizes: sizes), 0)
+        }
+        let dots = SpaceButtons.sizes(for: spaces, current: spaces[0].id, dots: true, widths: [spaces[0].id: 21])
+        XCTAssertEqual(dots, [21, 14, 14, 14, 14])
+    }
+
     func testDotsAreNarrowerSteps() {
         // The space on screen (26) among dots (14, 2 apart): the next dot's
         // middle is 22 points on from its own.
