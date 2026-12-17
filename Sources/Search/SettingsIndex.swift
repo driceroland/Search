@@ -448,6 +448,18 @@ enum SettingsIndex {
               title: "What's playing in other tabs", detail: "At the foot of the sidebar, to pause it, play it again or go to it",
               more: "A tab playing sound while you're on another one shows above the sidebar's foot.",
               keys: ["sidebar.player"], words: ["media", "music", "now playing", "pause", "player", "sound", "audio"], kind: .note, findOnly: true),
+        .init(id: SpotifyPlayer.settingKey, group: "tablook", icon: "music.note",
+              title: "Spotify in the sidebar", detail: "The song playing in your Spotify app shows at the foot of the sidebar",
+              more: "Pause, play, skip or go back, or bring Spotify to the front from its row. macOS asks once whether Search may control Spotify; no Spotify account is connected and nothing leaves this Mac.",
+              keys: [SpotifyPlayer.settingKey],
+              words: ["spotify", "music", "now playing", "song", "track", "player", "pause", "play", "audio"]),
+        .init(id: SpotifyRowStyle.key, group: "tablook", icon: "rectangle.portrait",
+              title: "Spotify row", detail: "Thin, or taller with the song’s album cover and two lines",
+              more: "Album art shows the track’s cover beside the song and artist on two lines, with the same previous, pause or play and next buttons. Thin keeps the single line and small Spotify icon.",
+              keys: [SpotifyRowStyle.key],
+              words: ["spotify", "row", "thin", "compact", "small", "thick", "tall", "large", "album", "album art",
+                      "artwork", "cover", "image", "picture", "gif", "two lines", "artist", "song"],
+              kind: .wide, within: SpotifyPlayer.settingKey),
         .init(id: "glyph", group: "tablook", icon: "app",
               title: "Tabs show", detail: "A letter or the site's icon",
               more: "Beside the title, and on a pinned square.",
@@ -1364,7 +1376,8 @@ enum SettingsIndex {
         case "pages.dusk": return prefs.look != .light || prefs.darkensPages
         case "inspector.dark": return prefs.look != .dark
         case YouTubePiPSkip.key: return prefs.floatStyle == .search
-        case "sidebar.roomy", "sidebar.player", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons": return prefs.sidebar && !prefs.sideIcons
+        case SpotifyRowStyle.key: return prefs.showsSpotifyPlayer && prefs.sidebar && !prefs.sideIcons
+        case "sidebar.roomy", "sidebar.player", "sidebar.spotify", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons": return prefs.sidebar && !prefs.sideIcons
         case "sidebar.narrowIcons.helm": return prefs.sidebar && !prefs.sideIcons && prefs.narrowsToIcons && !prefs.toolbar && prefs.helmDoors > 0
         // Above the page with the address, the doors aren't in the column;
         // one alone never goes down to a row of its own (it would under 116).
@@ -1437,6 +1450,9 @@ enum SettingsIndex {
         if ["window.glass.clear", "window.glass.grain"].contains(item.id), !prefs.glass {
             return "Only with Glass on, in Appearance › Window"
         }
+        if item.id == SpotifyRowStyle.key, prefs.sidebar, !prefs.sideIcons, !prefs.showsSpotifyPlayer {
+            return "Turn on Spotify in the sidebar"
+        }
         return needs(item)
     }
 
@@ -1474,7 +1490,7 @@ enum SettingsIndex {
         case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading", "pins.sameTab", "signins.manage": return "Only with Spaces on"
         case "spaces.dots", "spaces.plus": return "Only with One button per space on"
         case "spaces.spreadPages": return "Only with Every space side by side on"
-        case "sidebar.player": return "Only with titles in the sidebar"
+        case "sidebar.player", "sidebar.spotify", SpotifyRowStyle.key: return "Only with titles in the sidebar"
         case "tabs.frontBeside", "tabs.newAfterCurrent": return "Only with New tab position on After current"
         case "newtab.recent", "newtab.arc": return "Only with the new tab in a floating field"
         case "mail.default": return "Only with a webmail chosen for email links"

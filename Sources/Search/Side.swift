@@ -20,6 +20,7 @@ struct SideBar: View {
     @ObservedObject var prefs: Preferences
     @ObservedObject private var agents = AgentControl.shared
     @ObservedObject private var updater = Updater.shared
+    @ObservedObject private var spotify = SpotifyPlayer.shared
     @Environment(\.colorScheme) private var colourScheme
     /// On the window's ground, beside the page's card (see CardEdge): the
     /// ground's colour and no edge of its own, the card's edge being the line.
@@ -474,6 +475,7 @@ struct SideBar: View {
                 $0.modifier(EndInset(bottom: footHeight))
             }
             .padding(.bottom, CGFloat(browser.players.count) * (rowHeight + SideBar.playerGap)
+                     + (spotifyHere ? SpotifyRow.height(prefs: prefs) + SideBar.playerGap : 0)
                      + (!icons ? agentCards : 0)
                      + (updateHere ? rowHeight + SideBar.playerGap : 0))
 
@@ -490,6 +492,13 @@ struct SideBar: View {
                 // One row for each tab playing out of sight, the newest on top.
                 ForEach(browser.players, id: \.id) { tab in
                     PlayerRow(browser: browser, prefs: prefs, tab: tab)
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, SideBar.playerGap)
+                        .transition(.opacity)
+                }
+                // The Spotify app's song, beside the tabs' rows (Spotify.swift).
+                if spotifyHere {
+                    SpotifyRow(prefs: prefs, player: spotify)
                         .padding(.horizontal, 10)
                         .padding(.bottom, SideBar.playerGap)
                         .transition(.opacity)
@@ -652,6 +661,8 @@ struct SideBar: View {
         }
         .animation(Motion.quick, value: landing)
         .animation(Motion.quick, value: browser.players.map(\.id))
+        .animation(Motion.quick, value: spotifyHere)
+        .animation(Motion.quick, value: prefs.spotifyRowStyle)
         .animation(Motion.glide, value: browser.activeID)
         .animation(Motion.glide, value: browser.editingTab)
         .animation(Motion.settle, value: browser.tabs.map(\.id))
@@ -2553,6 +2564,8 @@ struct SideBar: View {
     /// "Update ready" is showing at the foot (UpdateNotice): its row, or in
     /// the column of icons, with no room for its words, its tile.
     private var updateHere: Bool { UpdateNotice.shown(updater, prefs) != nil }
+    /// The Spotify app's row is showing at the foot (Spotify.swift).
+    private var spotifyHere: Bool { spotify.shows(in: prefs) }
     /// An agent's card is showing in this window (AgentControl).
     private var agentHere: Bool { !agents.shown(in: browser).isEmpty }
 
