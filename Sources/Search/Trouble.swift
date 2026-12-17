@@ -283,29 +283,23 @@ private struct SiteLabel {
     }
 }
 
-/// The drawing beside the words: the hatched mark, floating a couple of
-/// points up and down, with two fixed-length dashed arcs turning evenly
-/// round it on a squircle — the mark's own app-icon format, not a circle.
-/// With Reduce animations on, the mark and arcs rest in place.
+/// The drawing beside the words: the hatched mark, with two fixed-length
+/// dashed arcs round it on a squircle — the mark's own app-icon format,
+/// not a circle. It stands still: a page that failed can stay up for hours
+/// in a tab, and a drawing redrawn sixty times a second, or a forever
+/// animation, costs the Mac for as long as it shows.
 private struct TroubleArt: View {
-    @State private var began = Date()
-
     var body: some View {
-        let still = Motion.reduced
         ZStack {
-            TimelineView(.animation(minimumInterval: still ? 1.0 / 12.0 : 1.0 / 60.0)) { timeline in
+            Canvas { context, size in
                 let orbit = SquircleOrbit.shared
-                let turn = still ? 0 : CGFloat(timeline.date.timeIntervalSince(began)
-                    .truncatingRemainder(dividingBy: 20) / 20) * orbit.perimeter
-                Canvas { context, size in
-                    let canvas = artContext(context, size)
-                    // Each arc is 10 whole dash periods ([4, 10]) long, so
-                    // its dashes never lengthen, shrink or get cut short.
-                    for start in [orbit.perimeter * 0.125, orbit.perimeter * 0.625] {
-                        canvas.stroke(orbit.path(from: start + turn - 70, length: 140),
-                                      with: .color(Palette.ink.opacity(0.22)),
-                                      style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [4, 10]))
-                    }
+                let canvas = artContext(context, size)
+                // Each arc is 10 whole dash periods ([4, 10]) long, so its
+                // dashes are never cut short.
+                for start in [orbit.perimeter * 0.125, orbit.perimeter * 0.625] {
+                    canvas.stroke(orbit.path(from: start - 70, length: 140),
+                                  with: .color(Palette.ink.opacity(0.22)),
+                                  style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [4, 10]))
                 }
             }
             TroubleMark()
@@ -317,10 +311,7 @@ private struct TroubleArt: View {
 /// The static half: the mark, hatched inside and outlined around. The S is
 /// a hole, so the hatching stops at its edge as the fill does.
 private struct TroubleMark: View {
-    @State private var adrift = false
-
     var body: some View {
-        let still = Motion.reduced
         Canvas { context, size in
             let canvas = artContext(context, size)
             let ink = Palette.ink
@@ -342,9 +333,6 @@ private struct TroubleMark: View {
             canvas.stroke(mark, with: .color(ink.opacity(0.33)),
                           style: StrokeStyle(lineWidth: 1.25, lineJoin: .round))
         }
-        .offset(y: still ? 0 : (adrift ? -2.2 : 2.2))
-        .animation(still ? nil : .easeInOut(duration: 3.2).repeatForever(autoreverses: true), value: adrift)
-        .onAppear { if !still { adrift = true } }
     }
 }
 
