@@ -12,9 +12,10 @@ import Network
 // extension is in control, every store and every session Search makes is
 // pointed at a relay on this Mac (127.0.0.1, a port of the system's
 // choosing), and the relay reads the extension's rules for each connection
-// — its fixed_servers and bypass list — and goes out directly, through an
-// HTTP proxy with CONNECT, or through a SOCKS5 one, as they say. A proxy
-// that asks for a sign-in (407) isn't answered yet: its 407 is passed on.
+// — its PAC script, or its fixed_servers and bypass list — and goes out
+// directly, through an HTTP proxy with CONNECT, or through a SOCKS5 one, as
+// they say. A proxy that asks for a sign-in (407) isn't answered yet: its
+// 407 is passed on.
 //
 // The proxy set in Settings › Privacy wins over an extension's: someone who
 // typed one in asked for it, and the extension is told the setting is
@@ -35,8 +36,10 @@ import Network
 // launch, or if it can't), stores are pointed at a port that refuses: a
 // VPN's rules are never gone around.
 //
-// A video call is not carried: WebRTC sends its own traffic over UDP, and
-// Settings says so.
+// A PAC script is the extension's code, run for every connection, so it
+// runs outside Search, in a web page of its own that can load nothing
+// (ExtensionPAC.swift), and is stopped by the clock. A video call is not
+// carried: WebRTC sends its own traffic over UDP, and Settings says so.
 
 /// One way out for a connection, as a PAC result or fixed_servers names it.
 enum ProxyRoute: Equatable {
@@ -102,9 +105,12 @@ struct ExtensionProxyRules: @unchecked Sendable {
     enum Kind {
         case direct
         case fixed(single: ProxyRoute?, http: ProxyRoute?, https: ProxyRoute?, fallback: ProxyRoute?, bypass: [String])
+        case pac(PACScript)
     }
 
     let kind: Kind
+    /// A PAC script that fails stops everything, rather than going direct.
+    let mandatory: Bool
 
     /// Why a value is refused, for chrome.runtime.lastError.
     struct Refused: Error, LocalizedError {
@@ -120,7 +126,7 @@ struct ExtensionProxyRules: @unchecked Sendable {
         case "system", "auto_detect":
             return nil
         case "direct":
-            return ExtensionProxyRules(kind: .direct)
+            return ExtensionProxyRules(kind: .direct, mandatory: false)
         case "fixed_servers":
             let rules = value["rules"] as? [String: Any] ?? [:]
             func server(_ key: String) -> ProxyRoute? {
@@ -148,11 +154,23 @@ struct ExtensionProxyRules: @unchecked Sendable {
                 throw Refused(why: "Search can't use the proxy given for \(bad): an HTTP or SOCKS5 server with a port from 1 to 65535.")
             }
             let bypass = (rules["bypassList"] as? [Any] ?? []).compactMap { $0 as? String }
-            return ExtensionProxyRules(kind: .fixed(single: single, http: http, https: https, fallback: fallback, bypass: bypass))
+            return ExtensionProxyRules(kind: .fixed(single: single, http: http, https: https, fallback: fallback, bypass: bypass), mandatory: false)
         case "pac_script":
-            // Not followed yet: refused, so the extension knows to set
-            // fixed_servers instead of believing it is in control.
-            throw Refused(why: "Search doesn't run PAC scripts yet.")
+            let pac = value["pacScript"] as? [String: Any] ?? [:]
+            var data = pac["data"] as? String
+            if data == nil, let address = pac["url"] as? String, address.hasPrefix("data:") {
+                // Base64 is a third longer than what it holds: one this
+                // long is too big however it's written.
+                guard address.utf8.count <= PACScript.largest * 2 else { throw Refused(why: PACScript.tooBig) }
+                if let url = URL(string: address), let bytes = try? Data(contentsOf: url) {
+                    data = String(data: bytes, encoding: .utf8)
+                }
+            }
+            guard let script = data, !script.isEmpty else {
+                throw Refused(why: "Search runs a PAC script given as pacScript.data; one at a web address isn't fetched.")
+            }
+            guard script.utf8.count <= PACScript.largest else { throw Refused(why: PACScript.tooBig) }
+            return ExtensionProxyRules(kind: .pac(PACScript(script)), mandatory: pac["mandatory"] as? Bool ?? false)
         default:
             throw Refused(why: "Unknown proxy mode.")
         }
@@ -167,7 +185,7 @@ struct ExtensionProxyRules: @unchecked Sendable {
     }
 
     /// The ways out for one connection, in the order to try them. `url` is
-    /// the connection's address: for https, the scheme and host alone.
+    /// what Chrome hands a PAC script: for https, the scheme and host alone.
     func routes(url: String, host: String) async -> [ProxyRoute] {
         switch kind {
         case .direct:
@@ -187,6 +205,20 @@ struct ExtensionProxyRules: @unchecked Sendable {
             let address = URLComponents(string: url)
             if address?.scheme == "http" { return [plain] }
             return (address?.port ?? 443) == 443 ? [secure] : []
+        case .pac(let script):
+            // This Mac itself stays direct here too, as in Chrome.
+            if Self.loopback(host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))) { return [.direct] }
+            switch await script.ask(url: url, host: host) {
+            case .answer(let text):
+                return ProxyRoute.parse(pac: text)
+            case .failed:
+                return mandatory ? [] : [.direct]
+            case .stopped:
+                // Chrome goes direct when an optional script fails, but
+                // one stopped by the clock may be a VPN's that hung: going
+                // direct then would go around it.
+                return []
+            }
         }
     }
 
@@ -419,7 +451,7 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         let method: String
         let host: String
         let port: UInt16
-        /// What the rules are given.
+        /// What the PAC script is given.
         let url: String
         /// For a plain request: the head to send on, in origin form, without
         /// the Proxy- headers that were for this relay.
@@ -458,6 +490,21 @@ final class ExtensionProxyRelay: @unchecked Sendable {
             return Head(method: method, host: host, port: port, url: url,
                         forward: lines.joined(separator: "\r\n").data(using: .isoLatin1))
         }
+
+        /// The request inside a tunnel to port 80, read as one sent straight,
+        /// for the CONNECT's own host and port only.
+        static func inside(_ data: Data, host: String, port: UInt16) -> Head? {
+            guard let text = String(data: data, encoding: .isoLatin1) else { return nil }
+            var lines = text.components(separatedBy: "\r\n")
+            var request = lines.first?.split(separator: " ").map(String.init) ?? []
+            guard request.count == 3 else { return nil }
+            if request[1].hasPrefix("/") { request[1] = "http://" + ProxyRoute.authority(host, port, implied: 80) + request[1] }
+            lines[0] = request.joined(separator: " ")
+            guard let absolute = lines.joined(separator: "\r\n").data(using: .isoLatin1),
+                  let head = read(absolute), head.method != "CONNECT",
+                  head.host.lowercased() == host.lowercased(), head.port == port else { return nil }
+            return head
+        }
     }
 
     private func serve(_ client: NWConnection) async {
@@ -466,7 +513,7 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         queue.asyncAfter(deadline: .now() + headTime) { [weak self] in said.run { self?.drop(client) } }
         let read = try? await client.readHead()
         said.run {}
-        guard let (headData, rest) = read else {
+        guard let (headData, after) = read else {
             await refuse(client, "400 Bad Request")
             return
         }
@@ -482,9 +529,31 @@ final class ExtensionProxyRelay: @unchecked Sendable {
             return
         }
         lock.withLock { waiting.removeAll { $0.connection === client } }
-        guard let head = Head.read(headData) else {
+        guard var head = Head.read(headData) else {
             await refuse(client, "400 Bad Request")
             return
+        }
+        var rest = after
+        // A tunnel to port 80 is an http:// page. Chrome hands a PAC script
+        // its whole address, and Tailchrome's sends only its probe, by it,
+        // to its helper: so the request inside is read first, in the time
+        // the CONNECT had, and goes on as one sent straight.
+        if head.forward == nil, head.port == 80 {
+            do {
+                try await client.sendAll(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
+                var read = Self.split(rest)
+                if rest.range(of: Data("\r\n\r\n".utf8)) == nil {
+                    try await answered(client) { read = try await client.readHead(after: rest) }
+                }
+                guard let inside = Head.inside(read.0, host: head.host, port: head.port) else {
+                    await refuse(client, "400 Bad Request")
+                    return
+                }
+                (head, rest) = (inside, read.1)
+            } catch {
+                drop(client)
+                return
+            }
         }
         // No rules is no way out, not direct: the relay is only listened to
         // while an extension's proxy is followed.
@@ -494,7 +563,7 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         // tunnel. Some proxies only take port 443 through a tunnel, and
         // Tailchrome's helper answers its sign-in probe
         // (http://tailchrome-proxy-auth.invalid/) only when asked that way.
-        let plain = head.forward != nil || head.port == 80
+        let plain = head.forward != nil
         var upstream: NWConnection?
         var refusal = "502 Bad Gateway"
         for route in routes {
@@ -531,9 +600,8 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         join(client, upstream)
     }
 
-    /// One plain HTTP request through an HTTP proxy, in absolute form. A
-    /// tunnel to port 80 (WebKit asks for every page with CONNECT) is
-    /// answered here, and the request read from inside it. The request goes
+    /// One plain HTTP request through an HTTP proxy, in absolute form, sent
+    /// straight or read from inside a tunnel to port 80. The request goes
     /// with "Connection: close", so the next one on the same connection —
     /// which would come in origin form — comes on a new connection instead.
     /// Throws, so the next route is tried, only while nothing has been said
@@ -542,24 +610,7 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         let endpoint = try Self.endpoint(host, port)
         let connection = NWConnection(to: endpoint, using: .tcp)
         do { try await connection.ready(on: queue) } catch { connection.cancel(); throw error }
-        var request: Data, body: Data
-        if let forward = head.forward {
-            (request, body) = (forward, rest)
-        } else {
-            do {
-                try await client.sendAll(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
-                // The request inside the tunnel has as long to come as the
-                // CONNECT had: a client silent in there is let go too.
-                var read = Self.split(rest)
-                if rest.range(of: Data("\r\n\r\n".utf8)) == nil {
-                    try await answered(client) { read = try await client.readHead(after: rest) }
-                }
-                (request, body) = read
-            } catch {
-                connection.cancel(); drop(client)
-                return
-            }
-        }
+        let (request, body) = (head.forward ?? Data(), rest)
         guard let sent = Self.absolute(request, host: head.host, port: head.port) else {
             connection.cancel()
             await refuse(client, "400 Bad Request")
