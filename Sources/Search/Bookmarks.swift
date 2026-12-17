@@ -179,7 +179,7 @@ final class Bookmarks {
         // The address starting with what was typed first, then the name,
         // then a word anywhere, then a typo; among equals, the shorter
         // address.
-        let typed = words.map { Array($0.utf8) }
+        let typed = words.map { Fuzzy.Word(Array($0.utf8)) }
         var best: [(site: Site, score: Int)] = []
         for site in sites ?? [] {
             guard let found = Fuzzy.match(typed, in: site.findable) else { continue }

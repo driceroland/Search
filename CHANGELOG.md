@@ -54,6 +54,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- Address suggestions count letters, not bytes, when forgiving a typo in words such as 대한민국 or café, two letters swapped included, and two-letter Korean words no longer pass as four-letter ones. `swift test --filter FuzzyTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2562](https://github.com/driceroland/Search/pull/2562))
 - Long words pasted into the address field take much less work to check for typos: only the edit distances that can still match are worked out. `swift test --filter FuzzyTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2566](https://github.com/driceroland/Search/pull/2566))
 - New tabs stop reading the Home folder as soon as they have enough sites for the tiles or grid. `swift test --filter 'HomeTilesTests|HomeGridTests'` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2558](https://github.com/driceroland/Search/pull/2558))
 - History › Archived Tabs reuses the saved order and skips searching titles and addresses until you type a word. `swift test --filter ArchiveTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2557](https://github.com/driceroland/Search/pull/2557))
