@@ -1,3 +1,5 @@
+import AppKit
+import WebKit
 import XCTest
 @testable import Search
 
@@ -51,6 +53,43 @@ final class ArcToolbarTests: XCTestCase {
         prefs.toggleToolbar()
         XCTAssertFalse(prefs.addressLine)
         XCTAssertFalse(prefs.toolbar)
+    }
+
+    func testBackgroundPageGetsItsHeaderColourWhenAttached() async throws {
+        _ = NSApplication.shared
+        let prefs = Shared.prefs
+        let old = (prefs.sidebar, prefs.addressLine, prefs.addressPlace, prefs.siteOnlyAddress)
+        defer { (prefs.sidebar, prefs.addressLine, prefs.addressPlace, prefs.siteOnlyAddress) = old }
+        prefs.sidebar = true
+        prefs.addressLine = true
+        prefs.addressPlace = .page
+        prefs.siteOnlyAddress = true
+        let server = try LocalPageServer(["/": .init(type: "text/html", body: """
+            <!doctype html><style>body{margin:0;background:white}header{height:60px;background:black}</style>
+            <header></header>
+            """)])
+        defer { server.stop() }
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let tab = try XCTUnwrap(browser.active)
+        let web = tab.web
+        tab.go(to: server.url("/"))
+        for _ in 0..<250 {
+            if tab.painted && !web.isLoading && web.url == server.url("/") { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(tab.painted)
+        XCTAssertNil(web.window)
+        XCTAssertNil(tab.pageColor, "No provisional white tint while the header cannot be sampled")
+
+        let window = PageRoom.shared.made()
+        window.contentView?.addSubview(web)
+        defer { web.removeFromSuperview() }
+        for _ in 0..<200 {
+            if let color = tab.pageColor, PageTint.dark(color) { return }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTFail("The toolbar should pick up the black header without another navigation")
     }
 
     func testPageTintInkFollowsTheColour() {

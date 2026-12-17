@@ -137,7 +137,10 @@ struct PageTint: ViewModifier {
     var corner: CGFloat = 0
 
     func body(content: Content) -> some View {
-        if let tab { Tinted(tab: tab, corner: corner) { content } } else { content }
+        if let tab {
+            Tinted(tab: tab, corner: corner) { content }
+                .onChange(of: tab.id, initial: true) { tab.refreshPageColor() }
+        } else { content }
     }
 
     private struct Tinted<Row: View>: View {
