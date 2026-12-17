@@ -103,6 +103,7 @@ struct DevToolsOffer: Equatable, Identifiable {
 final class DevToolsPackages: ObservableObject {
     static let shared = DevToolsPackages()
     nonisolated static let identifierPrefix = "com.officecommun.search.devtools."
+    nonisolated static let webInspectorKey = "devtools.webInspector"
 
     enum State: Equatable {
         case idle
@@ -130,7 +131,31 @@ final class DevToolsPackages: ObservableObject {
             // page and on the keys at a time.
             let views = tabs.values.compactMap { $0.tab?.built }
             for (id, plugin) in loaded where id != primary?.offer.id {
-                for web in views where plugin.isOpen(webView: web) { plugin.close(webView: web) }
+                for web in views where plugin.isOpen(webView: web) { close(plugin, on: web) }
+            }
+            for browser in Browsers.all { browser.objectWillChange.send() }
+        }
+    }
+
+    /// Whether Web Inspector, not the installed package, answers ⌥⌘I,
+    /// ⌥⌘J, ⌥⌘C and Inspect Element. Off unless chosen: a package that
+    /// inspects takes them. Changing it puts the other inspector away at
+    /// once, with no restart.
+    var prefersWebInspector: Bool {
+        get { Store.settings.bool(forKey: Self.webInspectorKey) }
+        set {
+            guard newValue != prefersWebInspector else { return }
+            objectWillChange.send()
+            Store.settings.set(newValue, forKey: Self.webInspectorKey)
+            if newValue {
+                // Web Inspector takes the page: the package's tools go.
+                let views = tabs.values.compactMap { $0.tab?.built }
+                for plugin in loaded.values {
+                    for web in views where plugin.isOpen(webView: web) { close(plugin, on: web) }
+                }
+            } else {
+                // The package takes the page: Web Inspector's windows go.
+                Browser.closeWebInspectors()
             }
             for browser in Browsers.all { browser.objectWillChange.send() }
         }
@@ -219,6 +244,14 @@ final class DevToolsPackages: ObservableObject {
             (try? kept.folder.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
         }
         return all.values.max { (installedAt($0), $1.offer.id) < (installedAt($1), $0.offer.id) }
+    }
+
+    /// The primary package when it inspects pages (its menu has "devtools"):
+    /// the one Web Inspector's keys can hand over to.
+    var inspectingPrimary: Installed? {
+        guard let package = primary, usable(package.offer.id),
+              package.offer.menu.contains(where: { $0.id == "devtools" }) else { return nil }
+        return package
     }
 
     // MARK: - loaded
@@ -388,7 +421,7 @@ final class DevToolsPackages: ObservableObject {
     static let inspectorKeys = ["devtools": "view.inspector", "console": "view.console", "pick": "view.inspect"]
 
     var takenKeys: [String: String] {
-        guard let package = primary, usable(package.offer.id) else { return [:] }
+        guard let package = inspectingPrimary, !prefersWebInspector else { return [:] }
         return Self.inspectorKeys.filter { id, _ in package.offer.menu.contains { $0.id == id } }
     }
 
@@ -410,13 +443,31 @@ final class DevToolsPackages: ObservableObject {
     }
 
     /// Web Inspector is about to open on this page: a package inspecting it
-    /// lets go first, since a page has one inspector.
-    static func yieldInspector(_ web: WKWebView) {
-        guard !idle else { return }
-        for (id, plugin) in shared.loaded where shared.installed[id]?.offer.menu.contains(where: { $0.id == "devtools" }) == true
-            || shared.removed[id]?.menu.contains(where: { $0.id == "devtools" }) == true {
-            if plugin.isOpen(webView: web) { plugin.close(webView: web) }
+    /// lets go first, since a page has one inspector. WebKit lets the
+    /// package's hidden inspector go in the half second after its dock
+    /// closes, so Web Inspector waits that out rather than racing it.
+    static func yieldInspector(_ web: WKWebView, then: @escaping @MainActor () -> Void) {
+        let packages = shared
+        for (id, plugin) in packages.loaded {
+            let menu = packages.installed[id]?.offer.menu ?? packages.removed[id]?.menu ?? []
+            if menu.contains(where: { $0.id == "devtools" }), plugin.isOpen(webView: web) {
+                packages.close(plugin, on: web)
+            }
         }
+        let wait = packages.releasedUntil[ObjectIdentifier(web)]?.timeIntervalSinceNow ?? 0
+        guard wait > 0 else { return then() }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(Int(wait * 1000)))
+            then()
+        }
+    }
+
+    /// When each page's closed package lets WebKit's hidden inspector go.
+    private var releasedUntil: [ObjectIdentifier: Date] = [:]
+
+    private func close(_ plugin: SearchDevToolsPlugin, on web: WKWebView) {
+        plugin.close(webView: web)
+        releasedUntil[ObjectIdentifier(web)] = Date().addingTimeInterval(0.6)
     }
 
     static func keyDown(_ event: NSEvent, in browser: Browser) -> Bool {
@@ -594,6 +645,8 @@ final class DevToolsPackages: ObservableObject {
     func remove(_ id: String) {
         installing[id]?.cancel()
         if let plugin = loaded[id] {
+            let views = tabs.values.compactMap { $0.tab?.built }
+            for web in views where plugin.isOpen(webView: web) { close(plugin, on: web) }
             plugin.shutdown()
             states[id] = .removedLoaded
             removed[id] = installed[id]?.offer
@@ -905,9 +958,24 @@ struct DevToolsPackageList: View {
         }
         if installed.count > 1 {
             Rule()
-            Line("View › Developer uses", "Its menu and keys") {
+            Line("View › Developer uses", "Its menu") {
                 Picker("", selection: Binding(get: { packages.primary?.offer.id ?? "" }, set: { packages.primaryID = $0 })) {
                     ForEach(installed.values.map(\.offer).sorted { $0.id < $1.id }) { Text($0.name).tag($0.id) }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+            }
+        }
+        if let package = packages.inspectingPrimary {
+            Rule()
+            Line("Inspect with", "⌥⌘I, ⌥⌘J, ⌥⌘C and Inspect Element") {
+                Picker("", selection: Binding(
+                    get: { packages.prefersWebInspector ? "web" : package.offer.id },
+                    set: { packages.prefersWebInspector = ($0 == "web") }
+                )) {
+                    Text("Web Inspector").tag("web")
+                    Text(package.offer.name).tag(package.offer.id)
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
