@@ -400,6 +400,49 @@ final class ExtensionProxyTests: XCTestCase {
         XCTAssertTrue(seen.all.isEmpty)
     }
 
+    func testAnswerToAPlainRequestCloses() throws {
+        let closed = String(decoding: ExtensionProxyRelay.closing(Data(
+            "HTTP/1.1 200 OK\r\nConnection: keep-alive\r\nKeep-Alive: timeout=5\r\nProxy-Connection: keep-alive\r\nContent-Length: 2\r\n\r\n".utf8)), as: UTF8.self)
+        XCTAssertEqual(closed, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n")
+        let upgrade = Data("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n".utf8)
+        XCTAssertEqual(ExtensionProxyRelay.closing(upgrade), upgrade, "a WebSocket keeps its connection")
+    }
+
+    /// A plain request sent straight to a server that keeps the connection
+    /// open anyway: the client is told to close, so its next request, for
+    /// another host, can't go to that server.
+    func testAPlainRequestSentStraightIsAnsweredClosing() async throws {
+        let seen = Counter()
+        let origin = try Server { connection in
+            guard let (head, _) = try? await connection.readHead() else { return }
+            seen.add(String(decoding: head, as: UTF8.self))
+            try? await connection.sendAll(Data("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: 2\r\n\r\nok".utf8))
+            // Kept open, as a server that ignores "Connection: close" would.
+            while let more = try? await connection.receiveSome(), !more.isEmpty { seen.add(String(decoding: more, as: UTF8.self)) }
+        }
+        try await origin.start()
+        let relay = ExtensionProxyRelay()
+        relay.rules = try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [
+            "singleProxy": ["host": "p.invalid", "port": 8080], "bypassList": ["127.0.0.1"]]])
+        let port = try await start(relay)
+        defer { relay.stop() }
+
+        let client = NWConnection(to: .hostPort(host: "127.0.0.1", port: .init(rawValue: port)!), using: .tcp)
+        defer { client.cancel() }
+        try await client.ready(on: .global())
+        try await client.sendAll(Data("GET http://127.0.0.1:\(origin.port)/a HTTP/1.1\r\nHost: 127.0.0.1:\(origin.port)\r\n\(signIn(relay))\r\n".utf8))
+        let (interim, after) = try await client.readHead()
+        XCTAssertTrue(String(decoding: interim, as: UTF8.self).hasPrefix("HTTP/1.1 100"))
+        var rest = after
+        while rest.range(of: Data("\r\n\r\n".utf8)) == nil, let more = try await client.receiveSome(), !more.isEmpty { rest.append(more) }
+        let answer = String(decoding: rest, as: UTF8.self)
+        XCTAssertTrue(answer.hasPrefix("HTTP/1.1 200 OK\r\n"), answer)
+        XCTAssertTrue(answer.contains("Connection: close\r\n"), answer)
+        XCTAssertFalse(answer.contains("keep-alive"), answer)
+        XCTAssertEqual(seen.all.first?.components(separatedBy: "\r\n").first, "GET /a HTTP/1.1")
+        XCTAssertFalse(seen.all.first?.contains("Proxy-Authorization") ?? true, "the relay's secret stays here")
+    }
+
     func testDirectAndSOCKS5() async throws {
         let echo = try await echo()
         // A SOCKS5 server without sign-in that joins every request to echo.

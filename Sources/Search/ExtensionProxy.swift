@@ -519,6 +519,7 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         do {
             if let forward = head.forward {
                 try await upstream.sendAll(forward + rest)
+                try await passAnswer(from: upstream, to: client)
             } else {
                 try await client.sendAll(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
                 if !rest.isEmpty { try await upstream.sendAll(rest) }
@@ -566,16 +567,51 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         }
         do {
             try await connection.sendAll(sent + body)
-            let (answer, after) = try await connection.readHead()
             // The proxy's answer is the answer, a 407 too: nobody is asked
             // for a sign-in.
-            try await client.sendAll(answer + after)
+            try await passAnswer(from: connection, to: client)
         } catch {
             connection.cancel(); drop(client)
             return
         }
         hold(connection)
         join(client, connection)
+    }
+
+    /// The answer to a plain request, passed on told to close. The request
+    /// went with "Connection: close", but the server or proxy at the other
+    /// end may keep the connection open all the same, and a client told
+    /// nothing would send its next request, for any host, cookies and all,
+    /// on to where the rules sent this one. Interim answers (100 Continue)
+    /// go as they are, the final one closing; a 101 switches to a WebSocket
+    /// and keeps its connection.
+    private func passAnswer(from upstream: NWConnection, to client: NWConnection) async throws {
+        var (answer, after) = try await upstream.readHead()
+        for _ in 0..<8 {
+            let status = Self.status(answer)
+            guard (100..<200).contains(status), status != 101 else { break }
+            try await client.sendAll(answer)
+            if after.range(of: Data("\r\n\r\n".utf8)) != nil {
+                (answer, after) = Self.split(after)
+            } else {
+                (answer, after) = try await upstream.readHead(after: after)
+            }
+        }
+        try await client.sendAll(Self.closing(answer) + after)
+    }
+
+    /// An answer's head with "Connection: close" in place of whatever it
+    /// said about the connection; a 101 left as it is.
+    static func closing(_ answer: Data) -> Data {
+        guard status(answer) != 101, let text = String(data: answer, encoding: .isoLatin1) else { return answer }
+        var lines = text.components(separatedBy: "\r\n")
+        while lines.last == "" { lines.removeLast() }
+        guard let first = lines.first else { return answer }
+        let kept = lines.dropFirst().filter { line in
+            let name = line.lowercased()
+            return !(name.hasPrefix("connection:") || name.hasPrefix("keep-alive:") || name.hasPrefix("proxy-connection:"))
+        }
+        return ([first] + kept + ["Connection: close", "", ""]).joined(separator: "\r\n").data(using: .isoLatin1) ?? answer
     }
 
     /// A head and what came after its blank line.
