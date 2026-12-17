@@ -448,23 +448,28 @@ final class NarrowColumnTests: XCTestCase {
         XCTAssertFalse(spreads(150), "off unless turned on")
     }
 
-    /// Spread out and back, by Settings or by the edge pulled across 176 in
-    /// full screen, the doors stay the same views rather than new ones put
-    /// in their place, so a hover or a menu held open stays, and they glide.
-    /// Seen by the views that catch back and forward's right-click.
-    func testSpreadingOutKeepsTheSameDoors() async throws {
+    /// The views that catch the right-clicks stay in place while the
+    /// doors spread out, keeping a hover or an open menu alive.
+    func testTurningOnEvenSpacingKeepsTheSameDoors() async throws {
         let (prefs, host, window) = try narrowColumn()
-        let browser = try XCTUnwrap(browsers.last)
         _ = try await helmInk(host, window, prefs, width: 165)
         let off = doorCatchers(host)
         XCTAssertGreaterThanOrEqual(off.count, 2, "back and forward each catch their right-click")
         withAnimation(Motion.glide) { prefs.evenHelm = true }
         _ = try await helmInk(host, window, prefs, width: 165)
         XCTAssertTrue(same(off, doorCatchers(host)), "turned on in Settings: the same doors")
-        browser.fullScreen = true
+    }
+
+    /// Start in full screen. Entering it can briefly leave the old row
+    /// under the lights alongside the new one. Only changes of width
+    /// across 176 are meant to keep the very same views.
+    func testSpreadingOutKeepsTheSameDoors() async throws {
+        let (prefs, host, window) = try narrowColumn(fullScreen: true)
+        prefs.evenHelm = true
         let wide = try await helmInk(host, window, prefs, width: 180, band: 18...34)
         XCTAssertEqual(wide.count, 3, "full screen, 180: the three doors in the top row")
         let atStart = doorCatchers(host)
+        XCTAssertGreaterThanOrEqual(atStart.count, 2, "back and forward each catch their right-click")
         _ = try await helmInk(host, window, prefs, width: 165, band: 18...34)
         XCTAssertTrue(same(atStart, doorCatchers(host)), "full screen, pulled under 176: spread, the same doors")
         _ = try await helmInk(host, window, prefs, width: 180, band: 18...34)
@@ -602,7 +607,7 @@ final class NarrowColumnTests: XCTestCase {
 
     /// The column alone, as columnPrefs sets it, in a borderless window far
     /// off every screen, as the tests above draw it.
-    private func narrowColumn() throws -> (Preferences, NSView, NSWindow) {
+    private func narrowColumn(fullScreen: Bool = false) throws -> (Preferences, NSView, NSWindow) {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
@@ -611,6 +616,7 @@ final class NarrowColumnTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
+        browser.fullScreen = fullScreen
         browser.folded = false
         browser.tabs.last?.restore(url: URL(string: "about:blank#one")!, title: "A rather long title for a row of the column")
         let host = NSHostingView(rootView: Column(browser: browser, prefs: prefs, held: Held()))
