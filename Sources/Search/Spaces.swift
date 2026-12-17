@@ -660,6 +660,9 @@ extension Browser {
         }
         handOverRowKeys(leaving)
         returnSpaceVideo()
+        // The space's pin in front, in a window that leaves them out: the
+        // tab it left there instead (see Pinless.swift).
+        leaveHiddenPin()
         editing = active?.isBlank ?? true
         typed = ""
         // A row read from its file just now may hold tabs whose time ran out

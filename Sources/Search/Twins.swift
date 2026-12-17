@@ -457,9 +457,12 @@ extension Browser {
     /// Never a private pin, which stays in its window.
     func peers(of tab: Tab) -> [(browser: Browser, tab: Tab)] {
         if let id = tab.twinID { return twins(of: id) }
-        guard prefs.movesLivePages, tab.pin != nil, !tab.shy, let id = tab.pinID else { return [] }
+        // A window that leaves its pins out neither takes a pin's page nor
+        // holds one for the others: Bring here would point at a page with
+        // no place on screen there (see Pinless.swift).
+        guard prefs.movesLivePages, tab.pin != nil, !tab.shy, !hidesPins, let id = tab.pinID else { return [] }
         let space = spaceID
-        return Browsers.all.filter { $0 !== self && $0.profileID == profileID && $0.regularWindow && !$0.retired }
+        return Browsers.all.filter { $0 !== self && $0.profileID == profileID && $0.regularWindow && !$0.retired && !$0.hidesPins }
             .flatMap { browser in
                 (browser.spaceID == space ? browser.tabs : browser.parked[space]?.tabs ?? [])
                     .filter { $0.pin != nil && !$0.shy && $0.pinID == id }.map { (browser, $0) }

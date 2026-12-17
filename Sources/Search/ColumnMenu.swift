@@ -44,7 +44,7 @@ enum ColumnMenu {
             reopen.keyEquivalentModifierMask = mask
         }
         // Pins are a regular window's: the private window keeps none.
-        if !strip, browser.prefs.showsPinFolders, browser.regularWindow {
+        if !strip, browser.prefs.showsPinFolders, browser.regularWindow, !browser.hidesPins {
             add("New Folder") { [weak browser] in _ = browser?.newPinFolder() }
             add("New Live Folder…") { [weak browser] in
                 guard let browser else { return }
@@ -59,6 +59,8 @@ enum ColumnMenu {
         // As View says it: a hidden column, out over the page because the
         // pointer brought it, is right-clicked only then, and ⌘S keeps it.
         if !strip { add(browser.foldTitle) { [weak browser] in browser?.toggleFold() } }
+        // Pins are a regular window's; this window's alone (Pinless.swift).
+        if browser.regularWindow { add(browser.pinlessTitle) { [weak browser] in browser?.togglePinless() } }
         add(strip ? "Tab Settings…" : "Sidebar Settings…") { [weak browser] in
             browser?.settingsPage = .tabs
             browser?.tuning = true

@@ -631,7 +631,7 @@ final class Links: NSObject, NSApplicationDelegate {
             guard let tab = browser.tabs.first(where: { tab in
                 // File URLs delivered by Finder and WebKit can escape the same path differently.
                 if markdown { return tab.showsMarkdown && tab.address?.standardizedFileURL.path == url.standardizedFileURL.path }
-                return !tab.showsMarkdown && Browser.samePage(url, tab.address)
+                return !tab.showsMarkdown && !browser.hides(tab) && Browser.samePage(url, tab.address)
             }) else { continue }
             // Windows a small window's launch kept off screen come back
             // first, all of them, as Open in Search brings them.

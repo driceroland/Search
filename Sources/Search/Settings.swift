@@ -1162,6 +1162,7 @@ struct SettingsPanel: View {
             .labelsHidden()
             .pickerStyle(.menu)
             .fixedSize()
+        case "tabs.outPinless": Switch(on: $prefs.tabsOutPinless)
         case "tabs.mirror": Switch(on: $prefs.mirrorsTabs)
         case "tabs.livePages": Switch(on: $prefs.movesLivePages)
         case "tabs.lazy": Switch(on: $prefs.lazyTabs)
