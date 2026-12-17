@@ -21,6 +21,16 @@ final class TabBarCrossTests: XCTestCase {
         super.setUp()
     }
 
+    override func setUp() {
+        super.setUp()
+        // Both widths depend on the exact number of tabs in the strip.
+        Disk.drain()
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: Store.folder.path)) ?? []
+        where name.hasPrefix("session") && name.hasSuffix(".json") {
+            try? FileManager.default.removeItem(at: Store.folder.appendingPathComponent(name))
+        }
+    }
+
     override func tearDown() async throws {
         for window in windows { window.contentView = nil; window.close() }
         for browser in browsers { browser.closeAll() }
@@ -39,11 +49,6 @@ final class TabBarCrossTests: XCTestCase {
         let prefs = Shared.prefs
         let before = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.sharesPins)
         restore = { (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.sharesPins) = before }
-        Disk.drain()
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: Store.folder.path)) ?? []
-        where name.hasPrefix("session") && name.hasSuffix(".json") {
-            try? FileManager.default.removeItem(at: Store.folder.appendingPathComponent(name))
-        }
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
         browser.welcoming = false
