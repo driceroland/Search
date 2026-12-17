@@ -532,6 +532,9 @@ extension Browser {
         if #available(macOS 15.4, *), tab.address?.scheme == "chrome-extension", !host.isEmpty {
             ExtensionNative.processEnded(of: host, end.name)
         }
+        // A page's inspector hears no more once its process ends; let it go
+        // now so a behind tab reloaded before it is shown arms the new process.
+        if #available(macOS 15.4, *) { ExtensionRequestBlocking.release(webView) }
         // On screen, either half of a pair: straight back, a reload beats a
         // white page with a button on it — unless it keeps dying (see
         // recoverFromCrash). Behind another tab: the moment you come back to it.

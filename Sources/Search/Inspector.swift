@@ -83,8 +83,10 @@ extension Browser {
     /// no page to look at.
     private func inspector() -> NSObject? {
         guard let tab = active, tab.isWeb else { return nil }
-        // One inspector a page: a package's on this tab steps aside.
+        // One inspector a page: a package's on this tab steps aside, and
+        // so does the one request blocking keeps out of sight.
         DevToolsPackages.yieldInspector(tab.web)
+        if #available(macOS 15.4, *) { ExtensionRequestBlocking.yield(tab.web) }
         return inspector(of: tab.web)
     }
 

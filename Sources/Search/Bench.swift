@@ -7435,7 +7435,7 @@ final class Bench {
                     "size": [Double(size.width), Double(size.height)],
                     "least": [Double(StylePanel.least.width), Double(StylePanel.least.height)]])
 
-        case "extensions", "ext-add", "ext-crx", "ext-fetches", "ext-folder", "ext-safari", "ext-press", "ext-remove", "ext-reload", "ext-page", "ext-popup", "ext-menu", "ext-pin", "ext-shot", "ext-answer", "ext-check", "ext-enable", "ext-private", "ext-sites", "capture", "capture-stop":
+        case "extensions", "ext-add", "ext-crx", "ext-fetches", "ext-folder", "ext-safari", "ext-press", "ext-remove", "ext-reload", "ext-page", "ext-popup", "ext-menu", "ext-pin", "ext-shot", "ext-answer", "ext-check", "ext-enable", "ext-private", "ext-sites", "ext-blocking", "capture", "capture-stop":
             guard #available(macOS 15.4, *) else {
                 answer(["error": "extensions need macOS 15.4"])
                 return
@@ -8106,6 +8106,42 @@ final class Bench {
             }
             extensions.setPrivate(id, request["on"] as? Bool ?? true)
             answer(["private": context.hasAccessToPrivateData])
+        case "ext-blocking":
+            // Request blocking (ExtensionRequestBlocking.swift):
+            // turned on for one installed copy with "on" and its "id", read
+            // without. With a tab's "tab", what that tab's page carries too,
+            // with "counts" what is in its inspector's place, and with
+            // "inspector" its inspector told something first: "close" or
+            // "show" as WebKit would by itself, "toggle" as View › Web
+            // Inspector does for the tab in front. "keeps", how many bytes
+            // of a page's responses WebKit may keep for the inspector, for
+            // the tabs that load after; "rests", how many seconds the
+            // extension is left unasked after three unanswered in a row.
+            guard Store.testing else { answer(["error": "only in a test run"]); return }
+            if let keeps = request["keeps"] as? Int, keeps > 0 { ExtensionRequestBlocking.keeps = keeps }
+            if let rests = request["rests"] as? Double, rests > 0 { ExtensionRequestBlocking.rest = rests }
+            if let on = request["on"] as? Bool {
+                guard let id = request["id"] as? String,
+                      let item = extensions.installed.first(where: { $0.id == id }), ExtensionRequestBlocking.supports(item, in: extensions)
+                else { answer(["error": "needs a compatible extension"]); return }
+                extensions.selectBlocker(on ? id : nil)
+            }
+            // Never `web`, which would build a page that isn't there.
+            let view = (request["tab"] as? String).flatMap { ref in
+                browser.tabs.first { !$0.agent && $0.id.uuidString.lowercased().hasPrefix(ref.lowercased()) }
+            }?.built
+            switch request["inspector"] as? String {
+            case "toggle": browser.toggleWebInspector()
+            case let told?: if let view { ExtensionRequestBlocking.tellInspector(of: view, told) }
+            case nil: break
+            }
+            var said: [String: Any] = ["selected": extensions.blockingID ?? "", "warning": extensions.blockingWarning ?? "",
+                                       "state": ExtensionRequestBlocking.state(of: view)]
+            guard request["counts"] as? Bool == true, let view else { answer(said); return }
+            Task { @MainActor in
+                said["counts"] = await ExtensionRequestBlocking.counts(of: view)
+                answer(said)
+            }
         case "ext-sites":
             // Where an extension runs (Settings › Extensions › Runs on): set
             // with "mode" (all, some, click) and "hosts", or "here": true for
