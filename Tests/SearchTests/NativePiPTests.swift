@@ -249,7 +249,7 @@ final class NativePiPTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
 
         let window = SpaceWindow(
-            contentRect: NSRect(x: -30000, y: -30000, width: 640, height: 360),
+            contentRect: NSRect(origin: NSScreen.screens.first?.frame.origin ?? .zero, size: NSSize(width: 640, height: 360)),
             styleMask: [.borderless],
             backing: .buffered,
             defer: false
@@ -284,6 +284,8 @@ final class NativePiPTests: XCTestCase {
     func testAppBackKeepsAutoPiPWhileWindowIsOnAnotherSpaceUntilItReturns() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
+        let screen = NSScreen.screens.max(by: { $0.frame.maxX < $1.frame.maxX })
+        let onScreen = NSRect(origin: screen?.frame.origin ?? .zero, size: NSSize(width: 640, height: 360))
 
         let browser = Browser(record: WindowRecord())
         let front = Front.shared.browser
@@ -293,7 +295,7 @@ final class NativePiPTests: XCTestCase {
         browser.prefs.floatsAway = true
 
         let window = SpaceWindow(
-            contentRect: NSRect(x: -30000, y: -30000, width: 640, height: 360),
+            contentRect: onScreen,
             styleMask: [.borderless],
             backing: .buffered,
             defer: false
@@ -337,5 +339,25 @@ final class NativePiPTests: XCTestCase {
         // Once the window is back on the active Space and Search is active, the video lands.
         browser.windowReturned(appActive: true)
         XCTAssertFalse(browser.liftedAway, "Auto-PiP returns once the browser window is back on the active Space")
+
+        // AeroSpace parks its windows after the app loses focus. AppKit can
+        // still report a visible window on the current Space at the screen edge.
+        guard let screen else { return }
+        window.fakeOcclusion = .visible
+        browser.appLeft()
+        XCTAssertFalse(browser.liftedAway)
+        window.setFrameOrigin(NSPoint(x: screen.frame.maxX - 1, y: onScreen.minY))
+        NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: window)
+        XCTAssertTrue(browser.liftedAway, "Moving to the screen edge floats even without an occlusion change")
+        browser.appBack()
+        XCTAssertTrue(browser.liftedAway, "Activation alone does not return PiP to a parked window")
+
+        window.fakeOcclusion = []
+        window.setFrame(onScreen, display: false)
+        browser.windowVisibilityChanged(appActive: true)
+        XCTAssertTrue(browser.liftedAway, "Moving onto the display while covered leaves PiP out")
+        window.fakeOcclusion = .visible
+        browser.windowVisibilityChanged(appActive: true)
+        XCTAssertFalse(browser.liftedAway, "PiP returns when the restored window is visible")
     }
 }

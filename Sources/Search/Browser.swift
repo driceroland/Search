@@ -5427,6 +5427,7 @@ final class Browser: NSObject, ObservableObject {
         // Before it stops being one of the windows listing the same tabs.
         handOffLivePages()
         retired = true
+        stopAwayWatch()
         dozing?.invalidate()
         dozing = nil
         pressure?.cancel()
@@ -9667,19 +9668,23 @@ final class Browser: NSObject, ObservableObject {
     /// General). Only one lifted this way goes home on its own when Search
     /// comes back.
     private(set) var liftedAway = false
-    /// Watching the window's occlusion while the app is left with the
-    /// window still in view (appLeft).
-    private var awayWatch: NSObjectProtocol?
+    /// Watching the window while the app is left with the window still in view.
+    private var awayWatches: [NSObjectProtocol] = []
 
-    /// Whether `window` is hidden on another macOS desktop (Space) or minimised
-    /// — not actually back in view when a multi-monitor focus shift briefly
-    /// activates Search (#1886). A hidden test/probe window has `isVisible == false`
-    /// and is never on a Space, so only an ordered-in window off the active Space
-    /// counts as away.
+    /// Whether the window is minimised, on another Space, or parked offscreen.
     static func windowAway(_ window: NSWindow?) -> Bool {
         guard let window else { return false }
         if window.isMiniaturized { return true }
-        return window.isVisible && !window.isOnActiveSpace
+        // An unordered window has no useful Space or screen geometry.
+        guard window.isVisible else { return false }
+        if !window.isOnActiveSpace { return true }
+        // AeroSpace can leave a one-point strip on the active Space.
+        let screens = NSScreen.screens
+        let frame = window.frame
+        return !screens.isEmpty && !screens.contains { screen in
+            let onScreen = screen.frame.intersection(frame)
+            return !onScreen.isNull && onScreen.width > 1 && onScreen.height > 1
+        }
     }
 
     func appLeft() {
@@ -9688,22 +9693,23 @@ final class Browser: NSObject, ObservableObject {
         // occlusion change while Search was in the background.
         stopAwayWatch()
         guard prefs.floatsAway, spaceFloat.pending == nil, Browsers.front == nil || Browsers.front === self else { return }
-        // Still in view on another screen — a TV, a second display — while
-        // you work on the one under the pointer: nothing to get out of the
-        // way of, and the video stays where you put it.
-        if let window, window.occlusionState.contains(.visible), !Self.windowAway(window),
-           let shown = window.screen,
-           let here = NSScreen.screens.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }),
-           shown != here { return }
-        // Still in view on this screen too, beside the app you went to: the
-        // video stays in its page until the window is out of sight, covered,
-        // minimised or on another Space, as macOS says by its occlusion
-        // (idea 470). Before, it floated at the first click in another app.
-        if let window, window.occlusionState.contains(.visible) {
-            awayWatch = NotificationCenter.default.addObserver(
-                forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.outOfSight() }
+        // The video stays in its page while the window is still in view on
+        // any screen. Window managers may move it after Search loses focus.
+        if let window, window.occlusionState.contains(.visible), !Self.windowAway(window) {
+            var changes = [NSWindow.didMoveNotification]
+            // Preserve playback in place when working on another display.
+            let pointer = NSEvent.mouseLocation
+            let pointerScreen = NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) }
+            let windowScreen = window.screen
+            if windowScreen == nil || pointerScreen == nil || windowScreen == pointerScreen {
+                changes.append(NSWindow.didChangeOcclusionStateNotification)
+            }
+            for name in changes {
+                awayWatches.append(NotificationCenter.default.addObserver(
+                    forName: name, object: window, queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.awayWindowChanged(name) }
+                })
             }
             return
         }
@@ -9711,20 +9717,26 @@ final class Browser: NSObject, ObservableObject {
     }
 
     /// The window, left in view when the app was left, has gone out of sight.
-    private func outOfSight() {
-        guard !NSApp.isActive, let window, !window.occlusionState.contains(.visible) else { return }
+    private func awayWindowChanged(_ name: Notification.Name) {
+        guard !NSApp.isActive, let window else { return }
+        let outOfSight = name == NSWindow.didMoveNotification
+            ? Self.windowAway(window)
+            : !window.occlusionState.contains(.visible)
+        guard outOfSight else { return }
         stopAwayWatch()
         liftAway()
     }
 
     private func liftAway() {
-        liftedAway = !floater.showing && (prefs.floatStyle != .system || !hasPictureInPicture)
+        // Search can activate and leave again while the same video is out.
+        guard !floater.showing, prefs.floatStyle != .system || !hasPictureInPicture else { return }
+        liftedAway = true
         lift(active, quietly: true, otherwise: otherPane)
     }
 
     private func stopAwayWatch() {
-        if let awayWatch { NotificationCenter.default.removeObserver(awayWatch) }
-        awayWatch = nil
+        for watch in awayWatches { NotificationCenter.default.removeObserver(watch) }
+        awayWatches.removeAll()
     }
 
     /// Back, and still on the tab it came from: into the tab again, once this
@@ -9742,6 +9754,12 @@ final class Browser: NSObject, ObservableObject {
         let active = appActive ?? NSApp.isActive
         guard liftedAway, active, !Self.windowAway(window) else { return }
         returnLiftedAway()
+    }
+
+    func windowVisibilityChanged(appActive: Bool? = nil) {
+        // A window can move back onto the display while still covered.
+        guard liftedAway, window?.occlusionState.contains(.visible) == true else { return }
+        windowReturned(appActive: appActive)
     }
 
     private func returnLiftedAway() {
