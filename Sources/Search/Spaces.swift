@@ -1690,6 +1690,50 @@ private struct SpaceButtonPressStyle: ButtonStyle {
     }
 }
 
+private struct SpaceDragName: View {
+    let name: String
+
+    var body: some View {
+        Text(name)
+            .font(.system(size: 11, weight: .semibold))
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .foregroundStyle(Palette.ground)
+            .background(Palette.ink, in: Capsule())
+            .allowsHitTesting(false)
+            .transition(.opacity)
+    }
+}
+
+/// The icon strip clips its rows. Draw the name on the page side of
+/// that clip, following the button as it moves (#2552).
+struct CarriedSpace: PreferenceKey {
+    let name: String
+    let centre: Anchor<CGPoint>
+
+    static var defaultValue: CarriedSpace? { nil }
+    static func reduce(value: inout CarriedSpace?, nextValue: () -> CarriedSpace?) {
+        value = nextValue() ?? value
+    }
+}
+
+extension View {
+    func spaceDragNames(onRight: Bool) -> some View {
+        overlayPreferenceValue(CarriedSpace.self) { carried in
+            if let carried {
+                GeometryReader { geo in
+                    SpaceDragName(name: carried.name)
+                        .frame(width: 0, height: 0, alignment: onRight ? .trailing : .leading)
+                        .position(x: onRight ? -4 : geo.size.width + 4, y: geo[carried.centre].y)
+                }
+                .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
 private struct SpaceButton: View {
     @Environment(\.greys) private var greys
     let browser: Browser
@@ -1779,20 +1823,11 @@ private struct SpaceButton: View {
         .animation(Motion.quick, value: carried)
         .shadow(color: .black.opacity(carried ? 0.16 : 0), radius: 8, y: 2)
         // Its name while it's in hand, so you know which space you hold.
-        .overlay(alignment: vertical ? .leading : .top) {
-            if carried {
-                Text(space.name)
-                    .font(.system(size: 11, weight: .semibold))
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .foregroundStyle(Palette.ground)
-                    .background(Palette.ink, in: Capsule())
-                    .offset(x: vertical ? 32 : 0, y: vertical ? 0 : -26)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-            }
+        .overlay(alignment: .top) {
+            if carried && !vertical { SpaceDragName(name: space.name).offset(y: -26) }
+        }
+        .anchorPreference(key: CarriedSpace.self, value: .center) { centre in
+            carried && vertical ? CarriedSpace(name: space.name, centre: centre) : nil
         }
         // Its name and its key as it stands: ⌃N, ⌘N with ⌘1–⌘9 on spaces,
         // or one of yours. The one you're in says its click opens the menu.
