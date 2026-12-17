@@ -374,4 +374,15 @@ final class NativePiPTests: XCTestCase {
         browser.windowMoved(appActive: true)
         XCTAssertFalse(browser.liftedAway, "Returning the source to view lands PiP while Search remains active")
     }
+
+    func testIframeFloatIsolationScriptAndSubframeWatch() {
+        let js = Isolate.frameOn(url: "https://youtube.googleapis.com/embed/abc?q=\"1\"")
+        XCTAssertTrue(js.contains("office-floating"))
+        XCTAssertTrue(js.contains("data-office-float"))
+        XCTAssertTrue(js.contains("\\\"1\\\""))
+        XCTAssertTrue(Isolate.frameGone.contains("iframe[data-office-float]"))
+        XCTAssertTrue(Isolate.videoArea(quietly: true).contains("__officeFloatOnly"))
+        XCTAssertTrue(MediaKeys.watch.contains("pagehide"))
+        XCTAssertTrue(Isolate.off.contains("v.tagName !== 'VIDEO'"))
+    }
 }

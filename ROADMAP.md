@@ -84,7 +84,6 @@ in it is stale. Whoever works on Search keeps it that way, with `./ideas`
 - [ ] **Bitwarden asks for WebAssembly** *(email)*
 - [ ] **The − on a closed pin does nothing** Hovering a pin that is already put down still shows − *(email)*
 - [ ] **A pin opened and closed quickly keeps spinning** The loading sign loops until the page is let finish loading *(email)*
-- [ ] **Floating video for Google Drive** Drive's player sits in a youtube.googleapis.com frame *([#851](https://github.com/driceroland/Search/issues/851))*
 - [ ] **Client certificates for sign-in** Government sites in Spain and Europe; no picker today *([#847](https://github.com/driceroland/Search/issues/847))*
 - [ ] **Choose the translation language** *([#821](https://github.com/driceroland/Search/pull/821))*
 - [ ] **Closing a pin in the switcher shows nothing** W in the tab switcher puts a pin down but its card looks the same, so it seems nothing happened. *(email)*

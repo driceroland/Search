@@ -1882,6 +1882,156 @@ enum Isolate {
     })();
     """
 
+    /// Shared CSS rules for isolating a marked element (`video` or `iframe`)
+    /// inside a black full-viewport floating container while neutralizing
+    /// ancestor clipping, transforms, and containment.
+    static let baseSheet = """
+    html.office-floating, html.office-floating body {\
+    background:#000 !important; overflow:hidden !important; margin:0 !important}\
+    html.office-floating body > * { visibility:hidden !important }\
+    html.office-floating [data-office-float] {\
+    visibility:visible !important; position:fixed !important;\
+    left:0 !important; top:0 !important; right:0 !important; bottom:0 !important;\
+    width:100vw !important; height:100vh !important;\
+    max-width:none !important; max-height:none !important;\
+    min-width:0 !important; min-height:0 !important; margin:0 !important; padding:0 !important; border:0 !important;\
+    clip-path:none !important; mask:none !important; -webkit-mask:none !important;\
+    transform:none !important; translate:none !important; rotate:none !important; scale:none !important;\
+    opacity:1 !important; z-index:2147483647 !important}\
+    html.office-floating body :has([data-office-float]) {\
+    overflow:visible !important;\
+    transform:none !important; translate:none !important; rotate:none !important; scale:none !important;\
+    filter:none !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important;\
+    perspective:none !important; contain:none !important; container-type:normal !important;\
+    will-change:auto !important; content-visibility:visible !important;\
+    transition:none !important; animation:none !important;\
+    clip-path:none !important; mask:none !important; -webkit-mask:none !important;\
+    opacity:1 !important}
+    """
+
+    /// Read-only check returning the largest playing video's visible area in
+    /// the frame (0 if none), used to pick the best iframe when multiple
+    /// subframes have played media (#851).
+    static func videoArea(quietly: Bool) -> String {
+        (quietly ? real : "") + """
+        (function () {
+          var videos = document.querySelectorAll('video');
+          var unseen = window.__officeFloatUnseen || function () { return false; };
+          var only = window.__officeFloatOnly;
+          window.__officeFloatOnly = null;
+          var best = 0;
+          for (var i = 0; i < videos.length; i++) {
+            var v = videos[i];
+            if ((v.paused && !unseen(v)) || v.ended || v.readyState < 2) continue;
+            if (only && !only(v)) continue;
+            var b = v.getBoundingClientRect();
+            var area = b.width * b.height;
+            if (area > best) best = area;
+          }
+          return best;
+        })();
+        """
+    }
+
+    /// Host-side companion to `gone` when floating an embedded iframe: true
+    /// after 1 s once the marked iframe is removed or hidden from the host page.
+    static let frameGone = """
+    (function () {
+      if (!document.documentElement.classList.contains('office-floating')) {
+        window.__officeFloatGone = null;
+        return false;
+      }
+      var f = document.querySelector('iframe[data-office-float]');
+      var ok = f && f.isConnected && f.getClientRects().length > 0;
+      if (ok) { window.__officeFloatGone = null; return false; }
+      var was = window.__officeFloatGone;
+      if (!was || was.why !== 'frame-gone') { window.__officeFloatGone = { why: 'frame-gone', since: Date.now() }; return false; }
+      return Date.now() - was.since >= 1000;
+    })();
+    """
+
+    /// Isolate the iframe holding an embedded player (e.g. Google Drive's
+    /// youtube.googleapis.com frame, #851) so the subframe fills the floating
+    /// window while `Isolate.on` isolates the video inside it.
+    static func frameOn(url: String) -> String {
+        let encoded = (try? JSONSerialization.data(withJSONObject: [url]))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+        let encodedCSS = (try? JSONSerialization.data(withJSONObject: [baseSheet]))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+        return """
+        (function () {
+          window.__officeFloatOnly = null;
+          var target = (\(encoded))[0] || '';
+          var targetURL = null;
+          try { if (target) targetURL = new URL(target); } catch (e) {}
+          var frames = document.querySelectorAll('iframe');
+          var best = null, bestRank = 0, bestArea = 0;
+          for (var i = 0; i < frames.length; i++) {
+            var f = frames[i];
+            var r = f.getBoundingClientRect();
+            var area = r.width * r.height;
+            if (area <= 0) continue;
+            var rank = 0;
+            try {
+              if (f.contentDocument && f.contentDocument.querySelector('[data-office-float]')) rank = 4;
+            } catch (e) {}
+            if (!rank && target) {
+              var raw = f.getAttribute('src') || f.src || '';
+              if (raw) {
+                try {
+                  var u = new URL(raw, location.href);
+                  if (u.href === target) rank = 3;
+                  else if (targetURL && u.origin === targetURL.origin && u.pathname === targetURL.pathname) rank = 2;
+                  else if (targetURL && u.origin === targetURL.origin) rank = 1;
+                } catch (e) {}
+              }
+            }
+            if (rank > bestRank || (rank === bestRank && rank > 0 && area > bestArea)) {
+              best = f; bestRank = rank; bestArea = area;
+            }
+          }
+          if (!best) return 'none';
+
+          var r = best.getBoundingClientRect();
+          var wait = window.__officeFloatWait;
+          var landing = window.__officeFloatLanding || (wait && wait.landing && !wait.settled);
+          if (!window.__officeFloatHome || window.__officeFloatHome.kind !== 'frame' || !landing) {
+            window.__officeFloatHome = {
+              kind: 'frame',
+              box: [r.left + scrollX, r.top + scrollY, r.width, r.height],
+              size: [best.offsetWidth, best.offsetHeight],
+              wide: innerWidth, high: innerHeight,
+              chat: false
+            };
+          }
+          window.__officeFloatLanding = null;
+          window.__officeFloatWait = null;
+          best.setAttribute('data-office-float', '');
+          var sheet = document.getElementById('office-float');
+          if (!sheet) {
+            sheet = document.createElement('style');
+            sheet.id = 'office-float';
+            (document.head || document.documentElement).appendChild(sheet);
+          }
+          sheet.textContent = (\(encodedCSS))[0]
+            + 'html.office-floating body *:not([data-office-float]):not(:has([data-office-float])) { visibility:hidden !important }';
+          document.documentElement.classList.add('office-floating');
+          if (window.__officeFloatUnwatch) window.__officeFloatUnwatch();
+          clearInterval(window.__officeFloatWatch);
+          var keepRoot = new MutationObserver(function () {
+            var root = document.documentElement;
+            if (!root.classList.contains('office-floating')) root.classList.add('office-floating');
+          });
+          keepRoot.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+          window.__officeFloatUnwatch = function () {
+            keepRoot.disconnect();
+            window.__officeFloatUnwatch = null;
+          };
+          return { floating: true, page: [innerWidth, innerHeight] };
+        })();
+        """
+    }
+
     /// Whether the page has settled where it now is: see `fits` and `off`,
     /// which set what this reads.
     static let settled = "!!(window.__officeFloatWait && window.__officeFloatWait.settled)"
@@ -2006,7 +2156,7 @@ enum Isolate {
             requestAnimationFrame(function () {
               if (root.classList.contains('office-floating')) return;
               var v = video && video.isConnected ? video : document.querySelector('video');
-              if (!v) return;
+              if (!v || v.tagName !== 'VIDEO') return;
               var shown = v.style.display;
               v.style.display = 'none';
               requestAnimationFrame(function () { v.style.display = shown; });
