@@ -71,6 +71,13 @@ enum Twins {
 
     static func turnedOff() { live = false }
 
+    /// A deleted space can no longer publish an empty row. Keep the IDs
+    /// used to recognise closed tabs, but release its titles, URLs and groups.
+    static func forget(_ space: UUID) {
+        rows[space] = nil
+        groupsBy[space] = nil
+    }
+
     /// A window's row for a space as it now is, passed to the other windows
     /// when it differs from what was there. Only the groups that hold one
     /// of its tabs, each open: folding a group is each window's own. A group
