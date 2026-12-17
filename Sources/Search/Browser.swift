@@ -3915,6 +3915,10 @@ final class Browser: NSObject, ObservableObject {
     /// bottom first, and it comes back with the tab (see Peek.swift). Never
     /// the tab whose peek is in front.
     @Published var parkedPeeks: [Tab.ID: [Tab]] = [:]
+    /// Every peek in the window laid out as pictures, like Mission Control
+    /// (see PeekMission.swift): the stack in front and those waiting on
+    /// their tabs. Off unless opened from the peek's button.
+    @Published var peekMission = false
     /// Which way the last change of space went: 1 to the next, -1 back.
     /// Read by the space's icon as the space changes (SpaceDot), which draws
     /// it again then anyway. Published, it drew the whole window again as a
@@ -6674,6 +6678,9 @@ final class Browser: NSObject, ObservableObject {
     /// one closes it. Escape puts things away in the same order, so the two
     /// keys agree on what is in front.
     func closeFront() {
+        // The Mission Control over the peeks is what is in front: ⌘W puts the
+        // view away and leaves the peeks where they were.
+        if peekMission { closePeekMission(); return }
         // The floating new tab is the thing in front: ⌘W takes it away and
         // leaves the page under it.
         if launching { dismiss(); return }
@@ -12762,15 +12769,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // front, the one under comes forward; under it, or in a stack
         // waiting on its tab, it goes and the stack closes over it.
         if let page = peekPage(of: webView) {
-            if page === peekTab {
-                dismissPeek()
-            } else if let at = peekBelow.firstIndex(where: { $0 === page }) {
-                withAnimation(Motion.quick) { peekBelow.remove(at: at) }
-                closePeekPage(page)
-                if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
-            } else {
-                removeParkedPeekPage(page)
-            }
+            removePeekPage(page)
             return
         }
         guard let tab = tab(for: webView) else {
