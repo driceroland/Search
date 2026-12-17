@@ -687,7 +687,7 @@ final class ShortcutTests: XCTestCase {
             }
         }
 
-        for choice in PeekClick.allCases {
+        for choice in PeekClick.allCases where choice.modified {
             browser.prefs.peekClick = choice
             let result = await policy(choice.flags)
             XCTAssertEqual(result, .cancel)
@@ -716,6 +716,43 @@ final class ShortcutTests: XCTestCase {
         let disabled = await policy([.option, .shift])
         XCTAssertEqual(disabled, Browser.staying(.allow))
         XCTAssertNil(browser.peekTab)
+        // Middle-click (#2613): a plain click still goes through as a click.
+        browser.prefs.peeksLinks = true
+        browser.prefs.peekClick = .middle
+        let plain = await policy([])
+        XCTAssertEqual(plain, Browser.staying(.allow))
+        XCTAssertNil(browser.peekTab)
+    }
+
+    /// Peek at a link on Middle-click (#2613): the middle button peeks in
+    /// place of a tab behind; ⇧ with it still opens a tab, and with another
+    /// choice the middle button opens a tab as before.
+    func testMiddleClickPeeksWhenChosen() {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        let tab = browser.benchOpen(URL(string: "about:blank#middle")!)
+        browser.activeID = tab.id
+        let peeks = browser.prefs.peeksLinks, click = browser.prefs.peekClick
+        defer {
+            browser.closePeek()
+            browser.closeAll()
+            browser.prefs.peeksLinks = peeks
+            browser.prefs.peekClick = click
+        }
+        let target = URL(string: "https://example.com/peeked")!
+        browser.prefs.peeksLinks = true
+        browser.prefs.peekClick = .shift
+        XCTAssertFalse(browser.middlePeeks(target, from: tab, front: false), "Shift-click: the middle button opens a tab")
+        browser.prefs.peekClick = .middle
+        XCTAssertFalse(browser.middlePeeks(target, from: tab, front: true), "⇧ middle still opens a tab in front")
+        XCTAssertFalse(browser.middlePeeks(URL(string: "about:blank")!, from: tab, front: false))
+        XCTAssertTrue(browser.middlePeeks(target, from: tab, front: false))
+        XCTAssertNotNil(browser.peekTab)
+        browser.closePeek()
+        browser.prefs.peeksLinks = false
+        XCTAssertFalse(browser.middlePeeks(target, from: tab, front: false), "Peek off")
+        XCTAssertEqual(PeekChoice.middle.click, .middle)
+        XCTAssertEqual(PeekChoice.middle.title, "Middle-click")
     }
 }
 

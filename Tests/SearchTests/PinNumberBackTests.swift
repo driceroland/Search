@@ -66,4 +66,42 @@ final class PinNumberBackTests: XCTestCase {
         browser.select(index: 1)
         XCTAssertEqual(browser.activeID, other.id)
     }
+
+    /// Settings › Tabs › Advanced › ⌘1–9 always stay on the tab (#2604):
+    /// off unless turned on, and on, a pin's number pressed twice stays.
+    func testNumberStaysWhenTurnedOn() {
+        _ = NSApplication.shared
+        let saved = Store.settings.object(forKey: "tabs.numberStays")
+        defer { Store.settings.set(saved, forKey: "tabs.numberStays") }
+        Store.settings.removeObject(forKey: "tabs.numberStays")
+        XCTAssertFalse(Preferences().tabNumberStays, "Off unless turned on")
+        let browser = Browser(record: WindowRecord())
+        let prefs = browser.prefs
+        let groups = prefs.usesTabGroups
+        defer {
+            browser.closeAll()
+            prefs.tabNumberStays = false
+            prefs.usesTabGroups = groups
+        }
+        prefs.usesTabGroups = false
+        for number in 1...3 {
+            if number > 1 { browser.newTab() }
+            browser.tabs.last?.restore(url: URL(string: "about:blank#\(number)")!, title: "Tab \(number)")
+        }
+        let pin = browser.tabs[0]
+        browser.pin(pin)
+        defer { browser.unpin(pin) }
+        let reading = browser.tabs.first { $0.pin == nil && $0.title == "Tab 3" }!
+        XCTAssertTrue(SettingsIndex.apply("tabs.numberStays", true, to: prefs))
+        XCTAssertTrue(Preferences().tabNumberStays, "Kept")
+        XCTAssertTrue(SettingsIndex.find("cmd 1 toggle").contains { $0.id == "tabs.numberStays" })
+        browser.select(reading)
+        browser.select(index: 0)
+        XCTAssertEqual(browser.activeID, pin.id)
+        browser.select(index: 0)
+        XCTAssertEqual(browser.activeID, pin.id, "On: the second press stays on the pin")
+        prefs.tabNumberStays = false
+        browser.select(index: 0)
+        XCTAssertEqual(browser.activeID, reading.id, "Off again: it goes back")
+    }
 }

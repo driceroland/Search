@@ -32,20 +32,29 @@ enum Glyph: String, CaseIterable, Identifiable {
 /// Peek uses modified left clicks, leaving plain clicks and Control-click alone.
 enum PeekClick: String, CaseIterable {
     case shift, optionShift, optionCommand
+    /// The middle button on a link, in place of a new tab (#2613): it
+    /// comes through MiddleRelay, never as a navigation with modifiers, so
+    /// `flags` is empty and the policy check leaves it out (see `modified`).
+    case middle
 
     var title: String {
         switch self {
         case .shift: return "Shift-click"
         case .optionShift: return "Option-Shift-click"
         case .optionCommand: return "Option-Command-click"
+        case .middle: return "Middle-click"
         }
     }
+
+    /// A left click with keys held, read off a link's navigation.
+    var modified: Bool { self != .middle }
 
     var flags: NSEvent.ModifierFlags {
         switch self {
         case .shift: return .shift
         case .optionShift: return [.option, .shift]
         case .optionCommand: return [.option, .command]
+        case .middle: return []
         }
     }
 }
@@ -1754,6 +1763,12 @@ final class Preferences: ObservableObject {
     @Published var showsDownloadSpeed: Bool {
         didSet { store.set(showsDownloadSpeed, forKey: "downloads.speed") }
     }
+    /// ⌘1–9 always stay on the tab they go to: a pin's number pressed again
+    /// on that pin does nothing, rather than going back to the tab before it
+    /// (`pinNumberGoesBack`). Off unless turned on (#2604).
+    @Published var tabNumberStays: Bool {
+        didSet { store.set(tabNumberStays, forKey: "tabs.numberStays") }
+    }
     /// Where Downloads opens, from its button, ⇧⌘J or the menu (see
     /// Browser.showDownloads). A tab unless asked for.
     @Published var downloadsOpening: DownloadsOpening {
@@ -2573,6 +2588,7 @@ final class Preferences: ObservableObject {
         alwaysShowsDownloads = store.bool(forKey: "downloads.button")
         downloadIcons = store.bool(forKey: "downloads.icons")
         showsDownloadSpeed = store.bool(forKey: "downloads.speed")
+        tabNumberStays = store.bool(forKey: "tabs.numberStays")
         downloadsOpening = store.string(forKey: "downloads.open").flatMap(DownloadsOpening.init(rawValue:)) ?? .tab
         let links = store.object(forKey: "links.show") as? Bool ?? true
         showsLinks = links

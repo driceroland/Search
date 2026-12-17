@@ -576,6 +576,9 @@ enum SettingsIndex {
               title: "Pins counted by Next Tab, Previous Tab and ⌘1–9", detail: "Count all pinned tabs, pinned squares only, or no pinned tabs",
               more: "The keys always count regular tabs. Pinned squares only counts the squares first and passes over pinned rows, inside and outside folders.",
               keys: [TabKeyPins.key, TabKeyPins.legacyKey], words: ["next tab", "previous tab", "cmd 1", "numbers", "pins", "pinned", "rows", "squares", "exclude", "skip"], advanced: true, within: "tabs.switcher"),
+        .init(id: "tabs.numberStays", group: "closing", icon: "number",
+              title: "⌘1–9 always stay on the tab", detail: "A pin's number pressed again stays on the pin, rather than going back",
+              keys: ["tabs.numberStays"], words: ["cmd 1", "numbers", "toggle", "go back", "press again", "pins"], advanced: true, within: "tabs.switcher"),
         .init(id: "tabs.lazy", group: "newtabs", icon: "hourglass",
               title: "Load background tabs when you go to them", detail: "A link opened behind the page waits until you go to its tab",
               more: "With ⌘-click, the middle button, or a batch of links from another app. ⇧⌘-click still takes you there at once.",
@@ -1067,7 +1070,7 @@ enum SettingsIndex {
         .init(id: "links.peek", group: "mouse", icon: "eye",
               title: "Peek at a link", detail: "Its page opens in a panel over the one you're reading",
               more: "Escape puts it away; the other button keeps it as a tab.",
-              keys: ["links.peek", "links.peekClick"], words: ["preview", "shift click", "peek"]),
+              keys: ["links.peek", "links.peekClick"], words: ["preview", "shift click", "middle click", "peek"]),
         .init(id: "peek.split", group: "mouse", icon: "rectangle.split.2x1",
               title: "Peek and Split View", detail: "Peek stays with its tab, ⌥-click splits, split controls, a tab dropped on a tab",
               kind: .wide, advanced: true),
@@ -1248,7 +1251,7 @@ enum SettingsIndex {
               title: "Pins in every space", detail: "Always there with Spaces: right-click a pin › Keep in Every Space",
               keys: ["pins.shared"], words: ["favorites", "shared pins"], kind: .note, findOnly: true),
         .init(id: "note.pinback", group: "pins", icon: "arrow.uturn.backward",
-              title: "A pin's number again goes back", detail: "Always there: press a pin's ⌘ number again to go back",
+              title: "A pin's number again goes back", detail: "Press a pin's ⌘ number again to go back, unless ⌘1–9 always stay on the tab",
               keys: ["pins.numberBack"], words: ["cmd 1", "toggle"], kind: .note, findOnly: true),
         .init(id: "note.switcher", group: "mouse", icon: "rectangle.stack",
               title: "Keys in the tab switcher", detail: "Always there: ⌃W, ⌃R, ⌃M and ⌃O while ⌃Tab is up",
@@ -1524,7 +1527,7 @@ enum AutoplayChoice: String, CaseIterable, Identifiable {
 /// Peek at a link: Off, or the click that does it. `links.peek` and
 /// `links.peekClick`.
 enum PeekChoice: String, CaseIterable, Identifiable {
-    case off, shift, optionShift, optionCommand
+    case off, shift, optionShift, optionCommand, middle
     var id: String { rawValue }
     var title: String { self == .off ? "Off" : click!.title }
     var click: PeekClick? { PeekClick(rawValue: rawValue) }
@@ -1828,6 +1831,9 @@ extension SettingsIndex {
         case "downloads.speed":
             guard let on = value as? Bool else { return false }
             prefs.showsDownloadSpeed = on
+        case "tabs.numberStays":
+            guard let on = value as? Bool else { return false }
+            prefs.tabNumberStays = on
         case "sidebar.floating":
             guard let on = value as? Bool else { return false }
             prefs.floatingColumn = on
