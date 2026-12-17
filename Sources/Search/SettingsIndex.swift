@@ -654,8 +654,8 @@ enum SettingsIndex {
               keys: ["tabs.clickKeepsName"],
               words: ["click", "tab name", "title", "keep name", "address bar", "edit address", "url", "sidebar", "rename", "arc"], advanced: true, within: "tabs.click"),
         .init(id: "tabs.clickRenames", group: "tabbar", icon: "pencil",
-              title: "Double click to rename", detail: "A click on the tab you're on opens its name to type over, not its address",
-              more: "A click on the tab you're on opens its name to type over, as Rename in its right-click menu does, instead of its address. Edit its address with ⌘L.",
+              title: "Double click to rename", detail: "A double-click on a tab opens its name to type over",
+              more: "A double-click on a tab opens its name to type over, as Rename in its right-click menu does. A click on the tab you're on still opens its address, a moment later, once it can't be the start of a double-click.",
               keys: ["tabs.clickRenames"],
               words: ["rename", "name", "title", "double click", "click", "tab name"], advanced: true, within: "tabs.click"),
         .init(id: "tabs.doubleClickTitleBar", group: "tabbar", icon: "macwindow",
@@ -1360,7 +1360,7 @@ enum SettingsIndex {
         case "address.place": return prefs.addressLine && prefs.sidebar
         case "address.floatingOnCommand", "address.floatingOnClick": return prefs.addressLine
         case "tabs.livePages": return prefs.mirrorsTabs
-        case "tabs.clickKeepsName": return prefs.addressLine && !prefs.iconColumn && !prefs.tabClickRenames
+        case "tabs.clickKeepsName": return prefs.addressLine && !prefs.iconColumn
         // A click that edits nothing, or edits the name, has no card to leave out.
         case "tabs.clickRenames": return !prefs.iconColumn
         case "tabs.liquid": return LiquidTab.available && !(prefs.sidebar && prefs.sideIcons)
@@ -1442,7 +1442,7 @@ enum SettingsIndex {
         case "layout.cardsFullScreen": return "Only with the tabs down a side and The page as a card on"
         case "sidebar.floating": return "Only with the tabs down a side and Edge to edge"
         case "icloud.erase": return "Only while Sync with iCloud is on"
-        case "tabs.clickKeepsName": return "Only with the address bar always shown, titles in the column or tabs across the top, and Double click to rename off"
+        case "tabs.clickKeepsName": return "Only with the address bar always shown, and titles in the column or tabs across the top"
         case "tabs.clickRenames": return "Only with titles in the column or tabs across the top"
         case "profiles.extensions": return "Needs macOS 15.4 or later and more than one profile"
         case "profiles.oneWindow": return "Only with more than one profile"

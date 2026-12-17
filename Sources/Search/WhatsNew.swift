@@ -168,7 +168,7 @@ enum WhatsNew {
         Toggle(title: "Animate downloads", detail: "A new download glides into the downloads button, and a check shows once it's in.",
                since: "1.0.22", get: { $0.animatesDownloads }, set: { $0.animatesDownloads = $1 }),
 
-        Toggle(title: "Double click to rename", detail: "Click on the tab you're on to rename it, as Rename in its menu does, instead of editing its address.",
+        Toggle(title: "Double click to rename", detail: "Double-click a tab to rename it, as Rename in its menu does; a click on the tab you're on still edits its address.",
                since: "1.0.22", get: { $0.tabClickRenames }, set: { $0.tabClickRenames = $1 },
                shown: { !$0.iconColumn }),
 
@@ -186,7 +186,7 @@ enum WhatsNew {
 
         Toggle(title: "Clicking the tab you're on keeps its name", detail: "With the address bar always shown, the address is edited there or with ⌘L.",
                since: "1.0.20", get: { $0.tabClickKeepsName }, set: { $0.tabClickKeepsName = $1 },
-               shown: { $0.addressLine && !$0.iconColumn && !$0.tabClickRenames }),
+               shown: { $0.addressLine && !$0.iconColumn }),
 
         Toggle(title: "Fade scroll bars", detail: "Thin bars over the page that come up as it scrolls and fade when it stops, even with a mouse.",
                since: "1.0.20", get: { $0.scrollbarsFade }, set: { $0.scrollbarsFade = $1 }),
