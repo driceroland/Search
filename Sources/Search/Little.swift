@@ -203,6 +203,9 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// on a screen — for the bench.
     private(set) static var fronted: Tab.ID?
 
+    /// The last one ⌘P printed on a test run, which shows no print sheet.
+    private(set) static var printed: Tab.ID?
+
     /// In front, with the keys, as a click on it would leave it.
     func front() {
         guard !Store.testing else { return LittleWindow.fronted = tab.id }
@@ -479,6 +482,10 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             // in the window behind this one.
             if combo == keys.key(for: "tabs.next") { step(1); return true }
             if combo == keys.key(for: "tabs.previous") { step(-1); return true }
+            if let id = Self.pageCommands.first(where: { combo == keys.key(for: $0) }) {
+                if !event.isARepeat { run(id) }
+                return true
+            }
         }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.shortcutCharacters
@@ -538,6 +545,73 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             return true
         }
         return false
+    }
+
+    /// The rest of the page's commands, which the menus ran on the browser
+    /// window's tab behind this one (#2548): ⇧⌘W closed that window with
+    /// all its tabs, ⌘P printed its page, ⇧⌘V loaded the clipboard there.
+    /// Here they are this page's, from their keys and from the menu bar
+    /// (Browser.littleInFront). Find, Duplicate and Float have nowhere to
+    /// go in a small window, and do nothing rather than act behind it.
+    static let pageCommands = [
+        "file.closeWindow", "file.print", "file.savePage", "file.exportPDF",
+        "edit.copyCleanLink", "tabs.pasteAndGo", "tabs.mute", "view.reader",
+        "view.dusk", "bookmarks.add", "edit.find", "tabs.duplicate", "view.float",
+    ]
+
+    /// One of them on this page.
+    func run(_ id: String) {
+        switch id {
+        case "file.closeWindow":
+            window.performClose(nil)
+        case "file.print":
+            guard tab.isWeb else { return NSSound.beep() }
+            // A test run has no one to cancel the sheet: which page, said.
+            guard !Store.testing else { return LittleWindow.printed = tab.id }
+            Browser.printing(tab.web).runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+        case "file.savePage":
+            browser?.savePage(tab)
+        case "file.exportPDF":
+            browser?.exportPDF(tab)
+        case "edit.copyCleanLink":
+            guard let url = tab.address else { return NSSound.beep() }
+            CleanLink.copy(url)
+            note.say("Clean link copied")
+        case "tabs.pasteAndGo":
+            pasteAndGo()
+        case "tabs.mute":
+            // An empty handler, not nil: see Tab.discard (#1031).
+            tab.web.pauseAllMediaPlayback {}
+            Store.interacted(with: tab.web)
+            note.say("Paused")
+        case "view.reader":
+            tab.toggleReader { [weak self] worked in
+                if !worked { self?.note.say("Nothing to read on this page") }
+            }
+        case "view.dusk":
+            guard let browser, browser.canDusk(tab) else { return NSSound.beep() }
+            browser.dusk(!tab.dusked, tab)
+        case "bookmarks.add":
+            // No card to edit it on here: said, as with the bookmarks door hidden.
+            guard let said = browser?.bookmarkWithoutCard(tab) else { return NSSound.beep() }
+            note.say(said)
+        default:
+            NSSound.beep()
+        }
+    }
+
+    /// ⇧⌘V as in the browser's window: while you type it pastes without
+    /// formatting, never loading the clipboard over what you're typing in;
+    /// otherwise the place, or a search, in this page.
+    private func pasteAndGo() {
+        if tab.typing || tab.built?.inputContext != nil || window.firstResponder is NSTextView {
+            _ = window.firstResponder?.tryToPerform(#selector(NSTextView.pasteAsPlainText(_:)), with: nil)
+            return
+        }
+        guard let text = NSPasteboard.general.string(forType: .string),
+              let url = browser?.destination(for: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        else { return NSSound.beep() }
+        tab.go(to: url)
     }
 
     /// While the list of other spaces is out: Escape puts it away, the

@@ -6435,6 +6435,8 @@ final class Bench {
                 "screens": LittleWindow.all.map { $0.tab.screens ?? 0 },
                 "activeID": browser.activeID.map { String($0.uuidString.prefix(8)).lowercased() } ?? "",
                 "fronted": address(LittleWindow.fronted),
+                // What ⌘P in one printed (#2548).
+                "printed": address(LittleWindow.printed),
                 "littles": LittleWindow.all.map { $0.tab.address?.absoluteString ?? "" },
                 // Darken pages in each (#2368): darkened, and how its site was seen.
                 "littlesDusked": LittleWindow.all.map { $0.tab.dusked },
