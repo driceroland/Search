@@ -56,6 +56,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- The column lets go of a closed or moved tab's row at once, not only at the next space switch, so a window kept in one space doesn't pile them up. `swift test --filter ClosedRowKeyTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2598](https://github.com/driceroland/Search/pull/2598))
 - A site that was stopped from asking to print after two cancelled print sheets may ask again once the tab has been on another site and come back, even if that other site never printed. `swift test --filter PrintOriginTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2597](https://github.com/driceroland/Search/pull/2597))
 - An address typed in the field that fails to load no longer turns up in History when the same tab opens another site a moment later: only the page it was typed for can keep it under the name it was typed by. `swift test --filter TypedAddressHistoryTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2596](https://github.com/driceroland/Search/pull/2596))
 - With many tabs in groups, the column works out its height from the rows it already keeps by group, instead of looking every tab up again twice: about ten times less work at 400 tabs. `swift test --filter LooseRowTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2595](https://github.com/driceroland/Search/pull/2595))
