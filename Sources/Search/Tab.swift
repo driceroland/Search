@@ -1085,11 +1085,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var isKept: ((Tab) -> Bool)?
     /// "Add to Search" was pressed on the Chrome Web Store page this tab shows.
     var onStoreAdd: ((Tab) -> Void)?
-    /// The middle button was let go over a link. The browser opens it in a
-    /// tab of its own beside this one, without leaving the page you are on.
-    /// ⌘-click on a link the page would have kept for itself: the same,
-    /// in front when ⇧ was held too (see MiddleRelay).
-    var onMiddleClick: ((Tab, URL, Bool) -> Void)?
+    /// Only ⌘-click can start a group, though the middle button opens a
+    /// tab behind the page too (see MiddleRelay).
+    enum LinkClick { case middle, command, shiftCommand }
+    var onLinkClick: ((Tab, URL, LinkClick) -> Void)?
     /// A page on this Mac's link to another file, clicked: here, or in a
     /// tab of its own for target="_blank" (see MiddleRelay).
     var onFileLink: ((Tab, URL, Bool) -> Void)?
@@ -3966,10 +3965,11 @@ final class MiddleRelay: NSObject, WKScriptMessageHandler {
               let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https"
         else { return }
-        let front = body["front"] as? Bool ?? false
+        // Only a ⌘-click carries the Shift key's state, even when false.
+        let click: Tab.LinkClick = (body["front"] as? Bool).map { $0 ? .shiftCommand : .command } ?? .middle
         MainActor.assumeIsolated { [weak self] in
             guard let self, let tab else { return }
-            tab.onMiddleClick?(tab, url, front)
+            tab.onLinkClick?(tab, url, click)
         }
     }
 }

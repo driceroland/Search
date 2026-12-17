@@ -14,7 +14,7 @@ final class SettingsTransferTests: XCTestCase {
     func testSettingsFileRoundTrip() throws {
         let file = try makeFolder().appendingPathComponent("Search Settings.json")
         let sent = SettingsTransfer(look: "dark", sidebar: false, showsGroupColourBelowTabs: true, newTabPosition: "next",
-                                    blocksAdsAndTrackers: true, usesCustomFilters: true,
+                                    groupsCommandLinks: true, blocksAdsAndTrackers: true, usesCustomFilters: true,
                                     customFilters: "example.com##.ad",
                                     filterSubscriptions: ["https://example.com/filter.txt"])
         try sent.write(to: file)
