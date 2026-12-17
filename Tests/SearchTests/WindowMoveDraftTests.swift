@@ -82,6 +82,14 @@ final class WindowMoveDraftTests: XCTestCase {
         XCTAssertTrue(destination.tabs.contains { $0 === tab })
     }
 
+    func testMovingToItsOwnWindowDoesNothing() throws {
+        let tab = try page()
+        let before = source.tabs.map(\.id)
+        source.moveToWindow([tab], source) { _, _ in XCTFail("Nothing to ask: it stays") }
+        XCTAssertEqual(source.tabs.map(\.id), before)
+        XCTAssertNotNil(tab.built)
+    }
+
     func testSharedAndPrivatePagesKeepTheirDraftsWithoutAsking() throws {
         let shared = try page(shared: true)
         let shy = try page(shy: true)

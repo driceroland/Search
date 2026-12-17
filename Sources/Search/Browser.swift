@@ -7988,7 +7988,7 @@ final class Browser: NSObject, ObservableObject {
                 tab.pin == nil && !tab.bench && tabs.contains { $0 === tab }
             }) else { return false }
             guard let target else { return !privateWindow && (tabs.count > 1 || moving.contains { !$0.isBlank }) }
-            return !target.retired && !target.shut && moving.allSatisfy { acceptsMove(of: $0, to: target) }
+            return target !== self && !target.retired && !target.shut && moving.allSatisfy { acceptsMove(of: $0, to: target) }
         }
         guard canMove() else { return }
 
