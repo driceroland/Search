@@ -466,6 +466,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
     /// The stylesheet a page not yet built is to be armed with.
     private var veils = ""
+    /// Private picks belong to this document, including when its tab moves windows.
+    var passingVeils: [Veil] = []
+    var passingCSS: String { passingVeils.map { "\n" + $0.rule }.joined() }
 
     @Published private(set) var title = "" {
         didSet { if title != oldValue { TidyTitles.saw(self) } }
@@ -547,6 +550,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
 
     func didCommit() {
         documentGeneration &+= 1
+        passingVeils = []
         codeFieldID = nil
         built?.clearMessageCodeHint()
         built?.stopSmartZoom()
@@ -3625,6 +3629,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// `closing`: the tab is closed or put down for good, nothing of its
     /// page wanted any more, and the page is closed at once (see the end).
     private func discard(closing: Bool = false) {
+        passingVeils = []
         clearPullRequestStatus()
         pullRequestPreference = nil
         loadGeneration &+= 1
