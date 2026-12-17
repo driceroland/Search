@@ -67,6 +67,27 @@ final class TwinsTests: XCTestCase {
         XCTAssertEqual(merged.map(\.collapsed), [true, false, false])
     }
 
+    func testDeletingASpaceReleasesOnlyItsSharedRowAndGroups() {
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let other = UUID(), group = UUID()
+        defer { Twins.forget(other) }
+        browser.afterSpaceCreated = { _ in }
+        browser.addSpace(named: "Temporary")
+        guard let space = browser.spaces.last?.id else { return XCTFail("Missing space") }
+        let tab = TwinDef(id: a, url: "https://a.example/", title: "A", name: nil, group: group)
+        Twins.set(space, [tab], groups: [TabGroup(id: group, name: "Work", collapsed: false)], from: browser)
+        Twins.set(other, [def(b, "b")], groups: [], from: browser)
+        XCTAssertEqual(Twins.groups(space).count, 1)
+
+        browser.deleteSpace(space)
+
+        XCTAssertNil(Twins.row(space))
+        XCTAssertTrue(Twins.groups(space).isEmpty)
+        XCTAssertEqual(Twins.row(other)?.first?.id, b)
+        XCTAssertTrue(Twins.known.contains(a))
+    }
+
     func testAGroupNotGivenStaysAsItWas() {
         let g = UUID(), h = UUID()
         let defs = [TwinDef(id: a, url: "https://a.example/", title: "a", name: nil, group: g),

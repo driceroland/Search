@@ -231,6 +231,7 @@ final class Profiles: ObservableObject {
         for space in gone {
             Session.erase(space: space.id, .forGood)
             Pins.forget(space.id)
+            Twins.forget(space.id)
             // A space with sign-ins of its own has a store of its own.
             if space.sharesSignIns != true { Spaces.erase(space.id) }
         }

@@ -1765,6 +1765,7 @@ final class MacSide: ICloudLocal {
         Spaces.write(Spaces.read(profile: profile).filter { $0.id != space.id }, profile: profile)
         Session.erase(space: space.id, .bySync)
         Pins.forget(space.id)
+        Twins.forget(space.id)
         if space.sharesSignIns != true { Spaces.erase(space.id) }
     }
 
