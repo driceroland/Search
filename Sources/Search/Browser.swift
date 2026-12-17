@@ -3323,10 +3323,35 @@ final class Browser: NSObject, ObservableObject {
     /// which has no address bar (Side.swift draws it with the titles).
     var clickKeepsTabName: Bool { prefs.tabClickKeepsName && prefs.addressLine && !prefs.iconColumn }
 
-    /// A click on the tab you're on renames it (Settings › Tabs › Double
-    /// click to rename). Ahead of keeping the name: the two can't both answer
-    /// the click.
+    /// A double-click on a tab renames it (Settings › Tabs › Double click to
+    /// rename).
     var clickRenamesTab: Bool { prefs.tabClickRenames && !prefs.iconColumn }
+
+    /// A click on the tab you're on, waiting out the double-click time while
+    /// Double click to rename could still make it a rename.
+    private var pendingTabClick: DispatchWorkItem?
+
+    /// A click on the tab you're on, from its row, its tab across the top or
+    /// its half of a split; `clicks`, AppKit's count for it (TabClick.clicks).
+    /// Its address, as beginTabEdit opens it. With Double click to rename
+    /// on, the click waits out the double-click time first, and a second
+    /// click renames the tab instead, the first having opened nothing.
+    func clickedTabOnScreen(_ tab: Tab, clicks: Int) {
+        pendingTabClick?.cancel()
+        pendingTabClick = nil
+        guard clickRenamesTab, renamesInPlace(tab) else { return beginTabEdit(tab) }
+        if clicks >= 2 { return beginTabRename(tab) }
+        let click = DispatchWorkItem { [weak self, weak tab] in
+            guard let self, let tab else { return }
+            self.pendingTabClick = nil
+            // Gone to another tab meanwhile, or into ⌘L's field: the click
+            // is spent.
+            guard self.active?.id == tab.id, self.editingTab == nil, !self.editing else { return }
+            self.beginTabEdit(tab)
+        }
+        pendingTabClick = click
+        DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: click)
+    }
 
     /// `card`: nil for a click on the tab, which follows the setting.
     func beginTabEdit(_ tab: Tab, card: Bool? = nil) {
@@ -3334,10 +3359,6 @@ final class Browser: NSObject, ObservableObject {
         // Space of its own: all this window has of it is WebKit's
         // placeholder, so the video comes front (FullScreenReturn.swift).
         if card == nil, FullScreenReturn.front(tab) { return }
-        if card == nil, clickRenamesTab, renamesInPlace(tab) {
-            beginTabRename(tab)
-            return
-        }
         // A click, with the address already in sight in its bar: the tab
         // keeps its name (Settings › Tabs › Clicking the tab you're on keeps
         // its name). Site Information… and ⌘L still open it.

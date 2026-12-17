@@ -1175,10 +1175,10 @@ final class Preferences: ObservableObject {
             if tidiesTitles != oldValue { TidyTitles.turned(tidiesTitles) }
         }
     }
-    /// A click on the tab you're on renames it, as Rename in its menu does,
-    /// instead of opening its address. Not in the column of icons, which has
-    /// no title to type over (see Browser.clickRenamesTab). Off unless
-    /// turned on.
+    /// A double-click on a tab renames it, as Rename in its menu does; a
+    /// click on the tab you're on still opens its address. Not in the column
+    /// of icons, which has no title to type over (see
+    /// Browser.clickedTabOnScreen). Off unless turned on.
     @Published var tabClickRenames: Bool {
         didSet { store.set(tabClickRenames, forKey: "tabs.clickRenames") }
     }

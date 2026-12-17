@@ -7255,6 +7255,9 @@ final class Bench {
             // The tab on screen clicked again: its address opened, as typed
             // into nothing yet, the site card under it.
             if request["opentab"] as? Bool == true, let tab = browser.active { browser.beginTabEdit(tab) }
+            // The tab on screen clicked as its row hears it: `clicktab`, the
+            // click's count, 2 for a double-click's second.
+            if let clicks = request["clicktab"] as? Int, let tab = browser.active { browser.clickedTabOnScreen(tab, clicks: clicks) }
             // The address kept in sight clicked: its field, in place, as
             // AddressLine's own click opens it.
             if request["inline"] as? Bool == true, !browser.editing { browser.edit(inAddressLine: true) }
