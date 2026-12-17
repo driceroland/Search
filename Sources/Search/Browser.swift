@@ -3921,6 +3921,7 @@ final class Browser: NSObject, ObservableObject {
     /// (SpacesSpread.swift): every space's panel, or one of Search's own
     /// pages in a single panel in their place, from the tray's buttons.
     @Published var spreadShows: SpreadPlace = .spaces
+    @Published private(set) var spreadZoom: CGFloat = 1
     /// A tab being sent into the Space being made from its context menu.
     var afterSpaceCreated: ((Space) -> Void)?
     /// A link's page, peeked at over this one (see Peek.swift).
@@ -11504,8 +11505,35 @@ final class Browser: NSObject, ObservableObject {
 
     // MARK: - the page
 
-    func zoom(by factor: CGFloat) { active?.magnify(by: factor) }
-    func resetZoom() { active?.resetZoom() }
+    func zoom(by factor: CGFloat) {
+        if prefs.spreadPages, spacesSpread, spreadShows != .spaces {
+            magnifySpread(by: factor)
+            return
+        }
+        active?.magnify(by: factor)
+    }
+
+    func resetZoom() {
+        if prefs.spreadPages, spacesSpread, spreadShows != .spaces {
+            magnifySpread(to: Tab.defaultZoom)
+            return
+        }
+        active?.resetZoom()
+    }
+
+    var handlesOwnPageZoom: Bool {
+        if prefs.spreadPages, spacesSpread, spreadShows != .spaces { return true }
+        return active?.page != nil
+    }
+
+    private func magnifySpread(by factor: CGFloat) { magnifySpread(to: spreadZoom * factor) }
+
+    private func magnifySpread(to value: CGFloat) {
+        let wanted = min(3, max(0.4, value))
+        guard abs(wanted - spreadZoom) > 0.004 else { return }
+        spreadZoom = wanted
+        announce("\(Int((wanted * 100).rounded()))%")
+    }
 
     /// ⌘⇧R. The article, and nothing that was arranged around it.
     // MARK: - dark pages

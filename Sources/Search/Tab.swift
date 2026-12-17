@@ -1941,6 +1941,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// where 1 is the paper's actual size, and on a wide window three times
     /// that left the page not much wider than the window (idea 749).
     func magnify(to value: CGFloat) {
+        if page != nil {
+            magnifyOwn(to: value)
+            return
+        }
         let pdf = showsPDF
         let wanted = pdf ? min(Tab.pdfZooms.upperBound, max(Tab.pdfZooms.lowerBound, value)) : min(3, max(0.4, value))
         guard abs(wanted - web.pageZoom) > 0.004 else { return }
@@ -1964,17 +1968,34 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         return (web.value(forKey: "_isDisplayingPDF") as? Bool) == true
     }
 
-    func magnify(by factor: CGFloat) { magnify(to: web.pageZoom * factor) }
+    func magnify(by factor: CGFloat) {
+        if page != nil {
+            magnifyOwn(to: zoom * factor)
+            return
+        }
+        magnify(to: web.pageZoom * factor)
+    }
 
     /// ⌘0 undoes both kinds of zoom at once — whichever one you reached for —
     /// back to the size every site starts at.
     func resetZoom() {
+        if page != nil {
+            magnifyOwn(to: Tab.defaultZoom)
+            return
+        }
         web.stopSmartZoom()
         // A PDF back to its actual size, as the PDF's own Actual Size does.
         magnify(to: showsPDF ? 1 : Tab.defaultZoom)
         guard web.magnification != 1 else { return }
         web.magnification = 1
         onZoom?(self, 1)
+    }
+
+    private func magnifyOwn(to value: CGFloat) {
+        let wanted = min(3, max(0.4, value))
+        guard abs(wanted - zoom) > 0.004 else { return }
+        zoom = wanted
+        onZoom?(self, wanted)
     }
 
     // MARK: - taking things off the page
