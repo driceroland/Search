@@ -2023,7 +2023,9 @@ final class Extensions: NSObject, ObservableObject {
         do {
             try ExtensionShims.prepare(staged, fresh: true)
             let found = try await WKWebExtension(resourceBaseURL: staged)
-            if item.fromRelease != nil, found.version == item.version {
+            // Only forward: a release marked latest that is older than the one
+            // installed (signed with the same key, so it passes) is refused.
+            if item.fromRelease != nil, !ExtensionRelease.isNewer(found.version ?? "", than: item.version) {
                 setHeld(item.id, nil)
                 return true
             }

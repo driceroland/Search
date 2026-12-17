@@ -132,6 +132,22 @@ enum ExtensionRelease {
         return data
     }
 
+    /// Whether manifest version `version` comes after `installed`, compared
+    /// as Chrome compares them: up to four dot-separated numbers. Anything
+    /// else is never newer.
+    static func isNewer(_ version: String, than installed: String) -> Bool {
+        func parts(_ text: String) -> [Int]? {
+            let pieces = text.split(separator: ".", omittingEmptySubsequences: false)
+            guard (1...4).contains(pieces.count) else { return nil }
+            let numbers = pieces.compactMap { Int($0) }.filter { $0 >= 0 }
+            return numbers.count == pieces.count ? numbers : nil
+        }
+        guard var new = parts(version), var old = parts(installed) else { return false }
+        while new.count < 4 { new.append(0) }
+        while old.count < 4 { old.append(0) }
+        return new.lexicographicallyPrecedes(old) == false && new != old
+    }
+
     static func validateManifest(in folder: URL, spec: Spec) throws {
         let data = try Data(contentsOf: folder.appendingPathComponent("manifest.json"))
         guard let manifest = try JSONSerialization.jsonObject(with: data) as? [String: Any],

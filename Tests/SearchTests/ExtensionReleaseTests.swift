@@ -301,4 +301,13 @@ private final class ReleaseMockProtocol: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
+
+    func testOnlyANewerVersionIsTakenIn() {
+        XCTAssertTrue(ExtensionRelease.isNewer("1.62.0", than: "1.61.2"))
+        XCTAssertTrue(ExtensionRelease.isNewer("1.62.0.1", than: "1.62"))
+        XCTAssertFalse(ExtensionRelease.isNewer("1.62.0", than: "1.62"))
+        XCTAssertFalse(ExtensionRelease.isNewer("1.61.2", than: "1.62.0"), "a release marked latest that is older")
+        XCTAssertFalse(ExtensionRelease.isNewer("1.62.0b3", than: "1.61.0"))
+        XCTAssertFalse(ExtensionRelease.isNewer("1.62", than: "?"))
+    }
 }
