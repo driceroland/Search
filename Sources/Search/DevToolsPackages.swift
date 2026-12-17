@@ -462,6 +462,11 @@ final class DevToolsPackages: ObservableObject {
         }
     }
 
+    /// Whether a loaded package's tools are open on this page.
+    func packageOpen(on web: WKWebView) -> Bool {
+        loaded.values.contains { $0.isOpen(webView: web) }
+    }
+
     /// When each page's closed package lets WebKit's hidden inspector go.
     private var releasedUntil: [ObjectIdentifier: Date] = [:]
 

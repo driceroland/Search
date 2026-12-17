@@ -346,8 +346,12 @@ struct SearchApp: App {
                         get: { DevToolsPackages.shared.prefersWebInspector ? "web" : package.offer.id },
                         set: { chosen in
                             let web = chosen == "web"
+                            // Swapped only where one is up: choosing doesn't
+                            // open an inspector on a page that had none.
+                            let page = browser.active.flatMap { $0.isWeb ? $0.built : nil }
+                            let wasOpen = page.map { Browser.webInspectorOpen(on: $0) || DevToolsPackages.shared.packageOpen(on: $0) } ?? false
                             DevToolsPackages.shared.prefersWebInspector = web
-                            if let tab = browser.active, tab.isWeb, let page = tab.built {
+                            if let page, wasOpen {
                                 if web { browser.showWebInspector(on: page) }
                                 else { DevToolsPackages.shared.open("devtools", in: browser) }
                             }

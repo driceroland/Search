@@ -123,6 +123,11 @@ extension Browser {
         return unsafeBitCast(inspector.method(for: selector), to: Getter.self)(inspector, selector)
     }
 
+    /// Whether Web Inspector is up on this page.
+    static func webInspectorOpen(on web: WKWebView) -> Bool {
+        inspector(of: web).map { asks($0, "isVisible") } ?? false
+    }
+
     /// Closes Web Inspector's own window on every tab where it is up, as
     /// when a developer tools package takes over the inspector keys.
     static func closeWebInspectors() {
