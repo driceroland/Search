@@ -3920,6 +3920,10 @@ final class Browser: NSObject, ObservableObject {
     /// Its window, once it has one.
     weak var window: NSWindow? {
         didSet {
+            if oldValue !== window {
+                stopAwayWatch()
+                windowWasParked = window.map(Self.windowParked) ?? false
+            }
             if window != nil {
                 shut = false
                 applyWindowLevel()
@@ -9668,8 +9672,11 @@ final class Browser: NSObject, ObservableObject {
     /// General). Only one lifted this way goes home on its own when Search
     /// comes back.
     private(set) var liftedAway = false
+    private var liftedOffscreen = false
+    private var windowWasParked = false
     /// Watching the window while the app is left with the window still in view.
-    private var awayWatches: [NSObjectProtocol] = []
+    private var watchingAwayMove = false
+    private var awayWatch: NSObjectProtocol?
 
     /// Whether the window is minimised, on another Space, or parked offscreen.
     static func windowAway(_ window: NSWindow?) -> Bool {
@@ -9677,7 +9684,10 @@ final class Browser: NSObject, ObservableObject {
         if window.isMiniaturized { return true }
         // An unordered window has no useful Space or screen geometry.
         guard window.isVisible else { return false }
-        if !window.isOnActiveSpace { return true }
+        return !window.isOnActiveSpace || windowParked(window)
+    }
+
+    private static func windowParked(_ window: NSWindow) -> Bool {
         // AeroSpace can leave a one-point strip on the active Space.
         let screens = NSScreen.screens
         let frame = window.frame
@@ -9696,55 +9706,69 @@ final class Browser: NSObject, ObservableObject {
         // The video stays in its page while the window is still in view on
         // any screen. Window managers may move it after Search loses focus.
         if let window, window.occlusionState.contains(.visible), !Self.windowAway(window) {
-            var changes = [NSWindow.didMoveNotification]
+            watchingAwayMove = true
             // Preserve playback in place when working on another display.
             let pointer = NSEvent.mouseLocation
             let pointerScreen = NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) }
             let windowScreen = window.screen
             if windowScreen == nil || pointerScreen == nil || windowScreen == pointerScreen {
-                changes.append(NSWindow.didChangeOcclusionStateNotification)
-            }
-            for name in changes {
-                awayWatches.append(NotificationCenter.default.addObserver(
-                    forName: name, object: window, queue: .main
+                awayWatch = NotificationCenter.default.addObserver(
+                    forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
                 ) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.awayWindowChanged(name) }
-                })
+                    MainActor.assumeIsolated { self?.awayWindowOccluded() }
+                }
             }
             return
         }
-        liftAway()
+        liftAway(offscreen: window.map { $0.isVisible && !$0.isMiniaturized && Self.windowParked($0) } == true)
     }
 
     /// The window, left in view when the app was left, has gone out of sight.
-    private func awayWindowChanged(_ name: Notification.Name) {
-        guard !NSApp.isActive, let window else { return }
-        let outOfSight = name == NSWindow.didMoveNotification
-            ? Self.windowAway(window)
-            : !window.occlusionState.contains(.visible)
-        guard outOfSight else { return }
+    private func awayWindowOccluded() {
+        guard !NSApp.isActive, let window, !window.occlusionState.contains(.visible) else { return }
         stopAwayWatch()
-        liftAway()
+        liftAway(offscreen: window.isVisible && !window.isMiniaturized && Self.windowParked(window))
     }
 
-    private func liftAway() {
+    func windowMoved(appActive: Bool? = nil) {
+        guard let window else { return }
+        let active = appActive ?? NSApp.isActive
+        let parked = Self.windowParked(window)
+        let wasParked = windowWasParked
+        windowWasParked = parked
+        if !parked {
+            windowVisibilityChanged(appActive: active)
+        } else if !wasParked, window.isVisible, !window.isMiniaturized,
+                  prefs.floatsAway, spaceFloat.pending == nil, active || watchingAwayMove || liftedAway {
+            // A workspace switch can give focus to another Search window.
+            stopAwayWatch()
+            liftAway(offscreen: true)
+        }
+    }
+
+    private func liftAway(offscreen: Bool) {
+        if offscreen, liftedAway {
+            liftedOffscreen = true
+            return
+        }
         // Search can activate and leave again while the same video is out.
         guard !floater.showing, prefs.floatStyle != .system || !hasPictureInPicture else { return }
         liftedAway = true
+        liftedOffscreen = offscreen
         lift(active, quietly: true, otherwise: otherPane)
     }
 
     private func stopAwayWatch() {
-        for watch in awayWatches { NotificationCenter.default.removeObserver(watch) }
-        awayWatches.removeAll()
+        watchingAwayMove = false
+        if let awayWatch { NotificationCenter.default.removeObserver(awayWatch) }
+        awayWatch = nil
     }
 
     /// Back, and still on the tab it came from: into the tab again, once this
     /// window is actually on the active desktop and unminimised (#1886).
     func appBack() {
         stopAwayWatch()
-        guard !Self.windowAway(window) else { return }
-        returnLiftedAway()
+        windowReturned(appActive: true)
     }
 
     /// This window came back onto the active desktop, became key, or left the
@@ -9753,6 +9777,8 @@ final class Browser: NSObject, ObservableObject {
     func windowReturned(appActive: Bool? = nil) {
         let active = appActive ?? NSApp.isActive
         guard liftedAway, active, !Self.windowAway(window) else { return }
+        // Activation can come from another window while this one is still covered.
+        if liftedOffscreen, window?.occlusionState.contains(.visible) != true { return }
         returnLiftedAway()
     }
 

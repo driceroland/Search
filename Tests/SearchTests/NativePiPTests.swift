@@ -347,17 +347,31 @@ final class NativePiPTests: XCTestCase {
         browser.appLeft()
         XCTAssertFalse(browser.liftedAway)
         window.setFrameOrigin(NSPoint(x: screen.frame.maxX - 1, y: onScreen.minY))
-        NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: window)
+        browser.windowMoved(appActive: false)
         XCTAssertTrue(browser.liftedAway, "Moving to the screen edge floats even without an occlusion change")
         browser.appBack()
         XCTAssertTrue(browser.liftedAway, "Activation alone does not return PiP to a parked window")
 
         window.fakeOcclusion = []
         window.setFrame(onScreen, display: false)
-        browser.windowVisibilityChanged(appActive: true)
-        XCTAssertTrue(browser.liftedAway, "Moving onto the display while covered leaves PiP out")
+        browser.windowMoved(appActive: false)
+        let other = Browser(record: WindowRecord())
+        defer { other.closeAll() }
+        Front.shared.set(other)
+        browser.appBack()
+        XCTAssertTrue(browser.liftedAway, "Activating Search through another window leaves PiP out while the source is covered")
+        browser.windowReturned(appActive: true)
+        XCTAssertTrue(browser.liftedAway, "A return notification leaves PiP out while the source is covered")
         window.fakeOcclusion = .visible
         browser.windowVisibilityChanged(appActive: true)
         XCTAssertFalse(browser.liftedAway, "PiP returns when the restored window is visible")
+
+        // The other Search window can take focus before the source moves.
+        window.setFrameOrigin(NSPoint(x: screen.frame.maxX - 1, y: onScreen.minY))
+        browser.windowMoved(appActive: true)
+        XCTAssertTrue(browser.liftedAway, "Parking the source floats even when another Search window is active")
+        window.setFrame(onScreen, display: false)
+        browser.windowMoved(appActive: true)
+        XCTAssertFalse(browser.liftedAway, "Returning the source to view lands PiP while Search remains active")
     }
 }
