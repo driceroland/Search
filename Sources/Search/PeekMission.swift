@@ -611,7 +611,8 @@ private struct PeekLivePage: View {
                     PeekSkeleton().transition(.opacity.animation(Motion.quick))
                 }
                 if let failure = tab.failure {
-                    Trouble(message: failure) { tab.reload() }
+                    Trouble(message: failure, address: tab.failedAt ?? tab.address,
+                            back: tab.canGoBack ? { tab.back() } : nil) { tab.reload() }
                         .transition(.opacity)
                 }
             }

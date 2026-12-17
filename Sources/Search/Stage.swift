@@ -136,7 +136,8 @@ struct Page: View {
             }
 
             if let failure = tab.failure {
-                Trouble(message: failure) { tab.reload() }
+                Trouble(message: failure, address: tab.failedAt ?? tab.address,
+                        back: tab.canGoBack ? { tab.back() } : nil) { tab.reload() }
                     .transition(.opacity)
             }
 
@@ -1017,36 +1018,6 @@ final class CallWatch: NSObject {
     override func observeValue(forKeyPath keyPath: String?, of object: Any?,
                                change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
         DispatchQueue.main.async { [weak self] in self?.changed() }
-    }
-}
-
-/// What there is to say when the page never came. One line, and the only thing
-/// worth offering — another go. A second line in the message is a hint,
-/// drawn smaller under it.
-struct Trouble: View {
-    let message: String
-    let retry: () -> Void
-
-    var body: some View {
-        let lines = message.split(separator: "\n", maxSplits: 1).map(String.init)
-        VStack(spacing: 10) {
-            VStack(spacing: 4) {
-                Text(lines.first ?? message)
-                    .font(.system(size: 14))
-                    .foregroundStyle(Palette.ink)
-                if lines.count > 1 {
-                    Text(lines[1])
-                        .font(.system(size: 12))
-                        .foregroundStyle(Palette.muted)
-                }
-            }
-            Button("Try again", action: retry)
-                .buttonStyle(.plain)
-                .font(.system(size: 12))
-                .foregroundStyle(Palette.muted)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.ground)
     }
 }
 
