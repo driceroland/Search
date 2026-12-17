@@ -187,6 +187,8 @@ struct BookmarksBar: View {
         var iconsOnly = false
         let act: () -> Void
         @State private var hovering = false
+        /// Drawn again when an icon arrives (Favicons.arrivals).
+        @ObservedObject private var arrivals = Favicons.shared.arrivals
 
         /// Its icon alone: renamed to nothing, or every bookmark with icons
         /// only. A folder keeps its name.
@@ -467,6 +469,8 @@ struct SideBookmarks: View {
         /// Its name beside its mark (the icons opened over the page).
         var named = false
         @State private var hovering = false
+        /// Drawn again when an icon arrives (Favicons.arrivals).
+        @ObservedObject private var arrivals = Favicons.shared.arrivals
 
         private var url: URL? { node.url.flatMap(URL.init(string:)) }
         private var title: String { node.unnamed ? (node.host ?? node.title) : node.title }

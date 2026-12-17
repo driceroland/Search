@@ -19,6 +19,18 @@ final class Favicons {
     /// tab on that site can put on the one that is now its own.
     var arrived: ((String) -> Void)?
 
+    /// Said each time a site's icon arrives, for what draws icons straight
+    /// from the cache rather than from a tab: the bookmarks, on the bar and
+    /// in the column. They read `cached` as they draw, and nothing drew them
+    /// again when an icon came, so after Clear History a bookmark's icon
+    /// stayed a letter until the pointer went over it.
+    let arrivals = Arrivals()
+
+    final class Arrivals: ObservableObject {
+        @Published private(set) var count = 0
+        func tell() { count &+= 1 }
+    }
+
     /// What a page was last seen wearing: the icon it declared in each look,
     /// by that icon's name on disk (see `ident`), and when. `seen` is 0 for
     /// one that stands for the whole site without a page having said so: an
@@ -406,6 +418,7 @@ final class Favicons {
         if pages[site]?["/"] == nil { pages[site, default: [:]]["/"] = Page(light: ident, seen: 0) }
         save()
         arrived?(site)
+        arrivals.tell()
     }
 
     /// Asks the page which icon it wants to be known by, fetches it, and keeps
@@ -635,6 +648,7 @@ final class Favicons {
             return
         }
         arrived?(site)
+        arrivals.tell()
     }
 
     /// The kinds of picture a site's icon may be. Anything else a site sends

@@ -58,3 +58,50 @@ final class ResizeEdgeMovedAwayTests: XCTestCase {
         XCTAssertFalse(view.inside, "out of the window, nothing is on it")
     }
 }
+
+/// Off the edge, onto the column, the left-right cursor goes back to the
+/// arrow: the column sets no cursor of its own, so it stayed until the page.
+@MainActor
+final class ResizeEdgeCursorLetGoTests: XCTestCase {
+    override func tearDown() {
+        ResizeEdgeCursor.EdgeCursorView.buttonsDown = { NSEvent.pressedMouseButtons != 0 }
+        NSCursor.arrow.set()
+        super.tearDown()
+    }
+
+    private func edge() -> ResizeEdgeCursor.EdgeCursorView {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200),
+                              styleMask: [.borderless], backing: .buffered, defer: true)
+        let view = ResizeEdgeCursor.EdgeCursorView(frame: NSRect(x: 100, y: 0, width: 12, height: 200))
+        window.contentView?.addSubview(view)
+        return view
+    }
+
+    func testLeavingTheEdgeGivesTheArrowBack() {
+        ResizeEdgeCursor.EdgeCursorView.buttonsDown = { false }
+        let view = edge()
+        view.resync(pointer: NSPoint(x: 105, y: 50))
+        NSCursor.resizeLeftRight.set()
+        view.resync(pointer: NSPoint(x: 40, y: 50))
+        XCTAssertEqual(NSCursor.current, NSCursor.arrow, "off the edge, the arrow")
+    }
+
+    func testAHeldPullKeepsTheCursor() {
+        ResizeEdgeCursor.EdgeCursorView.buttonsDown = { true }
+        let view = edge()
+        view.resync(pointer: NSPoint(x: 105, y: 50))
+        NSCursor.resizeLeftRight.set()
+        view.resync(pointer: NSPoint(x: 40, y: 50))
+        XCTAssertEqual(NSCursor.current, NSCursor.resizeLeftRight, "a pull still held keeps it")
+    }
+
+    func testAPageCursorIsLeftAlone() {
+        ResizeEdgeCursor.EdgeCursorView.buttonsDown = { false }
+        let view = edge()
+        view.resync(pointer: NSPoint(x: 105, y: 50))
+        NSCursor.iBeam.set()
+        view.resync(pointer: NSPoint(x: 40, y: 50))
+        XCTAssertEqual(NSCursor.current, NSCursor.iBeam, "not ours to change")
+    }
+}

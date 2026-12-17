@@ -485,7 +485,24 @@ struct ResizeEdgeCursor: NSViewRepresentable {
         func resync(pointer: NSPoint? = nil) {
             guard let window else { return set(false) }
             let spot = convert(pointer ?? window.mouseLocationOutsideOfEventStream, from: nil)
-            set(bounds.contains(spot))
+            let on = bounds.contains(spot)
+            set(on)
+            if !on { letCursorGo() }
+        }
+
+        /// Whether a mouse button is down (a hook for tests).
+        static var buttonsDown: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
+
+        /// Off the edge, the left-right cursor goes back to the arrow. AppKit
+        /// sends the exit, but the column under the pointer is SwiftUI with
+        /// no cursor of its own, so nothing set another: the left-right
+        /// cursor stayed over the tabs until the pointer reached the page.
+        /// The same after a pull let go away from the edge. Not while a
+        /// button is down, as the pull holds the cursor itself; and only
+        /// over our own cursor, so a page's cursor is left alone.
+        func letCursorGo() {
+            guard !Self.buttonsDown(), NSCursor.current == NSCursor.resizeLeftRight else { return }
+            NSCursor.arrow.set()
         }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -512,7 +529,10 @@ struct ResizeEdgeCursor: NSViewRepresentable {
             set(true)
         }
 
-        override func mouseExited(with event: NSEvent) { set(false) }
+        override func mouseExited(with event: NSEvent) {
+            set(false)
+            letCursorGo()
+        }
 
         /// AppKit sends no exit when the edge moves away from a pointer that
         /// stays still: the folded column sliding back out of the way took
@@ -530,6 +550,7 @@ struct ResizeEdgeCursor: NSViewRepresentable {
         override func viewDidHide() {
             super.viewDidHide()
             set(false)
+            letCursorGo()
         }
 
         private func set(_ on: Bool) {
