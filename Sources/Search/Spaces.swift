@@ -2490,6 +2490,10 @@ enum Ask {
 extension Browser {
     /// Close a parked row, bringing any video it owns back first.
     private func closeParkedSpace(_ id: UUID) {
+        // A swipe can draw a blank tab without ever landing on it. The
+        // preview and scroll position live outside the parked row.
+        blanksAhead.removeValue(forKey: id)?.close()
+        mapScrolled[id] = nil
         // While a space with its own sign-ins is on screen, the shared player can
         // still be running in the row being deleted. Give it to a surviving row.
         // Only a parked row's: the one on screen hands its pages over as

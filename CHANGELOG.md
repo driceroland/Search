@@ -54,6 +54,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- Deleting a space lets go of the blank tab a swipe towards it had drawn and of its scroll place, when the swipe was turned back. `swift test --filter BlankAheadTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2588](https://github.com/driceroland/Search/pull/2588))
 - Deleting a profile lets go of its Downloads button, and a download reporting back late doesn't bring it back. `swift test --filter DeletedProfileDownloadsTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2565](https://github.com/driceroland/Search/pull/2565))
 - Closing a Settings tab forgets its search, opened sections and scroll positions; switching tabs still keeps them. `swift test --filter SettingsScrollKeptTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2564](https://github.com/driceroland/Search/pull/2564))
 - Closing a tab in the background lets go of its ⌃Tab preview at once, a picture still on its way included, instead of keeping it until the next tab switch. `swift test --filter TabSwitcherTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2563](https://github.com/driceroland/Search/pull/2563))
