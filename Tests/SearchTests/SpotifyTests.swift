@@ -346,6 +346,7 @@ final class SpotifyTests: XCTestCase {
         XCTAssertNil(SpotifyArtwork.url(from: nil))
         XCTAssertNil(SpotifyArtwork.url(from: "   "))
         XCTAssertNil(SpotifyArtwork.url(from: "file:///etc/passwd"))
+        XCTAssertNil(SpotifyArtwork.url(from: "http://i.scdn.co/image/abc123"))
         XCTAssertNil(SpotifyArtwork.url(from: "spotify:image:"))
         XCTAssertTrue(SpotifyBridge.queryScript.contains("artwork url"))
     }
@@ -373,8 +374,8 @@ final class SpotifyTests: XCTestCase {
 
         let row = try XCTUnwrap(SettingsIndex.item(SpotifyRowStyle.key))
         XCTAssertEqual(row.page, .appearance)
-        XCTAssertEqual(row.group, "tablook")
-        XCTAssertEqual(row.within, SpotifyPlayer.settingKey)
+        XCTAssertEqual(row.group, "window")
+        XCTAssertEqual(row.within, "window.column")
         XCTAssertEqual(row.kind, .wide)
         XCTAssertTrue(SettingsIndex.find("album art").contains { $0.id == SpotifyRowStyle.key })
         XCTAssertEqual(SettingsIndex.needs(row), "Only with titles in the sidebar")
@@ -421,8 +422,9 @@ final class SpotifyTests: XCTestCase {
 
         let row = try XCTUnwrap(SettingsIndex.item(key))
         XCTAssertEqual(row.page, .appearance)
-        XCTAssertEqual(row.group, "tablook")
-        XCTAssertFalse(row.advanced)
+        XCTAssertEqual(row.group, "window")
+        XCTAssertTrue(row.advanced)
+        XCTAssertEqual(row.within, "window.column")
         XCTAssertFalse(row.findOnly)
         XCTAssertTrue(SettingsIndex.find("spotify").contains { $0.id == key })
 

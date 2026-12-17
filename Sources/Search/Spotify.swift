@@ -713,7 +713,7 @@ final class SpotifyArtwork {
             raw = "https://i.scdn.co/image/\(id)"
         }
         guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https" else { return nil }
+              scheme == "https" else { return nil }
         return url
     }
 

@@ -12,5 +12,9 @@
   <!-- Your own card in Contacts, for filling in forms (MeCard.swift), once
        you turn it on. -->
   <key>com.apple.security.personal-information.addressbook</key><true/>
+  <!-- Spotify in the sidebar (Spotify.swift), off unless turned on: asks the
+       Spotify app for its song and sends play, pause and skip. macOS still asks
+       once before Search may control it. -->
+  <key>com.apple.security.automation.apple-events</key><true/>
 </dict>
 </plist>
