@@ -13494,12 +13494,12 @@ extension Browser: WKDownloadDelegate {
 @MainActor
 final class PrintSheet: NSObject {
     private let done: () -> Void
-    private let tab: Tab.ID
-    private let site: String?
+    private let cancellations: Cancellations
 
     init(_ tab: Tab, _ done: @escaping () -> Void) {
-        self.tab = tab.id
-        self.site = PrintSheet.site(of: tab)
+        let cancellations = tab.printCancellations ?? Cancellations(site: Self.site(of: tab))
+        tab.printCancellations = cancellations
+        self.cancellations = cancellations
         self.done = done
     }
 
@@ -13508,12 +13508,19 @@ final class PrintSheet: NSObject {
     /// change with history.pushState between two print()s. Two cancels
     /// within ten seconds and the site asks no more, until the tab goes to
     /// another site or closes.
-    private struct Cancels {
-        var site: String?
+    final class Cancellations {
+        let site: String?
         var when: [Date] = []
-        var blocked = false
+        init(site: String?) { self.site = site }
     }
-    private static var cancelled: [Tab.ID: Cancels] = [:]
+
+    /// Forget the old origin even if the next site never prints. A late
+    /// completion then only affects the sheet's detached state.
+    static func didCommit(_ tab: Tab) {
+        if let seen = tab.printCancellations, seen.site != site(of: tab) {
+            tab.printCancellations = nil
+        }
+    }
 
     private static func site(of tab: Tab) -> String? {
         guard let page = tab.committed else { return nil }
@@ -13522,21 +13529,14 @@ final class PrintSheet: NSObject {
 
     /// Whether this tab's site may bring the sheet up again.
     static func allows(_ tab: Tab) -> Bool {
-        guard let seen = cancelled[tab.id], seen.site == site(of: tab) else {
-            cancelled[tab.id] = nil
-            return true
-        }
-        return !seen.blocked
+        (tab.printCancellations?.when.count ?? 0) < 2
     }
 
     @objc func printOperationDidRun(_ operation: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?) {
         if let contextInfo { Unmanaged<PrintSheet>.fromOpaque(contextInfo).release() }
         if !success {
-            var seen = PrintSheet.cancelled[tab].flatMap { $0.site == site ? $0 : nil } ?? Cancels(site: site)
             let now = Date()
-            seen.when = seen.when.filter { now.timeIntervalSince($0) < 10 } + [now]
-            if seen.when.count >= 2 { seen.blocked = true }
-            PrintSheet.cancelled[tab] = seen
+            cancellations.when = cancellations.when.filter { now.timeIntervalSince($0) < 10 } + [now]
         }
         done()
     }
