@@ -249,6 +249,7 @@ final class Profiles: ObservableObject {
         }
         Shared.forgetDownloadAddresses(of: id)
         Loot.forget(profile: id)
+        Shared.fetches.forgetGauge(of: id)
         Store.settings.removeObject(forKey: "space.current.\(id.uuidString)")
         list.removeAll { $0.id == id }
         write()

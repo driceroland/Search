@@ -81,6 +81,8 @@ final class Loot: ObservableObject {
     /// Profiles deleted this run (ids are never used again).
     private static var gone: Set<UUID> = []
 
+    static func wasDeleted(_ profile: UUID) -> Bool { gone.contains(profile) }
+
     /// downloads.json for Personal, one of its own for each other profile,
     /// as history is (see Profiles.history).
     private static func file(of profile: UUID) -> URL {

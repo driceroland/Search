@@ -54,6 +54,7 @@ in [ROADMAP.md](ROADMAP.md).
 
 ### Fixed
 
+- Deleting a profile lets go of its Downloads button, and a download reporting back late doesn't bring it back. `swift test --filter DeletedProfileDownloadsTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2565](https://github.com/driceroland/Search/pull/2565))
 - Closing a Settings tab forgets its search, opened sections and scroll positions; switching tabs still keeps them. `swift test --filter SettingsScrollKeptTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2564](https://github.com/driceroland/Search/pull/2564))
 - Closing a tab in the background lets go of its ⌃Tab preview at once, a picture still on its way included, instead of keeping it until the next tab switch. `swift test --filter TabSwitcherTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2563](https://github.com/driceroland/Search/pull/2563))
 - Address suggestions count letters, not bytes, when forgiving a typo in words such as 대한민국 or café, two letters swapped included, and two-letter Korean words no longer pass as four-letter ones. `swift test --filter FuzzyTests` Thanks [@Skyline-23](https://github.com/Skyline-23) ([#2562](https://github.com/driceroland/Search/pull/2562))
