@@ -1095,6 +1095,15 @@ struct SideBar: View {
     /// Where those lines' own space starts down the window. Test runs only.
     @MainActor static var drawnPinTop: CGFloat?
 
+    /// The hosted drag tests read the headings as drawn, independently of
+    /// dropFrames(). A preference follows the current stack when scrolling
+    /// replaces it; the outgoing stack can't clear the new one's readings.
+    final class GroupDrawing {
+        var lifted: UUID?
+        var insertion: RowPlacement?
+    }
+    var groupDrawing: GroupDrawing?
+
     /// Another space's rows, drawn with the same pieces as this one's so the
     /// two read as one column while they pass — and nothing to press until
     /// it is the one on screen.
@@ -1686,7 +1695,7 @@ struct SideBar: View {
         }
         let drop = folderDrop
         let move = folderMove
-        let mark = Self.folderMark(pin: drop, folder: move, lines: lines)
+        let mark = Self.folderMark(pin: drop, folder: move, lines: lines) ?? insertion?.line
         return VStack(spacing: folderGap) {
             ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
                 Group {
@@ -1708,7 +1717,7 @@ struct SideBar: View {
                             .modifier(Carried(index: index, steps: lineSteps, vertical: true, space: "listed", tab: tab,
                                               cross: { folderCross(tab, $0) }, land: { folderLand(tab, $0) },
                                               faded: crossing?.tab == tab.id, holding: holdFolders,
-                                              cancelsOnEscape: true) { _ in })
+                                              placement: rowPlacement(.tab(tab), from: .listed), cancelsOnEscape: true) { _ in })
                     }
                 }
                 .background {
@@ -2005,6 +2014,8 @@ struct SideBar: View {
         // as the scroll moves it on, only the window is drawn again, not the
         // column around it and every space's page of the map.
         let active = activeRect(plan)
+        groupDrawing?.lifted = liftedGroup
+        groupDrawing?.insertion = insertion
         return ZStack(alignment: .top) {
             ColumnWindow(plan: plan, space: browser.spaceID, active: active, whole: fits, room: room) { unit in
                 if case .row(let row) = unit.kind {
@@ -2158,7 +2169,19 @@ struct SideBar: View {
         VStack(spacing: rowGap) {
             // Its drop frame worked out from the plan (dropFrames), not read.
             GroupHeading(browser: browser, group: group, compact: icons)
+                .modifier(Carried(index: 0, steps: [], vertical: true, space: "rows",
+                                  holding: { holdGroup(group, $0) }, placement: rowPlacement(.group(group.id)),
+                                  heading: group.name, editingHeading: browser.editingGroupID == group.id) { _ in })
                 .modifier(RowDropMark(line: insertion?.line, id: group.id, compact: icons))
+                .background {
+                    if groupDrawing != nil {
+                        GeometryReader { geometry in
+                            Color.clear.preference(key: GroupDropFrames.self, value: [
+                                group.id: GroupDropFrame(group: group.id, rect: geometry.frame(in: .global))
+                            ])
+                        }
+                    }
+                }
             groupRows(group, members: members, ghost: ghost)
         }
         .padding(.bottom, groupBottomInset(group, hasRows: !members.isEmpty || ghost != nil))
@@ -2189,7 +2212,7 @@ struct SideBar: View {
                               cross: { cross(tab, $0, from: .rows) },
                               land: { land(tab, $0) }, faded: !ghosted && crossing?.tab == tab.id,
                                showPlace: { showPlace(tab, $0, among: index) }, holding: holdRows, place: place,
-                               placement: rowPlacement(tab: tab)) {
+                               placement: rowPlacement(.tab(tab))) {
                 if prefs.usesTabGroups {
                     browser.move(tab, within: nil, to: $0)
                 } else {
@@ -2226,7 +2249,7 @@ struct SideBar: View {
 
     private func holdRows(_ held: Bool) {
         withAnimation(Motion.settle) {
-            arrangingRows = held && prefs.usesTabGroups && !browser.tabGroups.isEmpty
+            arrangingRows = held && (prefs.usesTabGroups && !browser.tabGroups.isEmpty || TabClick.dragCopies)
         }
     }
 
@@ -2239,20 +2262,26 @@ struct SideBar: View {
         withAnimation(Motion.settle) { arrangingFolders = held }
     }
 
-    private func rowPlacement(tab: Tab) -> RowPlacementGesture? {
-        guard prefs.usesTabGroups, !browser.tabGroups.isEmpty else { return nil }
+    private func rowPlacement(_ source: RowPlacementGesture.Source, from: From = .rows) -> RowPlacementGesture {
         // Only the held row asks. Its layout is good until the column draws
         // again; pointer travel alone never rebuilds the plan.
         var layout: RowDropLayout?
-        return RowPlacementGesture(browser: browser, tab: tab, shown: $insertion) { point in
-            let column = columnPoint(point, from: .rows)
+        let moves = from == .rows && prefs.usesTabGroups && !browser.tabGroups.isEmpty
+        return RowPlacementGesture(browser: browser, source: source, moves: moves, shown: $insertion) { point, copy in
+            let column = columnPoint(point, from: from)
+            if copy, case .tab(let tab) = source, browser.showsPinFolderRows, let listed = frames.listed, listed.contains(column) {
+                guard let place = folderPlace(for: tab.id, y: column.y - listed.minY),
+                      browser.canCopy(browser.carried(with: tab), toFolder: place),
+                      let line = Self.folderMark(pin: place, folder: nil, lines: browser.pinRowLines()) else { return nil }
+                return RowPlacement(destination: .pinFolder(place), line: line)
+            }
             let point = CGPoint(x: column.x - frames.rows.minX, y: column.y - frames.rows.minY)
             guard point.y >= 0 else { return nil }
             if layout == nil {
                 let drawn = dropFrames()
                 layout = RowDropLayout(vertical: true, groups: browser.tabGroups, frames: drawn.groups, loose: drawn.loose)
             }
-            return layout?.resolve(at: point, memberInset: icons ? 0 : 14)
+            return layout?.resolve(at: point, heading: source.isHeading, memberInset: icons ? 0 : 14)
         }
     }
 
@@ -2307,7 +2336,7 @@ struct SideBar: View {
                                       outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) }, browser: browser, tab: tab,
                                       cross: { cross(tab, $0, from: .rows) },
                                       land: { land(tab, $0) }, faded: crossing?.tab == tab.id,
-                                       holding: { holdGroup(group, $0) }, reportsGroup: false, placement: rowPlacement(tab: tab)) {
+                                       holding: { holdGroup(group, $0) }, reportsGroup: false, placement: rowPlacement(.tab(tab))) {
                         browser.move(tab, within: group.id, to: $0)
                     })
                     .modifier(RowDropMark(line: insertion?.line, id: tab.id, compact: icons))

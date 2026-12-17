@@ -119,9 +119,9 @@ final class TabGroupDropTests: XCTestCase {
         let member = UUID(), loose = UUID()
         let frames = [group.id: GroupDropFrame(group: group.id, rect: CGRect(x: 0, y: 0, width: 100, height: 24)),
                       member: GroupDropFrame(group: group.id, tab: member, rect: CGRect(x: 0, y: 32, width: 100, height: 28))]
-        func resolve(_ x: CGFloat, _ y: CGFloat) -> RowPlacement? {
+        func resolve(_ x: CGFloat, _ y: CGFloat, heading: Bool = false) -> RowPlacement? {
             RowDropLayout(vertical: true, groups: [group], frames: frames, loose: [loose: CGRect(x: 0, y: 72, width: 100, height: 28)])
-                .resolve(at: CGPoint(x: x, y: y), memberInset: 14)
+                .resolve(at: CGPoint(x: x, y: y), heading: heading, memberInset: 14)
         }
         let inside = RowPlacement(destination: .member(.init(group: group.id, member: member)),
                                   line: .init(id: member, after: false, depth: 1))
@@ -129,6 +129,8 @@ final class TabGroupDropTests: XCTestCase {
         XCTAssertEqual(resolve(50, 30), inside, "the whole gap above a member works")
         XCTAssertEqual(resolve(6, 40), outside, "the gutter alongside it")
         XCTAssertEqual(resolve(50, 65), outside, "the gap below the group")
+        XCTAssertEqual(resolve(50, 15, heading: true)?.destination, .group(before: group.id))
+        XCTAssertEqual(resolve(50, 50, heading: true)?.destination, .group(before: nil))
         XCTAssertNil(resolve(120, 40))
     }
 }

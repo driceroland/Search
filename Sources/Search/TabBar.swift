@@ -147,8 +147,18 @@ struct TabBar: View {
                                                 // to its last tab (GroupBand); a
                                                 // folded one is drawn as before.
                                                 let banded = !group.collapsed
-                                                GroupHeading(browser: browser, group: group,
-                                                             horizontal: true, dragSpace: "strip")
+                                                GroupHeading(browser: browser, group: group, horizontal: true)
+                                                    .modifier(Carried(index: 0, steps: [], vertical: false, space: "strip",
+                                                                      holding: { carrying = $0 },
+                                                                      placement: rowPlacement(.group(group.id)), heading: group.name,
+                                                                      editingHeading: browser.editingGroupID == group.id) { _ in })
+                                                    .background {
+                                                        GeometryReader { proxy in
+                                                            Color.clear.preference(key: GroupDropFrames.self, value: [
+                                                                group.id: GroupDropFrame(group: group.id, rect: proxy.frame(in: .named("strip")))
+                                                            ])
+                                                        }
+                                                    }
                                                     .background {
                                                         if banded {
                                                             GroupBand(group: group, piece: group.id, first: true, last: members.isEmpty)
@@ -535,7 +545,7 @@ struct TabBar: View {
                               outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) },
                               browser: browser, tab: tab,
                               holding: { carrying = $0 },
-                              placement: tab.pin == nil ? rowPlacement(tab: tab) : nil) {
+                              placement: tab.pin == nil ? rowPlacement(.tab(tab)) : nil) {
                 if browser.prefs.usesTabGroups && tab.pin == nil {
                     browser.move(tab, within: group, to: $0)
                 } else {
@@ -603,13 +613,13 @@ struct TabBar: View {
         }
     }
 
-    private func rowPlacement(tab: Tab) -> RowPlacementGesture {
-        RowPlacementGesture(browser: browser, tab: tab, shown: $insertion) { point in
+    private func rowPlacement(_ source: RowPlacementGesture.Source) -> RowPlacementGesture {
+        RowPlacementGesture(browser: browser, source: source, shown: $insertion) { point, _ in
             let shown = Set(browser.displayedTabs.filter {
                 $0.pin == nil && (!browser.prefs.usesTabGroups || browser.group(of: $0) == nil)
             }.map(\.id))
             return RowDropLayout(vertical: false, groups: browser.prefs.usesTabGroups ? browser.tabGroups : [], frames: groupFrames,
-                                 loose: looseFrames.rects.filter { shown.contains($0.key) }).resolve(at: point)
+                                 loose: looseFrames.rects.filter { shown.contains($0.key) }).resolve(at: point, heading: source.isHeading)
         }
     }
 
@@ -1651,12 +1661,14 @@ struct Carried: ViewModifier {
     @State private var overPage = false
     /// Over another tab, to be put beside it (TabMerge).
     @State private var merging = false
+    @State private var copying = false
 
-    private var guided: Bool { placement != nil }
+    private var guided: Bool { placement.map { $0.moves || copying } ?? false }
     private var drawsPreview: Bool { guided || heading != nil }
 
     func body(content: Content) -> some View {
-        placed(content)
+        let _ = TabClick.watching
+        return placed(content)
             // Under the hand exactly. Its place in the row springs when it
             // passes another tab, and the offset springs back the same way —
             // until the next move of the hand cuts the offset's spring short
@@ -1675,6 +1687,7 @@ struct Carried: ViewModifier {
                         if !held {
                             guard !escaped else { return }
                             held = true
+                            copying = placement != nil && TabClick.dragCopies
                             from = index
                             start = Carried.leading(of: index, in: steps)
                             origin = place
@@ -1687,22 +1700,22 @@ struct Carried: ViewModifier {
                         if !overPage || guided { travel = vertical ? value.translation.height : value.translation.width }
                         // Asked every move, so the block it left lets go
                         // of it as soon as it is elsewhere.
-                        let crossed = (!overPage || guided) && cross?(value.location) == true
+                        let crossed = !copying && (!overPage || guided) && cross?(value.location) == true
                         if !guided, !overPage, vertical, let browser, value.location.x < -10 || value.location.x > browser.prefs.columnWidth - 10 {
                             overPage = true
                             travel = Carried.leading(of: index, in: steps) - start
                         }
                         var splitting = false
-                        if let browser, let tab, browser.prefs.splitView {
+                        if !copying, let browser, let tab, browser.prefs.splitView {
                             splitting = TabDrag.shared.update(browser: browser, tab: tab,
                                                               translation: value.translation,
                                                               column: vertical && browser.prefs.dropsOntoTabs)
                         }
                         // After the update, which works out the half of a
                         // pair that was picked up.
-                        lift(at: value.location)
+                        if !copying { lift(at: value.location) }
                         if guided {
-                            placement?.preview(crossed || lifted || (splitting && TabMerge.shared.shown != nil) ? nil : value.location)
+                            placement?.preview(crossed || lifted || (splitting && TabMerge.shared.shown != nil) ? nil : value.location, copying)
                             return
                         }
                         // Over another tab's middle, the split it would make
@@ -1750,8 +1763,13 @@ struct Carried: ViewModifier {
                         // Already put down (see callOff): a press that
                         // came after can't be where it was let go.
                         guard CarryGuard.close(ticket) else { return }
-                        defer { placement?.preview(nil) }
-                        if let browser, let tab, browser.prefs.splitView {
+                        defer {
+                            placement?.preview(nil, copying)
+                            copying = false
+                        }
+                        if copying {
+                            placement?.commit(true)
+                        } else if let browser, let tab, browser.prefs.splitView {
                             let finished = TabDrag.shared.finish(browser: browser, tab: tab)
                             let source = finished.source
                             // Let go over the pins, or out of them: theirs,
@@ -1791,7 +1809,7 @@ struct Carried: ViewModifier {
                                 case .outside:
                                     if !guided { catchUp(browser: browser, at: value.location) }
                                     if !browser.dragOut(source, at: finished.point, tearing: lifted) {
-                                        if guided { placement?.commit() }
+                                        if guided { placement?.commit(false) }
                                         else if let onDropTab { onDropTab(source, value.location) }
                                         else if source.id == tab.id { onDrop?(value.location) }
                                     }
@@ -1800,7 +1818,7 @@ struct Carried: ViewModifier {
                                 }
                             }
                         } else if land?(value.location) != true, outside?(lifted) != true {
-                            if guided { placement?.commit() }
+                            if guided { placement?.commit(false) }
                             else if let onDropTab, let tab { onDropTab(tab, value.location) }
                             else { onDrop?(value.location) }
                         }
@@ -1830,7 +1848,7 @@ struct Carried: ViewModifier {
                 let now = held && shown != nil && shown?.sourceID == (tab.flatMap { TabDrag.shared.source(of: $0)?.id } ?? tab?.id)
                 if now != merging {
                     merging = now
-                    if now { placement?.preview(nil) }
+                    if now { placement?.preview(nil, copying) }
                 }
             }
             .onReceive(TabDrag.shared.$cancelledID) { id in
@@ -1840,7 +1858,8 @@ struct Carried: ViewModifier {
                 TabLift.shared.put()
                 if let tab { TabDrag.shared.callOff(tab) }
                 _ = land?(nil)
-                placement?.preview(nil)
+                placement?.preview(nil, copying)
+                copying = false
                 if reordered { move(from) }
                 holding?(false)
                 held = false
@@ -1909,18 +1928,23 @@ struct Carried: ViewModifier {
     }
 
     /// Keep the actual row (and its hit frame) in place. Only a lightweight
-    /// label follows the hand.
+    /// label follows the hand; in particular a copy leaves its original in
+    /// sight, and the plus travels with the label.
     private func labeled(_ content: Content) -> some View {
-        content.opacity(held && drawsPreview ? 0.45 : 1)
+        content.opacity(held && drawsPreview && !copying ? 0.45 : 1)
             .overlay {
                 if held, drawsPreview, !lifted, !merging {
                     HStack(spacing: 5) {
                         if let tab {
                             Mark(icon: tab.icon, letter: tab.monogram, size: 14)
                         } else {
-                            Image(systemName: "folder")
+                            Image(systemName: placement == nil ? "folder" : "rectangle.stack")
                         }
                         Text(heading ?? tab?.label ?? "").lineLimit(1)
+                        if copying {
+                            Image(systemName: "plus.circle.fill").symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, Color.green)
+                        }
                     }
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Palette.ink)
@@ -2038,7 +2062,8 @@ struct Carried: ViewModifier {
         TabLift.shared.put()
         if let browser, let tab, browser.prefs.splitView { TabDrag.shared.callOff(tab) }
         _ = land?(nil)
-        placement?.preview(nil)
+        placement?.preview(nil, copying)
+        copying = false
         withAnimation(Motion.settle) {
             held = false
             travel = 0
@@ -2794,6 +2819,9 @@ struct ModifiedTabClick: ViewModifier {
 /// Only a click just made counts (`fresh`); otherwise the keys held now.
 @MainActor
 enum TabClick {
+    /// Latch Option on mouse-down: a modifier change halfway through a
+    /// drag must not turn a move into a copy, or a copy into a move.
+    private(set) static var dragCopies = false
     private static var last: (flags: NSEvent.ModifierFlags, at: TimeInterval)?
     /// The left button's last press: how many clicks AppKit counted it as.
     private static var down: (count: Int, at: TimeInterval)?
@@ -2807,8 +2835,11 @@ enum TabClick {
         MainActor.assumeIsolated {
             TabClick.last = (event.modifierFlags, event.timestamp)
             if event.type == .leftMouseDown {
+                TabClick.dragCopies = event.modifierFlags.intersection([.option, .command, .shift, .control]) == .option
                 TabClick.down = (event.clickCount, event.timestamp)
                 CloseClick.pressed()
+            } else if event.type == .leftMouseUp {
+                TabClick.dragCopies = false
             }
         }
         return event
