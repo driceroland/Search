@@ -384,14 +384,12 @@ final class SpaceSwipe {
         // end too, where the map already draws the first after the last.
         let fromSlot = from == here ? 0 : browser.comingSlot
         let slot = to == here ? 0 : to == from ? fromSlot : fromSlot + step
-        // Carried back to its own space: the wash with it, not the one clicked.
-        if to == here, browser.spaceHeading != nil { browser.spaceHeading = nil }
-        // Carried on to another: its colour with its rows, as a click or
-        // ⌃1–⌃9 brings it (goToSpace). The space itself is taken only once
-        // the hand is still (landSoon), and until then, up to a click while
-        // fingers rested on the trackpad, the column wore the last space's
-        // colour under the new space's rows (idea 954).
-        if to != here, browser.spaceHeading != id { withAnimation(Motion.quick) { browser.spaceHeading = id } }
+        // The space the slide ends on, even when that is the one already on
+        // screen (carried back to its own space after an earlier space on
+        // its way): its colour follows the rows, and its name is put up as
+        // it comes back, not left out because spaceID never changes.
+        let back = to == here
+        if browser.spaceHeading != id { withAnimation(Motion.quick) { browser.spaceHeading = id } }
         let moved = browser.spaceComing != (to == here ? nil : id) || browser.comingSlot != slot
         browser.spaceComing = to == here ? nil : id
         browser.comingSlot = slot
@@ -407,6 +405,10 @@ final class SpaceSwipe {
             browser.showAhead(id)
         }) { [weak self, weak browser] in
             guard let self, let browser, browser.spaceComing == id || id == browser.spaceID else { return }
+            // Back on its own space: its heading was only the way back; at
+            // rest spaceID is its own heading (switchSpace clears it on a
+            // real switch).
+            if back, browser.spaceComing == nil, browser.spaceHeading == id { browser.spaceHeading = nil }
             // A web page the stage took halfway, at once. Search's own pages
             // and an empty tab are SwiftUI's to draw, which nothing told:
             // the last space's page stayed until the space was taken, a

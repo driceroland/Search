@@ -1363,44 +1363,136 @@ struct SpaceWash: View {
 
 struct SpaceDot: View {
     @ObservedObject var browser: Browser
+    /// How far the spaces have slid between one and the next (SpaceSwipe):
+    /// the icon goes with the rows, a frame at a time, rather than turning
+    /// over only once the new space has landed.
+    @ObservedObject private var offset: SwipeOffset
     @Environment(\.greys) private var greys
     @State private var hovering = false
-    /// What is drawn, a step behind the browser: the space changes in a
-    /// frame with nothing animated (see SpaceSwipe.slide), and the icon
-    /// turns over just after, on a change of its own.
-    @State private var shown: (key: String, symbol: String)?
     /// The space's name, for a moment after a switch (see naming()).
     @State private var named: String?
+    /// Which space the name belongs to, so landing doesn't name it twice.
+    @State private var namedID: UUID?
+    /// When the name now up first showed, for how long it stays before the
+    /// next space's name takes its place (SpaceDot.nameMin).
+    @State private var shownAt = Date.distantPast
+    /// Spaces passed through quickly, their names still to show in turn.
+    @State private var pending: [PendingName] = []
     @State private var naming = 0
     /// Its name beside it after a switch; off where something else says it.
-    var names = true
+    var names: Bool
+
+    private struct PendingName {
+        let id: UUID
+        let name: String
+    }
 
     static let width: CGFloat = 26
+    /// How far apart two spaces' icons lie in the strip the swipe moves over.
+    private static let stride: CGFloat = 26
+    /// How long a space's name stays up before another passed through quickly
+    /// takes its place: long enough to be read, not to hold up the next.
+    private static let nameMin: TimeInterval = 0.25
 
-    /// The space on its way in, from the moment its rows and colour come
-    /// (Browser.spaceHeading), or the one on screen. By spaceID, the icon
-    /// turned over only once the space was taken, when the hand had been
-    /// still a moment, under rows and a colour that were already the new
-    /// space's (idea 954).
+    init(browser: Browser, names: Bool = true) {
+        self.browser = browser
+        self.offset = browser.spaceSwipeOffset
+        self.names = names
+    }
+
+    /// The space the chrome is washed with: the one on its way in, from the
+    /// moment its colour follows the rows (Browser.spaceHeading), or the one
+    /// on screen.
     private var space: Space { browser.washSpace }
-    private var symbol: String { browser.makingSpace ? "plus" : space.symbol }
-    private var key: String { browser.makingSpace ? "new" : "\(space.id.uuidString)-\(space.symbol)" }
     /// The space's colour, if it has one; none while a new one is being made.
     private var tint: Color? { browser.makingSpace ? nil : space.tint }
+
+    /// How far the rows have gone from the space on screen, in pages: 0 at
+    /// rest, 1 with the next space in its place, -1 with the one before.
+    private var progress: CGFloat {
+        let page = SpaceSwipe.page(browser)
+        return page > 0 ? -offset.value / page : 0
+    }
+
+    private struct Icon: Identifiable {
+        let id: String
+        let slot: Int
+        let symbol: String
+        let tint: Color?
+    }
+
+    /// Every space's icon where the swipe has it: one per page beside the
+    /// one on screen, the coming space where its rows come from
+    /// (Browser.mapSlot), another profile's past either end, and the + while
+    /// a new space is being made or brought in.
+    private var icons: [Icon] {
+        if browser.makingSpace {
+            return [Icon(id: "new", slot: 0, symbol: "plus", tint: nil)]
+        }
+        let spaces = browser.spaces
+        guard !spaces.isEmpty else { return [] }
+        let at = spaces.firstIndex { $0.id == browser.spaceID } ?? 0
+        let wraps = browser.spacesWrap
+        let sidebar = browser.prefs.sidebar
+        let coming = browser.spaceComing.flatMap { id in spaces.firstIndex { $0.id == id } }
+        let step = browser.spaceStep
+        var out: [Icon] = []
+        for (index, space) in spaces.enumerated() {
+            var slot: Int
+            if sidebar {
+                slot = browser.mapSlot(index, from: at)
+            } else {
+                // The bar draws the coming space up or down from this one,
+                // whichever its place in the spaces' order.
+                slot = Browser.ringGap(index - at, count: spaces.count, wraps: wraps)
+                if let coming, step != 0 {
+                    if index == coming { slot = step }
+                    else if slot == step { slot = 1000 }
+                }
+            }
+            guard abs(slot) <= 4 else { continue }
+            out.append(Icon(id: "\(space.id.uuidString)-\(slot)", slot: slot, symbol: space.symbol, tint: space.tint))
+        }
+        // Two spaces going round: the other lies on both sides, as it does
+        // in the column's map (SideBar.mapPages).
+        if spaces.count == 2, wraps {
+            let other = spaces[1 - at]
+            let slot = out.first { $0.id.hasPrefix(other.id.uuidString) }?.slot ?? 1
+            let mirror = -slot
+            if mirror != slot {
+                out.append(Icon(id: "\(other.id.uuidString)-\(mirror)", slot: mirror, symbol: other.symbol, tint: other.tint))
+            }
+        }
+        // With profiles in one window, the other profile's space past either end.
+        if at == 0, let page = browser.beyondPage(-1) {
+            out.append(Icon(id: "\(page.space.id.uuidString)-beyond-in", slot: -1, symbol: page.space.symbol, tint: page.space.tint))
+        }
+        if at == spaces.count - 1, let page = browser.beyondPage(1) {
+            out.append(Icon(id: "\(page.space.id.uuidString)-beyond-out", slot: 1, symbol: page.space.symbol, tint: page.space.tint))
+        }
+        // The card for a new space on its way in past the last.
+        if browser.cardComing, browser.spaceComing == nil, step != 0 {
+            out.append(Icon(id: "new-\(step)", slot: step, symbol: "plus", tint: nil))
+        }
+        return out
+    }
 
     var body: some View {
         Button { SpaceMenu.show(for: browser) } label: {
             ZStack {
-                Image(systemName: shown?.symbol ?? symbol)
-                    .font(.system(size: 12, weight: .medium))
-                    // Hovered and at rest as the doors beside it are (Door, idea 1034).
-                    .foregroundStyle(tint ?? (hovering ? Palette.ink.opacity(0.7) : greys.muted))
-                    .id(shown?.key ?? key)
-                    // The way the tabs go: sideways in the column; in the bar
-                    // across the top, up for the next space, down going back.
-                    .transition(.push(from: browser.prefs.sidebar
-                        ? (browser.spaceStep > 0 ? .trailing : .leading)
-                        : (browser.spaceStep > 0 ? .bottom : .top)))
+                let slide = progress
+                let sidebar = browser.prefs.sidebar
+                ForEach(icons) { icon in
+                    let shift = (CGFloat(icon.slot) - slide) * Self.stride
+                    Image(systemName: icon.symbol)
+                        .font(.system(size: 12, weight: .medium))
+                        // Hovered and at rest as the doors beside it are (Door, idea 1034).
+                        .foregroundStyle(icon.tint ?? (hovering ? Palette.ink.opacity(0.7) : greys.muted))
+                        // The way the tabs go: sideways in the column; in the
+                        // bar across the top, up for the next space, down
+                        // going back.
+                        .offset(x: sidebar ? shift : 0, y: sidebar ? 0 : shift)
+                }
             }
             .frame(width: SpaceDot.width, height: 26)
             .clipped()
@@ -1416,27 +1508,28 @@ struct SpaceDot: View {
         .onHover { hovering = $0 }
         .animation(Motion.quick, value: space.look)
         .help("\(browser.space.name) — \(KeyCombo.spacesOnCommand ? "⌘1–⌘9" : "⌃1–⌃9"), or two fingers \(browser.prefs.sidebar ? "sideways" : "up or down") over the tabs, to switch")
-        .onChange(of: key) { _, now in
-            let symbol = symbol
-            // Another profile's window just come in place of the last
-            // (Browsers.join): its icon is simply its own. Turned over, it
-            // went from the icon of wherever that window last went — the
-            // one before, already turned once in the window left — and the
-            // icon turned twice for one swipe.
-            let quiet = browser.arrivedQuietly(at: browser.spaceID)
-            DispatchQueue.main.async {
-                // With Reduce Motion on, the new icon is simply there.
-                withAnimation(Motion.reduced || quiet ? nil : .easeOut(duration: 0.22)) { shown = (now, symbol) }
-            }
+        // The name comes with the space on its way in — as soon as the
+        // switch is asked for, or the fingers have pulled it far enough to
+        // come — rather than after it has landed (SpaceSwipe.landSoon).
+        .onChange(of: movingTarget) { _, now in
+            guard let now, let space = browser.spaces.first(where: { $0.id == now }) else { return }
+            name(space)
         }
-        // Not where another profile's window brought you: that is a change
-        // of profile, which the badge beside it shows (idea 1114).
-        .onChange(of: browser.spaceID) { _, now in if names, !browser.arrivedQuietly(at: now) { name() } }
-        // The name, beside the icon that stands for it, the moment you get
-        // there — right of it in the bar, over the first tabs (below, the
-        // page would cover it), above it at the column's foot — and
-        // gone again: the icon alone is what stays. Over whatever is there,
-        // taking no click and moving nothing.
+        // Each space the switch passes through is heard as it is asked for,
+        // even when a quick run sets two before a frame draws: the heading
+        // and the space itself tell every step, not only the one landed on.
+        .onReceive(browser.$spaceHeading.dropFirst()) { id in
+            guard let id, let space = browser.spaces.first(where: { $0.id == id }) else { return }
+            name(space)
+        }
+        .onReceive(browser.$spaceID.dropFirst()) { id in
+            guard let space = browser.spaces.first(where: { $0.id == id }) else { return }
+            name(space)
+        }
+        // The name, beside the icon that stands for it — right of it in the
+        // bar, over the first tabs (below, the page would cover it), above it
+        // at the column's foot — and gone again: the icon alone is what
+        // stays. Over whatever is there, taking no click and moving nothing.
         .overlay(alignment: browser.prefs.sidebar ? .bottomLeading : .leading) {
             if let named {
                 Text(named)
@@ -1458,18 +1551,84 @@ struct SpaceDot: View {
         .animation(Motion.quick, value: named)
     }
 
+    /// The space on its way in, from the moment the switch is asked for, or
+    /// the fingers have pulled it far enough that letting go brings it.
+    private var movingTarget: UUID? {
+        guard !browser.makingSpace else { return nil }
+        let spaces = browser.spaces
+        if let id = browser.spaceComing, spaces.contains(where: { $0.id == id }) { return id }
+        if let id = browser.spaceHeading, spaces.contains(where: { $0.id == id }) { return id }
+        guard SpaceSwipe.shared.fingersHold(browser),
+              abs(offset.value) >= SpaceSwipe.enough(for: browser),
+              let at = spaces.firstIndex(where: { $0.id == browser.spaceID }) else { return nil }
+        let step = offset.value < 0 ? 1 : -1
+        let next = browser.spaceIndex(at, step: step)
+        return spaces.indices.contains(next) ? spaces[next].id : nil
+    }
+
     /// Every name shown so, on a test run, for a probe to read.
     @MainActor static var namesShown: [String] = []
 
-    private func name() {
-        guard !browser.makingSpace else { return }
+    /// Shows `space`'s name, or queues it behind the one now up when a quick
+    /// run across the spaces would otherwise pass it by unseen. Not where
+    /// another profile's window brought you (idea 1114).
+    private func name(_ space: Space) {
+        guard names, !browser.makingSpace, !browser.arrivedQuietly(at: space.id) else { return }
+        if named != nil, namedID == space.id {
+            // Back on the space whose name is up: nothing after it comes.
+            if !pending.isEmpty {
+                pending.removeAll()
+                naming += 1
+                let turn = naming
+                shownAt = Date()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+                    guard turn == naming else { return }
+                    named = nil
+                    namedID = nil
+                }
+            }
+            return
+        }
+        if let at = pending.firstIndex(where: { $0.id == space.id }) {
+            // Back to a space still waiting its turn: those after it are passed.
+            if at < pending.count - 1 { pending.removeSubrange((at + 1)...) }
+            return
+        }
+        pending.append(PendingName(id: space.id, name: space.name))
+        drainNames()
+    }
+
+    /// Brings up the next queued name, once the one now shown has had its
+    /// moment (SpaceDot.nameMin).
+    private func drainNames() {
+        guard !pending.isEmpty else { return }
+        let wait = named == nil ? 0 : Self.nameMin - Date().timeIntervalSince(shownAt)
+        if wait > 0 {
+            naming += 1
+            let turn = naming
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                guard turn == naming, !pending.isEmpty else { return }
+                showNextName()
+            }
+            return
+        }
+        showNextName()
+    }
+
+    private func showNextName() {
+        guard let next = pending.first else { return }
+        pending.removeFirst()
         naming += 1
         let turn = naming
-        named = browser.space.name
-        if Store.testing { Self.namesShown.append(browser.space.name) }
+        named = next.name
+        namedID = next.id
+        shownAt = Date()
+        if Store.testing { Self.namesShown.append(next.name) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
             guard turn == naming else { return }
             named = nil
+            namedID = nil
+            if !pending.isEmpty { drainNames() }
         }
     }
 }
