@@ -3538,8 +3538,15 @@ private struct SideRow: View, Equatable {
                          pill: pill, close: close, interactive: interactive,
                          inPill: titled && interactive)
             }
+        } else if interactive {
+            controls(appearance(withCross))
         } else {
-            line
+            // The space map keeps a second set of rows ready for a swipe.
+            // It never takes a click or a hover. Keep the same layout and
+            // clipping without a mask, gestures or menus for every copy.
+            appearance(line.clipped())
+                .animation(Motion.quick, value: dim)
+                .transition(.scale(scale: 0.94, anchor: .leading).combined(with: .opacity))
         }
     }
 
@@ -3547,7 +3554,7 @@ private struct SideRow: View, Equatable {
     private var line: some View {
         let _ = Bench.count("row")
         return HStack(spacing: isArc ? 10 : 8) {
-            HStack(spacing: isArc ? 10 : 8) {
+            let title = HStack(spacing: isArc ? 10 : 8) {
                 if editing {
                     TabAddressField(browser: browser)
                         .frame(height: 16)
@@ -3635,12 +3642,17 @@ private struct SideRow: View, Equatable {
             .padding(.leading, 10)
             .padding(.trailing, status || peeking ? 0 : 10)
             .frame(height: prefs.sideRow)
-            .contentShape(Rectangle())
-            .modifier(TabPress(enabled: interactive && !editing && !pickedAmongOthers, active: live, selected: $selectedOnPress,
-                               pressing: $pressed, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
-                browser.clearTabSelection()
-                browser.select(tab, taking: true)
-            })
+
+            if interactive {
+                title.contentShape(Rectangle())
+                    .modifier(TabPress(enabled: !editing && !pickedAmongOthers, active: live, selected: $selectedOnPress,
+                                       pressing: $pressed, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
+                        browser.clearTabSelection()
+                        browser.select(tab, taking: true)
+                    })
+            } else {
+                title
+            }
 
             if peeking, let page = peek {
                 // Under the pointer the cross takes its place, unless the
@@ -3666,6 +3678,10 @@ private struct SideRow: View, Equatable {
         .padding(.trailing, status || peeking ? 7 : 0)
         .frame(height: prefs.sideRow)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var withCross: some View {
+        line
         // The title keeps its length under the pointer and fades out
         // beneath the cross, rather than being cut shorter, so its end
         // doesn't jump on each row the pointer passes.
@@ -3710,6 +3726,10 @@ private struct SideRow: View, Equatable {
                 .padding(.trailing, 7)
             }
         }
+    }
+
+    private func appearance(_ content: some View) -> some View {
+        content
         .animation(Motion.quick, value: nav.loading)
         .animation(Motion.quick, value: tab.blockedPopups.isEmpty)
         .animation(Motion.quick, value: tab.translation == nil)
@@ -3722,32 +3742,35 @@ private struct SideRow: View, Equatable {
                     .allowsHitTesting(false)
             }
         }
+    }
+
+    private func controls(_ content: some View) -> some View {
+        content
         .modifier(Shake(travel: shake))
         .modifier(Give(pressed: pressed && prefs.tabsGive))
         .contentShape(RoundedRectangle(cornerRadius: rowCorner, style: .continuous))
         .modifier(OneClick(double: false, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
-            guard interactive, !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
+            guard !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
             browser.clearTabSelection()
             if live { browser.clickedTabOnScreen(tab, clicks: TabClick.clicks) } else { browser.select(tab, taking: true) }
         })
-        .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: interactive && !editing))
-        .overlay { if interactive { MiddleClick(act: close) } }
-        .tabMemoryTitle(tab, enabled: prefs.showsTabMemory && interactive && !editing,
+        .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: !editing))
+        .overlay { MiddleClick(act: close) }
+        .tabMemoryTitle(tab, enabled: prefs.showsTabMemory && !editing,
                         hovering: hovering, memory: $memory)
         .onHover(perform: hover)
         // A pinned row's glance, as a square's (PinPreview.swift, #1834), and
         // any row's with Preview every tab on hover on (#2057).
-        .modifier(SiteCardPanel.Square(id: tab.id, on: interactive && (tab.pin != nil || prefs.tabPreviews), row: true))
-        .onAppear { if interactive { Bench.rowAppeared(tab.id, hover: hover) } }
-        .onDisappear { if interactive { Bench.rowDisappeared(tab.id) } }
+        .modifier(SiteCardPanel.Square(id: tab.id, on: tab.pin != nil || prefs.tabPreviews, row: true))
+        .onAppear { Bench.rowAppeared(tab.id, hover: hover) }
+        .onDisappear { Bench.rowDisappeared(tab.id) }
         // Another space's tab come into this row (Browser.rowKey).
         .onChange(of: tab.id) { was, now in
-            guard interactive else { return }
             Bench.rowDisappeared(was)
             Bench.rowAppeared(now, hover: hover)
         }
-        .contextMenu { if interactive { TabMenu(browser: browser, tab: tab, close: close) } }
-        .modifier(SplitDropMarks(browser: browser, tab: tab, on: interactive && prefs.splitView,
+        .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
+        .modifier(SplitDropMarks(browser: browser, tab: tab, on: prefs.splitView,
                                  hint: tab.pin == nil && prefs.dropsOntoTabs))
         .animation(nil, value: hovering)
         .animation(Motion.glide, value: editing)
