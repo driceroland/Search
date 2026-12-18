@@ -94,8 +94,11 @@ struct AddressLine: View {
         let cardAtEnd: Bool
         let towardsWindow: Bool
         @Environment(\.greys) private var greys
+        @Environment(\.colorScheme) private var scheme
         @State private var frame: CGRect = .zero
         @State private var hovered = false
+        @State private var copied = false
+        @State private var copyTicket = 0
         /// Where the site's room is, for centring it on the window.
         @State private var middle: CGRect = .zero
         /// How wide the site and its link are, in that room.
@@ -113,13 +116,16 @@ struct AddressLine: View {
         /// Read left to right whatever its letters, as the fields are: a host
         /// that starts with a right-to-left label otherwise turns the whole
         /// line around, and its labels read in another order.
+        private var arcStyle: Bool { prefs.usesArcSidebar && !towardsWindow }
+
         private var shown: String {
-            let text = pageURL.map { Address.displayed($0, siteOnly: prefs.siteOnlyAddress && tab.isWeb) } ?? ""
+            let siteOnly = prefs.siteOnlyAddress || arcStyle
+            let text = pageURL.map { Address.displayed($0, siteOnly: siteOnly && tab.isWeb) } ?? ""
             return text.allSatisfy(\.isASCII) ? text : "\u{200E}" + text
         }
 
         /// Arc's line: only the site, with no field around it at rest.
-        private var bare: Bool { prefs.siteOnlyAddress && tab.isWeb && !address.isEmpty }
+        private var bare: Bool { !arcStyle && prefs.siteOnlyAddress && tab.isWeb && !address.isEmpty }
 
         /// The words, and dragged out, the page's link (#2447). Nothing to
         /// drag on Search's own pages or in a tab with nothing in it.
@@ -133,8 +139,8 @@ struct AddressLine: View {
 
         private var words: some View {
             Text(address.isEmpty ? "Search or enter address" : shown)
-                .font(.system(size: bare ? 13 : 12, weight: bare ? .medium : .regular))
-                .foregroundStyle(address.isEmpty ? greys.faint : bare || prefs.highContrastText ? Palette.ink : greys.muted)
+                .font(.system(size: arcStyle ? 12.5 : (bare ? 13 : 12), weight: arcStyle || bare ? .medium : .regular))
+                .foregroundStyle(address.isEmpty ? greys.faint : arcStyle ? Palette.ink.opacity(0.85) : (bare || prefs.highContrastText ? Palette.ink : greys.muted))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 // Where it is drawn, for the bench (`columnscroll`). Test runs only.
@@ -171,35 +177,61 @@ struct AddressLine: View {
                 if editing {
                     AddressField(browser: browser, size: 12)
                 } else {
-                    // Show only the site, as Arc with Show Full URLs off: the
-                    // site centred, a link before it that copies the whole
-                    // address. A click on the line still edits the full one.
-                    if prefs.siteOnlyAddress {
-                        // Centred on the window, not between the buttons, as
-                        // Arc's: in full screen, right under the notch. A
-                        // split page's own line, on its page.
-                        HStack(spacing: 2) {
-                            if tab.isWeb {
-                                button("link", help: "Copy Address") { browser.copyAddress(of: tab) }
-                            }
-                            label
-                        }
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { site = $0 }
-                        .frame(maxWidth: .infinity)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { middle = $0 }
-                        .offset(x: pane ? 0 : toCentre)
-                    } else {
+                    if arcStyle {
                         label
                         Spacer(minLength: 0)
-                    }
-                    if let trailing { trailing }
-                    // The site card (#1240), for a page on the web.
-                    if tab.isWeb {
-                        button("slider.horizontal.3", help: "Site Settings") {
-                            guard let under = line.view, let from = options.view else { return }
-                            SiteCardPanel.toggle(for: tab, in: browser, under: under, button: from, trailing: cardAtEnd)
+                        if let trailing { trailing }
+                        if tab.isWeb {
+                            if hovered || copied {
+                                button(copied ? "checkmark" : "link", help: copied ? "Copied" : "Copy Address") {
+                                    browser.copyAddress(of: tab)
+                                    copied = true
+                                    copyTicket += 1
+                                    let ticket = copyTicket
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                                        if ticket == copyTicket { copied = false }
+                                    }
+                                }
+                                .transition(.opacity)
+                            }
+                            button("slider.horizontal.3", help: "Site Settings") {
+                                guard let under = line.view, let from = options.view else { return }
+                                SiteCardPanel.toggle(for: tab, in: browser, under: under, button: from, trailing: cardAtEnd)
+                            }
+                            .opacity(hovered ? 0.9 : 0.45)
+                            .background(ViewAnchor(box: options))
                         }
-                        .background(ViewAnchor(box: options))
+                    } else {
+                        // Show only the site, as Arc with Show Full URLs off: the
+                        // site centred, a link before it that copies the whole
+                        // address. A click on the line still edits the full one.
+                        if prefs.siteOnlyAddress {
+                            // Centred on the window, not between the buttons, as
+                            // Arc's: in full screen, right under the notch. A
+                            // split page's own line, on its page.
+                            HStack(spacing: 2) {
+                                if tab.isWeb {
+                                    button("link", help: "Copy Address") { browser.copyAddress(of: tab) }
+                                }
+                                label
+                            }
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { site = $0 }
+                            .frame(maxWidth: .infinity)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { middle = $0 }
+                            .offset(x: pane ? 0 : toCentre)
+                        } else {
+                            label
+                            Spacer(minLength: 0)
+                        }
+                        if let trailing { trailing }
+                        // The site card (#1240), for a page on the web.
+                        if tab.isWeb {
+                            button("slider.horizontal.3", help: "Site Settings") {
+                                guard let under = line.view, let from = options.view else { return }
+                                SiteCardPanel.toggle(for: tab, in: browser, under: under, button: from, trailing: cardAtEnd)
+                            }
+                            .background(ViewAnchor(box: options))
+                        }
                     }
                 }
             }
@@ -208,11 +240,25 @@ struct AddressLine: View {
             .padding(.trailing, editing || !tab.isWeb ? 10 : 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: height)
-            // With Show only the site, Arc's bare line: the site on the
-            // row's own ground, the field's grey only under the pointer
-            // and while it's typed in.
-            .background(bare && !editing && !hovered ? .clear : greys.hover,
-                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .background {
+                if arcStyle {
+                    let fillOpacity = scheme == .dark
+                        ? (hovered || editing ? 0.13 : 0.085)
+                        : (hovered || editing ? 0.085 : 0.055)
+                    let strokeOpacity = editing ? 0.18 : hovered ? 0.10 : 0.045
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(fillOpacity))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(strokeOpacity), lineWidth: 0.5)
+                        )
+                } else {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(bare && !editing && !hovered ? .clear : greys.hover)
+                }
+            }
+            .animation(Motion.quick, value: hovered)
+            .animation(Motion.quick, value: copied)
             .onHover { hovered = $0 }
             .background(ViewAnchor(box: line))
             .contentShape(Rectangle())

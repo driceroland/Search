@@ -43,9 +43,9 @@ struct PinFolderHeading: View {
         Group {
             if compact { short } else { long }
         }
-        .background(RoundedRectangle(cornerRadius: compact ? 6 : 9, style: .continuous)
+        .background(RoundedRectangle(cornerRadius: compact ? 6 : (prefs.usesArcSidebar ? 10 : 9), style: .continuous)
             .fill(target ? greys.wash : (hovering ? greys.hover : (compact ? greys.tile : .clear))))
-        .contentShape(RoundedRectangle(cornerRadius: compact ? 6 : 9, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: compact ? 6 : (prefs.usesArcSidebar ? 10 : 9), style: .continuous))
         .onTapGesture { if interactive && !editing { browser.togglePinFolder(folder.id) } }
         .onHover { on in
             hovering = interactive && on
@@ -94,24 +94,41 @@ struct PinFolderHeading: View {
     }
 
     private var long: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "chevron.right")
-                .font(.system(size: prefs.roomyTabs ? 9.5 : 8.5, weight: .semibold))
-                .rotationEffect(.degrees(folder.collapsed ? 0 : 90))
-                .frame(width: 10)
-            HStack(spacing: 8) {
-                // The folder where a tab's icon is, as large; its name as a tab's title.
+        let arc = prefs.usesArcSidebar
+        return HStack(spacing: arc ? 10 : 6) {
+            if arc {
                 Image(systemName: glyph)
-                    .font(.system(size: mark * 0.8))
-                    .foregroundStyle(folder.paletteIndex.map { Spaces.colours[$0] } ?? titleColour(hovering: false))
+                    .font(.system(size: mark * 0.85, weight: .medium))
+                    .foregroundStyle(folder.paletteIndex.map { Spaces.colours[$0] } ?? titleColour(hovering: hovering))
                     .frame(width: mark, height: mark)
                 if editing {
                     field
                 } else {
                     Text(folder.name)
                         .font(.system(size: prefs.sideTitle, weight: .medium))
+                        .foregroundStyle(titleColour(hovering: hovering))
                         .lineLimit(1)
                         .truncationMode(.tail)
+                }
+            } else {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: prefs.roomyTabs ? 9.5 : 8.5, weight: .semibold))
+                    .rotationEffect(.degrees(folder.collapsed ? 0 : 90))
+                    .frame(width: 10)
+                HStack(spacing: 8) {
+                    // The folder where a tab's icon is, as large; its name as a tab's title.
+                    Image(systemName: glyph)
+                        .font(.system(size: mark * 0.8))
+                        .foregroundStyle(folder.paletteIndex.map { Spaces.colours[$0] } ?? titleColour(hovering: false))
+                        .frame(width: mark, height: mark)
+                    if editing {
+                        field
+                    } else {
+                        Text(folder.name)
+                            .font(.system(size: prefs.sideTitle, weight: .medium))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
                 }
             }
             Spacer(minLength: 0)
@@ -119,6 +136,11 @@ struct PinFolderHeading: View {
         .foregroundStyle(titleColour(hovering: false))
         .padding(.horizontal, 10)
         .padding(.leading, CGFloat(depth) * Self.indent)
+        .overlay(alignment: .leading) {
+            if arc, depth > 0 {
+                PinFolderIndentGuides(depth: depth, mark: mark)
+            }
+        }
         .frame(height: Self.height(prefs, compact: false))
         .frame(maxWidth: .infinity, alignment: .leading)
         .help(tip)
@@ -153,6 +175,7 @@ struct PinFolderHeading: View {
     /// High contrast text, as a tab's title is.
     private func titleColour(hovering: Bool) -> Color {
         if prefs.highContrastText { return Palette.ink }
+        if prefs.usesArcSidebar { return hovering ? Palette.ink.opacity(0.92) : Palette.ink.opacity(0.76) }
         return hovering ? Palette.ink.opacity(0.7) : Palette.muted
     }
 
@@ -234,6 +257,24 @@ extension PinFolder {
     var paletteIndex: Int? {
         guard let color, color > 0, Spaces.colours.indices.contains(color) else { return nil }
         return color
+    }
+}
+
+/// Subtle vertical indent lines drawn inside nested Arc-style pin folders.
+struct PinFolderIndentGuides: View {
+    let depth: Int
+    let mark: CGFloat
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            ForEach(0..<depth, id: \.self) { level in
+                Rectangle()
+                    .fill(Palette.hairline.opacity(0.7))
+                    .frame(width: 1)
+                    .padding(.leading, 10 + mark / 2 + CGFloat(level) * PinFolderHeading.indent)
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 

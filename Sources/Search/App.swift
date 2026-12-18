@@ -798,7 +798,7 @@ struct ContentView: View {
                                                      height: chrome.height - roomed.height),
                                       scale: displayScale))
                 .modifier(CardEdge(on: cards && !browser.prefs.splitView && !browser.homeBehindChrome, insets: cardInsets,
-                                   corner: cardCorner, scale: displayScale))
+                                   corner: cardCorner, scale: displayScale, elevated: browser.prefs.arcSidebar))
                 // The page's own view cut to the card, on the same frames.
                 .modifier(CardClip(card: cardInsets, corner: cardCorner, scale: displayScale,
                                    on: cards && !browser.homeBehindChrome, squareTop: rowsInCard))
@@ -1358,6 +1358,9 @@ struct ContentView: View {
         .onChange(of: browser.activeID) { _, id in
             // Not from a window this view is leaving (Browsers.rehost).
             if id == nil, let window, browser.window === window { Handoff.offer(nil, in: window) }
+        }
+        .onChange(of: browser.prefs.arcSidebar) { _, _ in
+            DispatchQueue.main.async { Lights.refresh(window); measureLights() }
         }
     }
 

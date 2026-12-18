@@ -1075,6 +1075,11 @@ struct SettingsPanel: View {
                       selection: Binding(get: { prefs.pinSize },
                                          set: { size in withAnimation(Motion.quick) { prefs.pinSize = size } }))
         case "sidebar.foldButton": Switch(on: $prefs.foldButton)
+        case "sidebar.arc":
+            Switch(on: Binding(
+                get: { prefs.arcSidebar },
+                set: { on in withAnimation(Motion.glide) { prefs.arcSidebar = on } }
+            ))
         case "sidebar.narrowIcons":
             Switch(on: Binding(
                 get: { prefs.narrowsToIcons },

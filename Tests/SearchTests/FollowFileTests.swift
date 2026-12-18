@@ -94,6 +94,8 @@ final class FollowFileTests: XCTestCase {
             "openedIconPills",
             // Open pins under a folded pin folder (#1603).
             "folderKeepsOpen",
+            // Arc-style sidebar polish.
+            "arcSidebar",
         ])
     }
 

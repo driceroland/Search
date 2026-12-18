@@ -243,7 +243,9 @@ enum Metrics {
     /// to a few points above and below the 28-point tabs: a strip, not a
     /// toolbar. The column keeps the full band, as its first row shares it.
     @MainActor static var strip: CGFloat {
-        Shared.prefs.compactStrip && !Shared.prefs.sidebar ? 36 : 52
+        if Shared.prefs.compactStrip && !Shared.prefs.sidebar { return 36 }
+        if Shared.prefs.arcSidebar && Shared.prefs.sidebar { return 44 }
+        return 52
     }
     /// With the tabs down the side the page is a card: this far from the
     /// window's edges (and from the column, folded away).
@@ -891,6 +893,8 @@ struct CardEdge: ViewModifier {
     /// the white of the page meets the window's grey on a sharp line. Zero
     /// keeps the soft card other cards are (the side panel, downloads).
     var scale: CGFloat = 0
+    /// Slightly stronger crisp 1px card border when `scale > 0` (used by Arc-style sidebar).
+    var elevated: Bool = false
 
     // One shape of view, on or off: a page whose view were rebuilt as the
     // card comes and goes (the tabs across the top, a video taking the
@@ -913,7 +917,7 @@ struct CardEdge: ViewModifier {
             }
             .overlay {
                 shape
-                    .strokeBorder(Color.primary.opacity(on && corner > 0 ? CardEdge.edge : 0),
+                    .strokeBorder(Color.primary.opacity(on && corner > 0 ? CardEdge.edge * (elevated ? 1.35 : 1) : 0),
                                   lineWidth: crisp ? 1 / scale : 1)
                     .allowsHitTesting(false)
             }
@@ -931,6 +935,8 @@ private struct CardShape: InsettableShape {
     var insets = EdgeInsets()
     var corner: CGFloat
     var scale: CGFloat = 0
+    /// Slightly stronger crisp 1px card border when `scale > 0` (used by Arc-style sidebar).
+    var elevated: Bool = false
     var inset: CGFloat = 0
 
     var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat>> {

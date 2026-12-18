@@ -4050,7 +4050,7 @@ final class Browser: NSObject, ObservableObject {
     var showsSpaces: Bool { prefs.usesSpaces && !privateWindow }
     /// The space's name over the column's rows (Settings › Spaces & Pins ›
     /// Advanced): never in the private window, which belongs to no space (#2533).
-    var showsSpaceHeading: Bool { prefs.showsSpaceHeading && !privateWindow }
+    var showsSpaceHeading: Bool { (prefs.showsSpaceHeading || (prefs.arcSidebar && prefs.usesSpaces)) && !privateWindow }
     var isPopup: Bool { websitePopup || extensionPopup != nil }
     /// Its saved state, for a window other than the oldest (see Windows.swift).
     var record = WindowRecord()
