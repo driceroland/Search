@@ -11536,7 +11536,7 @@ final class Browser: NSObject, ObservableObject {
 
     func resetZoom() {
         if prefs.spreadPages, spacesSpread, spreadShows != .spaces {
-            magnifySpread(to: Tab.defaultZoom)
+            magnifySpread(to: 1)
             return
         }
         active?.resetZoom()

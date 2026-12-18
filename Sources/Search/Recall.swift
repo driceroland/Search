@@ -195,7 +195,7 @@ struct HistoryPanel: View {
 
     private func activatePick(_ key: String) {
         let order = traces.map(\.key)
-        var flags = TabClick.flags
+        let flags = TabClick.flags
         HistoryPick.click(
             order: order,
             key: key,

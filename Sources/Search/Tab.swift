@@ -1989,7 +1989,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// back to the size every site starts at.
     func resetZoom() {
         if page != nil {
-            magnifyOwn(to: Tab.defaultZoom)
+            magnifyOwn(to: 1)
             return
         }
         web.stopSmartZoom()

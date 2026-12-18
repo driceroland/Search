@@ -18,7 +18,7 @@ final class OwnPageZoomTests: XCTestCase {
         browser.zoom(by: 1.1)
         XCTAssertEqual(browser.spreadZoom, 1.1, accuracy: 0.01)
         browser.resetZoom()
-        XCTAssertEqual(browser.spreadZoom, Tab.defaultZoom, accuracy: 0.01)
+        XCTAssertEqual(browser.spreadZoom, 1, accuracy: 0.01)
     }
 
     func testZoomOnSettingsDoesNotBuildWebView() {
@@ -36,7 +36,7 @@ final class OwnPageZoomTests: XCTestCase {
 
         tab.magnify(by: 1.1)
         tab.resetZoom()
-        XCTAssertEqual(tab.zoom, Tab.defaultZoom, accuracy: 0.01)
+        XCTAssertEqual(tab.zoom, 1, accuracy: 0.01)
         XCTAssertNil(tab.built)
     }
 
