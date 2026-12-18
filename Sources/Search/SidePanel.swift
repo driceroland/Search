@@ -553,6 +553,35 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
         SidePanelPages.showFirstFrame(webView)
     }
 
+    /// Match the document that will load, including the last hop of a redirect.
+    /// A subframe must not replace the main page's set. The scripts themselves
+    /// still check each frame's address and run in their usual content world.
+    private var pageScripts: [WKUserScript] = []
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        guard navigationResponse.canShowMIMEType else { return decisionHandler(.cancel) }
+        if navigationResponse.isForMainFrame {
+            updateScripts(in: webView, for: navigationResponse.response.url)
+        }
+        decisionHandler(.allow)
+    }
+
+    private func updateScripts(in web: WKWebView, for url: URL?) {
+        let next = UserScripts.shared.scripts(for: url)
+        guard !pageScripts.elementsEqual(next, by: ===) else { return }
+        let controller = web.configuration.userContentController
+        if !pageScripts.isEmpty {
+            // WebKit removes scripts in bulk. Keep anything the panel did not install here.
+            let old = Set(pageScripts.map(ObjectIdentifier.init))
+            let keep = controller.userScripts.filter { !old.contains(ObjectIdentifier($0)) }
+            controller.removeAllUserScripts()
+            keep.forEach(controller.addUserScript)
+        }
+        next.forEach(controller.addUserScript)
+        pageScripts = next
+    }
+
     /// Crashes in a row: the page is made again twice a minute at most, then
     /// left as it is (the panel's line still closes it or opens it in a tab).
     private var crashes = CrashCount()
