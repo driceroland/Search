@@ -96,10 +96,17 @@ enum Swipe {
         at.set(el, x);
         moved.set(el, Date.now());
       }
-      window.addEventListener('scroll', function (e) {
+      var roots = new WeakSet();
+      function onScroll(e) {
         var t = e.target;
         mark(t === document || t === document.body ? document.documentElement : t);
-      }, { passive: true, capture: true });
+      }
+      function watchRoot(r) {
+        if (!r || !r.host || !r.addEventListener || roots.has(r)) return;
+        roots.add(r);
+        r.addEventListener('scroll', onScroll, { passive: true, capture: true });
+      }
+      window.addEventListener('scroll', onScroll, { passive: true, capture: true });
       if (window.visualViewport) {
         window.visualViewport.addEventListener('scroll', function () { mark(document.documentElement); }, { passive: true });
       }
@@ -110,9 +117,18 @@ enum Swipe {
         return effective !== 'hidden' && effective !== 'clip';
       }
 
-      function taken(e, edges) {
-        var el = e.target;
-        if (el && el.nodeType !== 1) el = el.parentElement;
+      function held(b) { return b === 'none' || b === 'contain'; }
+
+      function parentOf(el) {
+        if (el.parentElement) return el.parentElement;
+        var r = el.getRootNode && el.getRootNode();
+        if (r && r.host) { watchRoot(r); return r.host; }
+        return null;
+      }
+
+      function taken(target, deltaX, edges) {
+        var el = target;
+        if (el && el.nodeType !== 1) el = parentOf(el);
         while (el) {
           var root = el === document.documentElement || el === document.body;
           var can, left, max;
@@ -129,16 +145,23 @@ enum Swipe {
             left = window.scrollX || 0;
             max = document.documentElement.scrollWidth - window.innerWidth;
           } else {
-            var ox = getComputedStyle(el).overflowX;
+            var cs = getComputedStyle(el);
+            var ox = cs.overflowX;
             can = ox === 'auto' || ox === 'scroll';
             left = el.scrollLeft;
             max = el.scrollWidth - el.clientWidth;
+            // A grid or panel that asks to hold sideways overscroll (on a
+            // horizontal scroller, or sideways-only on any container) keeps
+            // swipes inside it, as Chrome reads overscroll-behavior-x. A
+            // full-page wrapper with `overscroll-behavior: none` both ways
+            // and nothing sideways stays free (idea 1249).
+            if (held(cs.overscrollBehaviorX) && ((can && max > 1) || !held(cs.overscrollBehaviorY))) return true;
           }
           if (can && max > 1) {
-            if (e.deltaX > 0 ? left < max - 1 : left > 1) return true;
+            if (deltaX > 0 ? left < max - 1 : left > 1) return true;
             edges.push(root ? document.documentElement : el);
           }
-          el = el.parentElement;
+          el = parentOf(el);
         }
         return false;
       }
@@ -165,9 +188,37 @@ enum Swipe {
       // want to bounce, and Safari still swipes there (idea 1249).
       function rootHolds() {
         var s = getComputedStyle(document.documentElement);
-        var held = function (b) { return b === 'none' || b === 'contain'; };
-        return held(s.overscrollBehaviorX) && !held(s.overscrollBehaviorY);
+        if (held(s.overscrollBehaviorX) && !held(s.overscrollBehaviorY)) return true;
+        if (document.body) {
+          var b = getComputedStyle(document.body);
+          if (held(b.overscrollBehaviorX) && !held(b.overscrollBehaviorY)) return true;
+        }
+        return false;
       }
+
+      function deepestAt(x, y) {
+        var root = document, el = null;
+        while (root && root.elementFromPoint) {
+          var hit = root.elementFromPoint(x, y);
+          if (!hit || hit === el) break;
+          el = hit;
+          root = el.shadowRoot;
+        }
+        return el;
+      }
+
+      // Fallback asked at lift (Swipe.heard) when the page never answered a
+      // wheel event: checks root and the element under the pointer directly.
+      window.__officeSwipeCheck = function (x, y, dx) {
+        if (rootHolds()) return true;
+        var vv = window.visualViewport;
+        var cx = vv && vv.scale > 1.01 ? x / vv.scale : x;
+        var cy = vv && vv.scale > 1.01 ? y / vv.scale : y;
+        var el = deepestAt(cx, cy) || document.body || document.documentElement;
+        if (!el) return false;
+        var edges = [];
+        return taken(el, dx, edges) || !resting(edges);
+      };
 
       // Listened for only while a swipe may be going on: armed by the app
       // as a gesture first leans sideways (PageView.armSwipe), and let go
@@ -189,25 +240,39 @@ enum Swipe {
         rest = setTimeout(disarm, keep);
       };
       function onWheel(e) {
-        if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+        if (e.deltaX === 0) return;
+        var sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
         if (rootHolds()) return say(true);
         // Keep edge boxes just for this event's delayed check. Holding
         // the last ones between gestures kept a removed view alive.
+        var target = (e.composedPath && e.composedPath()[0]) || e.target;
         var edges = [];
-        if (taken(e, edges)) return say(true);
+        if (taken(target, e.deltaX, edges)) return say(true);
         // A whiteboard or a map pans with its own wheel handler and nothing
         // under it has overflow to scroll. Its preventDefault is its claim,
         // as Safari and Chrome read it; it can only be seen once every
         // handler has run, and this one runs first. A box's scroll event
-        // comes with the next frame, so that is waited for too.
-        setTimeout(function () { say(e.defaultPrevented || !resting(edges)); }, 50);
+        // comes with the next frame, so that is waited for too. A diagonal
+        // event that leans vertical still lets the page claim it, never free it.
+        setTimeout(function () {
+          var claim = e.defaultPrevented || !resting(edges);
+          if (sideways || claim) say(claim);
+        }, 50);
       }
     })();
     """
 
     /// Asked as the fingers lift (PageView.heard): settled once every wheel
     /// event before it has been answered, which the 50 ms above allows for.
-    static let heard = "await new Promise(function (done) { setTimeout(done, 80); }); return true;"
+    /// When the page never answered a wheel event, checks under the pointer
+    /// directly before letting a timed-out swipe go back.
+    static let heard = """
+    await new Promise(function (done) { setTimeout(done, 80); });
+    if (check && typeof window.__officeSwipeCheck === 'function') {
+      return !!window.__officeSwipeCheck(x, y, dx);
+    }
+    return false;
+    """
 }
 
 /// Where a sideways swipe has got to, for the disc that shows it.
