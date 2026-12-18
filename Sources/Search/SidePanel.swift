@@ -320,6 +320,11 @@ final class SidePanelPages: NSObject {
     /// The page up in this window's panel, for SidePanelView and the bench.
     func web(in browser: Browser) -> WKWebView? { pages[ObjectIdentifier(browser)]?.web }
 
+    /// Website panels follow the page frame rate. Extension panels use their own configuration.
+    var siteViews: [WKWebView] {
+        pages.values.compactMap { $0.owner == nil ? $0.web : nil }
+    }
+
     /// A website's page that arrived (committed) in this window's panel: what
     /// its line names, what goes to a tab and what follows a space switch.
     /// Not where it is only on its way to.
@@ -415,6 +420,7 @@ final class SidePanelPages: NSObject {
         // this window's tabs are, never another profile's.
         Store.network()
         let configuration = Web.configuration(space: space, store: browser.panelStore(space))
+        FrameRate.apply(to: configuration.preferences)
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 380, height: 600), configuration: configuration)
         let delegate = SitePanelDelegate(browser: browser)

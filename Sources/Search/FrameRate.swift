@@ -47,15 +47,17 @@ enum FrameRate {
     @MainActor static var fast = false {
         didSet {
             guard fast != oldValue else { return }
+            let panels = SidePanelPages.shared.siteViews
+            let pages: [WKWebView] = Web.pages.allObjects + panels
             if fast {
-                for page in Web.pages.allObjects { apply(to: page.configuration.preferences) }
+                for page in pages { apply(to: page.configuration.preferences) }
             } else {
                 // Only the pages this changed are given WebKit's own rate
                 // back; the rest were never touched.
                 for preferences in changed.allObjects { set(true, in: preferences) }
                 changed.removeAllObjects()
             }
-            nudge()
+            nudge(pages, including: panels)
         }
     }
 
@@ -65,8 +67,8 @@ enum FrameRate {
     /// screen are hidden for a turn of the run loop and shown again: long
     /// enough for WebKit to hear both, too short to be seen. Pages not on
     /// screen work it out when they next are.
-    @MainActor private static func nudge() {
-        let shown = Web.pages.allObjects.filter { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor }
+    @MainActor private static func nudge(_ pages: [WKWebView], including panels: [WKWebView]) {
+        let shown = pages.filter { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor }
         // A view hidden while it has the window's keys hands them to the
         // next key view, and shown again doesn't get them back: a page being
         // typed into when the adapter was pulled lost its caret. So whoever
@@ -76,10 +78,17 @@ enum FrameRate {
                   held === page || held.isDescendant(of: page) else { return nil }
             return (window, held)
         }
+        let hasPanel = panels.contains { shown.contains($0) }
         for page in shown { page.isHidden = true }
-        DispatchQueue.main.async {
+        @MainActor func restore() {
             for page in shown { page.isHidden = false }
             for (window, held) in focus where window.firstResponder !== held { window.makeFirstResponder(held) }
+        }
+        DispatchQueue.main.async {
+            // With a tab and a panel in one window WebKit can coalesce the
+            // panel's hide and show. Give it one more turn to see both.
+            if hasPanel { DispatchQueue.main.async { restore() } }
+            else { restore() }
         }
     }
 
