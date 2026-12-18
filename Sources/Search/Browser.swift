@@ -11921,6 +11921,15 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
                let tab = self?.tab(for: webView) ?? self?.littleTab(for: webView) {
                 tab.dnsRetry.going(to: url, method: action.request.httpMethod,
                                    form: [.formSubmitted, .formResubmitted].contains(action.navigationType))
+                // The typed guess is only for its own load: a link, a form
+                // or another site started in the meantime never falls back
+                // to http:// on its behalf (HTTPSGuess, #2618).
+                if let guess = tab.httpsGuess,
+                   action.navigationType != .other || action.request.httpMethod?.uppercased() ?? "GET" != "GET"
+                    || url.scheme?.lowercased() != "https" || url.host()?.lowercased() != guess.host()?.lowercased()
+                    || url.port != guess.port {
+                    tab.httpsGuess = nil
+                }
                 if DNSRetry.failsForTest(url) {
                     decisionHandler(.cancel, preferences)
                     self?.failForTest(webView, url)
