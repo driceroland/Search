@@ -425,7 +425,7 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// than opening the page a second time.
     private func openTab(for url: URL, in target: Browser) -> (owner: Browser, id: Tab.ID)? {
         for browser in windows(for: target) {
-            if let tab = browser.tabs.first(where: { !$0.shy && !$0.bench && Browser.samePage(url, $0.address) }) {
+            if let tab = browser.tabs.first(where: { !$0.shy && !$0.bench && !browser.hides($0) && Browser.samePage(url, $0.address) }) {
                 return (browser, tab.id)
             }
         }

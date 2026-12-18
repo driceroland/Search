@@ -1225,6 +1225,12 @@ final class Preferences: ObservableObject {
     @Published var tabClickRenames: Bool {
         didSet { store.set(tabClickRenames, forKey: "tabs.clickRenames") }
     }
+    /// A tab dragged out to a window of its own, or Move to New Window,
+    /// opens a window that leaves its pins out, as in Arc (see
+    /// Pinless.swift). Off unless turned on.
+    @Published var tabsOutPinless: Bool {
+        didSet { store.set(tabsOutPinless, forKey: "tabs.outPinless") }
+    }
     /// A double-click on the empty space beside or below the tabs does what
     /// a title bar's does (System Settings › Desktop & Dock: zoom, minimise
     /// or nothing) instead of opening a new tab (idea 1447). Off unless
@@ -2490,6 +2496,7 @@ final class Preferences: ObservableObject {
         tabClickKeepsName = store.bool(forKey: "tabs.clickKeepsName")
         tidiesTitles = store.bool(forKey: "tabs.tidy")
         tabClickRenames = store.bool(forKey: "tabs.clickRenames")
+        tabsOutPinless = store.bool(forKey: "tabs.outPinless")
         tabRowDoubleClickLikeTitleBar = store.bool(forKey: "tabs.doubleClickTitleBar")
         clearKeepsFront = store.bool(forKey: "tabs.clearKeepsFront")
         shielded = store.object(forKey: "shield") as? Bool ?? true
@@ -2869,6 +2876,7 @@ final class Preferences: ObservableObject {
         take(\.tabClickAddressOnly, Retired.off("tabs.clickAddressOnly", store))
         take(\.tabClickKeepsName, store.bool(forKey: "tabs.clickKeepsName"))
         take(\.tabClickRenames, store.bool(forKey: "tabs.clickRenames"))
+        take(\.tabsOutPinless, store.bool(forKey: "tabs.outPinless"))
         take(\.tabRowDoubleClickLikeTitleBar, store.bool(forKey: "tabs.doubleClickTitleBar"))
         take(\.clearKeepsFront, store.bool(forKey: "tabs.clearKeepsFront"))
         take(\.instantMotion, store.bool(forKey: Motion.instantKey))
