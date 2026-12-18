@@ -432,7 +432,7 @@ struct TabBar: View {
             // drawn flat, a folded group's tabs came out for the swipe.
             let (groups, loose) = row.drawn(groupsOn: groupsOn, splitView: browser.prefs.splitView)
             let pins = rowTabs(row.tabs, splits: row.splits).filter { $0.pin != nil }
-            let shown = groupsOn ? pins + groups.flatMap(\.tabs) + loose : rowTabs(row.tabs, splits: row.splits)
+            let shown = pins + groups.flatMap(\.tabs) + loose
             let each = width(in: strip, tabs: shown, splits: row.splits)
             let line = TabBar.showsPinLine(shown, groups: groups.count)
             let firstLoose = shown.firstIndex { $0.pin == nil }

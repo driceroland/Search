@@ -1313,6 +1313,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// memory, and gone once the tab goes somewhere or closes.
     var draft = ""
 
+    /// The field left by closing the last page needs a tab to take the
+    /// address, but in floating mode it has no tile of its own (#2625).
+    var leftByLastClose = false
+
+    var isFloatingPlaceholder: Bool {
+        leftByLastClose && Shared.prefs.floatingNewTab && isBlank && pending == nil
+            && draft.isEmpty && pin == nil && groupID == nil && name == nil && !shy && !bench
+    }
+
     /// Set on a tab brought back from the last session and not yet opened. It
     /// has a name and an address in the row, and costs nothing until you go to
     /// it — which is the difference between a browser that starts in half a

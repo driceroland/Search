@@ -479,6 +479,7 @@ struct Parked {
         var members: [UUID: [Tab]] = [:]
         var loose: [Tab] = []
         for tab in tabs where tab.pin == nil && stands(tab) {
+            if tab.id == active, tab.isFloatingPlaceholder, !splits.contains(where: { $0.contains(tab.id) }) { continue }
             if let id = tab.groupID, keptIDs.contains(id) {
                 members[id, default: []].append(tab)
             } else {
@@ -699,8 +700,8 @@ extension Browser {
     var looseRow: [Tab] {
         guard prefs.usesTabGroups else { return displayedTabs.filter { $0.pin == nil } }
         let loose = tabs(in: nil)
-        guard prefs.splitView, !splits.isEmpty else { return loose }
-        let off = pairedOff
+        let off = hiddenRowIDs
+        guard !off.isEmpty else { return loose }
         return loose.filter { !off.contains($0.id) }
     }
 
