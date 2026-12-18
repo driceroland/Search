@@ -89,6 +89,17 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
         function myIpAddress() { return prompt("\(addressAsk)", "") || "127.0.0.1"; }
         """
 
+    /// Run before the script: no WebRTC in the page, nor in a frame of it.
+    static let sealedCheck = """
+        (function () {
+          var f = document.createElement("iframe"); document.documentElement.appendChild(f);
+          var w = f.contentWindow, names = ["RTCPeerConnection", "webkitRTCPeerConnection"];
+          var open = names.some(function (n) { return typeof window[n] !== "undefined" || (w && typeof w[n] !== "undefined"); });
+          f.remove();
+          return open ? "open" : "sealed";
+        })()
+        """
+
     init(lookUp: @escaping @Sendable (String) -> String?) {
         self.lookUp = lookUp
     }
@@ -145,6 +156,12 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + PACScript.limit) { [weak self] in self?.open(false) }
         }
         guard opened, self.web === web else { stop(); return .stopped(loading: true) }
+        // Where WebKit has no such preference, or ignores it, a peer
+        // connection would be there all the same: the script isn't run.
+        let sealed = await run { web, done in
+            web.evaluateJavaScript(Self.sealedCheck) { value, _ in done(value as? String) }
+        }
+        guard case .answered("sealed") = sealed else { stop(); return .stopped(loading: true) }
         // The script's own last value is no answer: void 0 keeps it from
         // being one WebKit can't hand back.
         for code in [PACScript.helpers + "\n" + Self.bridge + "\n;void 0", source + "\n;void 0"] {
@@ -192,9 +209,17 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
         web.navigationDelegate = nil
         // WebKit's own way to end it asks the process, which never hears
         // while it loops. The process is the page's alone: no tab is in it.
-        if let pid, pid != getpid() { Darwin.kill(pid, SIGKILL) }
+        // Only while that number is still a web content process: one that
+        // ended by itself may have handed its number on.
+        if let pid, pid != getpid(), Self.isWebContent(pid) { Darwin.kill(pid, SIGKILL) }
         let ask = NSSelectorFromString("_killWebContentProcess")
         if web.responds(to: ask) { web.perform(ask) }
+    }
+
+    nonisolated static func isWebContent(_ pid: pid_t) -> Bool {
+        var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return false }
+        return String(cString: path).contains("com.apple.WebKit.WebContent")
     }
 
     private func rested() {

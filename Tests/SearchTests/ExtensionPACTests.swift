@@ -95,6 +95,11 @@ final class ExtensionPACTests: XCTestCase {
         let warm = await script.ask(url: "https://a/", host: "a")
         XCTAssertEqual(warm, .answer("DIRECT"))
         let first = await script.process
+        // Only a web content process is ever killed: never Search, nor a
+        // number some other process took after the page's ended.
+        if let first { XCTAssertTrue(PACPage.isWebContent(first)) }
+        XCTAssertFalse(PACPage.isWebContent(getpid()))
+        XCTAssertFalse(PACPage.isWebContent(1))
         let started = Date()
         let looped = await script.ask(url: "https://loop/", host: "loop")
         XCTAssertEqual(looped, .stopped)
