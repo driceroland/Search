@@ -127,6 +127,14 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.mediaTypesRequiringUserActionForPlayback = .all
+        // The Content-Security-Policy doesn't hold WebRTC (a STUN server is a
+        // way out) or DNS prefetching (a name looked up is a word sent): both
+        // off, as WebKit's own preferences allow.
+        for (key, setter) in [("peerConnectionEnabled", "_setPeerConnectionEnabled:"),
+                              ("DNSPrefetchingEnabled", "_setDNSPrefetchingEnabled:")]
+        where configuration.preferences.responds(to: NSSelectorFromString(setter)) {
+            configuration.preferences.setValue(false, forKey: key)
+        }
         let web = WKWebView(frame: .zero, configuration: configuration)
         web.uiDelegate = self
         web.navigationDelegate = self

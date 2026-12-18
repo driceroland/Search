@@ -165,4 +165,21 @@ final class ExtensionPACTests: XCTestCase {
         XCTAssertNotNil(process)
         XCTAssertNotEqual(process, getpid())
     }
+
+    /// WebRTC isn't held by the page's Content-Security-Policy: a STUN
+    /// server would be a way out of a page that may load nothing.
+    func testThePACScriptHasNoPeerConnection() async throws {
+        let script = PACScript("""
+            function FindProxyForURL(url, host) {
+              var found = [typeof RTCPeerConnection, typeof webkitRTCPeerConnection];
+              try {
+                var f = document.createElement("iframe"); document.documentElement.appendChild(f);
+                found.push(f.contentWindow ? typeof f.contentWindow.RTCPeerConnection : "none");
+              } catch (e) { found.push("none"); }
+              return "DIRECT; " + found.join(",");
+            }
+            """)
+        let answer = await script.ask(url: "https://a/", host: "a")
+        XCTAssertEqual(answer, .answer("DIRECT; undefined,undefined,undefined"))
+    }
 }
