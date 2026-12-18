@@ -180,6 +180,23 @@ final class Float {
         return nil
     }
 
+    /// The handle the pointer shows over `point`, for the cursor: nil, the
+    /// arrow. As resizeHandle, but nothing while docked (only a sliver shows,
+    /// and a click brings it back) or on a window too small for its corners.
+    nonisolated static func pointerHandle(at point: NSPoint, in bounds: NSRect, docked: Bool) -> ResizeHandle? {
+        guard !docked, bounds.width > 52, bounds.height > 52 else { return nil }
+        return resizeHandle(at: point, in: bounds)
+    }
+
+    /// The controls' tracking area. Cursor rects only work in the key
+    /// window, and this panel isn't key while you're in a browser window
+    /// (it never takes the keys by itself): coming in from outside, the
+    /// corners showed whatever cursor macOS had left, flickering, or a
+    /// resize arrow that stayed on over the middle (#2573). So the cursor is
+    /// set from the tracking area too, whichever window has the keys.
+    nonisolated static let controlsTracking: NSTrackingArea.Options =
+        [.mouseEnteredAndExited, .mouseMoved, .cursorUpdate, .activeAlways, .inVisibleRect]
+
     /// The new window frame for pulling `handle` by `delta` from `was`,
     /// keeping the video's aspect ratio and anchoring the opposite corner or
     /// edge so the side you aren't pulling stays put.
@@ -621,11 +638,23 @@ final class Float {
             addTrackingArea(
                 NSTrackingArea(
                     rect: bounds,
-                    options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                    options: Float.controlsTracking,
                     owner: self
                 )
             )
         }
+
+        /// The cursor for where the pointer is, key window or not (see
+        /// Float.controlsTracking). Left alone mid-resize: the drag keeps
+        /// the cursor it started with.
+        private func pointCursor(_ event: NSEvent) {
+            guard resizing == nil || NSEvent.pressedMouseButtons == 0 else { return }
+            let at = convert(event.locationInWindow, from: nil)
+            let handle = Float.pointerHandle(at: at, in: bounds, docked: docked != nil)
+            (handle.map(Self.cursor(for:)) ?? .arrow).set()
+        }
+        override func cursorUpdate(with event: NSEvent) { pointCursor(event) }
+        override func mouseMoved(with event: NSEvent) { pointCursor(event) }
 
         override func mouseEntered(with event: NSEvent) {
             fade(to: 1)

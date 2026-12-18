@@ -34,6 +34,24 @@ final class FloatResizeTests: XCTestCase {
         XCTAssertNil(Float.resizeHandle(at: NSPoint(x: -1, y: 10), in: bounds))
     }
 
+    /// #2573: the corners' cursor came and went coming in from outside,
+    /// since cursor rects only work in the key window and the floating
+    /// window isn't key while you're in the browser. The tracking area sets
+    /// the cursor too, whichever window has the keys.
+    func testCursorFollowsThePointerWithoutTheKeys() {
+        let options = Float.controlsTracking
+        XCTAssertTrue(options.contains(.cursorUpdate))
+        XCTAssertTrue(options.contains(.mouseMoved))
+        XCTAssertTrue(options.contains(.activeAlways))
+        XCTAssertEqual(Float.pointerHandle(at: NSPoint(x: 4, y: 4), in: bounds, docked: false), .bottomLeft)
+        XCTAssertEqual(Float.pointerHandle(at: NSPoint(x: 436, y: 243), in: bounds, docked: false), .topRight)
+        // The middle is the arrow, so a resize arrow left by macOS goes.
+        XCTAssertNil(Float.pointerHandle(at: NSPoint(x: 220, y: 120), in: bounds, docked: false))
+        // Docked, or too small for its corners: no resizing cursor at all.
+        XCTAssertNil(Float.pointerHandle(at: NSPoint(x: 4, y: 4), in: bounds, docked: true))
+        XCTAssertNil(Float.pointerHandle(at: NSPoint(x: 4, y: 4), in: NSRect(x: 0, y: 0, width: 50, height: 40), docked: false))
+    }
+
     func testDraggingStopsFlushAgainstTheScreensEdges() {
         let area = NSRect(x: 0, y: 0, width: 1440, height: 875)
         let size = NSSize(width: 440, height: 247)
