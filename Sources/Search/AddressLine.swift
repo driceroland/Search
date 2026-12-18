@@ -74,6 +74,19 @@ struct AddressLine: View {
     /// round them, in the window. Test runs only.
     @MainActor static var drawn: (label: CGRect, wants: CGFloat)?
     @MainActor static var drawnLine: CGRect?
+    /// How the line last drew the site, for the bench. Test runs only.
+    @MainActor static var drawnLook: Look?
+
+    /// How the site is drawn. Show only the site centres it, as Arc's line
+    /// above the page; with the column's Arc look on as well, the column's
+    /// line is Arc's pill instead (#2578): the site at the start on a soft
+    /// filled ground, the copy link at the end under the pointer.
+    enum Look: String { case full, centred, pill }
+
+    static func look(siteOnly: Bool, arc: Bool, inColumn: Bool) -> Look {
+        guard siteOnly else { return .full }
+        return arc && inColumn ? .pill : .centred
+    }
 
     var body: some View {
         // The tab says when its address changes; the browser only which tab.
@@ -96,6 +109,9 @@ struct AddressLine: View {
         @Environment(\.greys) private var greys
         @State private var frame: CGRect = .zero
         @State private var hovered = false
+        /// The pill's link just copied: a check for a moment, as Arc's.
+        @State private var copied = false
+        @State private var copies = 0
         /// Where the site's room is, for centring it on the window.
         @State private var middle: CGRect = .zero
         /// How wide the site and its link are, in that room.
@@ -120,6 +136,14 @@ struct AddressLine: View {
 
         /// Arc's line: only the site, with no field around it at rest.
         private var bare: Bool { prefs.siteOnlyAddress && tab.isWeb && !address.isEmpty }
+
+        private var look: AddressLine.Look {
+            AddressLine.look(siteOnly: prefs.siteOnlyAddress, arc: prefs.usesArcSidebar, inColumn: !towardsWindow)
+        }
+
+        /// Arc's pill (see Look): only for a web page's site; an empty tab
+        /// or Search's own page keeps the line it had.
+        private var pill: Bool { look == .pill && bare }
 
         /// The words, and dragged out, the page's link (#2447). Nothing to
         /// drag on Search's own pages or in a tab with nothing in it.
@@ -170,6 +194,15 @@ struct AddressLine: View {
             HStack(spacing: 6) {
                 if editing {
                     AddressField(browser: browser, size: 12)
+                } else if pill {
+                    label
+                    Spacer(minLength: 0)
+                    if let trailing { trailing }
+                    if hovered || copied {
+                        button(copied ? "checkmark" : "link", help: copied ? "Copied" : "Copy Address") { copyFromPill() }
+                            .transition(.opacity)
+                    }
+                    siteCard.opacity(hovered ? 1 : 0.5)
                 } else {
                     // Show only the site, as Arc with Show Full URLs off: the
                     // site centred, a link before it that copies the whole
@@ -194,13 +227,7 @@ struct AddressLine: View {
                     }
                     if let trailing { trailing }
                     // The site card (#1240), for a page on the web.
-                    if tab.isWeb {
-                        button("slider.horizontal.3", help: "Site Settings") {
-                            guard let under = line.view, let from = options.view else { return }
-                            SiteCardPanel.toggle(for: tab, in: browser, under: under, button: from, trailing: cardAtEnd)
-                        }
-                        .background(ViewAnchor(box: options))
-                    }
+                    if tab.isWeb { siteCard }
                 }
             }
             .font(.system(size: 12))
@@ -211,8 +238,13 @@ struct AddressLine: View {
             // With Show only the site, Arc's bare line: the site on the
             // row's own ground, the field's grey only under the pointer
             // and while it's typed in.
-            .background(bare && !editing && !hovered ? .clear : greys.hover,
-                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            // Arc's pill keeps a ground of its own at rest, a shade more
+            // under the pointer.
+            .background(pill && !editing ? greys.hover.opacity(hovered ? 1 : 0.6)
+                         : bare && !editing && !hovered ? .clear : greys.hover,
+                        in: RoundedRectangle(cornerRadius: pill ? 10 : 9, style: .continuous))
+            .animation(.easeOut(duration: 0.15), value: hovered)
+            .animation(.easeOut(duration: 0.15), value: copied)
             .onHover { hovered = $0 }
             .background(ViewAnchor(box: line))
             .contentShape(Rectangle())
@@ -235,7 +267,10 @@ struct AddressLine: View {
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                 frame = $0
-                if Store.testing { AddressLine.drawnLine = $0 }
+                if Store.testing {
+                    AddressLine.drawnLine = $0
+                    AddressLine.drawnLook = pill ? .pill : look == .pill ? .centred : look
+                }
             }
             .onChange(of: editing, initial: true) { _, on in watch(on) }
             .onDisappear { watch(false) }
@@ -261,6 +296,27 @@ struct AddressLine: View {
                     browser.dismiss()
                 }
                 return event
+            }
+        }
+
+        /// The site card's button (#1240).
+        private var siteCard: some View {
+            button("slider.horizontal.3", help: "Site Settings") {
+                guard let under = line.view, let from = options.view else { return }
+                SiteCardPanel.toggle(for: tab, in: browser, under: under, button: from, trailing: cardAtEnd)
+            }
+            .background(ViewAnchor(box: options))
+        }
+
+        /// The whole address copied from the pill, its check shown a moment;
+        /// a second copy meanwhile keeps it up from then.
+        private func copyFromPill() {
+            browser.copyAddress(of: tab)
+            copied = true
+            copies += 1
+            let copy = copies
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                if copy == copies { copied = false }
             }
         }
 

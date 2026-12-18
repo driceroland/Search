@@ -4793,7 +4793,9 @@ final class Bench {
                 if let row = SideBar.newTabRow { out["newTab"] = [Double(row.minY), Double(row.maxY)] }
                 if let (label, wants) = AddressLine.drawn, let line = AddressLine.drawnLine {
                     out["address"] = ["label": [Double(label.minX), Double(label.maxX)],
-                                      "line": [Double(line.minX), Double(line.maxX)], "wants": Double(wants)]
+                                      "line": [Double(line.minX), Double(line.maxX)], "wants": Double(wants),
+                                      // full, centred or Arc's pill (#2578).
+                                      "look": AddressLine.drawnLook?.rawValue ?? ""]
                 }
                 answer(out)
             }
