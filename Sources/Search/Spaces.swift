@@ -1752,6 +1752,7 @@ extension View {
 
 private struct SpaceButton: View {
     @Environment(\.greys) private var greys
+    @Environment(\.arcSidebar) private var arc
     let browser: Browser
     let space: Space
     let index: Int
@@ -1800,8 +1801,9 @@ private struct SpaceButton: View {
                 // A dot pointed at or in hand shows its icon in its colour.
                 // On Bold the ground is the space's own colour: its icon in it vanished.
                 .foregroundStyle(current || (dotted && (hovering || carried)) ? (greys.bold && current ? Palette.ink : space.tint ?? Palette.ink)
-                                 : hovering ? Palette.ink.opacity(0.7) : greys.muted)
-                .opacity(dot ? 0 : current || hovering ? 1 : 0.75)
+                                 : hovering ? Palette.ink.opacity(arc ? 0.88 : 0.7)
+                                 : (arc ? Palette.ink.opacity(0.55) : greys.muted))
+                .opacity(dot ? 0 : current || hovering ? 1 : (arc ? 0.85 : 0.75))
                 .scaleEffect(dot ? 0.3 : 1)
                 // A small dot in its space's colour, or, for a space with
                 // none, the grey the bookmarks and downloads doors rest in

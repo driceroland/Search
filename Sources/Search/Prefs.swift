@@ -544,6 +544,14 @@ final class Preferences: ObservableObject {
     @Published var foldButton: Bool {
         didSet { store.set(foldButton, forKey: "sidebar.foldButton") }
     }
+    /// Arc's look in the column with titles: airier pinned squares, the tab
+    /// you're on as a raised card, pin folders with guides down their
+    /// nesting, softer ink on the other rows (#2578). Off unless turned on.
+    @Published var arcSidebar: Bool {
+        didSet { store.set(arcSidebar, forKey: Preferences.arcSidebarKey) }
+    }
+    nonisolated static let arcSidebarKey = "sidebar.arc"
+    var usesArcSidebar: Bool { sidebar && arcSidebar && !iconColumn && !iconsOpened }
     /// The column as icons only: each tab its site's mark, no titles, a
     /// fixed narrow width, and nothing that grows under the pointer (idea
     /// 413). Off unless asked for; Settings › Appearance › Tabs, Icons only.
@@ -2347,6 +2355,7 @@ final class Preferences: ObservableObject {
         wheelZoom = store.bool(forKey: "wheel.zoom")
         extensionsAtAddress = store.bool(forKey: "extensions.atAddress")
         foldButton = store.bool(forKey: "sidebar.foldButton")
+        arcSidebar = store.bool(forKey: Preferences.arcSidebarKey)
         sideIcons = store.bool(forKey: "sidebar.icons")
         foldsToIcons = store.bool(forKey: "sidebar.foldIcons")
         iconCrossInMiddle = store.bool(forKey: "sidebar.icons.crossMiddle")
@@ -2803,6 +2812,7 @@ final class Preferences: ObservableObject {
         take(\.wheelZoom, store.bool(forKey: "wheel.zoom"))
         take(\.extensionsAtAddress, store.bool(forKey: "extensions.atAddress"))
         take(\.foldButton, store.bool(forKey: "sidebar.foldButton"))
+        take(\.arcSidebar, store.bool(forKey: Preferences.arcSidebarKey))
         // Read before sideIcons is taken: a layout taken as chosen clears it.
         let foldTurned = store.bool(forKey: "sidebar.foldTurned")
         take(\.sideIcons, store.bool(forKey: "sidebar.icons"))

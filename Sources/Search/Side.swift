@@ -122,6 +122,10 @@ struct SideBar: View {
     /// A tab's line: taller with roomier tabs turned on, and the tile's
     /// while the column of icons is opened over the page.
     private var rowHeight: CGFloat { titled ? Metrics.iconTile : prefs.sideRow }
+    private var arc: Bool { prefs.usesArcSidebar }
+    private var pinSquareSize: CGFloat { arc ? (prefs.roomyTabs ? 48 : 46) : prefs.pinSquare }
+    private var pinGridGap: CGFloat { arc ? 7 : SideBar.pinGap }
+    private var pinGridWide: CGFloat { arc ? max(prefs.pinSize.wide, 1.35) : prefs.pinSize.wide }
     /// The column's width: the setting, or where the edge is while it is held.
     private var width: CGFloat { live ?? prefs.columnWidth }
     private static let gap: CGFloat = 2
@@ -579,6 +583,7 @@ struct SideBar: View {
             drawnUp = nil
         }
         .environment(\.greys, greys)
+        .environment(\.arcSidebar, arc)
         .frame(width: width)
         .frame(maxHeight: .infinity)
         .onHover { inColumn = $0 }
@@ -913,7 +918,7 @@ struct SideBar: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if !browser.squarePins.isEmpty || ghostSquare != nil {
                         pinned
-                            .padding(.bottom, 10)
+                            .padding(.bottom, arc ? 12 : 10)
                             // A square carried down over the rows passes
                             // over them, not under.
                             .zIndex(carriedPin ? 1 : 0)
@@ -921,7 +926,7 @@ struct SideBar: View {
                     // The space's name over its rows, fixed like the pins
                     // while they scroll. Not in the column of icons.
                     if browser.showsSpaceHeading, !icons {
-                        SpaceHeading(space: browser.spaces[index], size: prefs.sideTitle)
+                        SpaceHeading(space: browser.spaces[index], size: prefs.sideTitle, arc: arc)
                     }
                     // The bookmarks bar, with it in the column: the same in
                     // every space, so it stays put while the rows under it
@@ -1149,10 +1154,10 @@ struct SideBar: View {
                         }
                     }
                 }
-                .padding(.bottom, 10)
+                .padding(.bottom, arc ? 12 : 10)
             }
             if browser.showsSpaceHeading, !icons, let named = browser.spaces.first(where: { $0.id == space }) {
-                SpaceHeading(space: named, size: prefs.sideTitle)
+                SpaceHeading(space: named, size: prefs.sideTitle, arc: arc)
             }
             if showsMarks {
                 SideBookmarks(browser: browser, prefs: prefs, bookmarks: marks, compact: icons, names: titled, room: width - 20,
@@ -1326,7 +1331,7 @@ struct SideBar: View {
                 .padding(.leading, group != nil && !icons ? 14 : 0)
                 .padding(.trailing, group.map(groupRowInset) ?? 0)
         case .keep:
-            KeepLine(clears: false) {}
+            KeepLine(clears: false, arc: arc) {}
         case .newTab:
             newTab
         case .newTabOnTop:
@@ -1339,7 +1344,7 @@ struct SideBar: View {
     /// frame late, and for one frame the whole column would drag the window.
     private var rowsEnd: CGFloat {
         let pins = browser.squarePins.count
-        let pinBlock = pins == 0 ? 0 : (pinCells(pins).map(\.maxY).max() ?? 0) + 10
+        let pinBlock = pins == 0 ? 0 : (pinCells(pins).map(\.maxY).max() ?? 0) + (arc ? 12 : 10)
         return top + (prefs.extensionsAtAddressShown ? extensionRows : 0) + pinBlock + marksHeight + rowsHeight
     }
 
@@ -1546,7 +1551,7 @@ struct SideBar: View {
         // Opened from icons, the squares keep the icons' cells: their names
         // are drawn beside them (pinned), not in a wider grid that would
         // move every row under them.
-        SideBar.pinCells(count, room: laidRoom, square: prefs.pinSquare, wide: prefs.pinSize.wide)
+        SideBar.pinCells(count, room: laidRoom, square: pinSquareSize, gap: pinGridGap, wide: pinGridWide)
     }
 
     private func listedGridHeight(_ count: Int) -> CGFloat { listedCells(count).map(\.maxY).max() ?? 0 }
@@ -1714,6 +1719,11 @@ struct SideBar: View {
                         rowItem(tab, tabs: browser.tabs, splits: browser.splits, activeID: browser.activeID,
                                 interactive: true, pill: pill, close: { browser.close(tab) })
                             .padding(.leading, icons ? 0 : CGFloat(depth) * PinFolderHeading.indent)
+                            .overlay(alignment: .leading) {
+                                if arc, !icons, depth > 0 {
+                                    PinFolderIndentGuides(depth: depth, mark: prefs.roomyTabs ? 18 : 16)
+                                }
+                            }
                             .modifier(Carried(index: index, steps: lineSteps, vertical: true, space: "listed", tab: tab,
                                               cross: { folderCross(tab, $0) }, land: { folderLand(tab, $0) },
                                               faded: crossing?.tab == tab.id, holding: holdFolders,
@@ -2149,7 +2159,7 @@ struct SideBar: View {
         case .group(let group, let members, let ghost):
             groupBlock(group, members: members, ghost: ghost)
         case .keep:
-            KeepLine(clears: !plan.steps.isEmpty) { browser.clearTabs() }
+            KeepLine(clears: !plan.steps.isEmpty, arc: arc) { browser.clearTabs() }
         case .newTab:
             newTabButton
         case .ghost(let carried):
@@ -2585,7 +2595,7 @@ struct SideBar: View {
             if icons {
                 Quiet(icon: "plus", title: "", height: rowHeight, size: prefs.sideTitle, centred: true) { browser.launch() }
             } else {
-                Quiet(icon: "plus", title: "New tab", height: rowHeight, size: prefs.sideTitle) { browser.launch() }
+                Quiet(icon: "plus", title: "New tab", height: rowHeight, size: prefs.sideTitle, arc: arc) { browser.launch() }
             }
         }
         // Opened over the page from the icons, the plus stays in their
@@ -2877,6 +2887,8 @@ extension EnvironmentValues {
     /// The space's own pins: no grey at rest, only under the pointer or live
     /// (Zen). The pins every space keeps keep their field.
     @Entry var pinBare = false
+    /// Arc-inspired sidebar chrome, enabled via `Preferences.arcSidebar`.
+    @Entry var arcSidebar = false
 }
 
 /// A live pinned square's border with Pinned squares in colour: its icon's
@@ -3035,6 +3047,7 @@ struct KeptAwakeMark: ViewModifier {
 /// room to spare turns into a wide, short button rather than a bigger icon.
 private struct PinSquare: View, Equatable {
     @Environment(\.greys) private var greys
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.tabShortcutNumbers) private var shortcutNumbers
     /// Drawn in the map of every space's rows, not the column (see SideRow's
     /// editing): its letter is never changed there.
@@ -3042,6 +3055,7 @@ private struct PinSquare: View, Equatable {
     @Environment(\.liquidTabs) private var liquid
     @Environment(\.pinCorner) private var corner
     @Environment(\.pinBare) private var bare
+    @Environment(\.arcSidebar) private var arc
     let browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject var tab: Tab
@@ -3102,13 +3116,31 @@ private struct PinSquare: View, Equatable {
     /// stretching to chase the width.
     private var scale: CGFloat { min(width, height) }
 
+    private var iconSize: CGFloat { arc ? min(scale * 19 / 34, 21) : scale * 16 / 34 }
+    private var tileRadius: CGFloat { arc ? 12 : scale * corner }
+
     /// Pinned squares in colour, in the column with titles only (#1867):
     /// the column of icons keeps its usual squares.
     private var colours: Bool { prefs.pinColours && !prefs.iconColumn && !prefs.iconsOpened }
 
     /// With Pinned squares in colour, the live square takes the window's
     /// ground, as in Arc, so its icon and border stand out.
-    private var liveGround: Color { colours ? Palette.ground : greys.pinLive }
+    private var liveGround: Color {
+        if colours { return Palette.ground }
+        if arc { return scheme == .dark ? Color.white.opacity(0.18) : Color.white.opacity(0.92) }
+        return greys.pinLive
+    }
+
+    private var restTileFill: Color {
+        if bare { return Color.clear }
+        if arc { return scheme == .dark ? Color.white.opacity(0.08) : Color.white.opacity(0.45) }
+        return greys.tile
+    }
+
+    private var hoverTileFill: Color {
+        if arc { return scheme == .dark ? Color.white.opacity(0.14) : Color.white.opacity(0.72) }
+        return greys.tileHover
+    }
 
     /// Under a pane of Liquid Glass the live square leaves its grey out;
     /// in colour it keeps its own ground and border (LiquidTab.glassOnPin).
@@ -3158,7 +3190,7 @@ private struct PinSquare: View, Equatable {
                 // Its page on the way, as a row's ring says.
                 Ring(size: scale * 11 / 34)
             } else if prefs.glyph == .icons, let icon = tab.icon {
-                Mark(icon: icon, letter: tab.pin ?? "", size: scale * 16 / 34, dim: dimmed,
+                Mark(icon: icon, letter: tab.pin ?? "", size: iconSize, dim: dimmed,
                      contrast: prefs.highContrastText, backdrop: true)
             } else {
                 Text(tab.pin ?? "")
@@ -3166,14 +3198,14 @@ private struct PinSquare: View, Equatable {
                     .foregroundStyle(pinLetter.opacity(dimmed ? 0.45 : 1))
             }
         }
-        .frame(width: pair == nil ? scale * 16 / 34 : min(width - 6, scale * 30 / 34),
-               height: pair == nil ? scale * 16 / 34 : scale * 24 / 34)
+        .frame(width: pair == nil ? iconSize : min(width - 6, scale * 30 / 34),
+               height: pair == nil ? iconSize : scale * 24 / 34)
         .modifier(SleepMoon(visible: tab.showsSleepMoon && !inMap && !lettering && shortcutNumbers[tab.id] == nil,
                             size: scale * 11 / 34))
         // What its page counts as waiting, as a row's title would have said
         // it: from the icon, not the square (UnreadBadge).
         .unreadBadge(prefs.showsPinCounts && peek == nil && !lettering && shortcutNumbers[tab.id] == nil ? tab.unread : nil,
-                     icon: scale * 16 / 34, ring: squareGround)
+                     icon: iconSize, ring: squareGround)
         .frame(width: width, height: height)
         .background {
             Group {
@@ -3184,20 +3216,34 @@ private struct PinSquare: View, Equatable {
                     // Darker than the resting squares' grey by as much as a live
                     // row is darker than the white it sits on (Drice: the live
                     // pin barely showed among the others).
-                    RoundedRectangle(cornerRadius: scale * corner, style: .continuous)
+                    RoundedRectangle(cornerRadius: tileRadius, style: .continuous)
                         .fill(glass ? Color.clear : liveGround)
                         // The border under Increase contrast's edge, which marks the live square.
                         .overlay {
                             if colours {
                                 PinBorder(icon: edgeIcon, scale: scale, hovering: hovering)
+                                    .environment(\.pinCorner, tileRadius / max(1, scale))
+                            } else if arc && !glass {
+                                RoundedRectangle(cornerRadius: tileRadius, style: .continuous)
+                                    .strokeBorder(scheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.08),
+                                                  lineWidth: 0.5)
                             }
                         }
-                        .overlay { if !glass { LiveContrastEdge(radius: scale * corner) } }
+                        .overlay { if !glass { LiveContrastEdge(radius: tileRadius) } }
+                        .shadow(color: .black.opacity(arc && !glass ? (scheme == .dark ? 0.25 : 0.08) : 0),
+                                radius: arc && !glass ? 4 : 0, y: 1)
                         .modifier(LiveMatch(id: LivePill.id(browser), in: pill, tab: glass ? tab.id : nil))
                 } else {
-                    RoundedRectangle(cornerRadius: scale * corner, style: .continuous)
+                    RoundedRectangle(cornerRadius: tileRadius, style: .continuous)
                         .fill(selected ? greys.wash :
-                              hovering ? greys.tileHover : (bare ? Color.clear : greys.tile))
+                              hovering ? hoverTileFill : restTileFill)
+                        .overlay {
+                            if arc && !bare && !selected {
+                                RoundedRectangle(cornerRadius: tileRadius, style: .continuous)
+                                    .strokeBorder(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
+                                                  lineWidth: 0.5)
+                            }
+                        }
                         // A pin whose site is kept awake, holding its page
                         // behind another tab: a thin ring of its icon's
                         // colours, on its own grey, where the one you're on
@@ -3205,7 +3251,7 @@ private struct PinSquare: View, Equatable {
                         // edge is enough.
                         .overlay {
                             if keptAwake, !selected {
-                                PinRing(icon: edgeIcon, radius: scale * corner, line: scale * 1.25 / 34)
+                                PinRing(icon: edgeIcon, radius: tileRadius, line: scale * 1.25 / 34)
                                     .transition(.opacity)
                             }
                         }
@@ -3216,7 +3262,7 @@ private struct PinSquare: View, Equatable {
         }
         .overlay {
             if selected && !titled {
-                RoundedRectangle(cornerRadius: scale * corner, style: .continuous)
+                RoundedRectangle(cornerRadius: tileRadius, style: .continuous)
                     .strokeBorder(Palette.ink.opacity(0.35), lineWidth: 1)
                     .allowsHitTesting(false)
             }
@@ -3232,7 +3278,7 @@ private struct PinSquare: View, Equatable {
             }
         }
         .animation(Motion.quick, value: peek?.id)
-        .contentShape(RoundedRectangle(cornerRadius: scale * corner, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: tileRadius, style: .continuous))
         .modifier(TabPress(enabled: !lettering && !pickedAmongOthers, active: live, selected: $selectedOnPress, again: { opened in
             // A double-click: home, from this square or another (PinDouble).
             guard PinDouble.goesHome(clicks: 2, live: live, opened: opened, wandered: PinDouble.wandered(tab)) else { return }
@@ -3355,6 +3401,8 @@ enum RowCross {
 private struct SideRow: View, Equatable {
     @Environment(\.liquidTabs) private var liquid
     @Environment(\.greys) private var greys
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.arcSidebar) private var arcEnv
     @Environment(\.tabShortcutNumbers) private var shortcutNumbers
     let browser: Browser
     @ObservedObject var prefs: Preferences
@@ -3472,8 +3520,11 @@ private struct SideRow: View, Equatable {
     private var keptAwakeIcon: NSImage? {
         prefs.glyph == .icons && tab.icon?.isTemplate == false ? tab.icon : nil
     }
+    private var isArc: Bool { arcEnv || prefs.usesArcSidebar }
+    private var rowCorner: CGFloat { isArc ? 10 : 9 }
+
     /// The mark's size, shared by the mark and the ring round it.
-    private var markSize: CGFloat { prefs.roomyTabs ? 17 : 15 }
+    private var markSize: CGFloat { isArc ? (prefs.roomyTabs ? 18 : 16) : (prefs.roomyTabs ? 17 : 15) }
 
     var body: some View {
         if compact {
@@ -3495,8 +3546,8 @@ private struct SideRow: View, Equatable {
     /// The row with its title.
     private var line: some View {
         let _ = Bench.count("row")
-        return HStack(spacing: 8) {
-            HStack(spacing: 8) {
+        return HStack(spacing: isArc ? 10 : 8) {
+            HStack(spacing: isArc ? 10 : 8) {
                 if editing {
                     TabAddressField(browser: browser)
                         .frame(height: 16)
@@ -3573,6 +3624,7 @@ private struct SideRow: View, Equatable {
                                 size: prefs.sideTitle, colour: ink, roomy: true, dim: putAway || dim, memory: memory,
                                 tidy: tab.glint, pullRequestStatus: tab.pullRequestStatus, badgeSpacing: 8,
                                 badgeClearance: badgeClearance)
+                        .fontWeight(isArc && live ? .medium : .regular)
                 }
             }
             // Pushed to the leading edge by its frame, not a Spacer: the
@@ -3637,10 +3689,11 @@ private struct SideRow: View, Equatable {
                         // grouped tab's cross closes it, as a loose tab's
                         // does (idea 1412).
                         Image(systemName: RowCross.symbol(pinned: tab.pin != nil, deletes: prefs.pinCrossDeletes))
-                            .font(.system(size: 8, weight: .semibold))
+                            .font(.system(size: isArc ? 9 : 8, weight: .semibold))
                             .foregroundStyle(Palette.muted)
-                            .frame(width: 15, height: 15)
-                            .background(Palette.ink.opacity(0.07), in: Circle())
+                            .frame(width: isArc ? 18 : 15, height: isArc ? 18 : 15)
+                            .background(Palette.ink.opacity(0.07),
+                                        in: RoundedRectangle(cornerRadius: isArc ? 5 : 9, style: .continuous))
                             .transition(.opacity)
                     }
                 }
@@ -3664,14 +3717,14 @@ private struct SideRow: View, Equatable {
         .background { ground.animation(Motion.quick, value: live) }
         .overlay {
             if selected {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: rowCorner, style: .continuous)
                     .strokeBorder(Palette.ink.opacity(0.35), lineWidth: 1)
                     .allowsHitTesting(false)
             }
         }
         .modifier(Shake(travel: shake))
         .modifier(Give(pressed: pressed && prefs.tabsGive))
-        .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: rowCorner, style: .continuous))
         .modifier(OneClick(double: false, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
             guard interactive, !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
             browser.clearTabSelection()
@@ -3718,7 +3771,9 @@ private struct SideRow: View, Equatable {
             ZStack(alignment: .leading) {
                 // Under a pane of Liquid Glass, the glass is its ground.
                 // On Bold, the tab in front a card of the page's ground, as Arc's.
-                Rectangle().fill(liquid ? Color.clear : greys.bold ? Palette.ground : greys.wash)
+                Rectangle().fill(liquid ? Color.clear
+                                 : isArc ? (scheme == .dark ? Color.white.opacity(0.16) : Color.white.opacity(0.92))
+                                 : greys.bold ? Palette.ground : greys.wash)
                 if prefs.showsReading {
                     GeometryReader { geo in
                         ReadingFill(meter: tab.meter, width: geo.size.width)
@@ -3732,17 +3787,24 @@ private struct SideRow: View, Equatable {
                         .onDisappear { SideBar.liveRows[tab.id] = nil }
                 }
                 // Increase contrast on: an edge of ink (the glass is its own).
-                if !liquid { LiveContrastEdge(radius: 9) }
+                if !liquid { LiveContrastEdge(radius: rowCorner) }
+                if isArc && !liquid {
+                    RoundedRectangle(cornerRadius: rowCorner, style: .continuous)
+                        .strokeBorder(scheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.06),
+                                      lineWidth: 0.5)
+                }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .shadow(color: .black.opacity(greys.bold && !liquid ? 0.12 : 0), radius: 2, y: 1)
+            .clipShape(RoundedRectangle(cornerRadius: rowCorner, style: .continuous))
+            .shadow(color: .black.opacity(!liquid && (isArc || greys.bold)
+                                          ? (isArc ? (scheme == .dark ? 0.22 : 0.07) : 0.12) : 0),
+                    radius: !liquid && (isArc || greys.bold) ? (isArc ? 4 : 2) : 0, y: 1)
             .modifier(LiveMatch(id: LivePill.id(browser), in: pill, tab: tab.id, reading: prefs.showsReading))
         } else if selected {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: rowCorner, style: .continuous)
                 .fill(greys.wash)
         } else if hovering {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(greys.hover)
+            RoundedRectangle(cornerRadius: rowCorner, style: .continuous)
+                .fill(isArc ? (scheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.045)) : greys.hover)
         }
     }
 
@@ -3751,6 +3813,9 @@ private struct SideRow: View, Equatable {
     /// since the ink changes at once under the pointer.
     private var ink: Color {
         if live || prefs.highContrastText { return Palette.ink }
+        if isArc {
+            return hovering ? Palette.ink.opacity(0.92) : Palette.ink.opacity(0.76)
+        }
         return hovering ? Palette.ink.opacity(0.7) : greys.muted
     }
 
@@ -3766,16 +3831,17 @@ struct Quiet: View {
     var size: CGFloat = 12.5
     /// The icon alone, in the middle: the column of icons' new tab.
     var centred = false
+    var arc = false
     let act: () -> Void
 
     @State private var hovering = false
 
     var body: some View {
         Button(action: act) {
-            HStack(spacing: 8) {
+            HStack(spacing: arc ? 10 : 8) {
                 if centred { Spacer(minLength: 0) }
                 Image(systemName: icon)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: arc ? 11.5 : 10, weight: .medium))
                     .frame(width: 15)
                 if !title.isEmpty {
                     Text(title)
@@ -3783,15 +3849,16 @@ struct Quiet: View {
                 }
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(hovering ? Palette.ink.opacity(0.7) : greys.faint)
+            .foregroundStyle(arc ? (hovering ? Palette.ink.opacity(0.92) : Palette.ink.opacity(0.68))
+                             : (hovering ? Palette.ink.opacity(0.7) : greys.faint))
             .padding(.leading, centred ? 0 : 10)
             .frame(height: height)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: arc ? 10 : 9, style: .continuous)
                     .fill(hovering ? greys.hover : .clear)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: arc ? 10 : 9, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -3810,6 +3877,7 @@ struct KeepLine: View {
     @Environment(\.inSpaceMap) private var inMap
     /// Whether there is anything under it to clear.
     let clears: Bool
+    var arc = false
     let act: () -> Void
 
     @State private var hovering = false
@@ -3817,17 +3885,27 @@ struct KeepLine: View {
     var body: some View {
         HStack(spacing: 6) {
             Rectangle()
-                .fill(Palette.hairline)
+                .fill(arc ? Palette.ink.opacity(0.08) : Palette.hairline)
                 .frame(height: 1)
             if clears && hovering {
                 Button(action: act) {
                     HStack(spacing: 3) {
-                        Image(systemName: "arrow.down")
-                            .font(.system(size: 8, weight: .semibold))
+                        if !arc {
+                            Image(systemName: "arrow.down")
+                                .font(.system(size: 8, weight: .semibold))
+                        }
                         Text("Clear")
-                            .font(.system(size: 11))
+                            .font(.system(size: 11, weight: arc ? .medium : .regular))
                     }
                     .foregroundStyle(Palette.muted)
+                    .padding(.horizontal, arc ? 6 : 0)
+                    .padding(.vertical, arc ? 2 : 0)
+                    .background {
+                        if arc {
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(Palette.ink.opacity(0.06))
+                        }
+                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -3853,16 +3931,17 @@ struct SpaceHeading: View {
     static let height: CGFloat = 28
     let space: Space
     let size: CGFloat
+    var arc = false
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: arc ? 10 : 8) {
             Image(systemName: space.symbol)
                 .font(.system(size: size - 1, weight: .medium))
                 .foregroundStyle(space.tint ?? Palette.muted)
                 .frame(width: 16)
             Text(space.name)
-                .font(.system(size: size, weight: .semibold))
-                .foregroundStyle(Palette.muted)
+                .font(.system(size: arc ? size + 0.5 : size, weight: .semibold))
+                .foregroundStyle(arc ? Palette.ink.opacity(0.86) : Palette.muted)
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
