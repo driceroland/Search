@@ -63,6 +63,46 @@ final class LittleWindowCommandsTests: XCTestCase {
         }
     }
 
+    func testOpenInAnotherSpaceShortcutUsesTheChevronsMenu() throws {
+        let saved = Spaces.read()
+        let wasOn = Shared.prefs.usesSpaces
+        defer {
+            Spaces.write(saved)
+            Shared.prefs.usesSpaces = wasOn
+        }
+        Spaces.write(saved + [Space(id: UUID(), name: "Work", colour: 0)])
+        Shared.prefs.usesSpaces = true
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        let (little, tab) = try little(over: browser, at: "https://example.com/aside")
+        defer { little.close() }
+
+        XCTAssertTrue(press("O", 31, [.command, .shift], in: little))
+        XCTAssertTrue(little.spaces.open)
+        XCTAssertTrue(press("\u{f701}", 125, [], in: little))
+        XCTAssertNotNil(little.spaces.marked)
+        XCTAssertTrue(press("O", 31, [.command, .shift], in: little))
+        XCTAssertFalse(little.spaces.open)
+        XCTAssertNil(little.spaces.marked)
+        XCTAssertTrue(LittleWindow.holding(tab.id) === little)
+
+        XCTAssertTrue(press("O", 31, [.command, .shift], in: little))
+        XCTAssertTrue(press("\u{1b}", 53, [], in: little))
+        XCTAssertFalse(little.spaces.open)
+        XCTAssertTrue(LittleWindow.holding(tab.id) === little)
+
+        Shared.prefs.usesSpaces = false
+        XCTAssertFalse(press("O", 31, [.command, .shift], in: little))
+        XCTAssertFalse(little.spaces.open)
+
+        Shared.prefs.usesSpaces = true
+        let keys = ShortcutStore.shared
+        keys.assign(KeyCombo("o", shift: true), to: "file.newTab")
+        defer { keys.reset("file.newTab") }
+        XCTAssertFalse(press("O", 31, [.command, .shift], in: little))
+        XCTAssertFalse(little.spaces.open)
+    }
+
     func testCloseWindowClosesTheSmallWindowNotTheBrowsers() throws {
         let browser = Browser(record: WindowRecord())
         defer { browser.closeAll() }

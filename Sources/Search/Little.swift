@@ -450,8 +450,15 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// menus, they acted on the browser's tab, in a window behind this one
     /// or none, and said so there if anywhere. Everything else is the page's.
     func take(_ event: NSEvent) -> Bool {
+        // Handle the toggle before spacesKey dismisses the menu on a modified key.
+        let combo = KeyCombo(event: event)
+        if combo == LittleSpaces.shortcut, LittleSpaces.shortcutAvailable,
+           !OpenInPill.choices(home: home).others.isEmpty {
+            if !event.isARepeat { spaces.toggle() }
+            return true
+        }
         if spaces.open, spacesKey(event) { return true }
-        if let combo = KeyCombo(event: event) {
+        if let combo {
             let keys = ShortcutStore.shared
             if combo == keys.key(for: "tabs.copyAddress") { copy(markdown: false); return true }
             if combo == keys.key(for: "tabs.copyMarkdown") { copy(markdown: true); return true }
@@ -1111,7 +1118,8 @@ struct OpenInPill: View {
                 }
                 .buttonStyle(.plain)
                 .onHover { hovering = $0 ? .more : (hovering == .more ? nil : hovering) }
-                .help("Open in Another Space")
+                .help(LittleSpaces.shortcutAvailable
+                      ? "Open in Another Space   \(LittleSpaces.shortcut.display)" : "Open in Another Space")
             }
             .fixedSize()
             .modifier(LittleGlass.Capsuled())
@@ -1129,6 +1137,11 @@ struct OpenInPill: View {
 /// whose Escape puts it away before it would close the window.
 @MainActor
 final class LittleSpaces: ObservableObject {
+    static let shortcut = KeyCombo("o", shift: true)
+    static var shortcutAvailable: Bool {
+        ShortcutStore.shared.customCommand(on: shortcut) == nil
+    }
+
     @Published var open = false
     @Published var marked: UUID?
 
