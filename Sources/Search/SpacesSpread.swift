@@ -877,6 +877,7 @@ private struct SpreadPagePanel: View {
 
     var body: some View {
         content
+            .ownPageScale(browser.spreadZoom)
             .environment(\.asTab, true)
             // In English, as the words are (InternalPageView).
             .environment(\.locale, Locale(languageCode: .english, languageRegion: Locale.current.region))
@@ -887,6 +888,8 @@ private struct SpreadPagePanel: View {
             .background(Palette.ground)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
+            .onAppear { OwnPageWheel.began() }
+            .onDisappear { OwnPageWheel.ended() }
     }
 
     @ViewBuilder private var content: some View {
