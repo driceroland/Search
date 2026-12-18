@@ -349,6 +349,18 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertFalse(Preferences().fullScreenInWindow)
     }
 
+    func testKeepBrowsingOnSeparateDesktopHidesWithInWindowFullScreen() {
+        let prefs = Preferences()
+        let row = SettingsIndex.item("fullscreen.keepsWindow")
+        XCTAssertNotNil(row)
+        prefs.fullScreenInWindow = false
+        if InWindowFullScreen.available {
+            XCTAssertTrue(SettingsIndex.applies(row!, prefs))
+            prefs.fullScreenInWindow = true
+            XCTAssertFalse(SettingsIndex.applies(row!, prefs))
+        }
+    }
+
     func testApplePasswordsDetailNamesTheFillInSignInsSetting() throws {
         let apple = try XCTUnwrap(SettingsIndex.item("passwords.apple"))
         let fill = try XCTUnwrap(SettingsIndex.item("passwords.fill"))

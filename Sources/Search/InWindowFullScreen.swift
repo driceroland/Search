@@ -8,8 +8,6 @@ import WebKit
 enum InWindowFullScreen {
     nonisolated static let key = "fullscreen.inWindow"
 
-    // WKPageFullScreenClientV0, from WebKit's C API. Look up the symbols
-    // together so a system without this client keeps its usual fullscreen.
     private typealias SetClient = @convention(c) (UnsafeRawPointer, UnsafeRawPointer?) -> Void
     private typealias Complete = @convention(c) (OpaquePointer, OpaquePointer?) -> Void
     private typealias RequestExit = @convention(c) (UnsafeRawPointer) -> Void
@@ -21,6 +19,16 @@ enum InWindowFullScreen {
         var beganEnter: @convention(c) (OpaquePointer, CGRect, CGRect, UnsafeRawPointer?) -> Void
         var exit: (@convention(c) (OpaquePointer, UnsafeRawPointer?) -> Void)?
         var beganExit: (@convention(c) (OpaquePointer, CGRect, CGRect, OpaquePointer, UnsafeRawPointer?) -> Void)?
+    }
+
+    private final class ClientBox {
+        var client: Client
+        init(client: Client) { self.client = client }
+    }
+
+    private static func page(from info: UnsafeRawPointer?) -> PageView? {
+        guard let info else { return nil }
+        return Unmanaged<PageView>.fromOpaque(info).takeUnretainedValue()
     }
 
     private static let api: (set: SetClient, complete: Complete, exit: RequestExit)? = {
@@ -35,6 +43,8 @@ enum InWindowFullScreen {
 
     static var available: Bool { api != nil }
 
+    private static var clients = NSMapTable<WKWebView, ClientBox>.weakToStrongObjects()
+
     private final class Session {
         enum Phase { case entering, entered, alreadyFullScreen, exiting }
         weak var page: PageView?
@@ -47,115 +57,152 @@ enum InWindowFullScreen {
     }
 
     private static let sessions = NSMapTable<NSWindow, Session>.weakToStrongObjects()
-    private static let windows = NotificationCenter.default
-    private static let windowWatches = [
-        windows.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: nil, queue: .main) { note in
-            MainActor.assumeIsolated {
-                guard let window = note.object as? NSWindow, let session = sessions.object(forKey: window),
-                      session.phase == .entering else { return }
-                didEnter(window, session: session)
-            }
-        },
-        windows.addObserver(forName: NSWindow.willExitFullScreenNotification, object: nil, queue: .main) { note in
-            MainActor.assumeIsolated {
-                guard let window = note.object as? NSWindow else { return }
-                sessions.object(forKey: window)?.phase = .exiting
-            }
-        },
-        windows.addObserver(forName: NSWindow.didExitFullScreenNotification, object: nil, queue: .main) { note in
-            MainActor.assumeIsolated {
-                if let window = note.object as? NSWindow { finish(window) }
-            }
-        },
-        windows.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
-            MainActor.assumeIsolated {
-                if let window = note.object as? NSWindow { sessions.removeObject(forKey: window) }
-            }
-        },
-    ]
+    private static let watchdogLimit: TimeInterval = 30
 
-    static func entered(_ page: PageView) {
-        guard page.usesInWindowFullScreen, page.fullscreenState == .inFullscreen,
-              let window = page.window, let browser = Browsers.browser(for: window),
-              window.isOnActiveSpace else {
-            leave(page)
-            return
-        }
+    private static let windowWatches: [NSObjectProtocol] = {
+        let center = NotificationCenter.default
+        return [
+            center.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: nil, queue: .main) { note in
+                MainActor.assumeIsolated {
+                    guard let window = note.object as? NSWindow, let session = sessions.object(forKey: window),
+                          session.phase == .entering else { return }
+                    windowEntered(window, session: session)
+                }
+            },
+            center.addObserver(forName: NSWindow.willExitFullScreenNotification, object: nil, queue: .main) { note in
+                MainActor.assumeIsolated {
+                    guard let window = note.object as? NSWindow else { return }
+                    sessions.object(forKey: window)?.phase = .exiting
+                }
+            },
+            center.addObserver(forName: NSWindow.didExitFullScreenNotification, object: nil, queue: .main) { note in
+                MainActor.assumeIsolated {
+                    if let window = note.object as? NSWindow { windowExited(window) }
+                }
+            },
+            center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
+                MainActor.assumeIsolated {
+                    if let window = note.object as? NSWindow { sessions.removeObject(forKey: window) }
+                }
+            },
+        ]
+    }()
+
+    static func beginWindowFullScreen(_ page: PageView) {
+        guard page.usesInWindowFullScreen else { return }
+        guard page.fullscreenState == .enteringFullscreen || page.fullscreenState == .inFullscreen else { return }
+        guard let window = page.window, let browser = Browsers.browser(for: window),
+              window.isOnActiveSpace else { return }
         _ = windowWatches
         if let session = sessions.object(forKey: window) {
-            if session.phase == .exiting { leave(page) }
-            else { session.page = page }
+            guard session.phase != .exiting else { return }
+            session.page = page
             return
         }
         let alreadyFullScreen = window.styleMask.contains(.fullScreen) || browser.fullScreen
         let session = Session(page: page, phase: alreadyFullScreen ? .alreadyFullScreen : .entering)
         sessions.setObject(session, forKey: window)
-        if !alreadyFullScreen { toggle(window, session: session) }
+        guard !alreadyFullScreen else { return }
+        window.toggleFullScreen(nil)
+        armWatchdog(window, session: session, phase: .entering)
+    }
+
+    static func syncSession(_ page: PageView) {
+        guard page.usesInWindowFullScreen else { return }
+        guard page.fullscreenState == .enteringFullscreen || page.fullscreenState == .inFullscreen else { return }
+        guard let window = page.window else { return }
+        if let session = sessions.object(forKey: window) {
+            guard session.phase != .exiting else { return }
+            session.page = page
+            return
+        }
+        beginWindowFullScreen(page)
     }
 
     static func ended(_ page: PageView) {
         guard page.usesInWindowFullScreen else { return }
-        let windows = sessions.keyEnumerator()
-        while let window = windows.nextObject() as? NSWindow {
+        let keys = sessions.keyEnumerator()
+        while let window = keys.nextObject() as? NSWindow {
             guard let session = sessions.object(forKey: window), session.page === page else { continue }
             session.page = nil
-            if session.phase == .alreadyFullScreen {
+            switch session.phase {
+            case .alreadyFullScreen:
                 sessions.removeObject(forKey: window)
-            } else if session.phase == .entered {
-                restore(window, session: session)
+            case .entered:
+                leaveWindowFullScreen(window, session: session)
+            case .entering:
+                if window.styleMask.contains(.fullScreen) {
+                    session.phase = .exiting
+                    window.toggleFullScreen(nil)
+                    armWatchdog(window, session: session, phase: .exiting)
+                } else {
+                    sessions.removeObject(forKey: window)
+                }
+            case .exiting:
+                break
             }
             return
         }
     }
 
-    private static func restore(_ window: NSWindow, session: Session) {
+    private static func leaveWindowFullScreen(_ window: NSWindow, session: Session) {
         DispatchQueue.main.async { [weak window, weak session] in
             guard let window, let session, sessions.object(forKey: window) === session,
                   session.phase == .entered, session.page == nil else { return }
             session.phase = .exiting
-            toggle(window, session: session)
+            window.toggleFullScreen(nil)
+            armWatchdog(window, session: session, phase: .exiting)
         }
     }
 
-    private static func didEnter(_ window: NSWindow, session: Session) {
+    private static func windowEntered(_ window: NSWindow, session: Session) {
         session.phase = .entered
-        if session.page == nil { restore(window, session: session) }
+        if session.page == nil { leaveWindowFullScreen(window, session: session) }
     }
 
-    private static func toggle(_ window: NSWindow, session: Session) {
-        let phase = session.phase
-        window.toggleFullScreen(nil)
-        // As with the window swaps in OneWindow, AppKit can give up without
-        // a didEnter or didExit notice. Release our claim on that window then.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak window, weak session] in
+    private static func windowExited(_ window: NSWindow) {
+        guard let session = sessions.object(forKey: window) else { return }
+        sessions.removeObject(forKey: window)
+        guard let page = session.page, page.fullscreenState == .inFullscreen else { return }
+        leave(page)
+    }
+
+    private static func armWatchdog(_ window: NSWindow, session: Session, phase: Session.Phase) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + watchdogLimit) { [weak window, weak session] in
             guard let window, let session, sessions.object(forKey: window) === session,
                   session.phase == phase else { return }
-            if phase == .entering, window.styleMask.contains(.fullScreen) {
-                didEnter(window, session: session)
-            } else {
-                finish(window)
+            if phase == .entering {
+                if window.styleMask.contains(.fullScreen) { windowEntered(window, session: session) }
+                else { sessions.removeObject(forKey: window) }
+            } else if phase == .exiting {
+                sessions.removeObject(forKey: window)
             }
         }
     }
 
-    private static func finish(_ window: NSWindow) {
-        let page = sessions.object(forKey: window)?.page
-        sessions.removeObject(forKey: window)
-        if let page { DispatchQueue.main.async { [weak page] in if let page { leave(page) } } }
-    }
-
     static func update(_ web: PageView) {
         let enabled = Store.settings.bool(forKey: key)
-        // Replacing a client during a transition makes WebKit close it.
-        // The fullscreen state observer applies a pending change on exit.
         guard web.usesInWindowFullScreen != enabled, web.fullscreenState == .notInFullscreen,
               let api, let page = PageView.pageRef(of: web) else { return }
         if enabled {
-            var client = Client(willEnter: { _, listener, _ in
-                MainActor.assumeIsolated { InWindowFullScreen.api?.complete(listener, nil) }
-            }, beganEnter: { _, _, _, _ in })
-            api.set(page, &client)
+            _ = windowWatches
+            let token = Unmanaged.passUnretained(web).toOpaque()
+            let box = ClientBox(client: Client(info: token,
+                willEnter: { _, listener, info in
+                    MainActor.assumeIsolated {
+                        InWindowFullScreen.api?.complete(listener, nil)
+                        if let page = InWindowFullScreen.page(from: info) { InWindowFullScreen.beginWindowFullScreen(page) }
+                    }
+                },
+                beganEnter: { _, _, _, info in
+                    MainActor.assumeIsolated {
+                        if let page = InWindowFullScreen.page(from: info) { InWindowFullScreen.syncSession(page) }
+                    }
+                }))
+            clients.setObject(box, forKey: web)
+            api.set(page, &box.client)
         } else {
+            clients.removeObject(forKey: web)
             api.set(page, nil)
         }
         web.usesInWindowFullScreen = enabled
@@ -173,8 +220,6 @@ enum InWindowFullScreen {
         }
         guard web.fullscreenState == .inFullscreen,
               let page = PageView.pageRef(of: web) else { return }
-        // WebKit can send this to the frame that owns fullscreen, including
-        // a cross-origin video embedded in the page.
         api?.exit(page)
     }
 }

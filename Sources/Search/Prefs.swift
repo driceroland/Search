@@ -1960,11 +1960,15 @@ final class Preferences: ObservableObject {
     /// Browser.fillsHere). Off unless asked for: the window steps aside
     /// behind the video, as in Safari.
     @Published var keepsWindow: Bool {
-        didSet { store.set(keepsWindow, forKey: "fullscreen.keepsWindow") }
+        didSet {
+            store.set(keepsWindow, forKey: "fullscreen.keepsWindow")
+            if keepsWindow, fullScreenInWindow { fullScreenInWindow = false }
+        }
     }
     @Published var fullScreenInWindow: Bool {
         didSet {
             store.set(fullScreenInWindow, forKey: InWindowFullScreen.key)
+            if fullScreenInWindow, keepsWindow { keepsWindow = false }
             InWindowFullScreen.updatePages()
         }
     }

@@ -1909,21 +1909,14 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 MainActor.assumeIsolated {
                     guard let self, let page = web, self.built === page else { return }
                     let state = page.fullscreenState
-                    // Not at .enteringFullscreen: the chrome going then moved the
-                    // page under WebKit as it measured where to zoom from.
                     let on = state == .inFullscreen
                     if self.immersed != on { self.immersed = on }
-                    // WebKit's full-screen window named, for screen-share pickers.
                     if state == .inFullscreen {
                         if page.leavesInWindowFullScreenOnEntry {
                             page.leavesInWindowFullScreenOnEntry = false
-                            DispatchQueue.main.async { [weak page] in
-                                if let page { InWindowFullScreen.leave(page) }
-                            }
+                            InWindowFullScreen.leave(page)
                         } else if page.usesInWindowFullScreen {
-                            DispatchQueue.main.async { [weak page] in
-                                if let page { InWindowFullScreen.entered(page) }
-                            }
+                            InWindowFullScreen.syncSession(page)
                         } else {
                             FullScreenTitle.follow(page)
                         }
