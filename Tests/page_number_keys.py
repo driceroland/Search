@@ -84,7 +84,11 @@ try:
         if keeps:
             t.ok(f"{name}: ⌘1 stays on its tab", tab.startswith(now), f"active={now}")
         else:
-            t.ok(f"{name}: ⌘1 goes to the first tab", first.startswith(now), f"active={now}")
+            # The first tab of the row, whichever it is (a fresh world may
+            # start with a tab of its own before ours).
+            top = sv.order(sv.sp("state"))[0]
+            t.ok(f"{name}: ⌘1 goes to the first tab", now and top.lower().startswith(now) and not tab.startswith(now),
+                 f"active={now} first={top} tabs={sv.order(sv.sp('state'))}")
 
         focus(tab)
         zoom(tab, zoom=1.5); time.sleep(0.3)
