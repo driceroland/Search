@@ -1056,7 +1056,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
     /// The login and its HTTPS origin for Apple Passwords, taken before the
     /// form can take the tab to a different page.
-    var onCredentials: ((Tab, Login, String?, Bool) -> Void)?
+    /// Then whether it may only update an account, and whether Apple
+    /// Passwords should ask for the name rather than use the login's.
+    var onCredentials: ((Tab, Login, String?, Bool, Bool) -> Void)?
     var onPickEnd: ((Tab) -> Void)?
     var onPickTrouble: ((Tab, String) -> Void)?
     /// Right-click landed on an image. WebKit's own menu offers to copy or
@@ -2518,6 +2520,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         let login: Login
         let appleOrigin: String?
         let updateOnly: Bool
+        /// A new password with no name in its form: Apple Passwords asks
+        /// for the name rather than taking the step before's.
+        var asksName = false
         let submittedAt = Date()
     }
     private var sent: SentSignIn?
@@ -2535,13 +2540,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // matching, but can't choose which account to write in Apple Passwords.
         // A change with no username belongs to the current form only.
         // A previous sign-in step cannot identify the account to replace.
+        // Search's own passwords keep the name the step before was sent
+        // with, as before: only Apple Passwords asks for it instead.
         let requestName = newPassword && user.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let name = requestName ? "" : (user.isEmpty && !updateOnly ? givenName() ?? "" : user)
+        let name = user.isEmpty && !updateOnly ? givenName() ?? "" : user
         let appleOrigin = updateOnly || requestName || !user.isEmpty || (!name.isEmpty && named?.origin == origin)
             ? origin : nil
         let login = Login(host: bare, user: name, password: password, used: nil,
                           clear: pageAddress?.scheme?.lowercased() == "http")
-        sent = SentSignIn(login: login, appleOrigin: appleOrigin, updateOnly: updateOnly)
+        sent = SentSignIn(login: login, appleOrigin: appleOrigin, updateOnly: updateOnly, asksName: requestName)
     }
 
     /// A form of this page's on its way out, as the browser is asked
@@ -2587,7 +2594,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 self.sent = nil
                 self.named = nil
                 let origin = (still as? Bool) == false ? sent.appleOrigin : nil
-                self.onCredentials?(self, sent.login, origin, sent.updateOnly)
+                self.onCredentials?(self, sent.login, origin, sent.updateOnly, sent.asksName)
             }
         }
     }

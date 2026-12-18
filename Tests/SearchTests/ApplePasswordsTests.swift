@@ -2032,7 +2032,7 @@ final class ApplePairingTests: XCTestCase {
         func submit(_ user: String, origin: String?) {
             let login = Login(host: "login.example.test", user: user, password: "synthetic-secret",
                               used: nil, clear: origin == nil)
-            tab.onCredentials?(tab, login, origin, false)
+            tab.onCredentials?(tab, login, origin, false, false)
         }
         submit("local-fixture", origin: origin)
         XCTAssertEqual(browser.offering?.destination, .search)
@@ -2075,7 +2075,7 @@ final class ApplePairingTests: XCTestCase {
         let (tab, _) = try page(in: browser, "https://example.test/")
         let login = Login(host: "example.test", user: "ada@example.test", password: "new-fixture", used: nil, clear: false)
         let origin = "https://example.test"
-        tab.onCredentials?(tab, login, origin, false)
+        tab.onCredentials?(tab, login, origin, false, false)
         try await settle { browser.offering != nil }
         let initial = try XCTUnwrap(browser.offering)
         XCTAssertFalse(initial.changed)
@@ -2088,10 +2088,10 @@ final class ApplePairingTests: XCTestCase {
         browser.dropOffer()
 
         tab.appleFill = AppleFill(host: login.host, user: login.user, password: login.password)
-        tab.onCredentials?(tab, login, origin, false)
+        tab.onCredentials?(tab, login, origin, false, false)
         XCTAssertNil(browser.offering)
         tab.appleFill = nil
-        tab.onCredentials?(tab, login, origin, false)
+        tab.onCredentials?(tab, login, origin, false, false)
         try await settle { browser.offering?.changed == true }
         XCTAssertNil(fake.saveMessage)
         browser.keepOffer()

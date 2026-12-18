@@ -10734,7 +10734,7 @@ final class Browser: NSObject, ObservableObject {
             }
         }
 
-        tab.onCredentials = { [weak self] tab, login, appleOrigin, updateOnly in
+        tab.onCredentials = { [weak self] tab, login, appleOrigin, updateOnly, asksName in
             // an extension's own page isn't a site: Bitwarden's unlock pin was offered as its password.
             // Nor a sign-in a coding agent sent: it is not yours to keep.
             guard let self, !login.password.isEmpty, !tab.shy, !tab.agent,
@@ -10744,7 +10744,9 @@ final class Browser: NSObject, ObservableObject {
             if tab.appleFill?.matches(host: login.host, user: login.user, password: login.password) == true { return }
             credentialOfferRevision += 1
             if appleSaveEnabled {
-                if let appleOrigin { offerAppleSave(login, origin: appleOrigin, tabID: tab.id, updateOnly: updateOnly) }
+                var apple = login
+                if asksName { apple.user = "" }
+                if let appleOrigin { offerAppleSave(apple, origin: appleOrigin, tabID: tab.id, updateOnly: updateOnly) }
                 return
             }
             guard !updateOnly else { return }
