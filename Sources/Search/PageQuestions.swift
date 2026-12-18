@@ -160,7 +160,9 @@ struct PasswordOffer: View {
         let login = offer.login
         let place: String
         if case let .apple(origin, _) = offer.destination {
-            if offer.changed {
+            if !offer.accounts.isEmpty {
+                place = "Which account changed its password on \(origin)?"
+            } else if offer.changed {
                 place = "Update the password for \(login.user) on \(origin) in Apple Passwords?"
             } else {
                 place = apple.state == .paired
@@ -185,7 +187,15 @@ struct PasswordOffer: View {
     @ViewBuilder
     private var saveButton: some View {
         if case .apple = offer.destination {
-            if apple.state == .paired {
+            if apple.state == .paired, !offer.accounts.isEmpty {
+                Menu("Choose account") {
+                    ForEach(offer.accounts, id: \.self) { user in
+                        Button(user) { browser.selectAppleAccount(user, for: offer) }
+                    }
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            } else if apple.state == .paired {
                 Button(offer.changed ? "Update in Apple Passwords" : "Save to Apple Passwords") { browser.keepOffer(offer) }
             } else {
                 Button("Open Passwords Settings…") {

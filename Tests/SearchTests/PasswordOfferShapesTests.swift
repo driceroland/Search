@@ -459,7 +459,7 @@ final class PasswordOfferShapesTests: XCTestCase {
         XCTAssertEqual(offer["password"] as? String, "synthetic-new")
     }
 
-    func testGenerationSkipsAnUnknownAccountAndMismatchedChange() async throws {
+    func testNamelessGenerationRequiresAnAccountAndSkipsMismatchedValues() async throws {
         let web = try await load("""
             <form onsubmit="event.preventDefault()">
               <input type=password autocomplete=current-password>
@@ -480,7 +480,8 @@ final class PasswordOfferShapesTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(50))
         let messages = try XCTUnwrap(listening?.heard)
         XCTAssertTrue(messages.contains { $0["kind"] as? String == "focus" })
-        XCTAssertFalse(messages.contains { $0["generate"] as? String != nil || $0["kind"] as? String == "submit" })
+        XCTAssertTrue(messages.contains { $0["needsAccount"] as? Bool == true })
+        XCTAssertFalse(messages.contains { $0["kind"] as? String == "submit" })
     }
 
     func testChangeDoesNotOfferAHiddenNewPasswordOverTheVisibleCurrentOne() async throws {
@@ -501,6 +502,32 @@ final class PasswordOfferShapesTests: XCTestCase {
             """)
         try await Task.sleep(for: .milliseconds(50))
         XCTAssertFalse(try XCTUnwrap(listening).heard.contains { $0["kind"] as? String == "submit" })
+    }
+
+    func testNamelessChangeForgetsThePickAfterAnEditResetOrFieldReplacement() async throws {
+        for change in ["old.dispatchEvent(new Event('input', { bubbles: true }))", "old.form.reset()",
+                       "old.replaceWith(old.cloneNode())", "fresh.replaceWith(fresh.cloneNode())"] {
+            let web = try await load("""
+                <form onsubmit="event.preventDefault()">
+                  <input id=old type=password autocomplete=current-password>
+                  <input id=fresh type=password autocomplete=new-password>
+                </form>
+                """)
+            try await page(web, "document.getElementById('old').focus()")
+            let filled = try await search(web, "return window.__officeForms.fill('ada', 'previous', true)")
+            XCTAssertEqual(filled as? Bool, true)
+            try await page(web, """
+                const old = document.getElementById('old'), fresh = document.getElementById('fresh');
+                \(change);
+                const current = document.getElementById('fresh');
+                current.value = 'replacement';
+                current.dispatchEvent(new Event('input', { bubbles: true }));
+                current.form.requestSubmit();
+                """)
+            let sent = try await submitted()
+            XCTAssertEqual(sent?["user"] as? String, "")
+            XCTAssertEqual(sent?["updateOnly"] as? Bool, true)
+        }
     }
 
     func testGenerationRechecksTheOriginalControlsAndSitePattern() async throws {

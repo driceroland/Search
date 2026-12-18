@@ -1161,6 +1161,7 @@ final class Browser: NSObject, ObservableObject {
         /// The same account is already kept, with a different password.
         let changed: Bool
         var destination: PasswordDestination = .search
+        var accounts: [String] = []
     }
     private var credentialOfferRevision = 0
     private var appleOfferExpiry: UUID?
@@ -1279,8 +1280,18 @@ final class Browser: NSObject, ObservableObject {
     /// the caret has left since is dropped.
     private var appleAsk = 0
 
+    /// Choosing a target only prepares the confirmation. A stale menu
+    /// must not act on a later submission.
+    func selectAppleAccount(_ user: String, for offer: Offer) {
+        guard offering == offer, offer.changed, case .apple = offer.destination,
+              let account = offer.accounts.first(where: { $0.utf8.elementsEqual(user.utf8) }) else { return }
+        var login = offer.login
+        login.user = account
+        offering = Offer(login: login, changed: true, destination: offer.destination)
+    }
+
     func keepOffer(_ expected: Offer? = nil) {
-        guard let offer = offering, expected.map({ $0 == offer }) ?? true else { return }
+        guard let offer = offering, offer.accounts.isEmpty, expected.map({ $0 == offer }) ?? true else { return }
         if case let .apple(origin, tab) = offer.destination {
             keepAppleOffer(offer.login, origin: origin, tab: tab, updating: offer.changed)
             return
@@ -1352,7 +1363,7 @@ final class Browser: NSObject, ObservableObject {
     }
 
     private func offerAppleSave(_ login: Login, origin: String, tabID: Tab.ID, updateOnly: Bool = false) {
-        guard !login.user.isEmpty, let host = URL(string: origin)?.host() else { return }
+        guard updateOnly || !login.user.isEmpty, let host = URL(string: origin)?.host() else { return }
         let revision = credentialOfferRevision
         let apple = applePasswords
         Task { [weak self] in
@@ -1361,14 +1372,20 @@ final class Browser: NSObject, ObservableObject {
             }
             guard let self, !retired, credentialOfferRevision == revision, appleSaveEnabled,
                   passwordOffersEnabled(on: login.host) else { return }
-            let existing = names.contains { $0.user == login.user }
-            if existing || updateOnly {
-                guard ApplePasswords.canUpdate(names, user: login.user, origin: origin) else {
-                    if updateOnly { announce("Check this account in Apple Passwords.") }
+            let updating = updateOnly || names.contains { $0.user == login.user }
+            var accounts: [String] = []
+            if login.user.isEmpty {
+                accounts = ApplePasswords.updateAccounts(names, origin: origin)
+                guard !accounts.isEmpty else {
+                    announce("No matching account in Apple Passwords.")
                     return
                 }
+            } else if updating && !ApplePasswords.canUpdate(names, user: login.user, origin: origin) {
+                if updateOnly { announce("Check this account in Apple Passwords.") }
+                return
             }
-            let offer = Offer(login: login, changed: existing, destination: .apple(origin: origin, tab: tabID))
+            let offer = Offer(login: login, changed: updating, destination: .apple(origin: origin, tab: tabID),
+                              accounts: accounts)
             guard offering != offer else { return }
             offering = offer
             // Enough time to connect in Settings, even if the form is gone.
@@ -1510,12 +1527,29 @@ final class Browser: NSObject, ObservableObject {
         }
         looked = (tab.id, host, inTheClear, name, wide, code, fill)
         lookedFrame = frameKey
-        if case .generate(let field) = fill {
+        if case let .generate(field, needsAccount) = fill {
             appleAsk += 1
-            suggesting = canGenerate(in: tab, host: host)
-                ? Suggesting(tab: tab.id, spot: spot, logins: [], host: host, clear: false,
-                             generation: field, page: tab.pageAddress)
-                : nil
+            suggesting = nil
+            guard canGenerate(in: tab, host: host),
+                  let origin = ApplePasswords.saveOrigin(for: tab.pageAddress) else { return }
+            let list = Suggesting(tab: tab.id, spot: spot, logins: [], host: host, clear: false,
+                                  generation: field, page: tab.pageAddress)
+            guard needsAccount else { suggesting = list; return }
+            // A nameless change has no new-account save path. Check that
+            // the picker can offer an exact account before generating.
+            let ask = appleAsk, apple = applePasswords
+            Task { [weak self, weak tab] in
+                let names = await apple.logins(for: host, tab: list.tab, forSaving: true) { [weak self] in
+                    self?.appleAsk == ask
+                }
+                guard let self, let tab, appleAsk == ask, tab.id == activeID, tab.pageAddress == list.page,
+                      looked?.fill == fill, canGenerate(in: tab, host: host),
+                      !ApplePasswords.updateAccounts(names, origin: origin).isEmpty else { return }
+                var ready = list
+                ready.shown = Date()
+                ready.spot = self.field?.spot ?? spot
+                suggesting = ready
+            }
             return
         }
         if code {
@@ -1839,7 +1873,7 @@ final class Browser: NSObject, ObservableObject {
             tab.appleFill = AppleFill(host: appleHost, user: apple.user, password: found.password)
             // Over https only, on that host (just checked), and in the page
             // or same-site frame at that very origin, port and all (Tab.fill).
-            tab.fill(user: apple.user, password: found.password, onlyOn: tab.pageAddress, in: frame) { [weak self] worked in
+            tab.fill(user: apple.user, password: found.password, apple: true, onlyOn: tab.pageAddress, in: frame) { [weak self] worked in
                 if !worked { self?.announce("Couldn't find the sign-in fields anymore") }
             }
         }
@@ -10607,7 +10641,7 @@ final class Browser: NSObject, ObservableObject {
             }
         }
 
-        tab.onCredentials = { [weak self] tab, login, appleOrigin in
+        tab.onCredentials = { [weak self] tab, login, appleOrigin, updateOnly in
             // an extension's own page isn't a site: Bitwarden's unlock pin was offered as its password.
             // Nor a sign-in a coding agent sent: it is not yours to keep.
             guard let self, !login.password.isEmpty, !tab.shy, !tab.agent,
@@ -10617,9 +10651,10 @@ final class Browser: NSObject, ObservableObject {
             if tab.appleFill?.matches(host: login.host, user: login.user, password: login.password) == true { return }
             credentialOfferRevision += 1
             if appleSaveEnabled {
-                if let appleOrigin { offerAppleSave(login, origin: appleOrigin, tabID: tab.id) }
+                if let appleOrigin { offerAppleSave(login, origin: appleOrigin, tabID: tab.id, updateOnly: updateOnly) }
                 return
             }
+            guard !updateOnly else { return }
             let known = Vault.kept(for: login.host)
             let account = known.first { $0.user == login.user }
             // Nothing to ask about one that is already known. Only that

@@ -920,11 +920,21 @@ final class ApplePasswords: ObservableObject {
 
     /// A suggestion can span related sites. A replacement must identify
     /// just one account on the exact submitting origin, even after a recheck.
+    nonisolated static func updateAccounts(_ names: [AppleLogin], origin: String) -> [String] {
+        let counts = Dictionary(grouping: names, by: \.user)
+        return names.compactMap { account in
+            guard !account.user.isEmpty, counts[account.user]?.count == 1,
+                  matchesOrigin(account, origin: origin) else { return nil }
+            return account.user
+        }
+    }
+
     nonisolated static func canUpdate(_ names: [AppleLogin], user: String, origin: String) -> Bool {
-        let matches = names.filter { $0.user == user }
-        guard !user.isEmpty, matches.count == 1, let account = matches.first,
-              account.user.utf8.elementsEqual(user.utf8) else { return false }
-        return account.sites.contains { site in
+        updateAccounts(names, origin: origin).contains { $0.utf8.elementsEqual(user.utf8) }
+    }
+
+    nonisolated private static func matchesOrigin(_ account: AppleLogin, origin: String) -> Bool {
+        account.sites.contains { site in
             let address = site.contains("://") ? site : "https://" + site
             return saveOrigin(for: URL(string: address)) == origin
         }
