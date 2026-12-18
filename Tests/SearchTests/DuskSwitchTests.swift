@@ -34,4 +34,15 @@ final class DuskSwitchTests: XCTestCase {
         prefs.darkensPages = true
         XCTAssertTrue(SettingsIndex.applies(item, prefs), "light and on: shown, so it can be turned off")
     }
+
+    /// #2617: ⇧⌘D on a site dark by itself darkened it, and ⇧⌘D again did
+    /// nothing. Taken back, the choice is forgotten and the site is unsure
+    /// again, and a darkened page there is let go rather than passed by.
+    func testTakenBackOnADarkSiteLetsGo() {
+        XCTAssertTrue(Dusk.letsGoUnsure(dusked: true, shy: false, native: true))
+        XCTAssertFalse(Dusk.letsGoUnsure(dusked: false, shy: false, native: true), "not darkened: looked at as before")
+        XCTAssertFalse(Dusk.letsGoUnsure(dusked: true, shy: false, native: false), "measured light: stays darkened")
+        XCTAssertFalse(Dusk.letsGoUnsure(dusked: true, shy: false, native: nil), "not measured yet: looked at")
+        XCTAssertFalse(Dusk.letsGoUnsure(dusked: true, shy: true, native: true), "a private tab's ⇧⌘D is its own")
+    }
 }

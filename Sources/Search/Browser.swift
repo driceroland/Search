@@ -11645,7 +11645,19 @@ final class Browser: NSObject, ObservableObject {
             tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
             guard let web = tab.built else { continue }
             let host = Dusk.host(of: tab.pageAddress)
-            if Dusk.shared.unsure(host) { duskLook(tab) } else { web.evaluateInSearch(Dusk.shared.update(for: host)) }
+            if Dusk.shared.unsure(host) {
+                // ⇧⌘D taken back on a site dark by itself: the choice is
+                // forgotten, so the site is "unsure" again, and duskLook
+                // passes a darkened tab by. Let go here, or it stayed dark
+                // (#2617).
+                if Dusk.letsGoUnsure(dusked: tab.dusked, shy: tab.shy, native: tab.duskNative) {
+                    web.evaluateInSearch(Dusk.letGo)
+                } else {
+                    duskLook(tab)
+                }
+            } else {
+                web.evaluateInSearch(Dusk.shared.update(for: host))
+            }
         }
     }
 

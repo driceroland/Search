@@ -182,6 +182,16 @@ try:
     t.ok("…kept for the site", sites() == {"localhost": False}, sites())
     press("shift")
     t.ok("…and ⇧⌘D again darkens it again", dusked(back) and (state(back) or {}).get("shown") is True, state(back))
+    # A site dark by itself: ⇧⌘D darkens it, and ⇧⌘D again lets it go.
+    # Taken back, the choice was forgotten and the page passed by as unsure,
+    # so it stayed dark (#2617).
+    own = open_(DARK)
+    sv.cmd({"do": "select", "id": own}); time.sleep(0.4)
+    press("shift")
+    t.ok("⇧⌘D on a site dark by itself darkens it", dusked(own) and (state(own) or {}).get("shown") is True, state(own))
+    press("shift")
+    t.ok("…and ⇧⌘D again lets it go (#2617)", not dusked(own) and (state(own) or {}).get("shown") is False, state(own))
+    t.ok("…with nothing kept for the site", "127.0.0.1" not in sites(), sites())
 finally:
     t.done(); sv.finish()
 sys.exit(1 if t.failed else 0)
