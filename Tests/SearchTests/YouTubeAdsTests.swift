@@ -224,6 +224,46 @@ final class YouTubeAdsTests: XCTestCase {
         XCTAssertEqual(run(c, "loads2.join()").toString(), "obj:e")
     }
 
+    func testShortsOpenedInsideThePageIsStartedAgainOnce() {
+        let c = context(host: "www.youtube.com")
+        c.evaluateScript("""
+        location.pathname = '/shorts/first'; location.search = '';
+        function URLSearchParams(q) { var m = {}; String(q).replace(/^\\?/, '').split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) m[p[0]] = p[1] || ''; }); this.m = m; }
+        URLSearchParams.prototype.get = function (k) { return k in this.m ? this.m[k] : null; };
+        var timers = [], clock = 1e12;
+        Date.now = function () { return clock; };
+        function setTimeout(f) { timers.push(f); }
+        function tick() { clock += 100; var now = timers; timers = []; now.forEach(function (f) { f(); }); }
+        function wait(ms) { for (var i = 0; i < ms / 100; i++) tick(); }
+        var loads = [];
+        var video = { paused: false, readyState: 0, currentTime: 0 };
+        var shown = null;
+        var player = {
+          getVideoData: function () { return { video_id: shown }; },
+          loadVideoById: function (a) { loads.push(typeof a === 'object' ? 'obj:' + a.videoId : a); },
+          querySelector: function () { return video; }
+        };
+        var document = {
+          getElementById: function (id) { return id === 'shorts-player' || id === 'movie_player' ? player : null; },
+          addEventListener: function () {}
+        };
+        function answer(id, ads) {
+          var a = { responseContext: {}, playabilityStatus: { status: 'OK' }, videoDetails: { videoId: id } };
+          if (ads) a.adPlacements = [{ a: 1 }];
+          return JSON.stringify(a);
+        }
+        """)
+        c.evaluateScript(YouTubeAds.page(hosts: YouTubeAds.hosts))
+        c.evaluateScript("new Response(answer('next', true)).json(); tick();")
+        XCTAssertEqual(run(c, "loads.length").toInt32(), 0)
+        c.evaluateScript("location.pathname = '/shorts/next'; shown = 'next'; wait(700);")
+        XCTAssertEqual(run(c, "loads.length").toInt32(), 0)
+        c.evaluateScript("wait(400);")
+        XCTAssertEqual(run(c, "loads.join()").toString(), "obj:next")
+        c.evaluateScript("location.pathname = '/shorts/live'; shown = 'live'; loads2 = []; video = { paused: false, readyState: 4, currentTime: 2 }; JSON.parse(answer('live', true)); wait(3000);")
+        XCTAssertEqual(run(c, "loads2.length").toInt32(), 0)
+    }
+
     /// Prefetched thumbnails filling the watch cap, a reused <video> briefly
     /// holding the previous video's currentTime on a related click, and a
     /// cached prefetch navigated to >15s later via yt-navigate-finish all
