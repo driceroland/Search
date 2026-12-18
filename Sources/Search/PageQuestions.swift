@@ -160,9 +160,13 @@ struct PasswordOffer: View {
         let login = offer.login
         let place: String
         if case let .apple(origin, _) = offer.destination {
-            place = apple.state == .paired
-                ? "Save the password for \(login.user) on \(origin) to Apple Passwords?"
-                : "Connect Apple Passwords to save for \(origin)."
+            if offer.changed {
+                place = "Update the password for \(login.user) on \(origin) in Apple Passwords?"
+            } else {
+                place = apple.state == .paired
+                    ? "Save the password for \(login.user) on \(origin) to Apple Passwords?"
+                    : "Connect Apple Passwords to save for \(origin)."
+            }
         } else {
             place = offer.changed
              ? "Update the password for \(login.user) on \(login.host)?"
@@ -182,7 +186,7 @@ struct PasswordOffer: View {
     private var saveButton: some View {
         if case .apple = offer.destination {
             if apple.state == .paired {
-                Button("Save to Apple Passwords") { browser.keepOffer(offer) }
+                Button(offer.changed ? "Update in Apple Passwords" : "Save to Apple Passwords") { browser.keepOffer(offer) }
             } else {
                 Button("Open Passwords Settings…") {
                     browser.show(InternalPage(.settings, SettingsPanel.Page.passwords.rawValue))

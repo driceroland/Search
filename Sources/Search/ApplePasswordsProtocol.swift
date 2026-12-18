@@ -510,8 +510,10 @@ enum AppleMessages {
     /// iCloud Passwords sends command 6 for a new account, with QID
     /// CmdNewAccount4URL and the old account fields empty (ACT 4).
     static func savePassword(_ credential: (user: String, password: String), origin: String, tab: Int,
-                             client: SRPClient, key: SymmetricKey) throws -> [String: Any] {
-        var message = try ask(.savePassword, query: "CmdNewAccount4URL",
+                             updating: Bool, client: SRPClient, key: SymmetricKey) throws -> [String: Any] {
+        // Apple's extension uses the same sealed fields for changes.
+        let query = updating ? "CmdChangePasswordForLoginName_URL" : "CmdNewAccount4URL"
+        var message = try ask(.savePassword, query: query,
                               body: ["ACT": 4, "URL": "", "USR": "", "PWD": "",
                                      "NURL": origin, "NUSR": credential.user, "NPWD": credential.password],
                               host: origin, tab: tab, client: client, key: key)
@@ -579,7 +581,7 @@ enum AppleMessages {
         return status
     }
 
-    static func confirmsSave(_ reply: [String: Any], user: String, host: String,
+    static func confirmsSave(_ reply: [String: Any], user: String, host: String, updating: Bool,
                              client: SRPClient, key: SymmetricKey) throws -> Bool {
         guard reply["payload"] != nil else {
             if let status = try? saveStatus(reply), status != 0 { throw ApplePasswordsError.status(status) }
@@ -587,6 +589,8 @@ enum AppleMessages {
         }
         let answer = try readSealed(reply, client, key: key)
         if reply["cmd"] as? Int == AppleCommand.loginNames.rawValue {
+            // An unchanged list proves nothing about an existing password.
+            guard !updating else { return false }
             return try readSaveLogins(answer).contains {
                 $0.user == user && ApplePasswords.belongs($0.sites, to: host, wide: false)
             }
@@ -681,7 +685,7 @@ enum AppleMessages {
 
     /// A write needs an affirmative lookup before it can assume a name is
     /// free. A malformed list or Apple's "never save" marker stops it.
-    static func readSaveLogins(_ answer: [String: Any]) throws -> [AppleLogin] {
+    static func readSaveLogins(_ answer: [String: Any], explicitSites: Bool = false) throws -> [AppleLogin] {
         switch try saveStatus(answer) {
         case 3: return []
         case 0:
@@ -694,6 +698,14 @@ enum AppleMessages {
                 return user == "Passwords not saved" || user == "Passwords\u{a0}not\u{a0}saved"
             }) {
                 throw ApplePasswordsError.neverSave
+            }
+            if explicitSites {
+                // The domain fallback is useful for suggestions. Only an
+                // explicitly listed site can authorize a replacement.
+                return list.compactMap { entry in
+                    guard let user = entry["USR"] as? String else { return nil }
+                    return AppleLogin(user: user, sites: entry["sites"] as? [String] ?? [])
+                }
             }
             return try readLoginNames(answer)
         case let status: throw ApplePasswordsError.status(status)

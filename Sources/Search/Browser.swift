@@ -1282,7 +1282,7 @@ final class Browser: NSObject, ObservableObject {
     func keepOffer(_ expected: Offer? = nil) {
         guard let offer = offering, expected.map({ $0 == offer }) ?? true else { return }
         if case let .apple(origin, tab) = offer.destination {
-            keepAppleOffer(offer.login, origin: origin, tab: tab)
+            keepAppleOffer(offer.login, origin: origin, tab: tab, updating: offer.changed)
             return
         }
         dropOffer()
@@ -1295,24 +1295,34 @@ final class Browser: NSObject, ObservableObject {
         announce(offer.changed ? "Password updated for \(login.host)" : "Password saved for \(login.host)")
     }
 
-    private func keepAppleOffer(_ login: Login, origin: String, tab: Tab.ID) {
+    private func keepAppleOffer(_ login: Login, origin: String, tab: Tab.ID, updating: Bool) {
         guard appleSaveEnabled, passwordOffersEnabled(on: login.host) else {
             dropOffer()
             return
         }
         let apple = applePasswords
         guard apple.state == .paired else { return }
+        let revision = credentialOfferRevision
         dropOffer()
         Task { [weak self] in
             do {
-                let result = try await apple.saveNewLogin(user: login.user, password: login.password,
-                                                          origin: origin, tab: tab) { [weak self] in
+                let result = try await apple.saveLogin(user: login.user, password: login.password,
+                                                       origin: origin, tab: tab, updating: updating) { [weak self] in
                     guard let self, !retired else { return false }
                     return appleSaveEnabled && passwordOffersEnabled(on: login.host)
                 }
                 switch result {
-                case .saved: self?.announce("Saved to Apple Passwords")
-                case .alreadyExists: self?.announce("This account is already in Apple Passwords")
+                case .saved: self?.announce(updating ? "Updated in Apple Passwords" : "Saved to Apple Passwords")
+                case .accountChanged: self?.announce("Account changed. Check Apple Passwords.")
+                case .alreadyExists:
+                    // The account may have appeared while the person paired.
+                    // A click on Save isn't consent to replace it.
+                    guard let self, credentialOfferRevision == revision else { return }
+                    if updating {
+                        announce("Couldn't update this account. Check Apple Passwords.")
+                    } else {
+                        offerAppleSave(login, origin: origin, tabID: tab, updateOnly: true)
+                    }
                 case .unconfirmed: self?.announce("Couldn't confirm the save. Check Apple Passwords.")
                 }
             } catch is CancellationError {
@@ -1341,19 +1351,25 @@ final class Browser: NSObject, ObservableObject {
         return true
     }
 
-    private func offerAppleSave(_ login: Login, origin: String, tabID: Tab.ID) {
+    private func offerAppleSave(_ login: Login, origin: String, tabID: Tab.ID, updateOnly: Bool = false) {
         guard !login.user.isEmpty, let host = URL(string: origin)?.host() else { return }
-        let offer = Offer(login: login, changed: false, destination: .apple(origin: origin, tab: tabID))
         let revision = credentialOfferRevision
         let apple = applePasswords
         Task { [weak self] in
-            let names = await apple.logins(for: host, tab: tabID) { [weak self] in
+            let names = await apple.logins(for: host, tab: tabID, forSaving: true) { [weak self] in
                 self?.credentialOfferRevision == revision && self?.appleSaveEnabled == true
             }
             guard let self, !retired, credentialOfferRevision == revision, appleSaveEnabled,
-                  passwordOffersEnabled(on: login.host), !names.contains(where: { $0.user == login.user }),
-                  offering != offer
-            else { return }
+                  passwordOffersEnabled(on: login.host) else { return }
+            let existing = names.contains { $0.user == login.user }
+            if existing || updateOnly {
+                guard ApplePasswords.canUpdate(names, user: login.user, origin: origin) else {
+                    if updateOnly { announce("Check this account in Apple Passwords.") }
+                    return
+                }
+            }
+            let offer = Offer(login: login, changed: existing, destination: .apple(origin: origin, tab: tabID))
+            guard offering != offer else { return }
             offering = offer
             // Enough time to connect in Settings, even if the form is gone.
             let expiry = UUID()

@@ -1732,7 +1732,7 @@ struct SettingsPanel: View {
             return "\(name) does the saving; it asked Search not to offer"
         }
         if prefs.applePasswords, prefs.savesToApplePasswords {
-            return "New accounts go to Apple Passwords after you confirm"
+            return "Save or update in Apple Passwords after you confirm"
         }
         return "Asked once per site, never again for a site you refuse"
     }
