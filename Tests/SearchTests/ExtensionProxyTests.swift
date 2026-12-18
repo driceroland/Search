@@ -27,10 +27,6 @@ final class ExtensionProxyTests: XCTestCase {
 
     func testWhatCantBeFollowedIsRefusedWhenSet() {
         XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": ["url": "https://example.com/proxy.pac"]]))
-        XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": ["data": "function FindProxyForURL() { return \"DIRECT\"; }"]]),
-                             "no PAC script is run yet") { error in
-            XCTAssertTrue(error.localizedDescription.contains("PAC"))
-        }
         XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": ["singleProxy": ["scheme": "quic", "host": "q"]]]))
         XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [:]]))
         XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "nonsense"]))
@@ -54,7 +50,7 @@ final class ExtensionProxyTests: XCTestCase {
             XCTAssertNoThrow(try ExtensionProxyRules.checkWhenSet(["mode": mode]), mode)
         }
         XCTAssertNoThrow(try ExtensionProxyRules.checkWhenSet(nil))
-        XCTAssertThrowsError(try ExtensionProxyRules.checkWhenSet(["mode": "pac_script", "pacScript": ["data": "x"]]))
+        XCTAssertThrowsError(try ExtensionProxyRules.checkWhenSet(["mode": "pac_script", "pacScript": ["url": "https://example.com/proxy.pac"]]))
         XCTAssertThrowsError(try ExtensionProxyRules.checkWhenSet(["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": 0]]]))
     }
 
@@ -275,6 +271,25 @@ final class ExtensionProxyTests: XCTestCase {
         XCTAssertTrue(status.contains("502"), status)
     }
 
+    /// The relay asks the PAC script, across the process line, for each
+    /// connection: one host to the proxy, another to a port that refuses.
+    func testThePACScriptPicksTheWayForEachConnection() async throws {
+        let echo = try await echo()
+        let proxy = try await signedProxy(to: echo.port, seen: Counter())
+        let relay = ExtensionProxyRelay()
+        relay.rules = try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": ["data": """
+            function FindProxyForURL(url, host) {
+              return host === "blocked.example" ? "PROXY 127.0.0.1:1" : "PROXY 127.0.0.1:\(proxy.port)";
+            }
+            """, "mandatory": true]])
+        let port = try await start(relay)
+        defer { relay.stop() }
+        var (status, _) = try await ping(through: port, to: "example.com:443", signIn: signIn(relay))
+        XCTAssertTrue(status.contains("407"), status)
+        (status, _) = try await ping(through: port, to: "blocked.example:443", signIn: signIn(relay))
+        XCTAssertTrue(status.contains("502"), status)
+    }
+
     func testAProxyThatSaysNothingIsLetGo() async throws {
         let silent = try Server { _ in }
         try await silent.start()
@@ -368,6 +383,61 @@ final class ExtensionProxyTests: XCTestCase {
         let (answer, _) = try await client.readHead()
         XCTAssertTrue(String(decoding: answer, as: UTF8.self).hasPrefix("HTTP/1.1 204"), String(decoding: answer, as: UTF8.self))
         XCTAssertEqual(seen.all, ["HEAD http://tailchrome-proxy-auth.invalid/ HTTP/1.1"])
+    }
+
+    /// A PAC script is given a plain page's whole address, path and query
+    /// too, as Chrome gives it, though WebKit asks for the page with a
+    /// CONNECT to port 80: Tailchrome's sends only its probe, by its full
+    /// address, to its helper, and blocks everything else on that host.
+    func testThePACScriptIsGivenAPlainPagesWholeAddress() async throws {
+        let seen = Counter()
+        let proxy = try Server { connection in
+            guard let (head, _) = try? await connection.readHead() else { return }
+            seen.add(String(decoding: head, as: UTF8.self).components(separatedBy: "\r\n").first ?? "")
+            try? await connection.sendAll(Data("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n".utf8))
+            connection.cancel()
+        }
+        try await proxy.start()
+        let relay = ExtensionProxyRelay()
+        relay.rules = try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": ["data": """
+            function FindProxyForURL(url, host) {
+              if (url === "http://probe.invalid/?prepare=x") return "PROXY 127.0.0.1:\(proxy.port)";
+              return "HTTPS 127.0.0.1:1";
+            }
+            """, "mandatory": true]])
+        let port = try await start(relay)
+        defer { relay.stop() }
+
+        func ask(_ path: String) async throws -> String {
+            let client = NWConnection(to: .hostPort(host: "127.0.0.1", port: .init(rawValue: port)!), using: .tcp)
+            defer { client.cancel() }
+            try await client.ready(on: .global())
+            try await client.sendAll(Data("CONNECT probe.invalid:80 HTTP/1.1\r\nHost: probe.invalid:80\r\n\(signIn(relay))\r\n".utf8))
+            let (tunnel, _) = try await client.readHead()
+            XCTAssertTrue(String(decoding: tunnel, as: UTF8.self).hasPrefix("HTTP/1.1 200"))
+            try await client.sendAll(Data("HEAD \(path) HTTP/1.1\r\nHost: probe.invalid\r\n\r\n".utf8))
+            let (answer, _) = try await client.readHead()
+            return String(decoding: answer, as: UTF8.self)
+        }
+        let probe = try await ask("/?prepare=x")
+        XCTAssertTrue(probe.hasPrefix("HTTP/1.1 204"), probe)
+        let other = try await ask("/other")
+        XCTAssertTrue(other.hasPrefix("HTTP/1.1 502"), other)
+        XCTAssertEqual(seen.all, ["HEAD http://probe.invalid/?prepare=x HTTP/1.1"])
+    }
+
+    /// The request inside a tunnel to port 80 is for the CONNECT's own host
+    /// and port, and HTTP/1.x, or it isn't read.
+    func testTheRequestInsideATunnelIsForItsOwnHost() throws {
+        typealias Head = ExtensionProxyRelay.Head
+        let head = try XCTUnwrap(Head.inside(Data("GET /a?b HTTP/1.1\r\nHost: h\r\nProxy-X: y\r\n\r\n".utf8), host: "h", port: 80))
+        XCTAssertEqual(head.url, "http://h/a?b")
+        XCTAssertEqual(String(decoding: head.forward ?? Data(), as: UTF8.self), "GET /a?b HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n")
+        XCTAssertEqual(Head.inside(Data("GET /x HTTP/1.1\r\n\r\n".utf8), host: "h", port: 8080)?.url, "http://h:8080/x")
+        XCTAssertNotNil(Head.inside(Data("GET http://H/ HTTP/1.1\r\n\r\n".utf8), host: "h", port: 80))
+        XCTAssertNil(Head.inside(Data("GET http://other/ HTTP/1.1\r\n\r\n".utf8), host: "h", port: 80))
+        XCTAssertNil(Head.inside(Data("GET / HTTP/2\r\n\r\n".utf8), host: "h", port: 80))
+        XCTAssertNil(Head.inside(Data("CONNECT h:80 HTTP/1.1\r\n\r\n".utf8), host: "h", port: 80))
     }
 
     /// A client that opens the tunnel to port 80 and then says nothing is
