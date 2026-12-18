@@ -405,6 +405,9 @@ struct CursorGround: NSViewRepresentable {
 }
 
 final class CursorGroundView: NSView {
+    private var lastCursorBounds: NSRect = .zero
+    private var cursorResetTicket = 0
+
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func resetCursorRects() {
@@ -436,12 +439,24 @@ final class CursorGroundView: NSView {
     // appeared. Without this the arrow only shows after a twitch.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        lastCursorBounds = bounds
         window?.invalidateCursorRects(for: self)
     }
 
     override func layout() {
         super.layout()
-        window?.invalidateCursorRects(for: self)
+        guard bounds != lastCursorBounds else { return }
+        lastCursorBounds = bounds
+        if window?.inLiveResize == true {
+            cursorResetTicket += 1
+            let ticket = cursorResetTicket
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                guard let self, ticket == self.cursorResetTicket, let window = self.window else { return }
+                window.invalidateCursorRects(for: self)
+            }
+        } else {
+            window?.invalidateCursorRects(for: self)
+        }
     }
 }
 

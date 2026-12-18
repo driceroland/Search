@@ -595,11 +595,25 @@ final class StageView: NSView {
     override func layout() {
         super.layout()
         applyCard()
-        settle()
-        fitInspectors()
+        if let wanted,
+           window != nil,
+           wanted.alphaValue >= 1,
+           subviews.count == 1,
+           subviews[0] === wanted,
+           landing == nil,
+           parting == nil,
+           awayFromHere == nil,
+           leftFullScreen == nil,
+           calls.isEmpty,
+           ((wanted as? WKWebView)?.fullscreenState ?? .notInFullscreen) == .notInFullscreen {
+            if wanted.frame != bounds { wanted.frame = bounds }
+        } else {
+            settle()
+            fitInspectors()
+        }
         // The glass under the window leaves the page out only while it
         // stands still (GlassPanes).
-        GlassPanes.unsettle(window)
+        if GlassPanes.hasPanes(in: window) { GlassPanes.unsettle(window) }
     }
 
     /// WebKit docks an inspector beside the page in this view, but clips it
