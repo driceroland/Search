@@ -47,6 +47,10 @@ extension Browser {
     /// the pins it leaves out. Only for drawing: the row itself keeps them.
     var drawnTabs: [Tab] { hidesPins ? displayedTabs.filter { $0.pin == nil } : displayedTabs }
 
+    /// Whether Window and the column's menu offer Show or Hide Pins: only
+    /// with the switch on, or in a window already without them.
+    var offersPinless: Bool { prefs.tabsOutPinless || pinless }
+
     /// As Window and the column's menu say it.
     var pinlessTitle: String { Browser.pinlessTitle(pinless) }
 

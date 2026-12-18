@@ -60,7 +60,7 @@ enum ColumnMenu {
         // pointer brought it, is right-clicked only then, and ⌘S keeps it.
         if !strip { add(browser.foldTitle) { [weak browser] in browser?.toggleFold() } }
         // Pins are a regular window's; this window's alone (Pinless.swift).
-        if browser.regularWindow { add(browser.pinlessTitle) { [weak browser] in browser?.togglePinless() } }
+        if browser.regularWindow, browser.offersPinless { add(browser.pinlessTitle) { [weak browser] in browser?.togglePinless() } }
         add(strip ? "Tab Settings…" : "Sidebar Settings…") { [weak browser] in
             browser?.settingsPage = .tabs
             browser?.tuning = true

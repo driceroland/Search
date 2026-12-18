@@ -625,7 +625,8 @@ struct SearchApp: App {
                 Button("Passwords…") { browser.managing = true }
                     .shortcut("app.passwords")
             }
-            QuitAndHelp(browser: browser, pinless: browser.pinless, iphoneAsk: iphoneAsk.open)
+            QuitAndHelp(browser: browser, pinless: browser.pinless,
+                        offersPinless: browser.prefs.tabsOutPinless || browser.pinless, iphoneAsk: iphoneAsk.open)
         }
     }
 }
@@ -640,6 +641,10 @@ private struct QuitAndHelp: Commands {
     /// Whether the window in front leaves its pins out: passed as a value,
     /// so Show or Hide Pins is said again when it changes (Pinless.swift).
     let pinless: Bool
+    /// Show or Hide Pins is offered only with Settings › Tabs › Tabs dragged
+    /// out open in a window without pins on, or in a window already without
+    /// them: nobody who never turned it on sees it.
+    let offersPinless: Bool
     /// Whether Help offers Search for iPhone… (IPhoneAsk.swift).
     let iphoneAsk: Bool
 
@@ -652,8 +657,10 @@ private struct QuitAndHelp: Commands {
             .shortcut("view.alwaysOnTop")
             .disabled(browser.fullScreen)
             // This window's alone: the pins stay in the others.
-            Button(Browser.pinlessTitle(pinless)) { browser.togglePinless() }
-                .disabled(!browser.regularWindow)
+            if offersPinless {
+                Button(Browser.pinlessTitle(pinless)) { browser.togglePinless() }
+                    .disabled(!browser.regularWindow)
+            }
         }
         CommandGroup(replacing: .appTermination) {
             Button("Quit Search") {

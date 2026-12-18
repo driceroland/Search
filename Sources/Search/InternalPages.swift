@@ -205,6 +205,7 @@ struct InternalPageView: View {
     }
 }
 
+@MainActor
 enum OwnPageWheel {
     private static var depth = 0
     private static var monitor: Any?
