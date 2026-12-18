@@ -89,6 +89,7 @@ final class Lights: NSObject {
     private var vertical: (NSWindow) -> Bool
     private var drop: (NSWindow) -> CGFloat
     private var placing = false
+    private var placedOnce = false
     /// A move heard while placing, to be looked at once the pass is over.
     /// Most are the pass's own, so a look follows nearly every pass that
     /// moves a button. But AppKit seems to lay the title bar out again
@@ -205,18 +206,26 @@ final class Lights: NSObject {
         }
 
         // A title bar as tall as the strip, so the buttons can sit lower in it.
+        var changed = false
         let height = band(window)
         var frame = container.frame
         if frame.height != height || frame.maxY != window.frame.height {
             frame.size.height = height
             frame.origin.y = window.frame.height - height
             container.frame = frame
+            changed = true
         }
         // Only the row moves; the spacing is AppKit's, from its first layout.
         for (index, button) in buttons.enumerated() {
             let origin = origin(of: button, at: index, in: bar, window)
-            if button.frame.origin != origin { button.setFrameOrigin(origin) }
+            if button.frame.origin != origin {
+                button.setFrameOrigin(origin)
+                changed = true
+            }
         }
-        moved()
+        if changed || !placedOnce {
+            placedOnce = true
+            moved()
+        }
     }
 }
