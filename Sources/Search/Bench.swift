@@ -1003,8 +1003,9 @@ final class Bench {
                 browser.toggleDeveloperMode()
             }
             if let off = request["cache"] as? Bool { mode.setSkipsCache(off, for: tab.pageAddress) }
+            if let on = request["reach"] as? Bool { mode.setReachesLocal(on, for: tab) }
             if request["reload"] as? Bool == true { tab.reload() }
-            answer(["on": mode.isOn(tab), "local": mode.local, "cacheOff": mode.skipsCache(tab.pageAddress),
+            answer(["on": mode.isOn(tab), "local": mode.local, "reach": mode.reachesLocal(tab.pageAddress, shy: tab.shy), "cacheOff": mode.skipsCache(tab.pageAddress),
                     "sites": mode.sites, "address": tab.pageAddress?.absoluteString ?? "",
                     "command": Command.named("view.developerMode") != nil])
 

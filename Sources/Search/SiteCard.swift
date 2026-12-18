@@ -793,6 +793,27 @@ struct SiteCard: View {
         @ObservedObject private var mode = DevMode.shared
 
         var body: some View {
+            developer
+            if mode.offersReach(tab.pageAddress, shy: tab.shy) { reach }
+        }
+
+        /// The site's requests to a server on this Mac (LocalServers.swift).
+        private var reach: some View {
+            HStack(spacing: 0) {
+                Text("Reach Servers on This Mac")
+                    .font(MenuMetrics.font)
+                    .foregroundStyle(Color(nsColor: .labelColor))
+                    .fixedSize()
+                Spacer(minLength: 24)
+                Switch(on: Binding(get: { mode.reachesLocal(tab.pageAddress, shy: tab.shy) }, set: { mode.setReachesLocal($0, for: tab) }))
+            }
+            .padding(.leading, MenuMetrics.text)
+            .padding(.trailing, MenuMetrics.trailing)
+            .frame(height: MenuMetrics.row)
+            .help("Lets this site talk to servers running on your Mac, at localhost or 127.0.0.1. Turn it on only for a site you trust; the page reloads")
+        }
+
+        private var developer: some View {
             HStack(spacing: 0) {
                 Text("Developer Mode")
                     .font(MenuMetrics.font)
