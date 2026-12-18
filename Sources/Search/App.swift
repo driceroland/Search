@@ -2137,8 +2137,9 @@ struct ContentView: View {
     /// Search's only if the page leaves it unused: WebKit then sends the same
     /// event back through the app, and it comes here a second time. Only
     /// while the page has the keyboard; in the address field or a panel,
-    /// Search's keys are Search's. The keys that make and close tabs and move
-    /// between them stay Search's first, as Chrome keeps them its own.
+    /// Search's keys are Search's. The keys that make and close tabs and step
+    /// to the next or previous one stay Search's first, as Chrome keeps them
+    /// its own; ⌘1–⌘9 and ⌘0 are the page's first, as in Chrome.
     /// ⌘R also stays Search's first so a sheet can't edit cells in place of
     /// reloading (#1667).
     ///
@@ -2653,7 +2654,14 @@ struct ContentView: View {
         // shortcuts dead there; the shortcut belongs to the key, as it does
         // in every other browser. The ninth is the last tab or folded group;
         // a folded group counts once, under its heading.
+        //
+        // The page has them first, as in Safari and Chrome: a drawing app
+        // zooms to 100% on ⌘1 and fits the artwork on ⌘0 (Photoshop and
+        // Adobe Express on the web), and given them after Search they did
+        // nothing. A page that leaves the key unused hands it back, and the
+        // tab or the zoom changes as before (pageFirst).
         if !shifted, let number = ContentView.digits[event.keyCode] {
+            if pageFirst(event, key: String(number), shifted: false) { return false }
             if number == 0 {
                 browser.resetZoom()
             } else if KeyCombo.spacesOnCommand {
