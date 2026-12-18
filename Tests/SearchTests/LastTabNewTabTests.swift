@@ -34,6 +34,60 @@ final class LastTabNewTabTests: XCTestCase {
         }
     }
 
+    func testFloatingFieldAfterLastCloseHasNoTileAndGoesAwayOnPickingAPin() throws {
+        try withPinsAndOneTab(newTabAfterLast: true) { browser, pins, tab in
+            let prefs = browser.prefs
+            let saved = (prefs.floatingNewTab, prefs.usesTabGroups)
+            defer { (prefs.floatingNewTab, prefs.usesTabGroups) = saved }
+            prefs.floatingNewTab = true
+            browser.closeTab(tab)
+            let field = try XCTUnwrap(browser.active)
+            XCTAssertTrue(browser.fieldShowing)
+            for groups in [false, true] {
+                prefs.usesTabGroups = groups
+                XCTAssertTrue(browser.looseRow.isEmpty)
+                XCTAssertEqual(browser.displayedTabs.map(\.id), pins.map(\.id))
+                XCTAssertEqual(browser.shownTabs.map(\.id), pins.map(\.id))
+                let row = Parked(tabs: browser.tabs, active: field.id, splits: [])
+                XCTAssertTrue(row.drawn(groupsOn: groups, splitView: false).loose.isEmpty)
+            }
+            browser.select(pins[0], taking: true)
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+            XCTAssertEqual(browser.activeID, pins[0].id)
+            XCTAssertEqual(browser.tabs.map(\.id), pins.map(\.id))
+        }
+    }
+
+    func testDraftLeftInFloatingFieldKeepsItsTab() throws {
+        try withPinsAndOneTab(newTabAfterLast: true) { browser, pins, tab in
+            let saved = browser.prefs.floatingNewTab
+            defer { browser.prefs.floatingNewTab = saved }
+            browser.prefs.floatingNewTab = true
+            browser.closeTab(tab)
+            let field = try XCTUnwrap(browser.active)
+            browser.typed = "unfinished"
+            browser.select(pins[0])
+            XCTAssertEqual(browser.looseRow.map(\.id), [field.id])
+            browser.select(field)
+            XCTAssertEqual(browser.typed, "unfinished")
+        }
+    }
+
+    func testLastPageFieldShowsATileWhenUsedOrWhenFloatingIsOff() throws {
+        try withPinsAndOneTab(newTabAfterLast: true) { browser, _, tab in
+            let saved = browser.prefs.floatingNewTab
+            defer { browser.prefs.floatingNewTab = saved }
+            browser.prefs.floatingNewTab = true
+            browser.closeTab(tab)
+            let field = try XCTUnwrap(browser.active)
+            browser.prefs.floatingNewTab = false
+            XCTAssertEqual(browser.looseRow.map(\.id), [field.id])
+            browser.prefs.floatingNewTab = true
+            field.setAddressOptimistically(try XCTUnwrap(URL(string: "https://example.com/next")))
+            XCTAssertEqual(browser.looseRow.map(\.id), [field.id])
+        }
+    }
+
     /// ⌘T over a pin still open, then ⌘W: back to that pin, the window kept.
     /// The empty tab isn't a page, and closing it closed the window.
     func testAnEmptyTabBesideAnOpenPinGoesBackToIt() throws {
