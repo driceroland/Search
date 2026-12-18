@@ -672,6 +672,7 @@ final class StageView: NSView {
             dock.removeFromSuperview()
         }
         let chosen = page !== wanted
+        if chosen, let leaving = wanted as? PageView { InWindowFullScreen.leave(leaving) }
         if chosen, let leaving = wanted as? WKWebView, leaving.fullscreenState != .notInFullscreen,
            subviews.contains(where: Self.isPlaceholder) {
             leftFullScreen = leaving
@@ -688,6 +689,7 @@ final class StageView: NSView {
     /// under that tab, is all there is of it here. Or none is left at all.
     private var stranded: WKWebView? {
         guard let web = wanted as? WKWebView, web.fullscreenState != .notInFullscreen,
+              (web as? PageView)?.usesInWindowFullScreen != true,
               web.superview !== self else { return nil }
         guard web === leftFullScreen || !subviews.contains(where: Self.isPlaceholder) else { return nil }
         return web
@@ -758,7 +760,8 @@ final class StageView: NSView {
         // placeholder's frame: kept at this stage's size, the chrome having
         // come back before that (see Tab.immersed), the page comes home at
         // its own size and is laid out once.
-        if let web = wanted as? WKWebView, web.fullscreenState != .notInFullscreen {
+        if let web = wanted as? WKWebView, web.fullscreenState != .notInFullscreen,
+           (web as? PageView)?.usesInWindowFullScreen != true {
             for view in subviews where view !== web && Self.isPlaceholder(view) && view.frame != bounds {
                 view.frame = bounds
             }
@@ -803,7 +806,12 @@ final class StageView: NSView {
             // Once home it is put away as any tab behind is (see the
             // fullscreenState watch in Tab.build).
             if Self.isPlaceholder(view) { continue }
-            if let page = view as? WKWebView, page.fullscreenState != .notInFullscreen { continue }
+            if let page = view as? WKWebView, page.fullscreenState != .notInFullscreen {
+                // A tab switched away from while entering still needs a
+                // frame to finish entry before WebKit can take it out again.
+                if (page as? PageView)?.usesInWindowFullScreen == true { hold(page) }
+                continue
+            }
             // Unseen, and still drawn: WebKit asks whether its view is in a
             // window and not hidden, not whether anything shows of it.
             if view === parting {
@@ -926,7 +934,12 @@ final class StageView: NSView {
     /// closed tab's page is no tab's: its placeholder stood for nothing, and
     /// stayed under every blank tab until Search was quit. The tests' too.
     var anyPageAway: () -> Bool = {
-        Browsers.all.contains { $0.tabs.contains { ($0.built?.fullscreenState ?? .notInFullscreen) != .notInFullscreen } }
+        Browsers.all.contains {
+            $0.tabs.contains { tab in
+                guard let web = tab.built else { return false }
+                return !web.usesInWindowFullScreen && web.fullscreenState != .notInFullscreen
+            }
+        }
     }
 
     /// Whether the page come home has waited too long for WebKit.

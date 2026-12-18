@@ -330,6 +330,37 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
+    func testInWindowFullScreenIsFindableAndOffByDefault() {
+        let key = InWindowFullScreen.key
+        let saved = Store.settings.object(forKey: key)
+        defer {
+            Store.settings.set(saved, forKey: key)
+            InWindowFullScreen.updatePages()
+        }
+        Store.settings.removeObject(forKey: key)
+        let prefs = Preferences()
+        XCTAssertFalse(prefs.fullScreenInWindow)
+        let row = SettingsIndex.find("in-window fullscreen").first { $0.id == key }
+        XCTAssertEqual(row?.within, "fullscreen.extras")
+        XCTAssertEqual(row?.advanced, true)
+        XCTAssertTrue(SettingsIndex.apply(key, true, to: prefs))
+        XCTAssertTrue(Preferences().fullScreenInWindow)
+        XCTAssertTrue(SettingsIndex.apply(key, false, to: prefs))
+        XCTAssertFalse(Preferences().fullScreenInWindow)
+    }
+
+    func testKeepBrowsingOnSeparateDesktopHidesWithInWindowFullScreen() {
+        let prefs = Preferences()
+        let row = SettingsIndex.item("fullscreen.keepsWindow")
+        XCTAssertNotNil(row)
+        prefs.fullScreenInWindow = false
+        if InWindowFullScreen.available {
+            XCTAssertTrue(SettingsIndex.applies(row!, prefs))
+            prefs.fullScreenInWindow = true
+            XCTAssertFalse(SettingsIndex.applies(row!, prefs))
+        }
+    }
+
     func testApplePasswordsDetailNamesTheFillInSignInsSetting() throws {
         let apple = try XCTUnwrap(SettingsIndex.item("passwords.apple"))
         let fill = try XCTUnwrap(SettingsIndex.item("passwords.fill"))

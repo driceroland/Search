@@ -1968,7 +1968,17 @@ final class Preferences: ObservableObject {
     /// Browser.fillsHere). Off unless asked for: the window steps aside
     /// behind the video, as in Safari.
     @Published var keepsWindow: Bool {
-        didSet { store.set(keepsWindow, forKey: "fullscreen.keepsWindow") }
+        didSet {
+            store.set(keepsWindow, forKey: "fullscreen.keepsWindow")
+            if keepsWindow, fullScreenInWindow { fullScreenInWindow = false }
+        }
+    }
+    @Published var fullScreenInWindow: Bool {
+        didSet {
+            store.set(fullScreenInWindow, forKey: InWindowFullScreen.key)
+            if fullScreenInWindow, keepsWindow { keepsWindow = false }
+            InWindowFullScreen.updatePages()
+        }
     }
     /// A newer build is fetched, checked and put in place on its own, as it
     /// always was. Off, Search still looks every hour and says so, and waits
@@ -2612,6 +2622,7 @@ final class Preferences: ObservableObject {
         floatYouTubeSkipAd = store.bool(forKey: YouTubePiPSkip.key)
         escapeTwice = store.bool(forKey: "fullscreen.escapeTwice")
         keepsWindow = store.bool(forKey: "fullscreen.keepsWindow")
+        fullScreenInWindow = store.bool(forKey: InWindowFullScreen.key)
         waitsForPlay = store.bool(forKey: Preferences.waitsKey)
         playsSound = store.bool(forKey: Preferences.soundKey)
         translateTarget = store.string(forKey: "translate.target") ?? ""

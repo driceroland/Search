@@ -28,8 +28,8 @@ import WebKit
 // the tab's row brings the video by `front`, one on another tab ends it by
 // Stage.release); not while the page is on its way in or out (Esc), so
 // nothing comes back once it has left; not with Preferences.keepsWindow,
-// whose window is meant to be used beside the video; and once at most in
-// `gap`, so the two windows never chase each other.
+// whose window is meant to be used beside the video. The whole-window mode
+// also skips the return. Otherwise, at most once in `gap`.
 @MainActor
 enum FullScreenReturn {
     /// WebKit's full-screen window, key as the app was left.
@@ -93,6 +93,7 @@ enum FullScreenReturn {
         let now = ProcessInfo.processInfo.systemUptime
         guard let full = landing(front: tab.built?.window, key: window, clicked: clicked,
                                  keepsWindow: browser.prefs.keepsWindow,
+                                 fullScreenInWindow: browser.prefs.fullScreenInWindow && InWindowFullScreen.available,
                                  sinceLast: now - lastBounce, fills: holdsFullScreenPage)
         else { return }
         lastBounce = now
@@ -105,10 +106,11 @@ enum FullScreenReturn {
     /// doesn't), be on screen and not key already; and the landing must not
     /// be a click (`clicked`), the window not one kept beside the video
     /// (`keepsWindow`), and the last such return at least `gap` ago
-    /// (`sinceLast`).
+    /// (`sinceLast`). Whole-window fullscreen skips the return.
     static func landing(front: NSWindow?, key: NSWindow?, clicked: Bool, keepsWindow: Bool,
+                        fullScreenInWindow: Bool = false,
                         sinceLast: TimeInterval, fills: (NSWindow) -> Bool) -> NSWindow? {
-        guard !keepsWindow, sinceLast >= gap else { return nil }
+        guard !keepsWindow, !fullScreenInWindow, sinceLast >= gap else { return nil }
         return returning(left: front, key: key, clicked: clicked, fills: fills)
     }
 

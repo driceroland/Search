@@ -1775,6 +1775,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Inspect Element — a configuration handed over by an opener included.
         Web.inspectable(web)
         Web.pages.add(web)
+        InWindowFullScreen.update(web)
         NativePiP.allow(web.configuration.preferences)
         web.navigationDelegate = delegate
         web.uiDelegate = uiDelegate(delegate)
@@ -1913,17 +1914,33 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             // is laid out once, at the size it had, where WebKit's animation
             // lands it. The page's own fullscreenchange (Forms.swift) comes
             // after each and changes nothing.
-            web.observe(\.fullscreenState, options: [.new]) { [weak self] _, _ in
+            web.observe(\.fullscreenState, options: [.new]) { [weak self, weak web] _, _ in
                 MainActor.assumeIsolated {
-                    guard let self, let state = self.built?.fullscreenState else { return }
-                    // Not at .enteringFullscreen: the chrome going then moved the
-                    // page under WebKit as it measured where to zoom from.
+                    guard let self, let page = web, self.built === page else { return }
+                    let state = page.fullscreenState
                     let on = state == .inFullscreen
                     if self.immersed != on { self.immersed = on }
-                    // WebKit's full-screen window named, for screen-share pickers.
-                    if state == .inFullscreen, let page = self.built { FullScreenTitle.follow(page) }
+                    if state == .inFullscreen {
+                        if page.leavesInWindowFullScreenOnEntry {
+                            page.leavesInWindowFullScreenOnEntry = false
+                            InWindowFullScreen.leave(page)
+                        } else if page.usesInWindowFullScreen {
+                            InWindowFullScreen.syncSession(page)
+                        } else {
+                            FullScreenTitle.follow(page)
+                        }
+                    }
                     // Home behind another tab: its stage puts it away.
-                    if state == .notInFullscreen { self.built?.superview?.needsLayout = true }
+                    if state == .notInFullscreen {
+                        page.leavesInWindowFullScreenOnEntry = false
+                        InWindowFullScreen.ended(page)
+                        page.superview?.needsLayout = true
+                        if page.usesInWindowFullScreen != Store.settings.bool(forKey: InWindowFullScreen.key) {
+                            DispatchQueue.main.async { [weak page] in
+                                if let page { InWindowFullScreen.update(page) }
+                            }
+                        }
+                    }
                 }
             },
         ]
@@ -3780,6 +3797,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             pausedOcclusion = false
             return
         }
+        InWindowFullScreen.ended(web)
         web.inPictureInPicture = false
         if pausedOcclusion {
             pausedOcclusion = false
@@ -4652,11 +4670,14 @@ final class PageView: WKWebView, NSTextContent {
         return dlsym(webkit, "WKPageSetMaintainsInactiveSelection").map { unsafeBitCast($0, to: (@convention(c) (UnsafeRawPointer, Bool) -> Void).self) }
     }()
 
-    private static func pageRef(of web: WKWebView) -> UnsafeRawPointer? {
+    static func pageRef(of web: WKWebView) -> UnsafeRawPointer? {
         let selector = NSSelectorFromString("_pageRefForTransitionToWKWebView")
         guard web.responds(to: selector), let method = class_getMethodImplementation(type(of: web), selector) else { return nil }
         return unsafeBitCast(method, to: PageRef.self)(web, selector)
     }
+
+    var usesInWindowFullScreen = false
+    var leavesInWindowFullScreenOnEntry = false
 
     /// The keys handed to a page as a click on it would leave them: the
     /// bench's `key`, in a probe that has no mouse.

@@ -1964,15 +1964,20 @@ struct ContentView: View {
             // reminder up (see FullScreenEscape).
             if event.keyCode == 53, let page = ContentView.pageFillingScreen(event) {
                 if browser.tabSwitcher.active { browser.tabSwitcher.cancel() }
-                guard browser.prefs.escapeTwice else { return event }
-                return FullScreenEscape.shared.passes(event, to: page) ? event : nil
+                if browser.prefs.escapeTwice, !FullScreenEscape.shared.passes(event, to: page) { return nil }
+                if page.usesInWindowFullScreen {
+                    if !event.isARepeat { InWindowFullScreen.leave(page) }
+                    return nil
+                }
+                return event
             }
             // ⌃Tab, ⌘T and ⌘1–⌘9 on a page filling the screen act on the
             // window behind it, as they did, and also end the page's full
             // screen as its own button does: the key says the video is being
             // left, and the tab they went to was there only after Esc (#1042).
             if let page = ContentView.pageFillingScreen(event), ContentView.movesTab(event) {
-                page.evaluateInSearch("if (document.fullscreenElement) document.exitFullscreen(); void 0")
+                if page.usesInWindowFullScreen { InWindowFullScreen.leave(page) }
+                else { page.evaluateInSearch("if (document.fullscreenElement) document.exitFullscreen(); void 0") }
             }
             // A key typed while the field is on its way is the field's (holdKey),
             // Escape in a full-screen window included.
