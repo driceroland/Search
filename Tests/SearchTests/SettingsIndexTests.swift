@@ -16,6 +16,7 @@ final class SettingsIndexTests: XCTestCase {
                            "swipe.history", "tabs.address", "links.show", "float.flicks", "spaces", "pins.list",
                            "newtab.floating", "search.shift", "search.shiftCustom", "tabs.swipeBackCloses",
                            "tabs.memory", "tabs.pullRequestStatus", "fold.loadingLine", "pins.colours", "pins.sameTab",
+                           "passwords.save", "passwords.fill", "passwords.generate",
                            "passwords.apple", "passwords.apple.keep", "passwords.messages", "passwords.apple.save", "window.glass", "layout.cards", "markdown.local",
                            "tabs.closeGroupedTabs", "tabs.copySelectedAddresses", "tabs.groupColourBelow", "find.center",
                            "float.style", YouTubePiPSkip.key, "tabs.keepAwakeRing", "links.peek.mission"]
@@ -334,8 +335,6 @@ final class SettingsIndexTests: XCTestCase {
         let item = try XCTUnwrap(SettingsIndex.item("passwords.generate"))
         fresh {
             let prefs = Preferences()
-            let saved = (prefs.generatesPasswords, prefs.savesPasswords, prefs.fillsPasswords)
-            defer { (prefs.generatesPasswords, prefs.savesPasswords, prefs.fillsPasswords) = saved }
             XCTAssertFalse(prefs.generatesPasswords)
             prefs.applePasswords = true
             prefs.fillsPasswords = true
