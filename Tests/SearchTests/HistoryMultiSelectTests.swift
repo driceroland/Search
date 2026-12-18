@@ -30,20 +30,17 @@ final class HistoryMultiSelectTests: XCTestCase {
         let order = ["a", "b", "c", "d"]
         var picked: Set<String> = ["b"]
         var anchor: String? = "b"
-        var picking = false
-        HistoryPick.click(order: order, key: "d", command: false, shift: true, picking: &picking, picked: &picked, anchor: &anchor)
-        XCTAssertTrue(picking)
+        HistoryPick.click(order: order, key: "d", shift: true, picked: &picked, anchor: &anchor)
         XCTAssertEqual(picked, ["b", "c", "d"])
     }
 
-    func testCommandClickTogglesWithoutClearingOthers() {
+    func testPlainClickTogglesWithoutClearingOthers() {
         let order = ["a", "b", "c"]
         var picked: Set<String> = ["a"]
         var anchor: String? = "a"
-        var picking = true
-        HistoryPick.click(order: order, key: "c", command: true, shift: false, picking: &picking, picked: &picked, anchor: &anchor)
+        HistoryPick.click(order: order, key: "c", shift: false, picked: &picked, anchor: &anchor)
         XCTAssertEqual(picked, ["a", "c"])
-        HistoryPick.click(order: order, key: "c", command: true, shift: false, picking: &picking, picked: &picked, anchor: &anchor)
+        HistoryPick.click(order: order, key: "c", shift: false, picked: &picked, anchor: &anchor)
         XCTAssertEqual(picked, ["a"])
     }
 

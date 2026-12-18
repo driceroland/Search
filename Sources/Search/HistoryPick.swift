@@ -4,30 +4,20 @@ enum HistoryPick {
     static func click(
         order: [String],
         key: String,
-        command: Bool,
         shift: Bool,
-        picking: inout Bool,
         picked: inout Set<String>,
         anchor: inout String?
     ) {
         guard let end = order.firstIndex(of: key) else { return }
         if shift {
-            picking = true
             let startKey = anchor ?? picked.min(by: { (order.firstIndex(of: $0) ?? 0) < (order.firstIndex(of: $1) ?? 0) }) ?? key
             let start = order.firstIndex(of: startKey) ?? end
             let span = Set(order[min(start, end)...max(start, end)])
-            picked = command ? picked.union(span) : span
+            picked = span
             if anchor == nil { anchor = order[min(start, end)] }
             return
         }
-        if command {
-            picking = true
-            if picked.contains(key) { picked.remove(key) } else { picked.insert(key) }
-            anchor = key
-            return
-        }
-        guard picking else { return }
-        picked = [key]
+        if picked.contains(key) { picked.remove(key) } else { picked.insert(key) }
         anchor = key
     }
 
@@ -56,14 +46,14 @@ enum HistoryPickKeys {
         guard depth == 1, monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard handlers.active() else { return event }
+            let command = event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command)
+            if command, event.charactersIgnoringModifiers?.lowercased() == "a" {
+                handlers.selectAll()
+                return nil
+            }
             if handlers.searchFocused() || HistoryPick.searchFieldFocused(in: event.window) { return event }
             if event.keyCode == 53 {
                 handlers.cancel()
-                return nil
-            }
-            if event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command),
-               event.charactersIgnoringModifiers?.lowercased() == "a" {
-                handlers.selectAll()
                 return nil
             }
             if event.keyCode == 51 || event.keyCode == 117 {
