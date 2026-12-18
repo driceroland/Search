@@ -33,6 +33,12 @@ struct InternalPage: Equatable {
 
     /// search://settings, search://settings/privacy, search://import/Arc.
     init?(url: URL) {
+        // Chrome's extensions page, which an extension opens to send you
+        // to its settings there: Settings › Extensions here.
+        if url.scheme?.lowercased() == "chrome", url.host()?.lowercased() == "extensions" {
+            self.init(.settings, SettingsPanel.Page.extensions.rawValue)
+            return
+        }
         guard url.scheme?.lowercased() == InternalPage.scheme,
               let host = url.host()?.lowercased(), let kind = Kind(rawValue: host)
         else { return nil }
