@@ -1045,6 +1045,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var onCodeFocus: ((Tab, WKFrameInfo, String?) -> Void)?
     /// A box that takes something other than a sign-in.
     enum Fill: Equatable {
+        case generate(String, needsAccount: Bool)
         /// A detail on your own card in Contacts (MeCard): its kind, as
         /// autocomplete names it ("email", "postal-code"…), and the page's
         /// number for the box, which a pick has to find the caret still in.
@@ -1055,7 +1056,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
     /// The login and its HTTPS origin for Apple Passwords, taken before the
     /// form can take the tab to a different page.
-    var onCredentials: ((Tab, Login, String?) -> Void)?
+    var onCredentials: ((Tab, Login, String?, Bool) -> Void)?
     var onPickEnd: ((Tab) -> Void)?
     var onPickTrouble: ((Tab, String) -> Void)?
     /// Right-click landed on an image. WebKit's own menu offers to copy or
@@ -2516,11 +2517,12 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private struct SentSignIn {
         let login: Login
         let appleOrigin: String?
+        let updateOnly: Bool
         let submittedAt = Date()
     }
     private var sent: SentSignIn?
 
-    func sentSignIn(user: String, password: String) {
+    func sentSignIn(user: String, password: String, updateOnly: Bool = false, newPassword: Bool = false) {
         // The host now, while the page is still the sign-in page: a moment
         // later it may be somewhere else entirely, and that is not where
         // the password belongs.
@@ -2531,11 +2533,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         let origin = ApplePasswords.saveOrigin(for: pageAddress)
         // A name from a different origin can help with local, site-wide
         // matching, but can't choose which account to write in Apple Passwords.
-        let appleOrigin = !user.isEmpty || named?.origin == origin ? origin : nil
-        let name = user.isEmpty ? givenName() ?? "" : user
+        // A change with no username belongs to the current form only.
+        // A previous sign-in step cannot identify the account to replace.
+        let requestName = newPassword && user.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let name = requestName ? "" : (user.isEmpty && !updateOnly ? givenName() ?? "" : user)
+        let appleOrigin = updateOnly || requestName || !user.isEmpty || (!name.isEmpty && named?.origin == origin)
+            ? origin : nil
         let login = Login(host: bare, user: name, password: password, used: nil,
                           clear: pageAddress?.scheme?.lowercased() == "http")
-        sent = SentSignIn(login: login, appleOrigin: appleOrigin)
+        sent = SentSignIn(login: login, appleOrigin: appleOrigin, updateOnly: updateOnly)
     }
 
     /// A form of this page's on its way out, as the browser is asked
@@ -2581,7 +2587,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                 self.sent = nil
                 self.named = nil
                 let origin = (still as? Bool) == false ? sent.appleOrigin : nil
-                self.onCredentials?(self, sent.login, origin)
+                self.onCredentials?(self, sent.login, origin, sent.updateOnly)
             }
         }
     }
@@ -2594,8 +2600,14 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// With `onlyOn`, the page checks for itself, when the script runs, that
     /// it is still that origin, port and all: a document that changed after the
     /// last check on this side gets nothing.
-    func fill(user: String, password: String, onlyOn page: URL? = nil, in frame: WKFrameInfo? = nil, done: ((Bool) -> Void)? = nil) {
-        callForms("fill(user, password)", ["user": user, "password": password], in: frame, onlyOn: page, done: done)
+    func fill(user: String, password: String, apple: Bool = false, onlyOn page: URL? = nil,
+              in frame: WKFrameInfo? = nil, done: ((Bool) -> Void)? = nil) {
+        callForms("fill(user, password, apple)", ["user": user, "password": password, "apple": apple],
+                  in: frame, onlyOn: page, done: done)
+    }
+
+    func fillGeneratedPassword(_ password: String, field: String, onlyOn page: URL, done: @escaping (Bool) -> Void) {
+        callForms("generate(field, password)", ["field": field, "password": password], onlyOn: page, done: done)
     }
 
     /// A verification code, into the box it was offered under, on that page

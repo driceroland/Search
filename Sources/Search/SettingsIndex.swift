@@ -1049,15 +1049,21 @@ enum SettingsIndex {
               title: "Passwords from Apple's Passwords app", detail: "Accounts and verification codes appear when Fill in sign-ins is on",
               more: "Unofficial. Search talks to the helper Apple made for its Chrome extension, as that extension. Never in private tabs.",
               keys: ["passwords.apple"], words: ["icloud keychain", "apple"]),
+        .init(id: "passwords.generate", group: "apple", icon: "key.fill",
+              title: "Suggest strong passwords",
+              detail: "Offer a password from macOS when signing up or changing a password on HTTPS sites",
+              more: "Connect Apple Passwords and enable filling, save offers and saving to Apple Passwords first.",
+              keys: ["passwords.generate"], words: ["generate password", "sign up", "icloud keychain"],
+              within: "passwords.apple"),
         .init(id: "passwords.apple.keep", group: "apple", icon: "timer",
               title: "Stay connected after Search quits", detail: "No new code when Search opens again or updates, until you disconnect",
               more: "A small process of Search's own keeps Apple's helper running while Search is closed, and only Search can reach it. Disconnect or turning Apple Passwords off ends it. A restart of the Mac asks for the code again.",
               keys: ["passwords.apple.keep"], words: ["apple passwords", "code", "pairing", "relaunch", "restart", "keep"],
               within: "passwords.apple"),
         .init(id: "passwords.apple.save", group: "apple", icon: "square.and.arrow.down",
-              title: "Save new passwords to Apple Passwords",
-              detail: "Offer to save new accounts on HTTPS sites when connected",
-              more: "With Offer to save passwords on, Search asks before saving a new account.",
+              title: "Save passwords to Apple Passwords",
+              detail: "Offer to save or update accounts on HTTPS sites when connected",
+              more: "With Offer to save passwords on, Search asks before saving a new account or updating a matching password.",
               keys: ["passwords.apple.save"], words: ["save password", "icloud keychain", "destination"],
               within: "passwords.apple"),
         .init(id: "contacts.fill", group: "forms", icon: "person.crop.rectangle",
@@ -1430,6 +1436,11 @@ enum SettingsIndex {
         // Icons only: on the bar above the page or in the column alike.
         case "bookmarks.iconsOnly": return prefs.bookmarksBar
         case "bookmarks.newTabOnly": return prefs.bookmarksBar && !prefs.sideBookmarks
+        case "passwords.generate":
+            if #available(macOS 15.4, *) {
+                return prefs.applePasswords && prefs.savesToApplePasswords && prefs.fillsPasswords && prefs.savesPasswords
+            }
+            return false
         case "passwords.fill.prove": return prefs.fillsPasswords
         case "passwords.apple.keep": return prefs.applePasswords
         case "passwords.apple.save":

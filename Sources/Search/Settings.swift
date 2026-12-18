@@ -1354,6 +1354,7 @@ struct SettingsPanel: View {
         switch id {
         case "passwords.open": Pill("Open…") { browser.lead(to: InternalPage(.passwords)) }
         case "passwords.save": Switch(on: $prefs.savesPasswords)
+        case "passwords.generate": Switch(on: $prefs.generatesPasswords)
         case "passwords.fill": Switch(on: $prefs.fillsPasswords)
         case "passwords.messages": Switch(on: $prefs.offersMessageCodes)
         case "passwords.fill.prove": Switch(on: $prefs.asksBeforeFilling)
@@ -1740,7 +1741,7 @@ struct SettingsPanel: View {
             return "\(name) does the saving; it asked Search not to offer"
         }
         if prefs.applePasswords, prefs.savesToApplePasswords {
-            return "New accounts go to Apple Passwords after you confirm"
+            return "Save or update in Apple Passwords after you confirm"
         }
         return "Asked once per site, never again for a site you refuse"
     }

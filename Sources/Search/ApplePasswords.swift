@@ -588,14 +588,16 @@ final class ApplePasswords: ObservableObject {
 
     /// The names the helper keeps for `host` (the page's own host, www and
     /// all). Usernames only; nothing secret.
-    func logins(for host: String, tab: UUID, wanted: @MainActor () -> Bool = { true }) async -> [AppleLogin] {
+    func logins(for host: String, tab: UUID, forSaving: Bool = false, wanted: @MainActor () -> Bool = { true }) async -> [AppleLogin] {
         guard state == .paired else { return [] }
         do {
             return try await exclusive {
                 guard wanted(), let client, let key else { return [] }
                 let reply = try await request(
                     AppleMessages.loginNames(host: host, tab: number(of: tab), client: client, key: key), timeout: 8)
-                return try AppleMessages.readLoginNames(AppleMessages.readSealed(reply, client, key: key))
+                let answer = try AppleMessages.readSealed(reply, client, key: key)
+                if forSaving { return try AppleMessages.readSaveLogins(answer, explicitSites: true) }
+                return try AppleMessages.readLoginNames(answer)
             }
         } catch {
             dropIfSessionLost(error)
@@ -622,13 +624,14 @@ final class ApplePasswords: ObservableObject {
     }
 
     enum SaveResult: Equatable {
-        case saved, alreadyExists, unconfirmed
+        case saved, alreadyExists, accountChanged, unconfirmed
     }
 
     /// Recheck the site's accounts immediately before writing, under the
-    /// same queue and pairing. MAYBE_ADD must never be used to update one.
-    func saveNewLogin(user: String, password: String, origin: String, tab: UUID,
-                      wanted: @MainActor () -> Bool = { true }) async throws -> SaveResult {
+    /// same queue and pairing. A new-account offer never authorizes a
+    /// replacement, and a change offer never authorizes a new account.
+    func saveLogin(user: String, password: String, origin: String, tab: UUID, updating: Bool = false,
+                   wanted: @MainActor () -> Bool = { true }) async throws -> SaveResult {
         guard let url = URL(string: origin), Self.saveOrigin(for: url) == origin,
               let host = url.host(), !user.isEmpty, !password.isEmpty
         else { throw Unavailable(errorDescription: "Saving to Apple Passwords needs a username and an HTTPS site") }
@@ -642,12 +645,15 @@ final class ApplePasswords: ObservableObject {
                 let number = number(of: tab)
                 let lookup = try await request(
                     AppleMessages.loginNames(host: host, tab: number, client: client, key: key), timeout: 8)
-                let logins = try AppleMessages.readSaveLogins(AppleMessages.readSealed(lookup, client, key: key))
-                if logins.contains(where: { $0.user == user }) { return .alreadyExists }
+                let names = try AppleMessages.readSealed(lookup, client, key: key)
+                let logins = try AppleMessages.readSaveLogins(names, explicitSites: updating)
+                if updating {
+                    guard Self.canUpdate(logins, user: user, origin: origin) else { return .accountChanged }
+                } else if logins.contains(where: { $0.user == user }) { return .alreadyExists }
                 guard pairing == dropped, wanted() else { throw CancellationError() }
 
                 let message = try AppleMessages.savePassword((user, password), origin: origin,
-                                                             tab: number, client: client, key: key)
+                                                             tab: number, updating: updating, client: client, key: key)
                 savingTab = number
                 defer { savingTab = nil }
                 let reply: [String: Any]
@@ -660,7 +666,7 @@ final class ApplePasswords: ObservableObject {
                     return .unconfirmed
                 }
                 guard pairing == dropped else { return .unconfirmed }
-                let confirmed = try AppleMessages.confirmsSave(reply, user: user, host: host, client: client, key: key)
+                let confirmed = try AppleMessages.confirmsSave(reply, user: user, host: host, updating: updating, client: client, key: key)
                 return confirmed ? .saved : .unconfirmed
             }
         } catch ApplePasswordsError.status(7) {
@@ -910,6 +916,28 @@ final class ApplePasswords: ObservableObject {
               let host = url.host()?.lowercased(), !host.isEmpty
         else { return nil }
         return host
+    }
+
+    /// A suggestion can span related sites. A replacement must identify
+    /// just one account on the exact submitting origin, even after a recheck.
+    nonisolated static func updateAccounts(_ names: [AppleLogin], origin: String) -> [String] {
+        let counts = Dictionary(grouping: names, by: \.user)
+        return names.compactMap { account in
+            guard !account.user.isEmpty, counts[account.user]?.count == 1,
+                  matchesOrigin(account, origin: origin) else { return nil }
+            return account.user
+        }
+    }
+
+    nonisolated static func canUpdate(_ names: [AppleLogin], user: String, origin: String) -> Bool {
+        updateAccounts(names, origin: origin).contains { $0.utf8.elementsEqual(user.utf8) }
+    }
+
+    nonisolated private static func matchesOrigin(_ account: AppleLogin, origin: String) -> Bool {
+        account.sites.contains { site in
+            let address = site.contains("://") ? site : "https://" + site
+            return saveOrigin(for: URL(string: address)) == origin
+        }
     }
 
     /// Keep only the submitting page's origin, including a non-default port.
