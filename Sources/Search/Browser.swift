@@ -1481,6 +1481,9 @@ final class Browser: NSObject, ObservableObject {
         }
         lowering?.cancel()
         field = (tab.id, spot, passwords, name, code)
+        // Picking the current password must not suppress a different
+        // action when the caret moves to the new-password field.
+        if case .generate = fill, pickedInto == tab.id { pickedInto = nil }
         guard tab.id == activeID, pickedInto != tab.id,
               let host = curtain.host(of: tab.pageAddress)
         else { return }

@@ -1877,6 +1877,14 @@ final class ApplePairingTests: XCTestCase {
     }
 
     func testStrongPasswordPickFillsBothFieldsAndWaitsForSave() async throws {
+        try await checkStrongPassword(changing: false)
+    }
+
+    func testStrongPasswordChangeLeavesCurrentPasswordAndAsksToUpdate() async throws {
+        try await checkStrongPassword(changing: true)
+    }
+
+    private func checkStrongPassword(changing: Bool) async throws {
         guard #available(macOS 15.4, *) else { return }
         let browser = Browser(record: WindowRecord())
         let prefs = browser.prefs
@@ -1898,9 +1906,12 @@ final class ApplePairingTests: XCTestCase {
         await browser.applePasswords.enter(fake.code)
         let tab = browser.newTab(), web = tab.web
         web.frame = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let user = changing ? "ada@example.test" : "new@example.test"
+        let current = changing ? "<input id=old type=password autocomplete=current-password value=original>" : ""
         web.loadHTMLString("""
             <!doctype html><form onsubmit="event.preventDefault(); this.remove()">
-            <input autocomplete=username value="new@example.test">
+            <input autocomplete=username value="\(user)">
+            \(current)
             <input id=p type=password autocomplete=new-password>
             <input id=c type=password autocomplete=new-password>
             <button>Join</button></form>
@@ -1914,7 +1925,8 @@ final class ApplePairingTests: XCTestCase {
         XCTAssertTrue(browser.takeLitChoice())
         let filled = try await web.callAsyncJavaScript("""
             const p = document.getElementById('p'), c = document.getElementById('c');
-            return !!p.value && p.value === c.value;
+            const old = document.getElementById('old');
+            return !!p.value && p.value === c.value && (!old || old.value === 'original');
             """, arguments: [:], in: nil, contentWorld: Web.world)
         XCTAssertEqual(filled as? Bool, true)
         XCTAssertNil(browser.offering)
@@ -1922,7 +1934,9 @@ final class ApplePairingTests: XCTestCase {
                                                arguments: [:], in: nil, contentWorld: Web.world)
         try await settle { browser.offering != nil }
         XCTAssertNil(fake.saveMessage)
-        XCTAssertEqual(browser.offering?.login.user, "new@example.test")
+        XCTAssertEqual(browser.offering?.login.user, user)
+        XCTAssertEqual(browser.offering?.changed, changing)
+        XCTAssertNotEqual(browser.offering?.login.password, "original")
         browser.keepOffer()
         try await settle { fake.saveMessage != nil }
         XCTAssertEqual(fake.commands, [4, 4, 6])

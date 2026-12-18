@@ -434,6 +434,75 @@ final class PasswordOfferShapesTests: XCTestCase {
         XCTAssertTrue(messages.allSatisfy { $0["generate"] as? String == nil })
     }
 
+    func testGenerationKeepsTheNewPasswordWhenTheCurrentOneIsCorrectedLast() async throws {
+        let web = try await load("""
+            <form onsubmit="event.preventDefault()">
+              <input type=hidden autocomplete=username value="ada@example.test">
+              <input id=old type=password autocomplete=current-password>
+              <input id=fresh type=password autocomplete=new-password>
+            </form>
+            """)
+        try await page(web, "document.getElementById('fresh').focus()")
+        try await Task.sleep(for: .milliseconds(50))
+        let token = try XCTUnwrap(listening?.heard.compactMap { $0["generate"] as? String }.last)
+        let filled = try await search(web, "return window.__officeForms.generate(token, 'synthetic-new')", ["token": token])
+        XCTAssertEqual(filled as? Bool, true)
+        try await page(web, """
+            const old = document.getElementById('old');
+            old.value = 'corrected-old';
+            old.dispatchEvent(new Event('input', { bubbles: true }));
+            old.form.requestSubmit();
+            """)
+        try await Task.sleep(for: .milliseconds(50))
+        let offer = try XCTUnwrap(listening?.heard.last { $0["kind"] as? String == "submit" })
+        XCTAssertEqual(offer["user"] as? String, "ada@example.test")
+        XCTAssertEqual(offer["password"] as? String, "synthetic-new")
+    }
+
+    func testGenerationSkipsAnUnknownAccountAndMismatchedChange() async throws {
+        let web = try await load("""
+            <form onsubmit="event.preventDefault()">
+              <input type=password autocomplete=current-password>
+              <input id=fresh type=password autocomplete=new-password>
+              <input id=again type=password autocomplete=new-password>
+            </form>
+            """)
+        try await page(web, """
+            const fresh = document.getElementById('fresh');
+            fresh.focus();
+            fresh.value = 'first';
+            fresh.dispatchEvent(new Event('input', { bubbles: true }));
+            const again = document.getElementById('again');
+            again.value = 'different';
+            again.dispatchEvent(new Event('input', { bubbles: true }));
+            again.form.requestSubmit();
+            """)
+        try await Task.sleep(for: .milliseconds(50))
+        let messages = try XCTUnwrap(listening?.heard)
+        XCTAssertTrue(messages.contains { $0["kind"] as? String == "focus" })
+        XCTAssertFalse(messages.contains { $0["generate"] as? String != nil || $0["kind"] as? String == "submit" })
+    }
+
+    func testChangeDoesNotOfferAHiddenNewPasswordOverTheVisibleCurrentOne() async throws {
+        let web = try await load("""
+            <form onsubmit="event.preventDefault()">
+              <input autocomplete=username value="ada@example.test">
+              <input id=old type=password autocomplete=current-password>
+              <input id=fresh type=password autocomplete=new-password hidden>
+            </form>
+            """)
+        try await page(web, """
+            for (const id of ['old', 'fresh']) {
+              const field = document.getElementById(id);
+              field.value = id;
+              field.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+            document.querySelector('form').requestSubmit();
+            """)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertFalse(try XCTUnwrap(listening).heard.contains { $0["kind"] as? String == "submit" })
+    }
+
     func testGenerationRechecksTheOriginalControlsAndSitePattern() async throws {
         for change in ["p.replaceWith(p.cloneNode())", "c.value = 'mine'", "p.pattern = '[0-9]+'",
                        "p.addEventListener('input', () => c.type = 'text')"] {

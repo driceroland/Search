@@ -1036,7 +1036,7 @@ enum SettingsIndex {
               keys: ["passwords.apple"], words: ["icloud keychain", "apple"]),
         .init(id: "passwords.generate", group: "apple", icon: "key.fill",
               title: "Suggest strong passwords",
-              detail: "Offer a password from macOS on HTTPS sign-up forms",
+              detail: "Offer a password from macOS when signing up or changing a password on HTTPS sites",
               more: "Connect Apple Passwords and enable filling, save offers and saving to Apple Passwords first.",
               keys: ["passwords.generate"], words: ["generate password", "sign up", "icloud keychain"],
               within: "passwords.apple"),

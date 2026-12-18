@@ -1346,7 +1346,7 @@ final class Preferences: ObservableObject {
     @Published var savesPasswords: Bool {
         didSet { store.set(savesPasswords, forKey: "passwords.save") }
     }
-    /// Offer a password for a new account only after the person opts in.
+    /// Offer a strong password on sign-up and password change forms.
     @Published var generatesPasswords: Bool {
         didSet { store.set(generatesPasswords, forKey: "passwords.generate") }
     }

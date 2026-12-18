@@ -1319,11 +1319,30 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // Keep a pick tied to the original controls, even if the page
       // replaces the form between focus and the click on the suggestion.
       var generation = null;
-      function signUpFields(box) {
+      // A change has one current password followed by one or two new
+      // passwords. Never infer which one to replace from position alone.
+      function changeFields(fields) {
+        return fields.length >= 2 && fields.length <= 3 &&
+          tokens(fields[0]).includes('current-password') && !newPassword(fields[0]) &&
+          fields.slice(1).every(b => newPassword(b) && !tokens(b).includes('current-password'));
+      }
+      function changeName(box) {
+        var name = nameBefore(box);
+        if (name) return name;
+        // Signed-in pages often keep the username in a hidden control.
+        var names = Array.from(box.form.elements).filter(b =>
+          b.type === 'hidden' && tokens(b).includes('username') && b.value.trim());
+        return names.length === 1 ? names[0] : null;
+      }
+      function generationFields(box) {
         if (framed || location.protocol !== 'https:' || !box || box.type !== 'password' ||
-            !box.form || !newPassword(box) || forPasskeys(box) || !nameBefore(box)) return null;
+            !box.form || !newPassword(box) || forPasskeys(box)) return null;
         if (box.form.action && !box.form.action.startsWith('https:')) return null;
         var fields = Array.from(box.form.elements).filter(b => b.type === 'password');
+        if (changeFields(fields)) {
+          if (!changeName(box)) return null;
+          fields = fields.slice(1);
+        } else if (!nameBefore(box)) return null;
         if (fields[0] !== box || fields.length > 2 || !fields.every(acceptsGenerated)) return null;
         return fields;
       }
@@ -1335,7 +1354,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           b.minLength <= 15 && (b.maxLength < 0 || b.maxLength >= 15) && !b.getAttribute('passwordrules');
       }
       function generationFor(box) {
-        var fields = signUpFields(box);
+        var fields = generationFields(box);
         if (!fields) return null;
         if (generation && generation.form.deref() === box.form && fields.length === generation.fields.length &&
             fields.every((b, i) => b === generation.fields[i].deref())) return generation;
@@ -1502,6 +1521,18 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         // is read only once nothing is left to see (the page hid the form).
         var box = lastTyped?.deref();
         if (box && box.isConnected && (!both || (box !== both.pass && shown(box)))) both = typedPair() || both;
+        // Filling or correcting the current password last must not offer
+        // the old value for storage. Use the new one only when confirmed.
+        if (both && both.pass.form && (newPassword(both.pass) || tokens(both.pass).includes('current-password'))) {
+          var fields = Array.from(both.pass.form.elements).filter(b => b.type === 'password');
+          if (fields.includes(both.pass) && changeFields(fields)) {
+            var fresh = fields[1];
+            if (!touched.has(fresh) || !fresh.value || verificationSecret(fresh) ||
+                (fresh !== both.pass && shown(both.pass) && !shown(fresh)) ||
+                (fields[2] && fields[2].value !== fresh.value)) return null;
+            return { user: changeName(fresh), pass: fresh };
+          }
+        }
         return both;
       }
       function snapshot() {
