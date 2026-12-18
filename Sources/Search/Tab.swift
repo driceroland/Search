@@ -434,6 +434,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// A typed address may go into history alongside the page it redirects
     /// to, but only if it was this navigation that reached that page.
     var typedAddress: (url: URL, at: Date, navigation: WKNavigation?)?
+    /// An address typed with no scheme that the field sent to https://
+    /// (Address.url): tried over http:// once if https:// can't connect
+    /// (HTTPSGuess, #2618). Cleared once used or replaced.
+    var httpsGuess: URL?
 
     func finishTypedAddress(_ navigation: WKNavigation?) -> URL? {
         guard let navigation, let typedAddress, typedAddress.navigation === navigation else { return nil }

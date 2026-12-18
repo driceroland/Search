@@ -11679,6 +11679,7 @@ final class Browser: NSObject, ObservableObject {
             going.typedAddress = typedAddress && !going.shy && !going.bench ? (url, Date(), nil) : nil
         }
         if guessed, let going { going.dnsRetry.typedGuess(url) }
+        going?.httpsGuess = guessed && url.scheme == "https" ? url : nil
         editing = false
         typed = ""
     }
@@ -13375,6 +13376,8 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // (Not at the start of a load: WebKit opens the connection before
         // that, and its certificate question would be taken down under you.)
         if let tab = certificateTab(for: webView) { dropCertificateAsks(for: tab.id) }
+        // A page arrived: the typed guess is spent (HTTPSGuess).
+        anyTab(for: webView)?.httpsGuess = nil
         if websitePopup { cancelCapture() }
         popupTab(for: webView)?.popupGesture.clear()
         guard let tab = tab(for: webView) else {
@@ -13584,6 +13587,18 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             return
         }
         tab?.dnsRetry.stop()
+        // Typed with no scheme and sent to https:// by the field: a site
+        // with nothing working there is tried over http:// once, as a link
+        // to it would be with Try HTTPS first, rather than stopping at
+        // "isn't secure" or "refused" (#2618).
+        if provisional, let tab, let guess = tab.httpsGuess {
+            tab.httpsGuess = nil
+            if let plain = HTTPSGuess.fallback(failing: nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL,
+                                               guess: guess, domain: nsError.domain, code: code) {
+                tab.go(to: plain)
+                return
+            }
+        }
         tab?.failure = message(for: code)
     }
 
