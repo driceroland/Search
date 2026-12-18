@@ -481,7 +481,7 @@ struct DownloadsPanel: View {
     }
 
     private var plate: some View {
-        Plate("Downloads", width: 560, close: close ?? { browser.hoarding = false }) {
+        Plate("Downloads", width: 600, close: close ?? { browser.hoarding = false }) {
             list
         } foot: {
             HStack {
