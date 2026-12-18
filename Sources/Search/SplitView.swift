@@ -317,6 +317,11 @@ private struct PaneLayers: View {
         // drawn here, they were under the page. So is Apple Passwords' code card
         // (PaneStage.showPairing).
         .overlay(alignment: .topTrailing) { whose }
+        // Developer Mode's bar, for a site in it, on this page alone
+        // (DevMode.swift). With Split View on, which it is by default, every
+        // page — one or two — is drawn on this stage, not on the single-page
+        // stage in App.swift, so the bar has to be drawn here too.
+        .overlay(alignment: .bottomTrailing) { DevBar(browser: browser, tab: tab) }
         .animation(Motion.quick, value: hovered)
         .background { SplitDropZone(browser: browser, tab: tab, kind: .stage) }
         .accessibilityElement(children: .contain)
