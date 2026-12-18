@@ -2475,7 +2475,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     }
     private var sent: SentSignIn?
 
-    func sentSignIn(user: String, password: String, updateOnly: Bool = false) {
+    func sentSignIn(user: String, password: String, updateOnly: Bool = false, newPassword: Bool = false) {
         // The host now, while the page is still the sign-in page: a moment
         // later it may be somewhere else entirely, and that is not where
         // the password belongs.
@@ -2488,8 +2488,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // matching, but can't choose which account to write in Apple Passwords.
         // A change with no username belongs to the current form only.
         // A previous sign-in step cannot identify the account to replace.
-        let appleOrigin = updateOnly || !user.isEmpty || named?.origin == origin ? origin : nil
-        let name = user.isEmpty && !updateOnly ? givenName() ?? "" : user
+        let requestName = newPassword && user.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let name = requestName ? "" : (user.isEmpty && !updateOnly ? givenName() ?? "" : user)
+        let appleOrigin = updateOnly || requestName || !user.isEmpty || (!name.isEmpty && named?.origin == origin)
+            ? origin : nil
         let login = Login(host: bare, user: name, password: password, used: nil,
                           clear: pageAddress?.scheme?.lowercased() == "http")
         sent = SentSignIn(login: login, appleOrigin: appleOrigin, updateOnly: updateOnly)

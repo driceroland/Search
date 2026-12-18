@@ -1878,19 +1878,27 @@ final class ApplePairingTests: XCTestCase {
     }
 
     func testStrongPasswordPickFillsBothFieldsAndWaitsForSave() async throws {
-        try await checkStrongPassword(changing: false)
+        try await checkStrongPassword(.signup)
     }
 
     func testStrongPasswordChangeLeavesCurrentPasswordAndAsksToUpdate() async throws {
-        try await checkStrongPassword(changing: true)
+        try await checkStrongPassword(.change)
     }
 
     func testNamelessChangeRequiresAnAccountChoiceBeforeUpdate() async throws {
-        try await checkStrongPassword(changing: true, nameless: true)
+        try await checkStrongPassword(.choose)
     }
 
     func testNamelessChangeUsesTheAppleAccountPickedInThisForm() async throws {
-        try await checkStrongPassword(changing: true, nameless: true, picked: true)
+        try await checkStrongPassword(.autofill)
+    }
+
+    func testNamelessSignupAsksForAUsernameBeforeSaving() async throws {
+        try await checkStrongPassword(.enterNew)
+    }
+
+    func testNamelessSignupRechecksTheEnteredUsernameBeforeUpdating() async throws {
+        try await checkStrongPassword(.enterExisting)
     }
 
     // NoWindows prevents activation. Exercise the normal foreground-only lookup.
@@ -1898,7 +1906,13 @@ final class ApplePairingTests: XCTestCase {
         override var isKeyWindow: Bool { true }
     }
 
-    private func checkStrongPassword(changing: Bool, nameless: Bool = false, picked: Bool = false) async throws {
+    private enum PasswordFlow { case signup, change, choose, autofill, enterNew, enterExisting }
+
+    private func checkStrongPassword(_ flow: PasswordFlow) async throws {
+        let changing = [.change, .choose, .autofill].contains(flow)
+        let nameless = flow != .signup && flow != .change
+        let picked = flow == .autofill
+        let updating = changing || flow == .enterExisting
         guard #available(macOS 15.4, *) else { return }
         let browser = Browser(record: WindowRecord())
         let prefs = browser.prefs
@@ -1926,7 +1940,7 @@ final class ApplePairingTests: XCTestCase {
         let window = FormWindow(contentRect: web.frame, styleMask: .titled, backing: .buffered, defer: false)
         if nameless && changing { window.contentView = web }
         defer { window.contentView = nil }
-        let user = changing ? "ada@example.test" : "new@example.test"
+        let user = updating ? "ada@example.test" : "new@example.test"
         let current = changing ? "<input id=old type=password autocomplete=current-password value=original>" : ""
         let name = nameless ? "" : "<input autocomplete=username value='\(user)'>"
         web.loadHTMLString("""
@@ -1967,7 +1981,17 @@ final class ApplePairingTests: XCTestCase {
                                                arguments: [:], in: nil, contentWorld: Web.world)
         try await settle { browser.offering != nil }
         XCTAssertNil(fake.saveMessage)
-        if nameless && !picked {
+        if flow == .enterNew || flow == .enterExisting {
+            let entry = try XCTUnwrap(browser.offering)
+            XCTAssertTrue(entry.needsUsername)
+            browser.keepOffer(entry)
+            browser.identifyAppleAccount("  ", for: entry)
+            XCTAssertEqual(browser.offering, entry)
+            browser.identifyAppleAccount(" " + user + " ", for: entry)
+            try await settle { browser.offering?.login.user == user }
+            browser.identifyAppleAccount("other@example.test", for: entry)
+            XCTAssertNil(fake.saveMessage)
+        } else if flow == .choose {
             let menu = try XCTUnwrap(browser.offering)
             XCTAssertTrue(menu.login.user.isEmpty)
             XCTAssertEqual(menu.accounts, fake.loginUsers)
@@ -1980,7 +2004,7 @@ final class ApplePairingTests: XCTestCase {
             XCTAssertNil(fake.saveMessage)
         }
         XCTAssertEqual(browser.offering?.login.user, user)
-        XCTAssertEqual(browser.offering?.changed, changing)
+        XCTAssertEqual(browser.offering?.changed, updating)
         XCTAssertNotEqual(browser.offering?.login.password, "original")
         browser.keepOffer()
         try await settle { fake.saveMessage != nil }

@@ -1162,6 +1162,10 @@ final class Browser: NSObject, ObservableObject {
         let changed: Bool
         var destination: PasswordDestination = .search
         var accounts: [String] = []
+        var needsUsername: Bool {
+            if case .apple = destination { return !changed && login.user.isEmpty }
+            return false
+        }
     }
     private var credentialOfferRevision = 0
     private var appleOfferExpiry: UUID?
@@ -1280,6 +1284,20 @@ final class Browser: NSObject, ObservableObject {
     /// the caret has left since is dropped.
     private var appleAsk = 0
 
+    /// A registration can omit its username. Resolve the supplied name
+    /// under the original origin before asking to save or update.
+    func identifyAppleAccount(_ name: String, for offer: Offer) {
+        let user = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard offering == offer, offer.needsUsername, !user.isEmpty,
+              case let .apple(origin, tab) = offer.destination, appleSaveEnabled,
+              passwordOffersEnabled(on: offer.login.host) else { return }
+        var login = offer.login
+        login.user = user
+        dropOffer()
+        credentialOfferRevision += 1
+        offerAppleSave(login, origin: origin, tabID: tab)
+    }
+
     /// Choosing a target only prepares the confirmation. A stale menu
     /// must not act on a later submission.
     func selectAppleAccount(_ user: String, for offer: Offer) {
@@ -1291,7 +1309,8 @@ final class Browser: NSObject, ObservableObject {
     }
 
     func keepOffer(_ expected: Offer? = nil) {
-        guard let offer = offering, offer.accounts.isEmpty, expected.map({ $0 == offer }) ?? true else { return }
+        guard let offer = offering, !offer.needsUsername, offer.accounts.isEmpty,
+              expected.map({ $0 == offer }) ?? true else { return }
         if case let .apple(origin, tab) = offer.destination {
             keepAppleOffer(offer.login, origin: origin, tab: tab, updating: offer.changed)
             return
@@ -1363,7 +1382,11 @@ final class Browser: NSObject, ObservableObject {
     }
 
     private func offerAppleSave(_ login: Login, origin: String, tabID: Tab.ID, updateOnly: Bool = false) {
-        guard updateOnly || !login.user.isEmpty, let host = URL(string: origin)?.host() else { return }
+        guard let host = URL(string: origin)?.host() else { return }
+        if !updateOnly && login.user.isEmpty {
+            showAppleOffer(Offer(login: login, changed: false, destination: .apple(origin: origin, tab: tabID)))
+            return
+        }
         let revision = credentialOfferRevision
         let apple = applePasswords
         Task { [weak self] in
@@ -1386,15 +1409,19 @@ final class Browser: NSObject, ObservableObject {
             }
             let offer = Offer(login: login, changed: updating, destination: .apple(origin: origin, tab: tabID),
                               accounts: accounts)
-            guard offering != offer else { return }
-            offering = offer
-            // Enough time to connect in Settings, even if the form is gone.
-            let expiry = UUID()
-            appleOfferExpiry = expiry
-            DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
-                guard let self, appleOfferExpiry == expiry else { return }
-                if case .apple = offering?.destination { dropOffer() }
-            }
+            showAppleOffer(offer)
+        }
+    }
+
+    private func showAppleOffer(_ offer: Offer) {
+        guard offering != offer else { return }
+        offering = offer
+        // Enough time to connect in Settings, even if the form is gone.
+        let expiry = UUID()
+        appleOfferExpiry = expiry
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
+            guard let self, appleOfferExpiry == expiry else { return }
+            if case .apple = offering?.destination { dropOffer() }
         }
     }
 

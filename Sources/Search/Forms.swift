@@ -81,7 +81,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                 tab.sentSignIn(
                     user: body["user"] as? String ?? "",
                     password: body["password"] as? String ?? "",
-                    updateOnly: body["updateOnly"] as? Bool == true
+                    updateOnly: body["updateOnly"] as? Bool == true,
+                    newPassword: body["newPassword"] as? Bool == true
                 )
             case "name":
                 guard let tab, let web = message.webView, tab.built === web,
@@ -1341,7 +1342,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       document.addEventListener('reset', function (e) {
         if (changePick && changePick.form.deref() === e.target) changePick = null;
       }, true);
-      function changeName(box) {
+      function accountName(box) {
         var name = nameBefore(box);
         if (name) return name;
         // Signed-in pages often keep the username in a hidden control.
@@ -1356,9 +1357,9 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         var fields = Array.from(box.form.elements).filter(b => b.type === 'password');
         var changing = changeFields(fields);
         if (changing) fields = fields.slice(1);
-        else if (!nameBefore(box)) return null;
+        else if (fields.some(b => tokens(b).includes('current-password'))) return null;
         if (fields[0] !== box || fields.length > 2 || !fields.every(acceptsGenerated)) return null;
-        return { fields: fields, needsAccount: changing && !changeName(box)?.value.trim() };
+        return { fields: fields, needsAccount: changing && !accountName(box)?.value.trim() };
       }
       function acceptsGenerated(b) {
         // SecCreateSharedWebCredentialPassword returns four groups of three.
@@ -1552,22 +1553,23 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
             if (!touched.has(fresh) || !fresh.value || verificationSecret(fresh) ||
                 (fresh !== both.pass && shown(both.pass) && !shown(fresh)) ||
                 (fields[2] && fields[2].value !== fresh.value)) return null;
-            var name = changeName(fresh);
+            var name = accountName(fresh);
             if (!name?.value.trim()) return { pass: fresh, updateOnly: true, picked: pickedName(fields) };
             return { user: name, pass: fresh };
           }
+          if (newPassword(both.pass) && !both.user) both.user = accountName(both.pass);
         }
         return both;
       }
       function snapshot(both = sentPair()) {
         if (!both || !both.pass.value || !touched.has(both.pass)) return null;
         return { user: both.user ? both.user.value : both.picked || '', password: both.pass.value,
-          updateOnly: !!both.updateOnly, at: Date.now() };
+          updateOnly: !!both.updateOnly, newPassword: newPassword(both.pass), at: Date.now() };
       }
       function say(entry) {
         offered = Date.now();
         window.webkit.messageHandlers.officeForms.postMessage({ kind: 'submit', user: entry.user,
-          password: entry.password, updateOnly: entry.updateOnly });
+          password: entry.password, updateOnly: entry.updateOnly, newPassword: entry.newPassword });
       }
       function offer() {
         if (framed) return;
