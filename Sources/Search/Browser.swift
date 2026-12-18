@@ -2731,6 +2731,7 @@ final class Browser: NSObject, ObservableObject {
                 browser.forgetClosed(since: cutoff)
             }
             Browsers.forgetClosed(spaces: Set(all), since: cutoff)
+            ClosedWindows.forgetClosed(spaces: Set(all), since: cutoff)
         }
         if let cutoff {
             // A partial clear: where files came from in the range, and the

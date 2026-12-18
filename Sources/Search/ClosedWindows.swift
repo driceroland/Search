@@ -42,17 +42,35 @@ enum ClosedWindows {
     /// otherwise both offer the same window back.
     @MainActor
     static func restore(_ id: UUID) {
-        var entries = all()
-        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
-        let entry = entries.remove(at: index)
-        write(entries)
+        guard let entry = take(id) else { return }
         let browser = Browser(record: entry.record)
         Windows.open(browser, frame: entry.record.rect)
+    }
+
+    /// The store side of `restore(_:)`, with no window opened: out of
+    /// History once, for ⇧⌘T (Windows.reopenWindow) too, so History doesn't
+    /// offer a window a second time once that's brought it back.
+    @discardableResult
+    static func take(_ id: UUID) -> Entry? {
+        var entries = all()
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return nil }
+        let entry = entries.remove(at: index)
+        write(entries)
+        return entry
     }
 
     /// A profile deleted: its closed windows go with it.
     static func forget(profileID: UUID) {
         write(all().filter { $0.profileID != profileID })
+    }
+
+    /// Closed windows of `spaces` closed since `cutoff` (nil: all of them),
+    /// gone with the history: History no longer offers a window whose pages
+    /// were cleared (see Windows.forgetClosed, the same reasoning).
+    static func forgetClosed(spaces: Set<UUID>, since cutoff: Date?) {
+        write(all().filter { entry in
+            !(spaces.contains(entry.record.space) && (cutoff.map { entry.closedAt >= $0 } ?? true))
+        })
     }
 
     private static func all() -> [Entry] {

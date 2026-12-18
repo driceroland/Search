@@ -1069,6 +1069,7 @@ enum Browsers {
     /// window comes back where it was, with its tabs, asleep until looked at.
     static func reopenWindow() -> Bool {
         guard let last = closed.popLast() else { return false }
+        ClosedWindows.take(last.record.id)
         let browser = Browser(record: last.record)
         open(browser, frame: last.record.rect)
         // The windows that were tucked behind it, back behind it.
@@ -1076,6 +1077,7 @@ enum Browsers {
             browser.mergeID = merge
             while let sibling = closed.last, sibling.record.merge == merge {
                 closed.removeLast()
+                ClosedWindows.take(sibling.record.id)
                 let tucked = Browser(record: sibling.record)
                 tucked.mergeID = merge
                 tucked.tucked = true

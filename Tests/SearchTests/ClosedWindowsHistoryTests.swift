@@ -57,15 +57,47 @@ final class ClosedWindowsHistoryTests: XCTestCase {
         XCTAssertTrue(entries[0].closedAt >= entries[1].closedAt)
     }
 
-    func testRestoringTakesTheEntryOutOfHistory() {
+    /// The store side of restoring, with no window opened (`restore(_:)`
+    /// itself is `take(_:)` plus `Browser(record:)` — see
+    /// testRestoredWindowKeepsPinsAsPinsNotAsDuplicateTabs for that part).
+    func testTakingAnEntryRemovesItFromHistory() {
         let profile = UUID()
         ClosedWindows.remember(record(row(["https://once.example"])), profileID: profile)
         guard let id = ClosedWindows.all(profileID: profile).first?.id else {
-            return XCTFail("expected a closed window to restore")
+            return XCTFail("expected a closed window to take")
         }
-        ClosedWindows.restore(id)
+        let taken = ClosedWindows.take(id)
+        XCTAssertEqual(taken?.id, id)
         XCTAssertTrue(ClosedWindows.all(profileID: profile).isEmpty,
-                      "restored once: not offered again by both History and ⇧⌘T")
+                      "taken once: not offered again by both History and ⇧⌘T")
+        XCTAssertNil(ClosedWindows.take(id), "a second take finds nothing left to take")
+    }
+
+    func testClearingHistoryForgetsClosedWindowsOfItsSpaces() {
+        let profile = UUID()
+        let space = UUID()
+        ClosedWindows.remember(record(space: space, row(["https://cleared.example"])), profileID: profile)
+        ClosedWindows.remember(record(row(["https://elsewhere.example"])), profileID: profile)
+        ClosedWindows.forgetClosed(spaces: [space], since: nil)
+        let left = ClosedWindows.all(profileID: profile)
+        XCTAssertEqual(left.map(\.record.space), [Space.firstID], "only the cleared space's closed window goes")
+    }
+
+    func testClearingATimeRangeLeavesOlderClosedWindows() {
+        let profile = UUID()
+        var old = record(row(["https://old.example"]))
+        old.id = UUID()
+        ClosedWindows.remember(old, profileID: profile)
+        Thread.sleep(forTimeInterval: 0.02)
+        let cutoff = Date()
+        Thread.sleep(forTimeInterval: 0.02)
+        var recent = record(row(["https://recent.example"]))
+        recent.id = UUID()
+        ClosedWindows.remember(recent, profileID: profile)
+        ClosedWindows.forgetClosed(spaces: [Space.firstID], since: cutoff)
+        let left = ClosedWindows.all(profileID: profile)
+        XCTAssertEqual(left.count, 1)
+        XCTAssertEqual(left.first?.record.rows[Space.firstID.uuidString]?.tabs.first?.url, "https://old.example")
     }
 
     /// Restoring goes through Browser(record:) — the same path a relaunch
