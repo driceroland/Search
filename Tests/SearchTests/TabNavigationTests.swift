@@ -136,6 +136,63 @@ final class TabNavigationTests: XCTestCase {
         XCTAssertEqual(tab.web.url?.path, "/two")
     }
 
+    func testSwipeBackWhileWaitingForTheNextPage() async throws {
+        let gate = DispatchSemaphore(value: 0)
+        let server = try LocalPageServer([
+            "/first": .init(type: "text/html", body: "<p>First</p>"),
+            "/second": .init(type: "text/html", body: "<p>Second</p>"),
+            "/third": .init(type: "text/html", body: "<p>Third</p>"),
+            "/pending": .init(type: "text/html", body: "<p>Pending</p>", beforeHeaders: gate)
+        ])
+        let browser = Browser(record: WindowRecord())
+        let testing = Swipe.testing
+        let taps = PageView.swipeTaps
+        Swipe.testing = true
+        PageView.swipeTaps = false
+        defer {
+            browser.closeAll()
+            server.stop()
+            Swipe.testing = testing
+            PageView.swipeTaps = taps
+        }
+        let tab = try XCTUnwrap(browser.active)
+        let page = tab.web
+        page.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
+        func wheel(_ phase: Int64, dx: Int32 = 0) throws {
+            let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
+                                              wheelCount: 2, wheel1: 0, wheel2: dx, wheel3: 0))
+            event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+            event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: Int64(dx))
+            page.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)))
+        }
+
+        // No back item the first time. The second time, don't skip /second.
+        // The third response can arrive while the page is answering the swipe.
+        for path in ["/first", "/second", "/third"] {
+            let respondAtLift = path == "/third"
+            defer { if !respondAtLift { gate.signal() } }
+            let url = server.url(path)
+            tab.go(to: url)
+            try await waitUntil(path) { page.url == url && !page.isLoading }
+            let item = try XCTUnwrap(page.backForwardList.currentItem)
+            XCTAssertEqual(page.canGoBack, path != "/first")
+            let pending = server.url("/pending")
+            let start = server.requests.count
+            tab.go(to: pending)
+            try await waitUntil("request before commit from " + path) {
+                page.url == pending && page.pendingPage != nil && server.requests.dropFirst(start).contains("/pending")
+            }
+            try wheel(1)
+            for _ in 0..<6 { try wheel(2, dx: 18) }
+            try wheel(4)
+            if respondAtLift { gate.signal() }
+            try await waitUntil("back at " + path) { !page.isLoading && page.url == url }
+            XCTAssertTrue(page.backForwardList.currentItem === item)
+            XCTAssertEqual(page.canGoBack, path != "/first")
+        }
+    }
+
     private func show(_ text: String, in tab: Search.Tab, at address: String) async throws {
         tab.web.loadHTMLString("<html><body><h1>\(text)</h1></body></html>", baseURL: URL(string: address))
         try await waitUntil("\"\(text)\" loaded") {

@@ -267,7 +267,7 @@ enum Swipe {
     /// When the page never answered a wheel event, checks under the pointer
     /// directly before letting a timed-out swipe go back.
     static let heard = """
-    await new Promise(function (done) { setTimeout(done, 80); });
+    if (!waitInApp) await new Promise(function (done) { setTimeout(done, 80); });
     if (check && typeof window.__officeSwipeCheck === 'function') {
       return !!window.__officeSwipeCheck(x, y, dx);
     }
