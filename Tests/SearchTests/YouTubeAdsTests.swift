@@ -260,8 +260,8 @@ final class YouTubeAdsTests: XCTestCase {
         XCTAssertEqual(run(c, "loads.length").toInt32(), 0)
         c.evaluateScript("wait(400);")
         XCTAssertEqual(run(c, "loads.join()").toString(), "obj:next")
-        c.evaluateScript("location.pathname = '/shorts/live'; shown = 'live'; loads2 = []; video = { paused: false, readyState: 4, currentTime: 2 }; JSON.parse(answer('live', true)); wait(3000);")
-        XCTAssertEqual(run(c, "loads2.length").toInt32(), 0)
+        c.evaluateScript("location.pathname = '/shorts/live'; shown = 'live'; loads = []; video = { paused: false, readyState: 4, currentTime: 2 }; JSON.parse(answer('live', true)); wait(3000);")
+        XCTAssertEqual(run(c, "loads.length").toInt32(), 0)
     }
 
     /// Prefetched thumbnails filling the watch cap, a reused <video> briefly

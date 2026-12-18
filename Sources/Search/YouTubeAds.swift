@@ -650,60 +650,53 @@ enum YouTubeAds {
                 var player = playerForPage();
                 var data = player && typeof player.getVideoData === 'function' ? player.getVideoData() : null;
                 if (!player || !data || data.video_id !== id) { setTimeout(look, 100); return; }
+                // Shorts have no t, list or playlist index: only a plain
+                // loadVideoById on #shorts-player (#2278).
+                var listed = false, t = null, idx = -1;
                 if (onWatch) {
                   if (location.hostname.indexOf('music.') === 0) { delete watching[id]; return; }
-                  var listed = !!query.get('list');
-                  var t = query.get('t') || query.get('start');
-                  var idx = -1;
+                  listed = !!query.get('list');
+                  t = query.get('t') || query.get('start');
                   if (listed) {
                     if (t || typeof player.playVideoAt !== 'function') { delete watching[id]; return; }
                     idx = playlistIndex(player, id);
                     if (idx < 0) { setTimeout(look, 100); return; }
-                  } else if (typeof player.loadVideoById !== 'function') {
-                    delete watching[id]; return;
                   }
-                  var video = player.querySelector('video');
-                  if (videoPlaying(video)) {
-                    if (!playingSince) playingSince = Date.now();
-                    if (Date.now() - playingSince >= 300) { delete watching[id]; return; }
-                    setTimeout(look, 100);
-                    return;
-                  }
-                  if (playingSince) {
-                    if (video && video.paused) { delete watching[id]; return; }
-                    playingSince = 0;
-                    since = 0;
-                  }
-                  if (!since) since = Date.now();
-                  if (Date.now() - since >= 1000) {
-                    delete watching[id];
-                    kicked[id] = Date.now();
-                    if (listed) player.playVideoAt(idx);
-                    else if (t) player.loadVideoById(id, seconds(t));
-                    else player.loadVideoById({ videoId: id });
-                    return;
-                  }
-                  setTimeout(look, 100);
-                  return;
                 }
-                if (typeof player.loadVideoById !== 'function') { delete watching[id]; return; }
-                var shortVideo = player.querySelector('video');
-                if (videoPlaying(shortVideo)) {
+                if (!listed && typeof player.loadVideoById !== 'function') {
+                  delete watching[id]; return;
+                }
+                var video = player.querySelector('video');
+                // Playing this video: require sustained playback (~300ms) so a
+                // reused <video> transiently holding the previous video's
+                // currentTime/readyState on a related click never aborts the watch (#2028).
+                if (videoPlaying(video)) {
                   if (!playingSince) playingSince = Date.now();
                   if (Date.now() - playingSince >= 300) { delete watching[id]; return; }
                   setTimeout(look, 100);
                   return;
                 }
+                // Played, then paused by the person: nothing held, and
+                // never started again from under them (#2051 review).
+                // Only on the way out of playing: reset every look, since
+                // would never reach its second.
                 if (playingSince) {
-                  if (shortVideo && shortVideo.paused) { delete watching[id]; return; }
+                  if (video && video.paused) { delete watching[id]; return; }
                   playingSince = 0;
                   since = 0;
                 }
+                // A video starts within a second of the player having it;
+                // one held stays black for 5 or more. Only one still not
+                // playing a second after the player has it is started again, at
+                // the page's own t if it has one, else where YouTube
+                // would start it.
                 if (!since) since = Date.now();
                 if (Date.now() - since >= 1000) {
                   delete watching[id];
                   kicked[id] = Date.now();
-                  player.loadVideoById({ videoId: id });
+                  if (listed) player.playVideoAt(idx);
+                  else if (t) player.loadVideoById(id, seconds(t));
+                  else player.loadVideoById({ videoId: id });
                   return;
                 }
               } catch (e) {}
