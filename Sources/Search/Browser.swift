@@ -1537,12 +1537,14 @@ final class Browser: NSObject, ObservableObject {
             guard needsAccount else { suggesting = list; return }
             // A nameless change has no new-account save path. Check that
             // the picker can offer an exact account before generating.
+            guard tab.built?.window?.isKeyWindow == true else { return }
             let ask = appleAsk, apple = applePasswords
             Task { [weak self, weak tab] in
-                let names = await apple.logins(for: host, tab: list.tab, forSaving: true) { [weak self] in
-                    self?.appleAsk == ask
+                let names = await apple.logins(for: host, tab: list.tab, forSaving: true) { [weak self, weak tab] in
+                    self?.appleAsk == ask && tab?.built?.window?.isKeyWindow == true
                 }
                 guard let self, let tab, appleAsk == ask, tab.id == activeID, tab.pageAddress == list.page,
+                      tab.built?.window?.isKeyWindow == true,
                       looked?.fill == fill, canGenerate(in: tab, host: host),
                       !ApplePasswords.updateAccounts(names, origin: origin).isEmpty else { return }
                 var ready = list

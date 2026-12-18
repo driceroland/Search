@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import Foundation
 import WebKit
@@ -1892,6 +1893,11 @@ final class ApplePairingTests: XCTestCase {
         try await checkStrongPassword(changing: true, nameless: true, picked: true)
     }
 
+    // NoWindows prevents activation. Exercise the normal foreground-only lookup.
+    private final class FormWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+    }
+
     private func checkStrongPassword(changing: Bool, nameless: Bool = false, picked: Bool = false) async throws {
         guard #available(macOS 15.4, *) else { return }
         let browser = Browser(record: WindowRecord())
@@ -1917,6 +1923,9 @@ final class ApplePairingTests: XCTestCase {
         await browser.applePasswords.enter(fake.code)
         let tab = browser.newTab(), web = tab.web
         web.frame = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let window = FormWindow(contentRect: web.frame, styleMask: .titled, backing: .buffered, defer: false)
+        if nameless && changing { window.contentView = web }
+        defer { window.contentView = nil }
         let user = changing ? "ada@example.test" : "new@example.test"
         let current = changing ? "<input id=old type=password autocomplete=current-password value=original>" : ""
         let name = nameless ? "" : "<input autocomplete=username value='\(user)'>"
