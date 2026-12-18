@@ -529,6 +529,20 @@ enum YouTubeAds {
               return new URLSearchParams(location.search).get('v');
             } catch (e) { return null; }
           }
+          function currentShortsId() {
+            try {
+              if (location.pathname.indexOf('/shorts/') !== 0) return null;
+              var m = location.pathname.match(/^\\/shorts\\/([^/?]+)/);
+              return m ? m[1] : null;
+            } catch (e) { return null; }
+          }
+          function currentPageVideoId() { return currentWatchId() || currentShortsId(); }
+          function playerForPage() {
+            if (location.pathname.indexOf('/shorts') === 0) {
+              return document.getElementById('shorts-player') || document.getElementById('movie_player');
+            }
+            return document.getElementById('movie_player');
+          }
           // On a playlist, loadVideoById drops the queue; playVideoAt(idx)
           // reloads the same item through /youtubei/v1/get_watch (which gets
           // askParams) while keeping the playlist and its index intact.
@@ -592,7 +606,7 @@ enum YouTubeAds {
           // re-arm later(id) immediately (#2028).
           function checkNav() {
             try {
-              var id = currentWatchId();
+              var id = currentPageVideoId();
               if (id && stripped[id]) later(id);
             } catch (e) {}
           }
@@ -610,14 +624,12 @@ enum YouTubeAds {
           // is left alone.
           function later(id) {
             if (kickedLately(id) || watching[id]) return;
-            // Shorts and the next video fetched ahead never get a watch page.
-            if (location.pathname.indexOf('/shorts') === 0) return;
             // Never drop the video the user actually navigated to because
             // prefetched thumbnails filled the watch cap: evict the oldest
             // non-current entry instead (#2028).
             var keys = Object.keys(watching);
             if (keys.length >= 3) {
-              var active = currentWatchId(), drop = null;
+              var active = currentPageVideoId(), drop = null;
               for (var i = 0; i < keys.length; i++) {
                 if (keys[i] !== active) { drop = keys[i]; break; }
               }
@@ -632,11 +644,15 @@ enum YouTubeAds {
                 if (watching[id] !== token) return;
                 if (kickedLately(id) || Date.now() > until) { delete watching[id]; return; }
                 var query = new URLSearchParams(location.search);
-                var player = document.getElementById('movie_player');
+                var onWatch = location.pathname === '/watch' && query.get('v') === id;
+                var onShorts = currentShortsId() === id;
+                if (!onWatch && !onShorts) { setTimeout(look, 100); return; }
+                var player = playerForPage();
                 var data = player && typeof player.getVideoData === 'function' ? player.getVideoData() : null;
-                var listed = !!query.get('list');
-                if (location.pathname === '/watch' && query.get('v') === id && data && data.video_id === id) {
+                if (!player || !data || data.video_id !== id) { setTimeout(look, 100); return; }
+                if (onWatch) {
                   if (location.hostname.indexOf('music.') === 0) { delete watching[id]; return; }
+                  var listed = !!query.get('list');
                   var t = query.get('t') || query.get('start');
                   var idx = -1;
                   if (listed) {
@@ -647,29 +663,17 @@ enum YouTubeAds {
                     delete watching[id]; return;
                   }
                   var video = player.querySelector('video');
-                  // Playing this video: require sustained playback (~300ms) so a
-                  // reused <video> transiently holding the previous video's
-                  // currentTime/readyState on a related click never aborts the watch (#2028).
                   if (videoPlaying(video)) {
                     if (!playingSince) playingSince = Date.now();
                     if (Date.now() - playingSince >= 300) { delete watching[id]; return; }
                     setTimeout(look, 100);
                     return;
                   }
-                  // Played, then paused by the person: nothing held, and
-                  // never started again from under them (#2051 review).
-                  // Only on the way out of playing: reset every look, since
-                  // would never reach its second.
                   if (playingSince) {
                     if (video && video.paused) { delete watching[id]; return; }
                     playingSince = 0;
                     since = 0;
                   }
-                  // A video starts within a second of the player having it;
-                  // one held stays black for 5 or more. Only one still not
-                  // playing a second after the player has it is started again, at
-                  // the page's own t if it has one, else where YouTube
-                  // would start it.
                   if (!since) since = Date.now();
                   if (Date.now() - since >= 1000) {
                     delete watching[id];
@@ -679,6 +683,28 @@ enum YouTubeAds {
                     else player.loadVideoById({ videoId: id });
                     return;
                   }
+                  setTimeout(look, 100);
+                  return;
+                }
+                if (typeof player.loadVideoById !== 'function') { delete watching[id]; return; }
+                var shortVideo = player.querySelector('video');
+                if (videoPlaying(shortVideo)) {
+                  if (!playingSince) playingSince = Date.now();
+                  if (Date.now() - playingSince >= 300) { delete watching[id]; return; }
+                  setTimeout(look, 100);
+                  return;
+                }
+                if (playingSince) {
+                  if (shortVideo && shortVideo.paused) { delete watching[id]; return; }
+                  playingSince = 0;
+                  since = 0;
+                }
+                if (!since) since = Date.now();
+                if (Date.now() - since >= 1000) {
+                  delete watching[id];
+                  kicked[id] = Date.now();
+                  player.loadVideoById({ videoId: id });
+                  return;
                 }
               } catch (e) {}
               setTimeout(look, 100);
