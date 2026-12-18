@@ -11,8 +11,6 @@ import Combine
 enum Start {
     static func main() {
         if #available(macOS 15.4, *) { AppleKeeper.runIfAsked() }
-        // Resolve system font coverage off the main thread before the first tab.
-        DispatchQueue.global(qos: .userInitiated).async { _ = CanvasFontFallback.script }
         SearchApp.main()
     }
 }
