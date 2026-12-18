@@ -148,11 +148,14 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
                     // `wide` then means it says so, rather than a guess.
                     // A box for a detail of your own: what hangs from it is
                     // your card in Contacts, not an account.
+                    let generation = message.frameInfo.isMainFrame && message.webView === tab?.built &&
+                        Self.sameOrigin(message.frameInfo.securityOrigin, as: tab?.pageAddress)
+                        ? body["generate"] as? String : nil
                     tab?.fieldFocused(CGRect(x: x, y: y, width: w, height: h), passwords: body["passwords"] as? Bool ?? true,
                                       name: body["name"] as? Bool ?? false, wide: body["wide"] as? Bool ?? true,
                                       code: body["code"] as? Bool ?? false,
                                       typed: body["typed"] as? String ?? "",
-                                      fill: card.map { .card($0, box: body["box"] as? Int ?? 0) }
+                                      fill: generation.map(Tab.Fill.generate) ?? card.map { .card($0, box: body["box"] as? Int ?? 0) }
                                         ?? (body["contact"] as? String).map { .contact($0, box: body["box"] as? Int ?? 0) })
                 } else {
                     tab?.fieldFocused(nil)
@@ -1313,7 +1316,53 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         if (!isFrame(a)) return null;
         return formsOf(a) || false;
       }
+      // Keep a pick tied to the original controls, even if the page
+      // replaces the form between focus and the click on the suggestion.
+      var generation = null;
+      function signUpFields(box) {
+        if (framed || location.protocol !== 'https:' || !box || box.type !== 'password' ||
+            !box.form || !newPassword(box) || forPasskeys(box) || !nameBefore(box)) return null;
+        if (box.form.action && !box.form.action.startsWith('https:')) return null;
+        var fields = Array.from(box.form.elements).filter(b => b.type === 'password');
+        if (fields[0] !== box || fields.length > 2 || !fields.every(acceptsGenerated)) return null;
+        return fields;
+      }
+      function acceptsGenerated(b) {
+        // SecCreateSharedWebCredentialPassword returns four groups of three.
+        // Leave custom password rules we cannot meet to the user.
+        return b.isConnected && b.type === 'password' && !b.matches(':disabled') && !b.readOnly &&
+          !b.value && !tokens(b).includes('current-password') && !verificationSecret(b) && shown(b) &&
+          b.minLength <= 15 && (b.maxLength < 0 || b.maxLength >= 15) && !b.getAttribute('passwordrules');
+      }
+      function generationFor(box) {
+        var fields = signUpFields(box);
+        if (!fields) return null;
+        if (generation && generation.form.deref() === box.form && fields.length === generation.fields.length &&
+            fields.every((b, i) => b === generation.fields[i].deref())) return generation;
+        return { id: crypto.randomUUID(), fields: fields.map(remember), form: remember(box.form) };
+      }
       window.__officeForms = {
+        generate: function (id, password) {
+          var target = generation, box = active();
+          if (!target || target.id !== id || generationFor(box) !== target) return false;
+          var fields = target.fields.map(ref => ref.deref());
+          // Check the pattern on a detached control before touching either field.
+          for (var b of fields) {
+            if (!b.pattern) continue;
+            var probe = document.createElement('input');
+            probe.type = 'password'; probe.pattern = b.pattern; probe.value = password;
+            if (probe.validity.patternMismatch) return false;
+          }
+          generation = null;
+          for (var b of fields) {
+            // Input handlers may move focus, replace or reveal the next field.
+            if (active() !== box || b.form !== target.form.deref() || !acceptsGenerated(b)) return false;
+            keepSecret(b);
+            touch(b);
+            put(b, password);
+          }
+          return true;
+        },
         fill: function (user, password) {
           var frame = inFrame();
           if (frame === false) return false;
@@ -1678,6 +1727,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         if (scrolled !== true || judged.el !== el) {
           var seen = judge(el, judged.el === el && judged.verdict);
           var coded = !seen && codeBox(el);
+          generation = !seen && !coded ? generationFor(el) : null;
           var c = !sameSiteFrame && !seen && !coded ? cardsOn() : null;
           var card = c ? c.verdict(el) : null;
           // What is in the box as the caret comes to it (a name the page
@@ -1708,7 +1758,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         var passwords = !!verdict;
         var name = !!(verdict && verdict.name);
         var wide = code ? judged.sure : !verdict || verdict.wide;
-        if (passwords || code || contact || card || forPasskeys(el)) {
+        if (passwords || generation || code || contact || card || forPasskeys(el)) {
           var r = el.getBoundingClientRect(), at = framed ? (sameSiteFrame ? { x: 0, y: 0 } : offset()) : { x: 0, y: 0 };
           if (at && r.width > 0 && r.height > 0) rect = { x: r.left + at.x, y: r.top + at.y, w: r.width, h: r.height };
         }
@@ -1737,6 +1787,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           typing: typing,
           rect: rect,
           passwords: passwords,
+          generate: generation && generation.id,
           name: name,
           wide: wide,
           code: code,
@@ -1794,6 +1845,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // into a password's as the first letter comes (its type, its dots)
       // would otherwise have that letter said.
       document.addEventListener('input', function (e) {
+        if (generation && boxOf(e) === judged.el) { caret(); return; }
         if (!e.isTrusted || !judged.named || boxOf(e) !== judged.el) return;
         var el = judged.el;
         if (secretBox(el)) { judged.named = false; judged.typed = ''; caret(true); return; }

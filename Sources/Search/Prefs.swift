@@ -1346,6 +1346,10 @@ final class Preferences: ObservableObject {
     @Published var savesPasswords: Bool {
         didSet { store.set(savesPasswords, forKey: "passwords.save") }
     }
+    /// Offer a password for a new account only after the person opts in.
+    @Published var generatesPasswords: Bool {
+        didSet { store.set(generatesPasswords, forKey: "passwords.generate") }
+    }
     /// Put a kept name and password into a sign-in as soon as one appears.
     @Published var fillsPasswords: Bool {
         didSet { store.set(fillsPasswords, forKey: "passwords.fill") }
@@ -2528,6 +2532,7 @@ final class Preferences: ObservableObject {
         remembersDownloadFolder = store.bool(forKey: "downloads.rememberFolder")
         warnsDownloadingTwice = store.object(forKey: "downloads.twice") as? Bool ?? true
         savesPasswords = store.object(forKey: "passwords.save") as? Bool ?? true
+        generatesPasswords = store.bool(forKey: "passwords.generate")
         fillsPasswords = store.object(forKey: "passwords.fill") as? Bool ?? true
         offersMessageCodes = store.object(forKey: "passwords.messages") as? Bool ?? false
         asksBeforeFilling = store.bool(forKey: "passwords.fill.prove")

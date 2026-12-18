@@ -330,6 +330,26 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
+    func testStrongPasswordSuggestionsRequireAppleSavingAndFilling() throws {
+        let item = try XCTUnwrap(SettingsIndex.item("passwords.generate"))
+        fresh {
+            let prefs = Preferences()
+            let saved = (prefs.generatesPasswords, prefs.savesPasswords, prefs.fillsPasswords)
+            defer { (prefs.generatesPasswords, prefs.savesPasswords, prefs.fillsPasswords) = saved }
+            XCTAssertFalse(prefs.generatesPasswords)
+            prefs.applePasswords = true
+            prefs.fillsPasswords = true
+            prefs.savesPasswords = true
+            XCTAssertFalse(SettingsIndex.applies(item, prefs))
+            prefs.savesToApplePasswords = true
+            if #available(macOS 15.4, *) { XCTAssertTrue(SettingsIndex.applies(item, prefs)) }
+            prefs.generatesPasswords = true
+            XCTAssertTrue(Preferences().generatesPasswords)
+            prefs.fillsPasswords = false
+            XCTAssertFalse(SettingsIndex.applies(item, prefs))
+        }
+    }
+
     func testApplePasswordsDetailNamesTheFillInSignInsSetting() throws {
         let apple = try XCTUnwrap(SettingsIndex.item("passwords.apple"))
         let fill = try XCTUnwrap(SettingsIndex.item("passwords.fill"))

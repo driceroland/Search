@@ -1,3 +1,4 @@
+import Security
 import SwiftUI
 import WebKit
 import Combine
@@ -1202,6 +1203,7 @@ final class Browser: NSObject, ObservableObject {
         let clear: Bool
         /// Hung from a first step's name box: a pick puts in the name alone.
         var nameOnly = false
+        var generation: String?
         /// Accounts from the Mac's Passwords app (ApplePasswords.swift),
         /// names only, and the page host they were asked for. Set when the
         /// helper answers, after the list is up.
@@ -1489,6 +1491,14 @@ final class Browser: NSObject, ObservableObject {
         }
         looked = (tab.id, host, inTheClear, name, wide, code, fill)
         lookedFrame = frameKey
+        if case .generate(let field) = fill {
+            appleAsk += 1
+            suggesting = canGenerate(in: tab, host: host)
+                ? Suggesting(tab: tab.id, spot: spot, logins: [], host: host, clear: false,
+                             generation: field, page: tab.pageAddress)
+                : nil
+            return
+        }
         if code {
             hangCodes(from: tab, spot, host: host, wide: wide)
             return
@@ -1548,7 +1558,7 @@ final class Browser: NSObject, ObservableObject {
         // and allowed.
         let box: Int? = switch fill {
         case .contact(_, let box), .card(_, let box): box
-        case nil: nil
+        case .generate, nil: nil
         }
         let contacts: [MeCard.Offer] = {
             guard case .contact(let kind, _) = fill else { return [] }
@@ -1591,6 +1601,27 @@ final class Browser: NSObject, ObservableObject {
                                 contacts: contacts, cards: cards, frame: targetFrame, box: box,
                                 page: contacts.isEmpty && cards.isEmpty ? nil : tab.pageAddress, typed: tab.fieldTyped)
         if let offer { applePasswordsOffer.shown(on: offer) }
+    }
+
+    private func canGenerate(in tab: Tab, host: String) -> Bool {
+        prefs.generatesPasswords && prefs.fillsPasswords && appleSaveEnabled && !tab.agent &&
+            ApplePasswords.saveOrigin(for: tab.pageAddress) != nil && !tab.shy &&
+            applePasswords.state == .paired && passwordOffersEnabled(on: host)
+    }
+
+    func generatePassword() {
+        guard let list = suggesting, let field = list.generation, let page = list.page,
+              let tab = tabs.first(where: { $0.id == list.tab }), tab.id == activeID,
+              Date().timeIntervalSince(list.shown) > 0.5 else { return }
+        suggesting = nil
+        guard tab.pageAddress == page, canGenerate(in: tab, host: list.host) else { return }
+        guard let password = SecCreateSharedWebCredentialPassword() as String? else {
+            announce("Couldn't generate a password")
+            return
+        }
+        tab.fillGeneratedPassword(password, field: field, onlyOn: page) { [weak self] filled in
+            if !filled { self?.announce("Check the password fields and the site's password rules") }
+        }
     }
 
     /// The caret in a box for a verification code: the accounts the Mac's
@@ -2061,6 +2092,7 @@ final class Browser: NSObject, ObservableObject {
         case .apple(let login): choose(login)
         case .code(let code): choose(code)
         case .connect: connectApplePasswords()
+        case .generate: generatePassword()
         case .openApp: openApplePasswordsApp()
         case .offer: useApplePasswords()
         case .contact(let contact): choose(contact, alone: alone)

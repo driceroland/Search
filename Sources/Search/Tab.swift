@@ -1045,6 +1045,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var onCodeFocus: ((Tab, WKFrameInfo, String?) -> Void)?
     /// A box that takes something other than a sign-in.
     enum Fill: Equatable {
+        case generate(String)
         /// A detail on your own card in Contacts (MeCard): its kind, as
         /// autocomplete names it ("email", "postal-code"…), and the page's
         /// number for the box, which a pick has to find the caret still in.
@@ -2549,6 +2550,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// last check on this side gets nothing.
     func fill(user: String, password: String, onlyOn page: URL? = nil, in frame: WKFrameInfo? = nil, done: ((Bool) -> Void)? = nil) {
         callForms("fill(user, password)", ["user": user, "password": password], in: frame, onlyOn: page, done: done)
+    }
+
+    func fillGeneratedPassword(_ password: String, field: String, onlyOn page: URL, done: @escaping (Bool) -> Void) {
+        callForms("generate(field, password)", ["field": field, "password": password], onlyOn: page, done: done)
     }
 
     /// A verification code, into the box it was offered under, on that page

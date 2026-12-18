@@ -1844,6 +1844,58 @@ final class ApplePairingTests: XCTestCase {
         XCTAssertFalse(fake.stopped)
     }
 
+    func testStrongPasswordPickFillsBothFieldsAndWaitsForSave() async throws {
+        guard #available(macOS 15.4, *) else { return }
+        let browser = Browser(record: WindowRecord())
+        let prefs = browser.prefs
+        let saved = (prefs.fillsPasswords, prefs.savesPasswords, prefs.applePasswords,
+                     prefs.savesToApplePasswords, prefs.generatesPasswords)
+        defer {
+            (prefs.fillsPasswords, prefs.savesPasswords, prefs.applePasswords,
+             prefs.savesToApplePasswords, prefs.generatesPasswords) = saved
+            browser.closeAll()
+        }
+        prefs.fillsPasswords = true
+        prefs.savesPasswords = true
+        prefs.applePasswords = true
+        prefs.savesToApplePasswords = true
+        prefs.generatesPasswords = true
+        let fake = FakeHelper(code: "246810")
+        browser.applePasswords = ApplePasswords(makeLink: { fake })
+        await browser.applePasswords.connect()
+        await browser.applePasswords.enter(fake.code)
+        let tab = browser.newTab(), web = tab.web
+        web.frame = CGRect(x: 0, y: 0, width: 800, height: 600)
+        web.loadHTMLString("""
+            <!doctype html><form onsubmit="event.preventDefault(); this.remove()">
+            <input autocomplete=username value="new@example.test">
+            <input id=p type=password autocomplete=new-password>
+            <input id=c type=password autocomplete=new-password>
+            <button>Join</button></form>
+            """, baseURL: URL(string: "https://example.test"))
+        try await settle { !web.isLoading }
+        _ = try await web.callAsyncJavaScript("document.getElementById('p').focus()", arguments: [:],
+                                              in: nil, contentWorld: Web.world)
+        try await settle { browser.suggestionShown?.choices == [.generate] }
+        XCTAssertTrue(fake.commands.isEmpty)
+        XCTAssertTrue(browser.moveChoice(by: 1))
+        XCTAssertTrue(browser.takeLitChoice())
+        let filled = try await web.callAsyncJavaScript("""
+            const p = document.getElementById('p'), c = document.getElementById('c');
+            return !!p.value && p.value === c.value;
+            """, arguments: [:], in: nil, contentWorld: Web.world)
+        XCTAssertEqual(filled as? Bool, true)
+        XCTAssertNil(browser.offering)
+        _ = try await web.callAsyncJavaScript("document.querySelector('form').requestSubmit()",
+                                               arguments: [:], in: nil, contentWorld: Web.world)
+        try await settle { browser.offering != nil }
+        XCTAssertNil(fake.saveMessage)
+        XCTAssertEqual(browser.offering?.login.user, "new@example.test")
+        browser.keepOffer()
+        try await settle { fake.saveMessage != nil }
+        XCTAssertEqual(fake.commands, [4, 4, 6])
+    }
+
     func testAppleSaveOfferUsesTheSubmittedOriginAndRequiresAChoice() async throws {
         guard #available(macOS 15.4, *) else { return }
         let fake = FakeHelper(code: "246810")

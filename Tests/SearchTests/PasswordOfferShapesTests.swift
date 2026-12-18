@@ -406,6 +406,53 @@ final class PasswordOfferShapesTests: XCTestCase {
         return nil
     }
 
+    func testGenerationDeclinesAmbiguousOrIncompatibleForms() async throws {
+        let web = try await load("<!doctype html><form><input autocomplete=username></form>")
+        let result = try await search(web, """
+            const form = document.querySelector('form');
+            const first = '<input type=password autocomplete=new-password>';
+            const confirm = '<input type=password autocomplete=new-password>';
+            for (const html of [
+              '<input type=password autocomplete=current-password>',
+              '<input type=password autocomplete=new-password maxlength=12>',
+              '<input type=password autocomplete=new-password minlength=32>',
+              '<input type=password autocomplete=new-password value=mine>',
+              first + '<input type=password autocomplete=current-password>',
+              first + '<input type=password autocomplete=new-password hidden>',
+              first + '<input type=password value=mine>',
+              first + confirm + confirm
+            ]) {
+              form.innerHTML = '<input autocomplete=username>' + html;
+              form.elements[1].focus();
+            }
+            return true;
+            """)
+        XCTAssertEqual(result as? Bool, true)
+        try await Task.sleep(for: .milliseconds(50))
+        let messages = try XCTUnwrap(listening?.heard.filter { $0["kind"] as? String == "focus" })
+        XCTAssertFalse(messages.isEmpty)
+        XCTAssertTrue(messages.allSatisfy { $0["generate"] as? String == nil })
+    }
+
+    func testGenerationRechecksTheOriginalControlsAndSitePattern() async throws {
+        for change in ["p.replaceWith(p.cloneNode())", "c.value = 'mine'", "p.pattern = '[0-9]+'",
+                       "p.addEventListener('input', () => c.type = 'text')"] {
+            let web = try await load("""
+                <form><input autocomplete=username>
+                <input id=p autocomplete=new-password type=password>
+                <input id=c autocomplete=new-password type=password></form>
+                """)
+            try await page(web, "document.getElementById('p').focus()")
+            try await Task.sleep(for: .milliseconds(50))
+            let token = try XCTUnwrap(listening?.heard.compactMap { $0["generate"] as? String }.last)
+            try await page(web, "let p = document.getElementById('p'), c = document.getElementById('c'); " + change)
+            let filled = try await search(web, "return window.__officeForms.generate(token, 'synthetic-value')", ["token": token])
+            XCTAssertEqual(filled as? Bool, false)
+            let exposed = try await page(web, "return document.getElementById('c').value === 'synthetic-value'")
+            XCTAssertEqual(exposed as? Bool, false)
+        }
+    }
+
     private func load(_ html: String) async throws -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
