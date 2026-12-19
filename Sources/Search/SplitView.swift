@@ -69,88 +69,96 @@ struct SplitStage: View {
             transparent: browser.homeBehindChrome || browser.pagesOnGlass
         )
         .overlay(alignment: .topLeading) {
-            GeometryReader { geo in
-                ZStack(alignment: .topLeading) {
-                    ForEach(shown) { tab in
-                        // One page fills the stage. Its frame is taken from the
-                        // stage's own animated bounds, not from the frames
-                        // PaneStage reports a turn later: the blank New Tab
-                        // page, Search's own pages and every pane's overlays
-                        // are drawn here, and a frame behind the stage left
-                        // them lagging and stuttering through a sidebar slide.
-                        let frame = shown.count == 1
-                            ? CGRect(origin: .zero, size: geo.size)
-                            : SplitStage.frame(for: tab.id, in: frames, shown: shown.count)
-                        if let frame {
-                            PaneLayers(browser: browser, tab: tab, paired: shown.count > 1, width: frame.width,
-                                       hovered: hovered == tab.id, corner: corner, squareTop: squareTop)
-                                .frame(width: frame.width, height: frame.height)
-                                .offset(x: frame.minX, y: frame.minY)
-                                // At the pages' own frames, never on a spring:
-                                // sprung down to nothing as a tab closed or the
-                                // field came up, they overshot below zero, and
-                                // AppKit got views of negative size on every
-                                // frame before the loop that quit Search (#2139).
-                                .transaction { $0.animation = nil }
-                                // Only opacity moves. Keep the frame and the
-                                // AppKit views inside the animation-free subtree.
-                                .transition(tab.isBlank ? .opacity : .identity)
-                        }
-                    }
-                    // Each page's own toolbar, in the room the stage left above it.
-                    if head > 0 {
-                        ForEach(shown) { tab in
-                            let frame = shown.count == 1 ? CGRect(origin: .zero, size: geo.size) : frames[tab.id]
-                            if let frame {
-                                PaneToolbar(browser: browser, tab: tab, corner: corner)
-                                    .frame(width: frame.width, height: head)
-                                    .offset(x: frame.minX, y: frame.minY - head)
-                                    .transaction { $0.animation = nil }
-                            }
-                        }
-                    }
-                    // Move, take out or close the page under the pointer, with
-                    // Settings › Keyboard & Mouse › Controls over a page in Split
-                    // View on. Not while a tab is carried over the pages, nor
-                    // with a toolbar on each page, which has its own close.
-                    if browser.prefs.splitControls, head == 0, split != nil, shown.count > 1, drag.preview == nil {
-                        ZStack(alignment: .topLeading) {
-                            ForEach(Array(shown.enumerated()), id: \.element.id) { index, tab in
-                                if let frame = frames[tab.id], hovered == tab.id || onControls == tab.id {
-                                    SplitPaneControls(browser: browser, tab: tab, index: index, count: shown.count)
-                                        .onHover { on in onControls = on ? tab.id : (onControls == tab.id ? nil : onControls) }
-                                        .frame(width: frame.width)
-                                        .padding(.top, 8)
-                                        .offset(x: frame.minX, y: frame.minY)
-                                        .transition(.opacity)
-                                }
-                            }
-                        }
-                        .animation(Motion.quick, value: hovered)
-                    }
-                    // Over a page it could split, before the hand is at an edge
-                    // or has stopped: where letting go would split it. Gone once
-                    // the split itself is shown.
-                    if drag.preview == nil, let over = drag.over, over.browserID == ObjectIdentifier(browser),
-                       let frame = over.whole == nil ? frames[over.targetID]
-                        : shown.compactMap({ frames[$0.id] }).reduce(nil, { ($0 ?? $1).union($1) }) {
-                        SplitDropHint(width: frame.width, height: frame.height, sides: over.whole)
+            ZStack(alignment: .topLeading) {
+                ForEach(shown) { tab in
+                    // One page fills the stage. Its overlay follows the
+                    // stage's own layout as the column slides, not the frames
+                    // PaneStage reports a turn later: the blank New Tab page
+                    // and Search's own pages are drawn here, and a frame
+                    // behind the stage left them lagging and stuttering
+                    // through a sidebar slide.
+                    if shown.count == 1 {
+                        // One page fills the stage, and follows its layout
+                        // as the column slides: no frame from PaneStage's
+                        // report (a turn late), and no animation turned off
+                        // here, which snapped the New Tab page to its new
+                        // width ahead of the sliding column.
+                        PaneLayers(browser: browser, tab: tab, paired: false,
+                                   width: frames[tab.id]?.width ?? 0,
+                                   hovered: hovered == tab.id, corner: corner, squareTop: squareTop)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .transition(tab.isBlank ? .opacity : .identity)
+                    } else if let frame = SplitStage.frame(for: tab.id, in: frames, shown: shown.count) {
+                        PaneLayers(browser: browser, tab: tab, paired: true, width: frame.width,
+                                   hovered: hovered == tab.id, corner: corner, squareTop: squareTop)
                             .frame(width: frame.width, height: frame.height)
                             .offset(x: frame.minX, y: frame.minY)
-                            .transition(.opacity)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                    if let preview = drag.preview, preview.browserID == ObjectIdentifier(browser) {
-                        SplitDropPreview(preview: preview, tabs: browser.tabs,
-                                         split: browser.tabs.first { $0.id == preview.targetID }.flatMap(browser.split(for:)),
-                                         carried: browser.tabs.first { $0.id == preview.sourceID }.flatMap(browser.split(for:)))
-                            .transition(.opacity)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
+                            // At the pages' own frames, never on a spring:
+                            // sprung down to nothing as a tab closed or the
+                            // field came up, they overshot below zero, and
+                            // AppKit got views of negative size on every
+                            // frame before the loop that quit Search (#2139).
+                            .transaction { $0.animation = nil }
+                            // Only opacity moves. Keep the frame and the
+                            // AppKit views inside the animation-free subtree.
+                            .transition(tab.isBlank ? .opacity : .identity)
                     }
                 }
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                // Each page's own toolbar, in the room the stage left above it.
+                if head > 0 {
+                    ForEach(shown) { tab in
+                        if shown.count == 1 {
+                            PaneToolbar(browser: browser, tab: tab, corner: corner)
+                                .frame(height: head)
+                                .frame(maxWidth: .infinity, alignment: .topLeading)
+                        } else if let frame = frames[tab.id] {
+                            PaneToolbar(browser: browser, tab: tab, corner: corner)
+                                .frame(width: frame.width, height: head)
+                                .offset(x: frame.minX, y: frame.minY - head)
+                                .transaction { $0.animation = nil }
+                        }
+                    }
+                }
+                // Move, take out or close the page under the pointer, with
+                // Settings › Keyboard & Mouse › Controls over a page in Split
+                // View on. Not while a tab is carried over the pages, nor
+                // with a toolbar on each page, which has its own close.
+                if browser.prefs.splitControls, head == 0, split != nil, shown.count > 1, drag.preview == nil {
+                    ZStack(alignment: .topLeading) {
+                        ForEach(Array(shown.enumerated()), id: \.element.id) { index, tab in
+                            if let frame = frames[tab.id], hovered == tab.id || onControls == tab.id {
+                                SplitPaneControls(browser: browser, tab: tab, index: index, count: shown.count)
+                                    .onHover { on in onControls = on ? tab.id : (onControls == tab.id ? nil : onControls) }
+                                    .frame(width: frame.width)
+                                    .padding(.top, 8)
+                                    .offset(x: frame.minX, y: frame.minY)
+                                    .transition(.opacity)
+                            }
+                        }
+                    }
+                    .animation(Motion.quick, value: hovered)
+                }
+                // Over a page it could split, before the hand is at an edge
+                // or has stopped: where letting go would split it. Gone once
+                // the split itself is shown.
+                if drag.preview == nil, let over = drag.over, over.browserID == ObjectIdentifier(browser),
+                   let frame = over.whole == nil ? frames[over.targetID]
+                    : shown.compactMap({ frames[$0.id] }).reduce(nil, { ($0 ?? $1).union($1) }) {
+                    SplitDropHint(width: frame.width, height: frame.height, sides: over.whole)
+                        .frame(width: frame.width, height: frame.height)
+                        .offset(x: frame.minX, y: frame.minY)
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                if let preview = drag.preview, preview.browserID == ObjectIdentifier(browser) {
+                    SplitDropPreview(preview: preview, tabs: browser.tabs,
+                                     split: browser.tabs.first { $0.id == preview.targetID }.flatMap(browser.split(for:)),
+                                     carried: browser.tabs.first { $0.id == preview.sourceID }.flatMap(browser.split(for:)))
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
