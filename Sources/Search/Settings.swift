@@ -134,7 +134,7 @@ struct SettingsPanel: View {
     }
 
     private static let rail: CGFloat = 196
-    private static let column: CGFloat = 600
+    private static let column: CGFloat = OwnPageMetrics.settingsColumn
     private static let width: CGFloat = 720
     private static let height: CGFloat = 540
     /// Where a row's words start, past its icon. What goes under a row's
@@ -199,7 +199,7 @@ struct SettingsPanel: View {
         HStack(spacing: 0) {
             pages
             Rectangle().fill(Palette.hairline).frame(width: 1)
-            content
+            tabContent
                 .padding(.top, 26)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
@@ -222,7 +222,7 @@ struct SettingsPanel: View {
         HStack(spacing: 0) {
             pages
             Rectangle().fill(Palette.hairline).frame(width: 1)
-            content
+            settingsScroll(columnWidth: .infinity)
         }
         .frame(width: SettingsPanel.width, height: SettingsPanel.height)
         .background(Palette.ground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -442,8 +442,17 @@ struct SettingsPanel: View {
 
     // MARK: - the page
 
-    private var content: some View {
-        VStack(alignment: .leading, spacing: 0) {
+    private var tabContent: some View {
+        GeometryReader { geometry in
+            settingsScroll(columnWidth: OwnPageMetrics.settingsWidth(in: geometry.size.width))
+                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
+        }
+    }
+
+    private func settingsScroll(columnWidth: CGFloat) -> some View {
+        let rowsWide = asTab ? columnWidth : CGFloat.infinity
+        let rowAlign: Alignment = .top
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 if !searching {
                     Image(systemName: page.icon)
@@ -461,8 +470,8 @@ struct SettingsPanel: View {
             }
             .padding(.bottom, 18)
             .padding(.horizontal, 24)
-            .frame(maxWidth: asTab ? SettingsPanel.column : .infinity)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: rowsWide)
+            .frame(maxWidth: .infinity, alignment: rowAlign)
 
             ScrollViewReader { reader in
                 ScrollView {
@@ -474,8 +483,8 @@ struct SettingsPanel: View {
                     // Keep the rows narrow, not the scroll view: the empty
                     // space beside them must receive scrolling too.
                     .padding(.horizontal, 24)
-                    .frame(maxWidth: asTab ? SettingsPanel.column : .infinity)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: rowsWide)
+                    .frame(maxWidth: .infinity, alignment: rowAlign)
                     // A Settings tab gone back to opens as far down as it
                     // was read, its own for each section (not the find
                     // field's results, nor a row gone to from them).
@@ -489,7 +498,7 @@ struct SettingsPanel: View {
         }
         .padding(.top, 18)
         .padding(.bottom, 0)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     @ViewBuilder

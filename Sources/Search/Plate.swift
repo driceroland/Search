@@ -36,29 +36,33 @@ struct Plate<Content: View, Foot: View>: View {
     }
 
     /// In a tab of its own (see InternalPages.swift): the same title and
-    /// content, as wide as the card was, down the middle of the page. No
+    /// content down the middle of the page, a little wider than the card on a
+    /// large window (OwnPageMetrics). No
     /// card, no shadow, no cross — the tab is what closes.
     private var page: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title)
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(Palette.ink)
-                .padding(.top, 44)
-                .padding(.bottom, 20)
+        GeometryReader { geometry in
+            let column = OwnPageMetrics.listWidth(card: width, in: geometry.size.width)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .padding(.top, 44)
+                    .padding(.bottom, 20)
 
-            content()
+                content()
 
-            if Foot.self != EmptyView.self {
-                Rectangle().fill(Palette.hairline).frame(height: 1)
-                    .padding(.top, 18)
-                foot()
-                    .padding(.vertical, 14)
+                if Foot.self != EmptyView.self {
+                    Rectangle().fill(Palette.hairline).frame(height: 1)
+                        .padding(.top, 18)
+                    foot()
+                        .padding(.vertical, 14)
+                }
+                Color.clear.frame(height: 12)
             }
-            Color.clear.frame(height: 12)
+            .padding(.horizontal, 22)
+            .frame(maxWidth: column, maxHeight: .infinity, alignment: .topLeading)
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
         }
-        .padding(.horizontal, 22)
-        .frame(maxWidth: width, maxHeight: .infinity, alignment: .topLeading)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var card: some View {

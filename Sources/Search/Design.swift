@@ -359,6 +359,30 @@ enum Metrics {
     static let sideMax: CGFloat = 440
 }
 
+/// How wide Search's own pages are in a tab of their own (Plate, Settings):
+/// centred as the card is, a little wider on a large window, never past
+/// a margin on a narrow one (#2654).
+enum OwnPageMetrics {
+    static let edgeMargin: CGFloat = 28
+    static let listTabCap: CGFloat = 680
+    static let settingsTabCap: CGFloat = 680
+    static let settingsColumn: CGFloat = 600
+    static let listTabLift: CGFloat = 64
+
+    static func listWidth(card: CGFloat, in total: CGFloat) -> CGFloat {
+        let target = min(listTabCap, card + listTabLift)
+        let room = max(0, total - edgeMargin * 2)
+        guard room > 0 else { return card }
+        return min(target, room)
+    }
+
+    static func settingsWidth(in pane: CGFloat) -> CGFloat {
+        let room = max(0, pane - edgeMargin * 2)
+        guard room > 0 else { return settingsColumn }
+        return min(settingsTabCap, max(settingsColumn, min(room, settingsTabCap)))
+    }
+}
+
 /// The handle on an edge that pulls: the column's, the side panel's and the
 /// one between two pages in Split View. Not a line the edge's whole height —
 /// a short pill in the middle of it, as macOS and iPadOS draw theirs, that
