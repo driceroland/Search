@@ -4024,8 +4024,7 @@ final class Browser: NSObject, ObservableObject {
     /// The fade bringing New Tab in, until it finishes or the preview changes.
     /// A reversal can return to the same tab before its first fade finishes.
     var blankFade: UUID?
-    /// Told when the rows stand still, or earlier for a New Tab fade,
-    /// so the page can be drawn without updating the whole window.
+    /// Draw the page and its address together, without updating the whole window.
     let aheadDrawn = SwipeSide()
     /// The key each loose row of the column is drawn under (see rowKey).
     var rowKeys: [Tab.ID: Int] = [:]
@@ -7045,6 +7044,15 @@ final class Browser: NSObject, ObservableObject {
         if tab.isBlank { focusRequest += 1 }
     }
 
+    /// Leave the old field's mode behind. A blank tab shows its own
+    /// field without raising ⌘L, ⌘K or the floating ⌘T field.
+    func resetAddressField() {
+        summoning = false
+        cycling = false
+        editing = false
+        typed = ""
+    }
+
     /// ⌘W closes what is in front: a peek, then a card over the page (What's
     /// New), then the tabs picked in the column, or else the tab. Settings,
     /// History and the rest are tabs of their own, as in Chrome, and ⌘W on
@@ -7064,10 +7072,7 @@ final class Browser: NSObject, ObservableObject {
         // With Settings › Tabs › ⌘W closes the tab under the address field,
         // the page goes with its field, as in Safari (#1840).
         if editing, let tab = active, !tab.isBlank {
-            summoning = false
-            cycling = false
-            editing = false
-            typed = ""
+            resetAddressField()
             if !prefs.closeUnderField { return }
         }
         if peekInFront { dismissPeek() }
