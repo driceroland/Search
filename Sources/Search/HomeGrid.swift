@@ -7,11 +7,16 @@ struct HomeGrid: View {
     let browser: Browser
     @ObservedObject private var typing: FieldState
     @ObservedObject private var prefs: Preferences
+    @Environment(\.blankPreview) private var preview
 
     init(browser: Browser) {
         self.browser = browser
         typing = browser.typing
         prefs = browser.prefs
+    }
+
+    static func showsSites(_ browser: Browser, preview: Bool = false) -> Bool {
+        preview || (browser.active?.isBlank == true && browser.typing.typed.isEmpty)
     }
 
     /// How tall the grid stands under the field, nought when it isn't
@@ -21,7 +26,7 @@ struct HomeGrid: View {
         // Settings › Site tiles on a new tab: the same folder, drawn as
         // tiles with icons that can be changed there (HomeTiles.swift).
         if browser.prefs.homeTiles { return HomeTiles.height(browser) }
-        guard browser.prefs.homeGrid, browser.active?.isBlank == true, browser.typing.typed.isEmpty else { return 0 }
+        guard browser.prefs.homeGrid, showsSites(browser) else { return 0 }
         let count = browser.bookmarks.homeSites.count
         guard count > 0 else { return 0 }
         let rows = CGFloat((count + 3) / 4)
@@ -32,7 +37,7 @@ struct HomeGrid: View {
         // The switches first: off, the bookmarks aren't walked at each key.
         if prefs.homeTiles {
             HomeTiles(browser: browser)
-        } else if prefs.homeGrid, browser.active?.isBlank == true, typing.typed.isEmpty,
+        } else if prefs.homeGrid, Self.showsSites(browser, preview: preview),
            case let sites = browser.bookmarks.homeSites, !sites.isEmpty {
             // Hang the grid under the field at its width.
             GeometryReader { page in

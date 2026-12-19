@@ -772,6 +772,7 @@ enum Motion {
 
     /// That fade's length.
     static let fade: TimeInterval = 0.2
+    static let spaceFade: TimeInterval = 0.15
 }
 
 /// Search's mark — Drice's Subtract.svg, a pill with an S cut out of it,

@@ -8,8 +8,8 @@ import SwiftUI
 struct SplitStage: View {
     @ObservedObject var browser: Browser
     /// Told when the page of a space on its way in is to be drawn
-    /// (Browser.aheadDrawn): watched here alone, so nothing else is drawn
-    /// again for it.
+    /// (Browser.aheadDrawn). Only the stage and window-centred New Tab
+    /// field need this update.
     @ObservedObject var aheadDrawn: SwipeSide
     /// Each page's corners, as a card (see CardEdge).
     var corner: CGFloat = 0
@@ -82,6 +82,9 @@ struct SplitStage: View {
                             // AppKit got views of negative size on every
                             // frame before the loop that quit Search (#2139).
                             .transaction { $0.animation = nil }
+                            // Only opacity moves. Keep the frame and the
+                            // AppKit views inside the animation-free subtree.
+                            .transition(tab.isBlank ? .opacity : .identity)
                     }
                 }
                 // Each page's own toolbar, in the room the stage left above it.
@@ -226,6 +229,27 @@ struct SplitDropMark<Label: View>: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var blankPreview = false
+}
+
+struct BlankField: View {
+    @ObservedObject var browser: Browser
+    let tab: Tab.ID
+
+    var body: some View {
+        let preview = tab != browser.activeID
+        ZStack {
+            HomeGrid(browser: browser)
+            Omnibox(browser: browser, over: false, fitted: true, tab: tab)
+        }
+        .environment(\.blankPreview, preview)
+        .allowsHitTesting(!preview)
+        .disabled(preview)
+        .accessibilityHidden(preview)
+    }
+}
+
 /// What is drawn over one page of the stage. Nothing here takes a click
 /// meant for the page: where it draws nothing, the page is under the pointer.
 private struct PaneLayers: View {
@@ -267,21 +291,16 @@ private struct PaneLayers: View {
             // the stage's.
             Page(tab: tab, holdsPage: false, corner: corner, squareTop: squareTop, browser: browser)
 
-            if focused {
-                if browser.fieldShowing {
-                    CursorGround()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .ignoresSafeArea()
-                }
-                // The window draws its own field and, on a blank tab, the tiles
-                // under it. A second field here could take the keyboard.
-                if !browser.blankFieldOnWindow {
-                    if tab.isBlank { HomeGrid(browser: browser) }
-                    if !(browser.fieldOnWindow && !tab.isBlank), !browser.fieldOverPeek {
-                        Omnibox(browser: browser, over: !tab.isBlank, fitted: true, tab: tab.id,
-                                corner: corner, squareTop: squareTop)
-                    }
-                }
+            if focused, browser.fieldShowing {
+                CursorGround()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ignoresSafeArea()
+            }
+            if tab.isBlank, focused || !paired, browser.windowBlankID == nil, !browser.fieldOverPeek {
+                BlankField(browser: browser, tab: tab.id)
+            } else if focused, !tab.isBlank, !browser.fieldOnWindow, !browser.fieldOverPeek {
+                Omnibox(browser: browser, over: true, fitted: true, tab: tab.id,
+                        corner: corner, squareTop: squareTop)
             }
 
             // An empty page of a pair: the field, and the tabs already open,
@@ -481,7 +500,7 @@ private struct OpenTabs: View {
                 }
                 // As wide as the field, its rows' text under the field's.
                 .padding(.horizontal, 12)
-                .frame(width: min(Metrics.fieldWidth, max(0, geo.size.width - 28)), alignment: .leading)
+                .frame(width: Omnibox.width(in: geo.size.width), alignment: .leading)
                 .frame(maxWidth: .infinity)
                 // Under the field, which stands 60 points above the middle,
                 // and under the Home grid when it stands there (#1381).
