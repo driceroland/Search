@@ -15,6 +15,7 @@ final class LocalPageServer {
         var authorization: String? = nil
         var realm = "Test sign-in"
         var headers: [String: String] = [:]
+        var beforeHeaders: DispatchSemaphore?
     }
 
     private let socket: Int32
@@ -152,6 +153,7 @@ final class LocalPageServer {
             _ = send(client, Data("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"\(page.realm)\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8))
             return
         }
+        _ = page.beforeHeaders?.wait(timeout: .now() + 15)
         let body = page.bytes ?? Data(page.body.utf8)
         let head = "HTTP/1.1 \(page.status)\r\n"
             + "Content-Type: \(page.type)\r\n"
