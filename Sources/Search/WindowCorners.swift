@@ -1,11 +1,11 @@
 import AppKit
 
 extension Browser {
-    /// The window's own corners square (Preferences.squareFolded): from the
-    /// moment ⌘S gives the page the column's room until the column is back,
-    /// and not with the window filling the screen, where it has none.
+    /// The window's own corners square (Preferences.squareFolded): while
+    /// the column is folded away, and not with the window filling the
+    /// screen, where it has none.
     var squareCorners: Bool {
-        prefs.squareFolded && prefs.sidebar && !isPopup && !fullScreen && (folded || foldingAway)
+        prefs.squareFolded && prefs.sidebar && !isPopup && !fullScreen && folded
     }
 }
 

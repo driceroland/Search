@@ -355,7 +355,7 @@ enum FoldFrames {
         func pages(_ view: NSView) -> [WKWebView] { ((view as? WKWebView).map { [$0] } ?? []) + view.subviews.flatMap(pages) }
         let webs = window.contentView.map(pages) ?? []
         let clearPages = webs.filter { $0.responds(to: NSSelectorFromString("_drawsBackground")) && ($0.value(forKey: "drawsBackground") as? Bool) == false }.count
-        let covers = webs.reduce(0) { $0 + $1.subviews.filter { String(describing: type(of: $0)) == "FoldCover" }.count }
+        let covers = 0
         return ["clearPages": clearPages, "covers": covers,
                 "webPids": webs.compactMap { $0.responds(to: NSSelectorFromString("_webProcessIdentifier")) ? ($0.value(forKey: "_webProcessIdentifier") as? Int) : nil },
                 "layers": total, "shown": shown, "masks": masks, "shadows": shadows, "filters": filters,

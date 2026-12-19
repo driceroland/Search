@@ -550,9 +550,6 @@ final class Browser: NSObject, ObservableObject {
     /// When the folded column last put back in is off the page: the end of
     /// its slide, on the system's uptime clock.
     var columnGoneAt: TimeInterval = 0
-    /// ⌘S on its way to folding the column: the page already has the room,
-    /// the column has not moved yet (see Browser.toggleFold).
-    @Published var foldingAway = false
     /// ⌘S folding the column away on glass: the column keeps the glass it
     /// sat on until it has gone (see Browser.columnGlass, idea 1317).
     @Published var leavingOnGlass = false
@@ -562,7 +559,6 @@ final class Browser: NSObject, ObservableObject {
     /// swipe (SideBar.others) are left out meanwhile (idea 927).
     @Published var columnTurning = false
     var turnTicket = 0
-    var foldTicket = 0
     /// The column kept in its place while it fades out or in (see
     /// Browser.moveColumn and Motion.fadesColumn).
     @Published var fadeHeld = false

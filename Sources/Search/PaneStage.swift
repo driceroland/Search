@@ -558,10 +558,10 @@ final class PaneStage: NSView {
             let visible = index < tabs.count && shown(index) && frame.width > 0
             let heldPiP = !visible && (slot.hasHeldPictureInPicture || slot.subviews.contains { StageView.inPictureInPicture($0) })
             slot.isHidden = !visible && !heldPiP
-            // Grown, by a page not already covered for it by ⌘S's cover.
+            // Grown: the page resized with the window, a divider or the
+            // column's slide.
             if visible, slot.frame.width > 0,
-               frame.width > slot.frame.width + 0.5 || frame.height > slot.frame.height + 0.5,
-               !((page(tabs[index]) as? WKWebView).map { FoldCover.coming.contains($0) } ?? false) {
+               frame.width > slot.frame.width + 0.5 || frame.height > slot.frame.height + 0.5 {
                 grew = true
             }
             let targetFrame = heldPiP ? area : frame
@@ -779,12 +779,9 @@ final class PaneStage: NSView {
     /// first) and the stage's slot shows `underPageBackgroundColor` there
     /// instead, as Safari does. Nothing runs while nothing resizes.
     ///
-    /// Only for a page that grows: one that shrinks has nothing undrawn. And
-    /// not for ⌘S, whose own cover lies over the room a page grows into
-    /// (Browser.cover). Switched off and on, the background had WebKit paint
-    /// the whole page twice and the page drawn clear, blended over what is
-    /// under it, all through the column's slide, and the window server
-    /// stuttered over it (idea 847: 1.0.16).
+    /// Only for a page that grows: one that shrinks has nothing undrawn.
+    /// ⌘S slides the column with the page laid out at each room, like any
+    /// other resize, so the page is backed the same way while it catches up.
     private func backPages() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             for (index, slot) in slots.enumerated() {
