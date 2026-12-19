@@ -1467,16 +1467,49 @@ final class Bench {
             let event = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
                                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                            context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
-            let menu = event.flatMap { hit?.menu(for: $0) }
+            var menu = event.flatMap { hit?.menu(for: $0) }
+            // "climb": up the views until one has a menu, as a right-click
+            // no view under it answers is passed up to the next (a panel of
+            // the Spaces overview lands on a container of SwiftUI's own).
+            if request["climb"] as? Bool == true, let event {
+                var view = hit?.superview
+                while menu == nil, let at = view { menu = at.menu(for: event); view = at.superview }
+            }
             let titles = menu?.items.filter { !$0.isSeparatorItem && !$0.isHidden }.map(\.title) ?? []
             let before = browser.tabs.count
-            if let pick = request["pick"] as? String, let menu,
-               let index = menu.items.firstIndex(where: { $0.title == pick }) {
-                menu.performActionForItem(at: index)
+            // A submenu's items by its title, for "Move to Group › New Group".
+            var submenus: [String: [String]] = [:]
+            for item in menu?.items ?? [] {
+                if let sub = item.submenu {
+                    submenus[item.title] = sub.items.filter { !$0.isSeparatorItem && !$0.isHidden }.map(\.title)
+                }
+            }
+            // "name": what a Rename… sheet the pick asks for is answered with.
+            Ask.testingName = request["name"] as? String
+            defer { Ask.testingName = nil }
+            // "pick": an item, or one in a submenu as "Parent › Item".
+            if let pick = request["pick"] as? String, var at = menu {
+                let path = pick.components(separatedBy: " › ")
+                for (n, title) in path.enumerated() {
+                    guard let index = at.items.firstIndex(where: { $0.title == title }) else { break }
+                    if n == path.count - 1 { at.performActionForItem(at: index) }
+                    else if let sub = at.items[index].submenu { at = sub } else { break }
+                }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + (request["pick"] == nil ? 0 : 0.6)) {
                 ColumnMenu.board = .general
+                // Every space's panel as the Spaces overview draws it.
+                let spread: [[String: Any]] = browser.spaces.map { space in
+                    ["name": space.name, "here": space.id == browser.spaceID,
+                     "groups": browser.spreadGroups(space.id).map { ["id": $0.id.uuidString, "name": $0.name] },
+                     "tabs": browser.spreadRow(space.id).tabs.filter { !$0.isBlank }.map { tab in
+                        ["url": tab.address?.absoluteString ?? "", "name": tab.name ?? "", "pinned": tab.pin != nil,
+                         "group": tab.groupID?.uuidString ?? "", "muted": tab.muted] as [String: Any]
+                     }] as [String: Any]
+                }
                 answer(["hit": hit.map { String(describing: type(of: $0)) } ?? "", "items": titles,
+                        "submenus": submenus, "spread": spread, "spreadOut": browser.spacesSpread,
+                        "spaceName": browser.space.name,
                         "tabsBefore": before, "tabsAfter": browser.tabs.count,
                         "urls": browser.tabs.map { $0.address?.absoluteString ?? "" },
                         "tuning": browser.tuning, "settingsPage": browser.settingsPage.rawValue,

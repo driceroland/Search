@@ -2531,10 +2531,18 @@ enum Ask {
     /// A test run's answer to `sure`, in place of a sheet that a probe
     /// started hidden can't show (`ui confirm on|off`). Never set otherwise.
     @MainActor static var testing: Bool?
+    /// A test run's answer to `name`, typed in place of its sheet; nil asks.
+    /// Never set otherwise.
+    @MainActor static var testingName: String?
 
     /// `empty`: an empty name is an answer too (a bookmark's, see
     /// Bookmarks.askRename); otherwise it is taken as no answer.
     static func name(_ title: String, detail: String? = nil, placeholder: String, initial: String = "", confirm: String, empty: Bool = false, then: @escaping (String) -> Void) {
+        if let typed = testingName, Store.testing {
+            let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+            if empty || !name.isEmpty { then(name) }
+            return
+        }
         let alert = NSAlert()
         alert.messageText = title
         if let detail { alert.informativeText = detail }

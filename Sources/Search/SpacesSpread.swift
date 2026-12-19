@@ -187,6 +187,9 @@ extension Browser {
     /// A change to the groups of a space off screen, kept in its row and
     /// written to its file, as the column's own changes are written.
     private func changeParked(_ space: UUID, _ change: (inout Parked, inout [TabGroup]) -> Void) {
+        // `parked` isn't published: its panel is drawn anew from here, for
+        // a change no drag on the panel stirs it to (its tab's menu).
+        objectWillChange.send()
         var row = parked[space] ?? loadRow(space)
         var groups = row.groups ?? readRow(space).groups ?? []
         change(&row, &groups)
@@ -315,6 +318,80 @@ extension Browser {
     func goFromSpread(to space: UUID) {
         closeSpacesSpread()
         if space != spaceID { switchSpace(to: space) }
+    }
+
+    // MARK: a tab's menu on the panels
+
+    /// Tab `id` as space `space`'s panel draws it.
+    func spreadTab(_ id: UUID, in space: UUID) -> Tab? {
+        spreadRow(space).tabs.first { $0.id == id }
+    }
+
+    /// What the tab's menu does only in the column (Duplicate, Site
+    /// Information…, the side panel, a small window): the spaces put away,
+    /// its space taken, as a click on it would, then `act` on it there.
+    func inColumnFromSpread(_ id: UUID, in space: UUID, then act: (Tab) -> Void) {
+        closeSpacesSpread()
+        if space != spaceID { switchSpace(to: space) }
+        guard let tab = tabs.first(where: { $0.id == id }) else { return }
+        act(tab)
+    }
+
+    /// Pin or Pin as Row from a panel: at once on the space on screen, the
+    /// panels staying out; another space's tab is pinned there, gone to.
+    func pinFromSpread(_ id: UUID, in space: UUID, listed: Bool) {
+        if space == spaceID {
+            guard let tab = tabs.first(where: { $0.id == id }) else { return }
+            return pin(tab, listed: listed)
+        }
+        inColumnFromSpread(id, in: space) { pin($0, listed: listed) }
+    }
+
+    /// Rename from a panel: the name asked for in the small sheet a pinned
+    /// square's Rename uses, the panels staying out, and kept with the
+    /// tab's space, on screen or not.
+    func renameTabFromSpread(_ id: UUID, in space: UUID) {
+        guard let tab = spreadTab(id, in: space) else { return }
+        let shown = tab.label
+        Ask.name("Rename Tab", detail: "Without a name, the tab shows its page's title.",
+                 placeholder: tab.title, initial: shown, confirm: "Rename", empty: true) { [weak self, weak tab] typed in
+            guard let self else { return }
+            // Rename pressed on the title as it came: still no name.
+            if tab?.name == nil, typed == shown.trimmingCharacters(in: .whitespacesAndNewlines) { return }
+            let name: String? = typed.isEmpty ? nil : typed
+            if space == self.spaceID {
+                guard let live = self.tabs.first(where: { $0.id == id }) else { return }
+                live.name = name
+                self.writeSession(now: true)
+            } else {
+                self.changeParked(space) { row, _ in
+                    row.tabs.first { $0.id == id }?.name = name
+                }
+            }
+        }
+    }
+
+    /// Move to Group › New Group from a panel: a group made in the tab's
+    /// space, and the tab carried into it.
+    func newGroupFromSpread(_ id: UUID, in space: UUID) {
+        guard let group = addGroupInSpread(space) else { return }
+        groupFromSpread(id, from: space, into: group, in: space)
+    }
+
+    /// Move to Group › Remove from Group from a panel: out of its group, a
+    /// group it leaves empty gone, as the column takes a tab out of one.
+    func ungroupFromSpread(_ id: UUID, in space: UUID) {
+        if space == spaceID {
+            guard let tab = tabs.first(where: { $0.id == id }) else { return }
+            return move([tab], toGroup: nil)
+        }
+        changeParked(space) { row, groups in
+            guard let tab = row.tabs.first(where: { $0.id == id }), let previous = tab.groupID else { return }
+            tab.groupID = nil
+            if !row.tabs.contains(where: { $0.groupID == previous }) {
+                groups.removeAll { $0.id == previous }
+            }
+        }
     }
 }
 
@@ -1026,8 +1103,15 @@ private struct SpreadPanel: View {
 extension SpreadPanel {
     /// A tab's row on the panel: picked up and let go on as the panels
     /// allow, but a pin, which stays its space's and where it is.
-    @ViewBuilder
     func tabRow(_ tab: Tab, active: UUID?) -> some View {
+        // Its menu outermost, over the drag and drop that would otherwise
+        // take the right-click.
+        carriedRow(tab, active: active)
+            .contextMenu { SpreadTabMenu(browser: browser, tab: tab, space: space) }
+    }
+
+    @ViewBuilder
+    private func carriedRow(_ tab: Tab, active: UUID?) -> some View {
         let line = SpreadRow(tab: tab, live: tab.id == active,
                              close: tab.pin == nil ? { browser.closeFromSpread(tab.id, in: space.id) } : nil) {
             browser.openFromSpread(tab.id, in: space.id)
@@ -1338,5 +1422,115 @@ private struct SpreadRow: View {
         .help(tab.label)
         .accessibilityAddTraits(live ? .isSelected : [])
         .accessibilityAction(named: "Close Tab") { close?() }
+    }
+}
+
+/// A tab's right-click menu on a panel: the column's (TabBar's singleMenu)
+/// less what has no meaning out here — Split View, another window, and the
+/// closing (the row's cross closes it; the others are the column's order).
+/// Each acts on the panel's space, on screen or not: what only the column
+/// can do goes there first (Browser.inColumnFromSpread).
+private struct SpreadTabMenu: View {
+    @ObservedObject var browser: Browser
+    @ObservedObject var tab: Tab
+    let space: Space
+
+    var body: some View {
+        let id = tab.id, here = space.id
+        if browser.prefs.usesTabGroups && tab.pin == nil && !tab.shy && !tab.bench {
+            let groups = browser.spreadGroups(here)
+            Menu("Move to Group") {
+                Button("New Group") { browser.newGroupFromSpread(id, in: here) }
+                if !groups.isEmpty { Divider() }
+                ForEach(groups) { group in
+                    Button(group.name) { browser.groupFromSpread(id, from: here, into: group.id, in: here) }
+                        .disabled(tab.groupID == group.id)
+                }
+                if tab.groupID != nil {
+                    Divider()
+                    Button("Remove from Group") { browser.ungroupFromSpread(id, in: here) }
+                }
+            }
+        }
+        if tab.pin == nil {
+            Button("Pin") { browser.pinFromSpread(id, in: here, listed: false) }
+                .disabled(!tab.isWeb || tab.shy)
+            if browser.prefs.showsPinRows {
+                Button("Pin as Row") { browser.pinFromSpread(id, in: here, listed: true) }
+                    .disabled(!tab.isWeb || tab.shy)
+            }
+        }
+        if browser.showsSpaces, !tab.bench, !tab.everywhere,
+           tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil {
+            Menu("Move to Space") {
+                ForEach(browser.spaces.filter { $0.id != here }) { other in
+                    Button {
+                        browser.moveFromSpread(id, from: here, to: other.id)
+                    } label: {
+                        Label(other.name, systemImage: other.symbol)
+                    }
+                }
+                if browser.spaces.count > 1 { Divider() }
+                Button("New Space…") {
+                    browser.askForSpace { made in browser.moveFromSpread(id, from: here, to: made.id) }
+                }
+            }
+            .help("Pages moved to a Space with different sign-ins reopen there.")
+        }
+        // Settings › Spaces & Pins › Send links to a space: to the panel's
+        // space, which may not be the one on screen.
+        if browser.prefs.usesSpaces, browser.prefs.sendsLinksToSpaces, !tab.shy, !tab.bench,
+           let site = tab.address.flatMap(SpaceRoutes.site(of:)) {
+            if browser.prefs.spaceRoutes.contains(SpaceRoute(site: site, space: here)) {
+                Button("Stop Opening \(site) in \(space.name)") { SpaceRoutes.remove(site) }
+            } else {
+                Button("Always Open \(site) in \(space.name)") { SpaceRoutes.set(site, to: here) }
+            }
+        }
+        if tab.pin == nil, !tab.bench, browser.prefs.littleLinks {
+            Button("Open in Small Window") {
+                browser.inColumnFromSpread(id, in: here) { browser.openInLittleWindow($0) }
+            }
+            .disabled(browser.isPopup || tab.shy || !tab.isWeb)
+        }
+        Divider()
+        Button("Rename") { browser.renameTabFromSpread(id, in: here) }
+        Button("Duplicate") {
+            browser.inColumnFromSpread(id, in: here) { found in
+                browser.select(found)
+                browser.duplicate()
+            }
+        }
+        .disabled(!tab.isWeb)
+        if browser.prefs.bookmarksFromMenu {
+            Button(tab.address.map(browser.bookmarks.contains) == true ? "Edit Bookmark\u{2026}" : "Bookmark This Tab") {
+                // Its card hangs in the column: the panels put away for it.
+                browser.closeSpacesSpread()
+                browser.bookmark(tab)
+            }
+            .disabled(!tab.isWeb || tab.address == nil)
+        }
+        Button("Site Information…") {
+            browser.inColumnFromSpread(id, in: here) { browser.showSiteInformation($0) }
+        }
+        .disabled(!Browser.offersSiteInformation(tab))
+        Button("Copy Address") { browser.copyAddress(of: tab) }
+            .disabled(!tab.isWeb)
+        Button("Copy as Markdown Link") { browser.copyMarkdownLink(of: tab) }
+            .disabled(!tab.isWeb)
+        Button("Copy Clean Link") { browser.copyCleanLink(of: tab) }
+            .disabled(!tab.isWeb)
+        Button("Share…") { browser.share(tab, atPointer: true) }
+            .disabled(!tab.isWeb || tab.address == nil)
+        if browser.prefs.sitesInPanel {
+            // Signed in as the space on screen is: the tab's own taken first.
+            Button("Open in Side Panel") {
+                browser.inColumnFromSpread(id, in: here) { browser.openInSidePanel($0) }
+            }
+            .disabled(!tab.isWeb || tab.shy)
+        }
+        Button(tab.muted ? "Unmute Tab" : "Mute Tab") { tab.toggleMute() }
+        Button("Put to Sleep") { browser.sleepByHand(tab) }
+            .disabled(browser.awake(because: tab, byHand: true) != nil)
     }
 }
