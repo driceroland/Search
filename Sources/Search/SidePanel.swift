@@ -794,9 +794,20 @@ enum PanelFrameFallback {
 /// What is in the side panel, filling the card the window gives it.
 struct SidePanelView: View {
     @ObservedObject var browser: Browser
+    /// A toolbar of its own this tall in place of its line (SidePanelToolbar).
+    var head: CGFloat = 0
 
     var body: some View {
         switch browser.sidePanel {
+        case .page where head > 0, .site where head > 0:
+            VStack(spacing: 0) {
+                // Its own toolbar for each page made, watching that page.
+                let web = SidePanelPages.shared.web(in: browser)
+                SidePanelToolbar(browser: browser, web: web, height: head)
+                    .id(web.map(ObjectIdentifier.init))
+                Rectangle().fill(Palette.hairline).frame(height: 1)
+                PanelPage(web: web)
+            }
         case .page(let id, _, _):
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
@@ -923,6 +934,9 @@ struct SidePanelBeside: View {
     let card: Bool
     /// As wide as it is drawn: the width asked for, or less in a narrow window.
     let width: CGFloat
+    /// Its own toolbar's height, beside the page's (SidePanelToolbar);
+    /// nought for the panel's usual line.
+    var head: CGFloat = 0
     /// The width while the handle is held, nil once it is let go, for the
     /// window to draw the panel and the page at (see HeldEdges).
     var onDrag: (CGFloat?) -> Void = { _ in }
@@ -936,7 +950,7 @@ struct SidePanelBeside: View {
     var body: some View {
         HStack(spacing: 0) {
             if !onLeft { edge }
-            SidePanelView(browser: browser)
+            SidePanelView(browser: browser, head: head)
                 .background(Palette.ground)
                 .modifier(CardEdge(on: card))
                 .frame(width: width)
@@ -992,5 +1006,131 @@ struct SidePanelBeside: View {
                 start = nil
                 onDrag(nil)
             }
+    }
+}
+
+/// The side panel's own toolbar, with Settings' toolbar for the page beside
+/// the Side Panel and Show Side Panel's toolbar on: back, forward and reload
+/// for the panel's page, and where it is, as tall as the page's toolbar
+/// beside it so the two read as one row. A website's address can be typed
+/// over, and it goes into a tab of its own from here; an extension's page
+/// shows the extension's name instead. Close at the end, as on its line.
+struct SidePanelToolbar: View {
+    @ObservedObject var browser: Browser
+    @StateObject private var nav: Nav
+    let height: CGFloat
+    @State private var typed = ""
+    @FocusState private var typing: Bool
+
+    init(browser: Browser, web: WKWebView?, height: CGFloat) {
+        self.browser = browser
+        self.height = height
+        _nav = StateObject(wrappedValue: Nav(web))
+    }
+
+    /// The panel's page as it goes: where it is, and where it can go.
+    @MainActor final class Nav: ObservableObject {
+        let web: WKWebView?
+        @Published var back = false
+        @Published var forward = false
+        @Published var loading = false
+        @Published var url: URL?
+
+        init(_ web: WKWebView?) {
+            self.web = web
+            guard let web else { return }
+            web.publisher(for: \.canGoBack).receive(on: RunLoop.main).assign(to: &$back)
+            web.publisher(for: \.canGoForward).receive(on: RunLoop.main).assign(to: &$forward)
+            web.publisher(for: \.isLoading).receive(on: RunLoop.main).assign(to: &$loading)
+            // A website's address is the page that arrived (committed), as
+            // the panel's line names it: never one only on its way, which a
+            // page could start and hold to pass for another site.
+            if let site = web.navigationDelegate as? SitePanelDelegate {
+                site.$arrived.receive(on: RunLoop.main).assign(to: &$url)
+            } else {
+                web.publisher(for: \.url).receive(on: RunLoop.main).assign(to: &$url)
+            }
+        }
+    }
+
+    private var isSite: Bool {
+        if case .site = browser.sidePanel { return true }
+        return false
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            door("chevron.left", help: "Back", on: nav.back) { nav.web?.goBack() }
+            door("chevron.right", help: "Forward", on: nav.forward) { nav.web?.goForward() }
+            door(nav.loading ? "xmark" : "arrow.clockwise", help: nav.loading ? "Stop" : "Reload", on: nav.web != nil) {
+                if nav.loading { nav.web?.stopLoading() } else { nav.web?.reload() }
+            }
+            where_
+                .padding(.horizontal, 4)
+            if isSite {
+                Door(icon: "arrow.up.forward.square", help: "Open in a Tab") { browser.sitePanelToTab() }
+            }
+            Door(icon: "xmark", help: "Close") { browser.closeSidePanel() }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: height)
+        .frame(maxWidth: .infinity)
+        // A press beside the controls moves the window, as on the page's
+        // toolbar beside it: the panel is at the window's top now.
+        .background(DragStrip(reserved: .greatestFiniteMagnitude, band: 30))
+    }
+
+    private func door(_ icon: String, help: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+        Door(icon: icon, help: help, act: action)
+            .disabled(!on)
+            .opacity(on ? 1 : Helm.dimmed)
+    }
+
+    /// Where the panel's page is: a website's address, typed over to go
+    /// elsewhere; an extension's name.
+    @ViewBuilder private var where_: some View {
+        switch browser.sidePanel {
+        case .page(let id, _, _):
+            HStack(spacing: 6) {
+                if #available(macOS 15.4, *), let icon = Extensions.of(browser.profileID).contexts[id]?.webExtension.icon(for: CGSize(width: 16, height: 16)) {
+                    Image(nsImage: icon).resizable().interpolation(.high).frame(width: 14, height: 14)
+                }
+                Text(Browser.extensionName(id))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity)
+        default:
+            TextField("Address", text: $typed)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .focused($typing)
+                .padding(.horizontal, 8)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
+                .onAppear { typed = shown }
+                .onChange(of: nav.url) { _, _ in if !typing { typed = shown } }
+                // The whole address to type over; let go, the site alone again.
+                .onChange(of: typing) { _, now in typed = now ? (nav.url?.absoluteString ?? "") : shown }
+                .onSubmit(go)
+                .onExitCommand { typing = false }
+        }
+    }
+
+    /// The site alone, as the panel's line shows it.
+    private var shown: String { SiteLine.Seen.name(nav.url) }
+
+    /// What was typed, if it is a website: the panel's page goes there.
+    private func go() {
+        guard let url = Address.url(from: typed), PanelSites.allowed(url) else {
+            NSSound.beep()
+            return
+        }
+        nav.web?.load(URLRequest(url: url))
+        typing = false
     }
 }

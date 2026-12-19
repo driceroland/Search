@@ -759,6 +759,18 @@ final class Preferences: ObservableObject {
     @Published var paneToolbars: Bool {
         didSet { store.set(paneToolbars, forKey: "address.paneToolbars") }
     }
+    /// With the address above the page, the row above it stops at the Side
+    /// Panel, which rises beside it to the window's top, rather than running
+    /// on over the panel as well. Off unless chosen.
+    @Published var panelToolbarBeside: Bool {
+        didSet { store.set(panelToolbarBeside, forKey: "address.panelBeside") }
+    }
+    /// With the row stopping at the Side Panel, the panel has a toolbar of
+    /// its own at the same height: back, forward and reload for its page,
+    /// and its address (SidePanelToolbar). Off unless chosen.
+    @Published var panelToolbar: Bool {
+        didSet { store.set(panelToolbar, forKey: "address.panelToolbar") }
+    }
     /// Where Open Address brings up its field while the bar is on screen.
     @Published var floatingAddressOnCommand: Bool {
         didSet { store.set(floatingAddressOnCommand, forKey: "address.floatingOnCommand") }
@@ -2401,6 +2413,8 @@ final class Preferences: ObservableObject {
         addressLine = store.bool(forKey: "address.shown")
         siteOnlyAddress = store.bool(forKey: "address.siteOnly")
         paneToolbars = store.bool(forKey: "address.paneToolbars")
+        panelToolbarBeside = store.bool(forKey: "address.panelBeside")
+        panelToolbar = store.bool(forKey: "address.panelToolbar")
         floatingAddressOnCommand = store.bool(forKey: "address.floatingOnCommand")
         floatingAddressOnClick = store.bool(forKey: "address.floatingOnClick")
         let fades = store.bool(forKey: "scrollbars.fade")
@@ -2862,6 +2876,8 @@ final class Preferences: ObservableObject {
         take(\.addressLine, store.bool(forKey: "address.shown"))
         take(\.siteOnlyAddress, store.bool(forKey: "address.siteOnly"))
         take(\.paneToolbars, store.bool(forKey: "address.paneToolbars"))
+        take(\.panelToolbarBeside, store.bool(forKey: "address.panelBeside"))
+        take(\.panelToolbar, store.bool(forKey: "address.panelToolbar"))
         take(\.floatingAddressOnCommand, store.bool(forKey: "address.floatingOnCommand"))
         take(\.floatingAddressOnClick, store.bool(forKey: "address.floatingOnClick"))
         take(\.scrollbarsFade, store.bool(forKey: "scrollbars.fade"))
