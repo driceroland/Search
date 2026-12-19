@@ -33,6 +33,15 @@ final class DevMode: ObservableObject {
     /// Sites whose reloads skip the cache, until Search quits: a switch you
     /// flip while working, not a setting to find again weeks later.
     @Published private(set) var cacheOff: Set<String> = []
+    /// Each page's presses of the bar's reload arrow: a count, and when the
+    /// last one happened, so the turn still plays if reloading rebuilds the
+    /// bar, and only on the page that was clicked.
+    @Published private(set) var reloadSpins: [Tab.ID: Spin] = [:]
+
+    struct Spin {
+        var count: Int
+        var at: Date
+    }
 
     init(store: UserDefaults = Store.settings) {
         self.store = store
@@ -105,6 +114,12 @@ final class DevMode: ObservableObject {
         guard let host = Self.host(of: url) else { return }
         if on { cacheOff.insert(host) } else { cacheOff.remove(host) }
     }
+
+    /// The bar's reload arrow on `tab` turns once more.
+    func spinReload(_ tab: Tab.ID) {
+        let count = (reloadSpins[tab]?.count ?? 0) + 1
+        reloadSpins[tab] = Spin(count: count, at: Date())
+    }
 }
 
 extension Browser {
@@ -134,6 +149,11 @@ private enum DevMotion {
     static var press: Animation? {
         Motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.12)
     }
+
+    /// One turn of the reload arrow, quick off the mark and easing into rest.
+    static var spin: Animation? {
+        Motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.45)
+    }
 }
 
 /// The bar, over the page's bottom corner while its site is in Developer
@@ -162,6 +182,7 @@ struct DevBar: View {
     var body: some View {
         if mode.isOn(tab), let url = tab.pageAddress {
             let noCache = mode.skipsCache(url)
+            let spin = mode.reloadSpins[tab.id]
             HStack(spacing: 1) {
                 badge
                 address(url)
@@ -179,7 +200,10 @@ struct DevBar: View {
                     browser.toggleWebInspector()
                 }
                 tool(.reload, symbol: "arrow.clockwise", title: "Reload Ignoring Cache",
-                     detail: "Load once fresh from the server", keys: "view.reloadOrigin") {
+                     detail: "Load once fresh from the server", keys: "view.reloadOrigin",
+                     spinCount: spin?.count ?? 0,
+                     spinAt: spin?.at ?? .distantPast) {
+                    mode.spinReload(tab.id)
                     tab.reload(fromOrigin: true)
                 }
                 tool(.cache,
@@ -334,9 +358,11 @@ struct DevBar: View {
     private func tool(_ kind: DevTool, symbol: String, activeSymbol: String? = nil,
                       title: String, detail: String? = nil,
                       keys: String? = nil, on: Bool = false,
+                      spinCount: Int = 0, spinAt: Date = .distantPast,
                       danger: Bool = false, action: @escaping () -> Void) -> some View {
         DevToolButton(symbol: symbol, activeSymbol: activeSymbol, title: title, detail: detail,
-                      keys: keys, on: on, danger: danger, hovered: hoveredTool == kind,
+                      keys: keys, on: on, spinCount: spinCount, spinAt: spinAt,
+                      danger: danger, hovered: hoveredTool == kind,
                       tipShown: tipShown && hoveredTool == kind, action: action)
             .onHover { inside in hover(kind, inside) }
     }
@@ -352,6 +378,8 @@ private struct DevToolButton: View {
     var detail: String? = nil
     var keys: String? = nil
     var on = false
+    var spinCount: Int = 0
+    var spinAt: Date = .distantPast
     var danger = false
     var hovered = false
     var tipShown = false
@@ -360,7 +388,8 @@ private struct DevToolButton: View {
     var body: some View {
         Button(action: action) {
             DevToolIcon(symbol: symbol, activeSymbol: activeSymbol, on: on,
-                        foreground: foreground, fill: fill, shape: shape)
+                        foreground: foreground, fill: fill, shape: shape,
+                        spinCount: spinCount, spinAt: spinAt)
         }
         .buttonStyle(DevPress())
         .accessibilityLabel(title)
@@ -448,7 +477,8 @@ private struct DevTipContent: View {
 }
 
 /// A tool's icon tile. The symbol's replace morph is paced to land with the
-/// tile's fill, so the black and the icon arrive together.
+/// tile's fill, so the black and the icon arrive together; the reload arrow
+/// turns a whole turn on each pulse, even if the bar was rebuilt.
 private struct DevToolIcon: View {
     let symbol: String
     var activeSymbol: String? = nil
@@ -456,6 +486,9 @@ private struct DevToolIcon: View {
     let foreground: Color
     let fill: Color
     let shape: AnyShape
+    var spinCount: Int = 0
+    var spinAt: Date = .distantPast
+    @State private var angle: Double = 0
 
     var body: some View {
         Image(systemName: on ? activeSymbol ?? symbol : symbol)
@@ -465,8 +498,32 @@ private struct DevToolIcon: View {
             // The replace morph runs at twice its default pace so the glyph
             // and the tile's fill, on DevMotion.hover, land together.
             .contentTransition(.symbolEffect(.replace, options: .speed(2)))
+            .rotationEffect(.degrees(angle))
             .background(fill, in: shape)
             .contentShape(shape)
+            .animation(DevMotion.spin, value: angle)
+            .onAppear { followSpin() }
+            .onChange(of: spinCount) { _, _ in followSpin() }
+    }
+
+    private func followSpin() {
+        guard spinCount > 0 else { return }
+        let target = Double(spinCount) * 360
+        // A pulse just now, on a bar that has only just come back: start a
+        // fresh turn next runloop, so the change is seen and animated.
+        if Date().timeIntervalSince(spinAt) < 0.6 {
+            let base = target - 360
+            if angle != base {
+                var quiet = Transaction()
+                quiet.disablesAnimations = true
+                withTransaction(quiet) { angle = base }
+            }
+            DispatchQueue.main.async {
+                if angle != target { angle = target }
+            }
+        } else if angle != target {
+            angle = target
+        }
     }
 }
 
