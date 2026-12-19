@@ -551,8 +551,15 @@ struct SearchApp: App {
                 Section("Recently Visited") {
                     RecentlyVisited(browser: browser, menu: browser.recentMenu)
                 }
-                if !browser.ghosts.isEmpty {
+                if !browser.ghosts.isEmpty || !browser.recentlyClosedWindows.isEmpty {
                     Section("Recently Closed") {
+                        ForEach(browser.recentlyClosedWindows.prefix(10)) { entry in
+                            Button {
+                                browser.restoreClosedWindow(entry.id)
+                            } label: {
+                                Text("Multiple Tabs (\(entry.tabCount))")
+                            }
+                        }
                         ForEach(browser.recentlyClosed.prefix(10)) { ghost in
                             Button {
                                 browser.reopen(ghost)

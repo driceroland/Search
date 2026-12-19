@@ -2731,6 +2731,7 @@ final class Browser: NSObject, ObservableObject {
                 browser.forgetClosed(since: cutoff)
             }
             Browsers.forgetClosed(spaces: Set(all), since: cutoff)
+            ClosedWindows.forgetClosed(spaces: Set(all), since: cutoff)
         }
         if let cutoff {
             // A partial clear: where files came from in the range, and the
@@ -7516,6 +7517,17 @@ final class Browser: NSObject, ObservableObject {
         case .clear: return count == 1 ? "Cleared Tab" : "\(count) Cleared Tabs"
         case .tabs: return count == 1 ? "Closed Tab" : "\(count) Closed Tabs"
         }
+    }
+
+    /// Whole windows closed while another stayed open, this profile's own,
+    /// newest first — History's "Multiple Tabs (N)" rows (see ClosedWindows).
+    var recentlyClosedWindows: [ClosedWindows.Entry] {
+        ClosedWindows.all(profileID: profileID)
+    }
+
+    /// A History row's click: the window back, tabs and pins where they were.
+    @MainActor func restoreClosedWindow(_ id: UUID) {
+        ClosedWindows.restore(id)
     }
 
     /// What ⇧⌘T brings back: one bulk close, or the last tab or window.

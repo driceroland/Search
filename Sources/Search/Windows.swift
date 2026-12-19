@@ -1014,8 +1014,12 @@ enum Browsers {
         let owned = browser.usesFiles && !browser.isPopup
         if owned { browser.leaveFiles() }
         if remembered {
-            closed.append((record(of: browser, rows: true, keeping: true), Date()))
+            let record = record(of: browser, rows: true, keeping: true)
+            closed.append((record, Date()))
             if closed.count > 10 { closed.removeFirst(closed.count - 10) }
+            // Past this run too, so History can bring it back later (see
+            // ClosedWindows): not a popup, since `remembered` is false there.
+            ClosedWindows.remember(record, profileID: browser.profileID)
         }
         all.removeAll { $0 === browser }
         // Its window's own frame, kept while fitted, goes with it.
@@ -1065,6 +1069,7 @@ enum Browsers {
     /// window comes back where it was, with its tabs, asleep until looked at.
     static func reopenWindow() -> Bool {
         guard let last = closed.popLast() else { return false }
+        ClosedWindows.take(last.record.id)
         let browser = Browser(record: last.record)
         open(browser, frame: last.record.rect)
         // The windows that were tucked behind it, back behind it.
@@ -1072,6 +1077,7 @@ enum Browsers {
             browser.mergeID = merge
             while let sibling = closed.last, sibling.record.merge == merge {
                 closed.removeLast()
+                ClosedWindows.take(sibling.record.id)
                 let tucked = Browser(record: sibling.record)
                 tucked.mergeID = merge
                 tucked.tucked = true
