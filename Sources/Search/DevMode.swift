@@ -25,6 +25,9 @@ final class DevMode: ObservableObject {
     /// The settings key for local sites turning it on by themselves.
     nonisolated static let localKey = "developer.local"
 
+    /// The settings key for the sites that may reach servers on this Mac.
+    nonisolated static let reachKey = "developer.reach"
+
     /// Sites turned on (true) or off (false) by hand, by host.
     @Published private(set) var sites: [String: Bool]
     /// The same for private tabs, which remember nothing: for as long as
@@ -33,10 +36,15 @@ final class DevMode: ObservableObject {
     /// Sites whose reloads skip the cache, until Search quits: a switch you
     /// flip while working, not a setting to find again weeks later.
     @Published private(set) var cacheOff: Set<String> = []
+    /// Sites let reach servers on this Mac (LocalServers.swift), by host.
+    @Published private(set) var reach: Set<String>
+    /// The same for private tabs, for as long as Search runs.
+    @Published private var shyReach: Set<String> = []
 
     init(store: UserDefaults = Store.settings) {
         self.store = store
         sites = store.dictionary(forKey: Self.sitesKey) as? [String: Bool] ?? [:]
+        reach = Set(store.stringArray(forKey: Self.reachKey) ?? [])
     }
 
     private let store: UserDefaults
@@ -85,6 +93,9 @@ final class DevMode: ObservableObject {
     func set(_ on: Bool, for url: URL?, shy: Bool) {
         guard let host = Self.host(of: url) else { return }
         let byItself = local && Self.isLocal(host)
+        // Out of Developer Mode, a site's reach to this Mac's servers goes
+        // too: turned on again, it asks for it again.
+        if !on { setReachesLocal(false, for: url, shy: shy) }
         if shy {
             shySites[host] = on
             return
@@ -104,6 +115,37 @@ final class DevMode: ObservableObject {
     func setSkipsCache(_ on: Bool, for url: URL?) {
         guard let host = Self.host(of: url) else { return }
         if on { cacheOff.insert(host) } else { cacheOff.remove(host) }
+    }
+
+    /// Whether the site could be let reach this Mac's servers: an https one,
+    /// in Developer Mode. An http page is never blocked from them.
+    func offersReach(_ url: URL?, shy: Bool) -> Bool {
+        url?.scheme?.lowercased() == "https" && isOn(url, shy: shy) && LocalServers.possible
+    }
+
+    /// Whether it is: out of Developer Mode, it isn't. A private tab goes by
+    /// its own choices alone.
+    func reachesLocal(_ url: URL?, shy: Bool) -> Bool {
+        guard let host = Self.host(of: url), offersReach(url, shy: shy) else { return false }
+        return (shy ? shyReach : reach).contains(host)
+    }
+
+    func setReachesLocal(_ on: Bool, for url: URL?, shy: Bool) {
+        guard let host = Self.host(of: url) else { return }
+        if shy {
+            if on { shyReach.insert(host) } else { shyReach.remove(host) }
+            return
+        }
+        if on { reach.insert(host) } else { reach.remove(host) }
+        if reach.isEmpty { store.removeObject(forKey: Self.reachKey) } else { store.set(reach.sorted(), forKey: Self.reachKey) }
+    }
+
+    /// For a tab's site. On, the page is loaded again: what lets it through
+    /// has to be there before its scripts. Off counts at once.
+    func setReachesLocal(_ on: Bool, for tab: Tab) {
+        setReachesLocal(on, for: tab.pageAddress, shy: tab.shy)
+        tab.rearm()
+        if on { tab.reload() }
     }
 }
 

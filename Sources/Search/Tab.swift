@@ -143,6 +143,9 @@ enum Web {
             ClickIDs.apply(to: config.preferences, shy: shy)
         }
         HTTPSFirst.apply(to: config)
+        // Answers nothing but a site let reach this Mac's servers; it can't
+        // be added once the view is made.
+        MainActor.assumeIsolated { config.setURLSchemeHandler(LocalServers.shared, forURLScheme: LocalServers.scheme) }
         if Store.testing, !Store.measuring { config.preferences.inactiveSchedulingPolicy = .none }
         systemAndWebFonts(config.preferences)
         inspector(config.preferences)
@@ -2135,6 +2138,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if MeetPiP.applies(url ?? pageAddress) {
             add(MeetPiP.page, .atDocumentStart, mainFrameOnly: true, in: .page)
             add(MeetPiP.bridge, .atDocumentStart, mainFrameOnly: true, in: Web.world)
+        }
+        // Only a site let reach servers on this Mac (see LocalServers.swift).
+        if let local = LocalServers.script(for: url ?? pageAddress, shy: shy) {
+            add(local, .atDocumentStart, mainFrameOnly: true, in: .page)
         }
         // Every frame, in the page's own world: a page an extension lists
         // reaches it as chrome.runtime (see ExtensionExternal.swift).
