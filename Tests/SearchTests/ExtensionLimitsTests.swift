@@ -31,4 +31,14 @@ final class ExtensionLimitsTests: XCTestCase {
         let said = Extensions.cantDo(both, macOS: 15) ?? ""
         XCTAssertTrue(said.contains("Can’t block requests") && said.contains("WebAssembly"), said)
     }
+
+    /// With request blocking on for it, the line about
+    /// requests goes and the rest stays.
+    func testOptInStillReportsOtherLimitations() {
+        var both = bitwarden
+        both["permissions"] = ["webRequestBlocking"]
+        let limits = Extensions.cantDo(both, macOS: 15, requestBlocking: true) ?? ""
+        XCTAssertTrue(limits.contains("WebAssembly"))
+        XCTAssertFalse(limits.contains("Can’t block requests"))
+    }
 }

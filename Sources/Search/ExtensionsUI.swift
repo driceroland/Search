@@ -94,7 +94,8 @@ struct ExtensionsPage: View {
                     Card {
                         ForEach(Array(extensions.installed.enumerated()), id: \.element.id) { index, item in
                             if index > 0 { Rule() }
-                            Row(item: item, extensions: extensions)
+                            Row(item: item, extensions: extensions,
+                                requestBlocking: extensions.blockingID == item.id && ExtensionRequestBlocking.supports(item, in: extensions))
                         }
                     }
                     Text("Each extension stays out of private tabs until you allow it in its … menu. One you allow can tell which tabs are private, but may still keep what you visit in them.")
@@ -104,6 +105,30 @@ struct ExtensionsPage: View {
                 }
 
                 Recorders(extensions: extensions)
+
+                // Only with full uBlock Origin installed: there is nothing
+                // to turn on without it (ExtensionRequestBlocking.swift).
+                ForEach(extensions.installed.filter { ExtensionRequestBlocking.supports($0, in: extensions) }, id: \.id) { item in
+                    Card {
+                        Line("Request blocking · \(item.name)", "Lets it cancel a regular tab’s requests and strip tracking parameters through Web Inspector. Slow answers go through; reload open tabs to apply.") {
+                            Switch(on: Binding(get: { extensions.blockingID == item.id },
+                                               set: { extensions.selectBlocker($0 ? item.id : nil) }))
+                        }
+                        if extensions.blockingID == item.id, let warning = extensions.blockingWarning {
+                            Text(warning)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(Palette.unsafe)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 14)
+                                .padding(.bottom, 10)
+                        }
+                    }
+                    Text("Not checked: private tabs, small windows and Peek, frames inside a page, workers, service workers, redirects, sockets and tabs with Web Inspector open. Shares one inspector process for this profile (about 16 MB), and repeated requests for one address aren’t shared.")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
                 Card {
                     Line("Load an unpacked extension", "A folder with a manifest.json — your own, or one exported from another browser. Reload picks up what you've changed in it since.") {
@@ -265,6 +290,7 @@ struct ExtensionsPage: View {
     private struct Row: View {
         let item: Installed
         @ObservedObject var extensions: Extensions
+        let requestBlocking: Bool
         @State private var hovering = false
 
         var body: some View {
@@ -301,7 +327,8 @@ struct ExtensionsPage: View {
                                 .textSelection(.enabled)
                         }
                         // Running, but without what it is for (#1208).
-                        if let limit = context.flatMap({ Extensions.cantDo($0.webExtension.manifest) }) {
+                        if let limit = context.flatMap({ Extensions.cantDo($0.webExtension.manifest,
+                                                                          requestBlocking: requestBlocking) }) {
                             Text(limit)
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(Palette.unsafe)

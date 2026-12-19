@@ -1172,6 +1172,14 @@ enum ExtensionShims {
       // went out (the Cookie header only to one that asked for
       // "extraHeaders", as in Chrome).
       const ownRequests = { onBeforeSendHeaders: [], onSendHeaders: [] };
+      // Request blocking (ExtensionRequestBlocking.swift): the
+      // blocking onBeforeRequest listeners of a Manifest V2 background page,
+      // kept as they are added so that the switch can be turned on without
+      // loading the extension again, and the tabs Search is asking them
+      // about, which stays empty unless that switch is on.
+      const blockingRequests = new Map();
+      const interceptedTabs = new Map();
+      const beforeRequestLine = new WeakMap();
       // A match pattern against an address, as webRequest's filter reads one.
       const patternMatches = (pattern, url) => {
         if (pattern === "<all_urls>") return /^https?:$/.test(url.protocol);
@@ -5347,20 +5355,38 @@ enum ExtensionShims {
         if (!/^on[A-Z]/.test(key) || !target || typeof target.addListener !== "function") continue;
         const add = target.addListener.bind(target);
         const own = ownRequests[key];
+        const registered = listener => (key === "onBeforeRequest" && beforeRequestLine.get(listener)) ||
+              (key === "onCompleted" && completedLine.get(listener)) || chromeLine.get(listener) || listener;
         if (typeof target.removeListener === "function") {
           const remove = target.removeListener.bind(target);
           put(target, "removeListener", (listener) => {
+            if (key === "onBeforeRequest") blockingRequests.delete(listener);
             if (own) for (let i = own.length - 1; i >= 0; i--) if (own[i].listener === listener) own.splice(i, 1);
-            const wrapped = (key === "onCompleted" && completedLine.get(listener)) || chromeLine.get(listener) || listener;
+            const wrapped = registered(listener);
             if (key === "onCompleted") { unwatchTabs(listener); completedLine.delete(listener); }
             return remove(wrapped);
           });
         }
         if (typeof target.hasListener === "function") {
           const has = target.hasListener.bind(target);
-          put(target, "hasListener", (listener) => has((key === "onCompleted" && completedLine.get(listener)) || chromeLine.get(listener) || listener));
+          put(target, "hasListener", (listener) => has(registered(listener)));
         }
         put(target, "addListener", (listener, filter, spec) => {
+          if (key === "onBeforeRequest" && background && !worker && manifest.manifest_version === 2 &&
+              manifest.permissions?.includes("webRequestBlocking") && typeof listener === "function" && spec?.includes("blocking")) {
+            blockingRequests.set(listener, filter);
+            // In a tab Search asks about, the listener hears of a main
+            // frame's request from Search (__searchRequestDecision) and
+            // WebKit's own word for the same request is dropped: told
+            // twice, it counted each hit twice. With no such tab, which is
+            // always with the switch off, this is the wrapper every listener
+            // has (lined), looking in an empty map instead.
+            if (!beforeRequestLine.has(listener)) beforeRequestLine.set(listener, function (details, ...rest) {
+              if (interceptedTabs.size && details && details.frameId === 0 && interceptedTabs.has(details.tabId) &&
+                  /^https?:/.test(details.url)) return;
+              return listener.call(this, details, ...rest);
+            });
+          }
           // WebKit can't read ws:// and wss:// patterns, and refuses the
           // whole listener over one; Chrome watches sockets too. The
           // listener is kept for everything else.
@@ -5388,7 +5414,8 @@ enum ExtensionShims {
           if (own && typeof listener === "function" && !own.some((e) => e.listener === listener)) {
             own.push({ listener, filter, spec: Array.isArray(spec) ? spec.slice() : [] });
           }
-          const heard = key === "onCompleted" ? watchTabs(listener, filter, spec) : lined(listener);
+          const heard = key === "onCompleted" ? watchTabs(listener, filter, spec) :
+              (key === "onBeforeRequest" && beforeRequestLine.get(listener)) || lined(listener);
           try {
             if (!Array.isArray(spec)) return add(heard, filter);
             const kept = spec.filter((s) => s === "requestHeaders" || s === "responseHeaders" || s === "requestBody");
@@ -5398,6 +5425,35 @@ enum ExtensionShims {
             late(e);
           }
         });
+      }
+
+      // Request blocking: Search calls these in a Manifest V2
+      // extension's own background page. The first says which tabs it is
+      // asking about, the last asks the listeners the extension added
+      // itself about one request from a tab's main frame, and gives back
+      // what they answered. Never called with the switch off.
+      if (background && !worker && manifest.manifest_version === 2 && manifest.permissions?.includes("webRequestBlocking")) {
+        Object.defineProperty(root, "__searchBlockingTab", { value: (id, token, on) => {
+          if (on) interceptedTabs.set(id, token);
+          else if (interceptedTabs.get(id) === token) interceptedTabs.delete(id);
+          return true;
+        }});
+        Object.defineProperty(root, "__searchBlockingReady", { get: () => blockingRequests.size > 0 });
+        Object.defineProperty(root, "__searchRequestDecision", { value: async (details, tabId) => {
+          if (!blockingRequests.size) return { unavailable: true };
+          const address = new URL(details.url);
+          details = { ...details, tabId, frameId: 0, parentFrameId: -1, timeStamp: Date.now() };
+          for (const [listener, filter] of blockingRequests) {
+            if (!filter?.urls?.some((pattern) => patternMatches(pattern, address))) continue;
+            if (filter.types && !filter.types.includes(details.type)) continue;
+            if (filter.tabId != null && filter.tabId !== tabId) continue;
+            if (filter.windowId != null && filter.windowId !== (await chrome.tabs.get(tabId)).windowId) continue;
+            const decision = await listener({ ...details });
+            if (decision?.cancel === true) return { cancel: true };
+            if (typeof decision?.redirectUrl === "string") return { redirect: decision.redirectUrl };
+          }
+          return {};
+        }});
       }
 
       // A file injected into a website's isolated world runs with no shim

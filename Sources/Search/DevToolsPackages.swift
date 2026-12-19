@@ -354,6 +354,9 @@ final class DevToolsPackages: ObservableObject {
             return
         }
         remember(tab, web)
+        // One inspector a page: the one request blocking keeps out of sight
+        // steps aside for the package's (ExtensionRequestBlocking.swift).
+        if #available(macOS 15.4, *) { ExtensionRequestBlocking.yield(web) }
         plugin.open(item, webView: web)
     }
 
@@ -439,6 +442,7 @@ final class DevToolsPackages: ObservableObject {
         guard packages.takenKeys["devtools"] != nil, let tab = browser.anyTab(for: web), tab.isWeb,
               let id = packages.primary?.offer.id, let plugin = packages.plugin(id) else { return false }
         packages.remember(tab, web)
+        if #available(macOS 15.4, *) { ExtensionRequestBlocking.yield(web) }
         return plugin.inspect(at: point, webView: web)
     }
 
