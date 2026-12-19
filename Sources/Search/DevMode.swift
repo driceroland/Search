@@ -151,6 +151,13 @@ struct DevBar: View {
     /// comes at once, without the wait.
     @State private var tipShown = false
     @State private var copied = false
+    /// Web Inspector (or an installed developer tools package) is up on this
+    /// page, followed while the bar is on screen.
+    @State private var inspectorOpen = false
+    /// A click just set the hammer's state; the poll leaves it be until this
+    /// moment, so the tile turns at once like the cache's and never flickers
+    /// back while WebKit is still opening or closing the inspector.
+    @State private var inspectorHoldUntil = Date.distantPast
 
     var body: some View {
         if mode.isOn(tab), let url = tab.pageAddress {
@@ -162,8 +169,13 @@ struct DevBar: View {
                     .fill(Palette.hairline)
                     .frame(width: 1, height: 16)
                     .padding(.horizontal, 4)
-                tool(.inspector, symbol: "hammer", title: "Web Inspector",
-                     detail: "Inspect elements, styles and scripts", keys: "view.inspector") {
+                tool(.inspector, symbol: "hammer", activeSymbol: "hammer.fill",
+                     title: inspectorOpen ? "Close Web Inspector" : "Web Inspector",
+                     detail: inspectorOpen ? "Put the inspector away"
+                                           : "Inspect elements, styles and scripts",
+                     keys: "view.inspector", on: inspectorOpen) {
+                    inspectorOpen.toggle()
+                    inspectorHoldUntil = Date().addingTimeInterval(0.8)
                     browser.toggleWebInspector()
                 }
                 tool(.reload, symbol: "arrow.clockwise", title: "Reload Ignoring Cache",
@@ -214,6 +226,21 @@ struct DevBar: View {
                 try? await Task.sleep(for: .milliseconds(1400))
                 guard !Task.isCancelled else { return }
                 copied = false
+            }
+            .task(id: tab.id) {
+                // WebKit does not announce its inspector opening or closing,
+                // and it can be put away from its own corner, so look while
+                // the bar is up and light the hammer as soon as it changes.
+                while !Task.isCancelled {
+                    let open = tab.built.map {
+                        Browser.webInspectorOpen(on: $0)
+                            || DevToolsPackages.shared.packageOpen(on: $0)
+                    } ?? false
+                    if Date() >= inspectorHoldUntil, open != inspectorOpen {
+                        inspectorOpen = open
+                    }
+                    try? await Task.sleep(for: .milliseconds(60))
+                }
             }
         }
     }
