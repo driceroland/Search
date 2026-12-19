@@ -646,14 +646,16 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     private var crashes = CrashCount()
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if navigationAction.shouldPerformDownload { return decisionHandler(.cancel) }
-        guard navigationAction.targetFrame?.isMainFrame == true else { return decisionHandler(.allow) }
+                 preferences: WKWebpagePreferences,
+                 decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+        if navigationAction.shouldPerformDownload { return decisionHandler(.cancel, preferences) }
+        guard navigationAction.targetFrame?.isMainFrame == true else { return decisionHandler(.allow, preferences) }
         let url = navigationAction.request.url
-        guard PanelSites.allowed(url) || url?.scheme?.lowercased() == "about" else { return decisionHandler(.cancel) }
+        guard PanelSites.allowed(url) || url?.scheme?.lowercased() == "about" else { return decisionHandler(.cancel, preferences) }
         refreshStyleOnCommit = navigationAction.navigationType == .backForward
         prepareStyle(for: url, in: webView)
-        decisionHandler(.allow)
+        PrivacySignal.apply(to: preferences, shy: false)
+        decisionHandler(.allow, preferences)
     }
 
     /// A link to a new window: a tab, after a click in the panel.
