@@ -342,6 +342,13 @@ final class Shield: ObservableObject {
         }
     }
 
+    /// The site a page's controller is tuned for, and whether the blocker
+    /// has it at all: a page it never had blocks nothing (#2660).
+    func tuned(_ controller: WKUserContentController) -> (watched: Bool, host: String?) {
+        let page = pages.object(forKey: controller)
+        return (page != nil, page?.host)
+    }
+
     /// Register new tabs even if neither list is ready yet.
     func protect(_ controller: WKUserContentController) {
         tune(controller, for: pages.object(forKey: controller)?.host)
