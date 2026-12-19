@@ -13628,6 +13628,21 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
                 return
             }
         }
+        // A page that arrived and lost its connection before the last of
+        // its document came: WebKit has shown and run what did come, and
+        // ends the load with didFail (-1005 for a dropped connection). A
+        // page with something on it stays, as in Safari and Chrome; covered
+        // with "No connection.", a YouTube page went on playing under it
+        // until a reload (several videos opened in new tabs at once).
+        if !provisional, let tab, let web = tab.built, web === webView {
+            let document = tab.documentGeneration
+            let said = message(for: code)
+            web.evaluateInSearch(CutShort.script) { [weak tab] value in
+                guard let tab, tab.built === web, tab.documentGeneration == document, tab.failure == nil else { return }
+                if !CutShort.keepsPage(value) { tab.failure = said }
+            }
+            return
+        }
         tab?.failure = message(for: code)
     }
 
