@@ -105,7 +105,15 @@ final class ClosedWindowsHistoryTests: XCTestCase {
     /// ordinary tab beside it.
     func testRestoredWindowKeepsPinsAsPinsNotAsDuplicateTabs() {
         let profile = UUID()
-        let shape = row(["https://pinned.example", "https://ordinary.example"], pinned: ["https://pinned.example"])
+        // Pins belong to the space. The session alone supplies them only
+        // on first launch, before any other test has loaded pins.json.
+        let owner = Browser(record: WindowRecord())
+        let before = Pins.defs(Space.firstID)
+        defer { Pins.set(Space.firstID, before, from: owner) }
+        let pin = PinDef(id: UUID(), letter: "p", home: "https://pinned.example", title: "Pinned")
+        Pins.set(Space.firstID, [pin], from: owner)
+        var shape = row([pin.home, "https://ordinary.example"], pinned: [pin.home])
+        shape.tabs[0].pinID = pin.id
         ClosedWindows.remember(record(shape), profileID: profile)
         guard let entry = ClosedWindows.all(profileID: profile).first else {
             return XCTFail("expected a closed window to restore")
@@ -113,6 +121,9 @@ final class ClosedWindowsHistoryTests: XCTestCase {
         let restored = Browser(record: entry.record)
         XCTAssertEqual(restored.tabs.filter { $0.address?.absoluteString == "https://pinned.example" }.count, 1,
                         "the pinned tab comes back once, pinned — not again as a plain tab")
-        XCTAssertEqual(restored.tabs.first { $0.address?.absoluteString == "https://pinned.example" }?.pin, "p")
+        let restoredPin = restored.tabs.first { $0.address?.absoluteString == pin.home }
+        XCTAssertEqual(restoredPin?.pin, pin.letter)
+        XCTAssertEqual(restoredPin?.pinID, pin.id)
+        XCTAssertTrue(restored.tabs.contains { $0.address?.absoluteString == "https://ordinary.example" })
     }
 }
