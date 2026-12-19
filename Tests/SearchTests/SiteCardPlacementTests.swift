@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Search
 
@@ -36,5 +37,57 @@ final class SiteCardPlacementTests: XCTestCase {
         let edge = NSRect(x: screen.visibleFrame.minX + 20, y: screen.visibleFrame.midY, width: 100, height: 28)
         let (origin, _) = SiteCardPanel.placement(card, under: edge, on: screen, trailing: true)
         XCTAssertGreaterThanOrEqual(origin.x, screen.visibleFrame.minX + 8)
+    }
+}
+
+@MainActor
+final class SiteCardAnchorTests: XCTestCase {
+    override class func setUp() {
+        TestWorld.enter()
+        super.setUp()
+    }
+
+    func testReusedRowTracksItsCurrentTabAndPreviewSetting() throws {
+        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 280, height: 280),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let a = UUID(), b = UUID()
+        func row(_ id: UUID, previews: Bool, y: CGFloat) -> some View {
+            Color.clear.frame(width: 180, height: 40)
+                .modifier(SiteCardPanel.Square(id: id, on: previews, row: true))
+                .offset(y: y)
+                .frame(width: 280, height: 280)
+        }
+        let host = NSHostingView(rootView: row(a, previews: false, y: 0))
+        let container = NSView(frame: window.contentLayoutRect)
+        window.contentView = container
+        host.frame = container.bounds
+        container.addSubview(host)
+        window.orderFrontRegardless()
+        func show(_ id: UUID, previews: Bool, y: CGFloat) {
+            host.rootView = row(id, previews: previews, y: y)
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+        func anchor(_ id: UUID) -> CGRect? { SiteCardPanel.pin(for: id, in: window)?.frame }
+
+        show(a, previews: false, y: 0)
+        XCTAssertNil(anchor(a))
+        show(a, previews: true, y: 0)
+        let initial = try XCTUnwrap(anchor(a))
+        show(a, previews: true, y: 20)
+        let moved = try XCTUnwrap(anchor(a))
+        XCTAssertNotEqual(initial, moved)
+        show(b, previews: true, y: 20)
+        XCTAssertNil(anchor(a))
+        XCTAssertEqual(anchor(b), moved)
+        show(a, previews: false, y: 20)
+        XCTAssertNil(anchor(a))
+        XCTAssertNil(anchor(b))
+        show(a, previews: true, y: 20)
+        show(b, previews: true, y: 0)
+        XCTAssertNil(anchor(a))
+        XCTAssertEqual(anchor(b), initial)
     }
 }
