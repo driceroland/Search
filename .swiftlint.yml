@@ -1,0 +1,92 @@
+# SwiftFormat owns whitespace, wrapping and import ordering. SwiftLint checks
+# correctness, safety, performance and maintainability.
+excluded:
+  - .build
+  - .swiftpm
+  - build
+  - DerivedData
+  # The two DevTools packages share these sources through symbolic links.
+  - Sources/DevToolsFull/Shared
+  - Sources/DevToolsLite/Shared
+
+strict: true
+check_for_updates: false
+baseline: .swiftlint-baseline.json
+
+only_rules:
+  # Correctness and safety
+  - blanket_disable_command
+  - class_delegate_protocol
+  - compiler_protocol_init
+  - discarded_notification_center_observer
+  - discouraged_direct_init
+  - duplicate_conditions
+  - duplicate_enum_cases
+  - duplicated_key_in_dictionary_literal
+  - dynamic_inline
+  - fatal_error_message
+  - force_cast
+  - force_try
+  - force_unwrapping
+  - identical_operands
+  - implicitly_unwrapped_optional
+  - invalid_swiftlint_command
+  - invisible_character
+  - notification_center_detachment
+  - orphaned_doc_comment
+  - self_in_property_initialization
+  - superfluous_disable_command
+  - unhandled_throwing_task
+  - unused_closure_parameter
+  - unused_control_flow_label
+  - unused_optional_binding
+  - unused_setter_value
+  - weak_delegate
+
+  # Swift, AppKit and Foundation idioms
+  - block_based_kvo
+  - deployment_target
+  - legacy_cggeometry_functions
+  - legacy_constant
+  - legacy_constructor
+  - legacy_hashing
+  - legacy_nsgeometry_functions
+  - legacy_random
+  - legacy_swiftui_aspect_ratio
+  - non_optional_string_data_conversion
+  - nsobject_prefer_isequal
+  - private_over_fileprivate
+  - redundant_sendable
+  - redundant_set_access_control
+  - unavailable_condition
+  - unneeded_override
+  - valid_ibinspectable
+
+  # Collection performance
+  - contains_over_filter_count
+  - contains_over_filter_is_empty
+  - contains_over_first_not_nil
+  - empty_count
+  - first_where
+  - is_disjoint
+  - last_where
+  - reduce_boolean
+  - reduce_into
+
+  # Maintainability and tests
+  - cyclomatic_complexity
+  - function_body_length
+  - private_unit_test
+  - xctfail_message
+
+empty_count:
+  only_after_dot: true
+
+cyclomatic_complexity:
+  warning: 15
+  error: 25
+  ignores_case_statements: true
+
+function_body_length:
+  warning: 60
+  error: 100

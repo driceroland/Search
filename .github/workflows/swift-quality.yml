@@ -1,0 +1,37 @@
+name: Swift Quality
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  swift-quality:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install SwiftLint and SwiftFormat
+        id: tools
+        run: |
+          scripts/install-swift-tools
+          echo "$PWD/.build/swift-tools" >> "$GITHUB_PATH"
+
+      - name: SwiftLint
+        run: swiftlint lint --quiet --reporter github-actions-logging
+
+      - name: SwiftFormat
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: swiftformat --lint --relative-paths --reporter github-actions-log .

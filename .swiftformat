@@ -1,0 +1,29 @@
+# Package.swift uses the Swift 6.0 toolchain in Swift 5 language mode.
+--swift-version 6.0
+--language-mode 5
+--min-version 0.64.8
+
+--exclude .build,.swiftpm,build,DerivedData,Sources/DevToolsFull/Shared,Sources/DevToolsLite/Shared
+--symlinks ignore
+
+# Four-space indentation, K&R braces and consistent multiline wrapping.
+--indent 4
+--allman false
+--ifdef preserve
+--indent-strings false
+--max-width 120
+--wrap-arguments before-first
+--wrap-parameters before-first
+--wrap-collections before-first
+--wrap-conditions before-first
+--allow-partial-wrapping false
+--closing-paren balanced
+--wrap-string-interpolation false
+--trailing-commas collections-only
+--ranges no-space
+--semicolons never
+--import-grouping testable-last,alpha
+
+# Explicit rule list so a new tool version cannot silently enable new rules.
+# Keep automatic changes to layout and import ordering.
+--rules blankLineAfterImports,blankLinesAroundMark,blankLinesAtEndOfScope,blankLinesAtStartOfScope,braces,consecutiveBlankLines,consecutiveSpaces,duplicateImports,elseOnSameLine,emptyBraces,indent,linebreakAtEndOfFile,linebreaks,modifierOrder,semicolons,sortImports,spaceAroundBraces,spaceAroundBrackets,spaceAroundComments,spaceAroundGenerics,spaceAroundOperators,spaceAroundParens,spaceInsideBraces,spaceInsideBrackets,spaceInsideGenerics,spaceInsideParens,trailingCommas,trailingSpace,wrap,wrapArguments,wrapMultilineStatementBraces

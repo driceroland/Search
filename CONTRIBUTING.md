@@ -29,6 +29,39 @@ Fixes and things every browser is expected to do (Tab moving between a form's fi
 - **Matches the existing style.** Comments here explain *why*, not *what the next line does* — read a couple of existing files before adding a new one. No force-unwraps on anything that can plausibly fail (a network response, a file read, a keychain lookup).
 - **Builds clean.** `swift build` with zero warnings you introduced.
 
+## Swift code quality
+
+From the repository root, install the same SwiftLint and SwiftFormat releases
+as CI into `.build/swift-tools` (no extra Swift package dependencies):
+
+```sh
+scripts/install-swift-tools
+export PATH="$PWD/.build/swift-tools:$PATH"
+```
+
+```sh
+swiftlint lint --quiet          # check safety, correctness and maintainability
+swiftformat --lint .            # check formatting without modifying files
+swiftformat Sources/Search/Fold.swift  # format a file you are editing
+```
+
+Both checks run on pull requests and on `main`. Formatting uses four spaces,
+same-line opening braces, a 120-column wrapping target, and an explicit list
+of layout rules. SwiftLint checks unsafe optional access, delegate ownership,
+notification observers, collection operations and function complexity, among
+other rules. CI treats lint warnings as errors. See the [Swift API Design
+Guidelines](https://www.swift.org/documentation/api-design-guidelines/) and
+[Airbnb Swift Style Guide](https://swift.airbnb.tech/) for the underlying
+principles.
+
+The initial SwiftLint baseline and SwiftFormat snapshot allow the existing
+code to be improved incrementally. SwiftLint flags new violations, and
+SwiftFormat checks new or edited files in full. Keep incidental formatting
+changes reviewable and remove resolved baseline entries when cleaning up a
+file. Changes to the formatter rules or tool versions should include an
+explicit review of the snapshot. Avoid adding new suppressions simply to
+make CI pass.
+
 ## What doesn't
 
 - Rewrites of things that already work, for style reasons alone.
