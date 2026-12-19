@@ -1103,30 +1103,57 @@ struct SidePanelToolbar: View {
             }
             .frame(maxWidth: .infinity)
         default:
-            TextField("Address", text: $typed)
-                .textFieldStyle(.plain)
-                .font(.system(size: 12.5))
-                .foregroundStyle(Palette.ink)
-                .lineLimit(1)
-                .focused($typing)
-                .padding(.horizontal, 8)
-                .frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
-                .onAppear { typed = shown }
-                .onChange(of: nav.url) { _, _ in if !typing { typed = shown } }
-                // The whole address to type over; let go, the site alone again.
-                .onChange(of: typing) { _, now in typed = now ? (nav.url?.absoluteString ?? "") : shown }
-                .onSubmit(go)
-                .onExitCommand { typing = false }
+            ZStack(alignment: .leading) {
+                TextField("Address", text: $typed)
+                    .textFieldStyle(.plain)
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .focused($typing)
+                    .opacity(typing ? 1 : 0)
+                    .onSubmit(go)
+                    .onExitCommand { typing = false }
+                // At rest, the site alone, cut at its start rather than its
+                // end: a long host keeps the part that says whose it is in
+                // sight, so paypal.com.evil.example never reads as paypal.com.
+                if !typing {
+                    Text(shown.isEmpty ? "Address" : shown)
+                        .foregroundStyle(shown.isEmpty ? Color.secondary : Palette.ink)
+                        .lineLimit(1)
+                        .truncationMode(SidePanelToolbar.restTruncation)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture { typing = true }
+                }
+            }
+            .font(.system(size: 12.5))
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
+            // The whole address of the page that arrived to type over; let
+            // go, nothing typed is kept.
+            .onChange(of: typing) { _, now in typed = now ? SidePanelToolbar.editable(nav.url) : "" }
         }
     }
+
+    /// How the site is cut at rest when it doesn't fit: at its start.
+    static let restTruncation: Text.TruncationMode = .head
 
     /// The site alone, as the panel's line shows it.
     private var shown: String { SiteLine.Seen.name(nav.url) }
 
+    /// What the field holds to type over: the whole address that arrived.
+    static func editable(_ arrived: URL?) -> String { arrived?.absoluteString ?? "" }
+
+    /// Where typed text takes the panel's page: a website only, never a
+    /// script, a file, data or one of Search's own pages.
+    static func target(_ typed: String) -> URL? {
+        guard let url = Address.url(from: typed), PanelSites.allowed(url) else { return nil }
+        return url
+    }
+
     /// What was typed, if it is a website: the panel's page goes there.
     private func go() {
-        guard let url = Address.url(from: typed), PanelSites.allowed(url) else {
+        guard let url = SidePanelToolbar.target(typed) else {
             NSSound.beep()
             return
         }
