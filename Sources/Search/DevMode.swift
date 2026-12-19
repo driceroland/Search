@@ -665,15 +665,15 @@ struct DevAddressText: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityValue(url.absoluteString)
+        .accessibilityValue(parts.joined)
     }
 }
 
-/// An address cut for the Developer Mode bar: everything before the host,
-/// the host itself (with its port), and everything after it. The three put
-/// back together are the address exactly as it is copied. The host is the
-/// one the address really goes to: a name before an @ is shown quietly, in
-/// `lead`, never as the site.
+/// An address cut for the Developer Mode bar: the scheme, the host itself
+/// (with its port), and everything after it. The host is the one the
+/// address really goes to. A user name or password before an @ is left out
+/// of what is shown, as Safari and Chrome do, so paypal.com@evil.example
+/// shows only evil.example; the copy button still copies the whole address.
 struct DevAddress: Equatable {
     var lead: String
     var host: String
@@ -690,7 +690,14 @@ struct DevAddress: Equatable {
         guard let parts = URLComponents(string: raw), parts.string == raw,
               let host = parts.rangeOfHost, !host.isEmpty, let whole = parts.string
         else {
-            self.init(lead: "", host: raw, rest: "")
+            // Never the whole address as the "host": cut at its start, its
+            // path could end in another site's name. Only the host, if any.
+            if let name = url.host(percentEncoded: true), !name.isEmpty, let scheme = url.scheme {
+                let bracketed = name.contains(":") && !name.hasPrefix("[") ? "[\(name)]" : name
+                self.init(lead: scheme + "://", host: bracketed + (url.port.map { ":\($0)" } ?? ""), rest: "")
+            } else {
+                self.init(lead: "", host: raw, rest: "")
+            }
             return
         }
         let end = parts.rangeOfPort?.upperBound ?? host.upperBound
@@ -702,9 +709,12 @@ struct DevAddress: Equatable {
         if parts.rangeOfPort == nil, stop < whole.endIndex, whole[stop] == "]" {
             stop = whole.index(after: stop)
         }
-        self.init(lead: String(whole[..<start]), host: String(whole[start..<stop]),
+        // The lead ends where the user name starts, so "user:pw@" is dropped.
+        let leadEnd = parts.rangeOfUser?.lowerBound ?? parts.rangeOfPassword?.lowerBound ?? start
+        self.init(lead: String(whole[..<min(leadEnd, start)]), host: String(whole[start..<stop]),
                   rest: String(whole[stop...]))
     }
 
+    /// The address as the bar shows it: the copied one without its user name.
     var joined: String { lead + host + rest }
 }
