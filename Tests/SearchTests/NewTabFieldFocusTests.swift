@@ -220,6 +220,152 @@ final class NewTabFieldFocusTests: XCTestCase {
         withExtendedLifetime(pane) {}
     }
 
+    func testSwipingPastNewTabFromNewSpaceLeavesNoFieldFocused() async throws {
+        try await withBlankInLastSpace { browser, window, blank in
+            let home = browser.spaceID
+            stroke(-160)
+            try await until { browser.activeID == blank.id && fieldHasTheKeys(window) }
+            try await openNewSpace(browser, in: window)
+            stroke(160)
+            stroke(160)
+            let content = try XCTUnwrap(window.contentView)
+            try await until { browser.spaceID == home && findField(in: content) == nil }
+            XCTAssertFalse(fieldHasTheKeys(window))
+        }
+    }
+
+    func testSwipingBackFromNewSpaceRestoresNewTabFocus() async throws {
+        try await withBlankInLastSpace { browser, window, blank in
+            let home = browser.spaceID
+
+            for reduced in [false, true] {
+                Motion.testReduceMotion = reduced
+                for centred in [false, true] {
+                    browser.prefs.fieldOnWindow = centred
+                    stroke(-160)
+                    try await until { browser.activeID == blank.id && fieldHasTheKeys(window) && SwipeGlide.idle }
+
+                    // Seeing the edge of the card must not take the keys.
+                    stroke(-30)
+                    try await until { SwipeGlide.idle }
+                    XCTAssertFalse(browser.makingSpace)
+                    XCTAssertTrue(fieldHasTheKeys(window))
+
+                    try await openNewSpace(browser, in: window)
+                    stroke(160)
+                    try await until { !browser.makingSpace && fieldHasTheKeys(window) && SwipeGlide.idle }
+                    XCTAssertEqual(browser.activeID, blank.id)
+                    try typeFirstKey(in: window, browser: browser)
+                    browser.switchSpace(to: home)
+                    // The next case swipes in the opposite direction.
+                    try await Task.sleep(for: .seconds(SpaceSwipe.back))
+                }
+            }
+        }
+    }
+
+    func testStageOnlyFadesNewTabForAnimatedSpaceSwitches() async throws {
+        try await withBlankInLastSpace { browser, window, blank in
+            let web = try XCTUnwrap(browser.active)
+            let stage = try XCTUnwrap(PaneStage.stages.object(forKey: window))
+            stage.show([web], split: nil, focused: web.id)
+            stage.show(now: blank)
+            // Core Animation always stores a CATransition under kCATransition.
+            XCTAssertNil(stage.layer?.animation(forKey: kCATransition))
+            for tab in [blank, web] {
+                stage.show(now: tab, fading: true)
+                let fade = try XCTUnwrap(stage.layer?.animation(forKey: kCATransition) as? CATransition)
+                XCTAssertEqual(fade.type, .fade)
+                XCTAssertEqual(fade.duration, 0.15)
+                stage.layer?.removeAnimation(forKey: kCATransition)
+            }
+            Motion.testReduceMotion = true
+            stage.show(now: blank, fading: true)
+            XCTAssertNil(stage.layer?.animation(forKey: kCATransition))
+            Motion.testReduceMotion = false
+            Motion.instant = true
+            stage.show(now: web, fading: true)
+            XCTAssertNil(stage.layer?.animation(forKey: kCATransition))
+        }
+    }
+
+    func testSwipingOnToAnotherBlankTakesTheKeysWhenTheRowsStop() async throws {
+        try await withBlankInLastSpace { browser, window, blank in
+            let last = Space(id: UUID(), name: "Three", colour: 3)
+            browser.spaces.append(last)
+            let next = Tab()
+            browser.parked[last.id] = Parked(tabs: [next], active: next.id)
+
+            stroke(-160)
+            SwipeGlide.pause()
+            browser.showAhead(browser.spaces[1].id)
+            XCTAssertTrue(browser.pageAhead === blank)
+            stroke(-160)
+            SwipeGlide.stop()
+            XCTAssertEqual(browser.activeID, next.id)
+            try await until { fieldHasTheKeys(window) }
+            try typeFirstKey(in: window, browser: browser)
+        }
+    }
+
+    func testCancellingAStrokeAfterTheBlankFadeRestoresFocusWhenTheRowsStop() async throws {
+        try await withBlankInLastSpace { browser, window, blank in
+            stroke(-160)
+            let swipe = SpaceSwipe.shared
+            swipe.began()
+            swipe.moved(along: -15)
+            browser.showAhead(browser.spaces[1].id)
+            try await until { browser.blankFade == nil }
+            XCTAssertTrue(browser.pageAhead === blank)
+            XCTAssertNotEqual(browser.activeID, blank.id)
+            swipe.ended(cancelled: true)
+            SwipeGlide.stop()
+            XCTAssertEqual(browser.activeID, blank.id)
+            try await until { fieldHasTheKeys(window) }
+            try typeFirstKey(in: window, browser: browser)
+        }
+    }
+
+    func testNewTabTakesFirstKeyAsSpaceFadeEnds() async throws {
+        try await withBlankInLastSpace { browser, window, blank in
+            let home = browser.spaceID
+            let content = try XCTUnwrap(window.contentView)
+            let other = browser.spaces[1].id
+            let web = try XCTUnwrap(browser.active)
+            // Reverse the preview before SwiftUI can finish the fade.
+            browser.spaceComing = other
+            browser.showAhead(other)
+            XCTAssertTrue(browser.pageAhead === blank)
+            browser.spaceComing = nil
+            browser.showAhead(home)
+            content.layoutSubtreeIfNeeded()
+            XCTAssertNil(browser.pageAhead)
+            XCTAssertEqual(browser.activeID, web.id)
+            XCTAssertNil(findField(in: content))
+
+            for centred in [false, true] {
+                browser.prefs.fieldOnWindow = centred
+                for gesture in [false, true] {
+                    try await until { findField(in: content) == nil }
+                    if gesture { stroke(-160) } else { browser.goToSpace(other) }
+                    // Drive the halfway callback without scheduling the column's
+                    // delayed landing. Only the fade can then activate New Tab.
+                    XCTAssertEqual(browser.spaceComing, other)
+                    SwipeGlide.pause()
+                    browser.spaceSwipe = -CGFloat(browser.comingSlot) * SpaceSwipe.page(browser)
+                    browser.showAhead(other)
+                    XCTAssertTrue(browser.pageAhead === blank)
+                    XCTAssertEqual(browser.spaceID, home)
+                    content.layoutSubtreeIfNeeded()
+                    XCTAssertNil(findField(in: content))
+                    try await until { browser.activeID == blank.id && fieldHasTheKeys(window) }
+                    try typeFirstKey(in: window, browser: browser)
+                    browser.switchSpace(to: home)
+                }
+            }
+        }
+    }
+
     func testBlankTabFocusAcrossNewTabAndTabSwitches() async throws {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
@@ -265,18 +411,9 @@ final class NewTabFieldFocusTests: XCTestCase {
         }
 
         func assertFieldFocused(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
-            let fields = findFields(in: content)
-            XCTAssertFalse(fields.isEmpty, "\(label): expected AddressField in contentView", file: file, line: line)
-            let focused = fields.first { field in
-                guard let editor = field.currentEditor() as? NSTextView else { return false }
-                return window.firstResponder === editor
-            }
-            XCTAssertNotNil(
-                focused,
-                "\(label): expected an AddressField editor to be firstResponder, got \(String(describing: window.firstResponder)) across \(fields.count) field(s)",
-                file: file,
-                line: line
-            )
+            XCTAssertTrue(fieldHasTheKeys(window),
+                          "\(label): expected address field focus, got \(String(describing: window.firstResponder))",
+                          file: file, line: line)
         }
 
         // Start with a web tab loaded.
@@ -362,6 +499,81 @@ final class NewTabFieldFocusTests: XCTestCase {
         browser.tabs[0].restore(url: URL(string: "https://example.com")!, title: "Example")
         browser.newTab()
         return browser
+    }
+
+    private func withBlankInLastSpace(_ check: (Browser, NSWindow, Search.Tab) async throws -> Void) async throws {
+        let browser = makePlainNewTabBrowser()
+        browser.welcoming = false
+        browser.newsShowing = false
+        let prefs = browser.prefs
+        let saved = (prefs.usesSpaces, prefs.sidebar, prefs.splitView, prefs.fieldOnWindow, prefs.wrapSpaces)
+        let motion = (Motion.instant, Motion.testReduceMotion, SpaceSwipe.glidesHidden)
+        let spaces = browser.spaces
+        let other = UUID()
+        defer {
+            (Motion.instant, Motion.testReduceMotion, SpaceSwipe.glidesHidden) = motion
+            (prefs.usesSpaces, prefs.sidebar, prefs.splitView, prefs.fieldOnWindow, prefs.wrapSpaces) = saved
+            browser.spaces = spaces
+        }
+        (prefs.usesSpaces, prefs.sidebar, prefs.splitView, prefs.fieldOnWindow, prefs.wrapSpaces) = (true, true, true, false, false)
+        (Motion.instant, Motion.testReduceMotion, SpaceSwipe.glidesHidden) = (false, false, true)
+        browser.spaces = [browser.space, Space(id: other, name: "Two", colour: 2)]
+        let web = try XCTUnwrap(browser.active)
+        web.go(to: URL(string: "about:blank")!)
+        try await until { !web.web.isLoading && web.web.url?.absoluteString == "about:blank" }
+        web.web.showFirstFrame()
+        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 1100, height: 760),
+                              styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = NSHostingView(rootView: ContentView(browser: browser))
+        window.contentView = content
+        browser.window = window
+        window.orderFrontRegardless()
+        defer {
+            ContentView.forget(browser)
+            window.contentView = nil
+            window.close()
+        }
+        SpaceSwipe.shared.start(for: browser)
+        let blank = Tab()
+        browser.parked[other] = Parked(tabs: [blank], active: blank.id)
+        content.layoutSubtreeIfNeeded()
+        try await check(browser, window, blank)
+    }
+
+    private func until(_ ready: () -> Bool,
+                       file: StaticString = #filePath, line: UInt = #line) async throws {
+        let deadline = CACurrentMediaTime() + 5
+        while !ready(), CACurrentMediaTime() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(ready(), file: file, line: line)
+    }
+
+    private func fieldHasTheKeys(_ window: NSWindow) -> Bool {
+        (window.firstResponder as? NSTextView)?.delegate is AddressField.Field
+    }
+
+    private func typeFirstKey(in window: NSWindow, browser: Browser) throws {
+        // Sending a key can itself land a space. Verify focus first.
+        XCTAssertTrue(fieldHasTheKeys(window))
+        let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "q",
+            charactersIgnoringModifiers: "q", isARepeat: false, keyCode: 12))
+        window.sendEvent(key)
+        XCTAssertEqual(browser.typed, "q")
+    }
+
+    private func openNewSpace(_ browser: Browser, in window: NSWindow) async throws {
+        stroke(-160)
+        try await until { browser.makingSpace && window.firstResponder is NSTextView && !fieldHasTheKeys(window) }
+        // An immediate opposite stroke is ignored as the hand coming back.
+        try await Task.sleep(for: .seconds(SpaceSwipe.back))
+    }
+
+    private func stroke(_ distance: CGFloat) {
+        let swipe = SpaceSwipe.shared
+        swipe.began()
+        swipe.moved(along: distance)
+        swipe.ended()
     }
 
     private func hostField(for browser: Browser) async throws -> (NSWindow, AddressField.Field, NSView) {

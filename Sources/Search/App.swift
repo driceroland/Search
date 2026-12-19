@@ -1283,22 +1283,25 @@ struct ContentView: View {
                     .padding(.leading, sideOnRight ? 0 : inset)
                     .padding(.trailing, sideOnRight ? inset : 0)
             }
-        } else if browser.prefs.splitView, browser.blankFieldOnWindow {
+        } else if browser.prefs.splitView {
             // Keep the blank page's tiles with its field and use the page's
             // vertical room, with the full window's width.
-            ActiveWindowWidth(windowRoom: windowRoom) { width in
-                let inset = windowFieldInset(for: width)
-                ZStack {
-                    HomeGrid(browser: browser)
-                    Omnibox(browser: browser, over: false, fitted: true, tab: browser.activeID)
+            SwipeSided(side: browser.aheadDrawn) { _ in
+                if let tab = browser.windowBlankID {
+                    ActiveWindowWidth(windowRoom: windowRoom) { width in
+                        let inset = windowFieldInset(for: width)
+                        BlankField(browser: browser, tab: tab)
+                            .padding(.leading, sideOnRight ? 0 : inset)
+                            .padding(.trailing, sideOnRight ? inset : 0)
+                    }
+                    .transaction { $0.animation = nil }
+                    .transition(.opacity)
                 }
-                .padding(.top, chrome.height)
-                .padding(.bottom, farGap)
-                .padding(.leading, sideOnRight ? 0 : inset)
-                .padding(.trailing, sideOnRight ? inset : 0)
             }
-        } else if !browser.prefs.splitView {
-            let column = sidebar && !browser.blankFieldOnWindow ? columnRoom : 0
+            .padding(.top, chrome.height)
+            .padding(.bottom, farGap)
+        } else {
+            let column = sidebar && browser.windowBlankID == nil ? columnRoom : 0
             ZStack {
                 // Keep the arrow cursor across the New Tab canvas and site tiles
                 // when leaving the address field in any direction (#2039).
@@ -1315,8 +1318,7 @@ struct ContentView: View {
                 Omnibox(browser: browser, over: !(browser.active?.isBlank ?? true),
                         high: browser.prefs.newTabFieldHigh && (browser.active?.isBlank ?? true))
             }
-            .padding(.leading, sideOnRight ? 0 : column)
-            .padding(.trailing, sideOnRight ? column : 0)
+            .padding(sideOnRight ? .trailing : .leading, column)
         }
     }
 

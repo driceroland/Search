@@ -1012,14 +1012,39 @@ extension Browser {
         // blank page for a blank page, drawn the same: the one on screen
         // stays, its field with it.
         if id == spaceID || front?.isBlank == true && active?.isBlank == true && activeSplit == nil {
-            pageAhead = nil
-            if let window, let active { PaneStage.stages.object(forKey: window)?.show(now: active, fading: true) }
+            setPageAhead(nil)
             return
         }
         guard let row, let front, !(prefs.splitView && row.splits.contains { $0.contains(front.id) }) else { return }
         if !front.wake() { front.revive() }
+        setPageAhead(front)
+    }
+
+    private func setPageAhead(_ front: Tab?) {
+        let previous = pageAhead ?? active
         pageAhead = front
-        if let window { PaneStage.stages.object(forKey: window)?.show(now: front, fading: true) }
+        guard let next = front ?? active else { return }
+        let stage = window.flatMap { PaneStage.stages.object(forKey: $0) }
+        stage?.show(now: next, fading: true)
+        // The blank wall and field are SwiftUI layers. Draw them in the
+        // stage's fade, even on the way back before the space was taken.
+        guard stage?.immersedID == nil, activeSplit == nil, let previous,
+              (previous.isWeb && next.isBlank) || (previous.isBlank && next.isWeb) else { return }
+        let coming = spaceComing
+        let ticket = next.isBlank ? UUID() : nil
+        blankFade = ticket
+        withAnimation(Motion.reduced ? nil : .easeOut(duration: Motion.spaceFade), completionCriteria: .removed) {
+            aheadDrawn.value += 1
+        } completion: { [weak self] in
+            // Only the active tab can take the keys. Don't leave New Tab
+            // showing a placeholder for the column's usual pause.
+            guard let self, let ticket, self.blankFade == ticket else { return }
+            self.blankFade = nil
+            guard let coming, self.spaceComing == coming, self.prefs.sidebar,
+                  self.pageAhead?.isBlank == true,
+                  !SpaceSwipe.shared.fingersHold(self) else { return }
+            SpaceSwipe.shared.land(self)
+        }
     }
 
     /// Where space `index` lies in the map (SideBar.others), in pages from

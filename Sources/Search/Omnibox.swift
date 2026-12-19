@@ -52,6 +52,7 @@ struct Omnibox: View {
     /// for a cover over more than a card (the whole window's field).
     var corner: CGFloat = 0
     var squareTop = false
+    @Environment(\.blankPreview) private var preview
 
     init(browser: Browser, over: Bool, fitted: Bool = false, tab: Tab.ID? = nil, listOnly: CGFloat? = nil, high: Bool = false,
          corner: CGFloat = 0, squareTop: Bool = false) {
@@ -67,11 +68,15 @@ struct Omnibox: View {
         self.listOnly = listOnly
     }
 
+    private var showsList: Bool {
+        !preview && (!browser.offers.isEmpty || browser.siteOffer != nil || browser.switcherNote != nil)
+    }
+
     var body: some View {
         let tuning = !over && listOnly == nil ? Self.themedTuning(prefs, high: high) : nil
         Group {
             if let width = listOnly {
-                if browser.fieldShowing, !browser.offers.isEmpty || browser.siteOffer != nil || browser.switcherNote != nil {
+                if browser.fieldShowing, showsList {
                     list.frame(width: width)
                 }
             } else if fitted || high || tuning != nil {
@@ -124,7 +129,7 @@ struct Omnibox: View {
             // the middle of the window): the pane's, made a moment after the
             // window's, took the keys and went, leaving them to nothing, so
             // ⌘T's and ⌘L's field had no caret (idea 1033).
-            if browser.fieldShowing, !browser.editingInline, high || !browser.fieldOnWindow {
+            if preview || (browser.fieldShowing && !browser.editingInline && (high || !browser.fieldOnWindow)) {
                 if over {
                     // Reset the cursor over the dimmed cover and floating tiles
                     // when leaving the address field (#2039).
@@ -145,7 +150,6 @@ struct Omnibox: View {
                         .transition(.opacity)
                 }
 
-                let showsList = !browser.offers.isEmpty || browser.siteOffer != nil || browser.switcherNote != nil
                 let showsTiles = over && HomeTiles.showing(browser)
 
                 field(scale: scale)
@@ -194,12 +198,22 @@ struct Omnibox: View {
 
     private func field(scale: CGFloat) -> some View {
         let clarity = over ? 0 : Self.themedTuning(prefs, high: high)?.fieldClarity ?? 0
+        let size = AddressField.defaultSize * scale
         return HStack(spacing: 8) {
-            if let site = browser.siteChip {
-                SiteChip(site: site)
-                    .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
+            if preview {
+                // No AppKit field until activation: even a disabled field
+                // can ask the window for first responder on appearance.
+                Text(AddressField.blankPlaceholder(size: size))
+                    .lineLimit(1)
+                    .padding(.leading, 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                if let site = browser.siteChip {
+                    SiteChip(site: site)
+                        .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
+                }
+                AddressField(browser: browser, tab: tab, size: size)
             }
-            AddressField(browser: browser, tab: tab, size: 15.5 * scale)
         }
             .animation(Motion.quick, value: browser.siteChip)
             .frame(height: 22 * scale)
@@ -613,9 +627,10 @@ struct AddressField: NSViewRepresentable {
     /// The pane's page, for a field standing on one (see Coordinator.focus).
     var tab: Tab.ID?
     /// Its type, smaller in the address line (AddressLine.swift).
-    var size: CGFloat = 15.5
+    fileprivate static let defaultSize: CGFloat = 15.5
+    var size: CGFloat
 
-    init(browser: Browser, tab: Tab.ID? = nil, size: CGFloat = 15.5) {
+    init(browser: Browser, tab: Tab.ID? = nil, size: CGFloat = AddressField.defaultSize) {
         self.browser = browser
         self.typing = browser.typing
         self.tab = tab
@@ -687,15 +702,20 @@ struct AddressField: NSViewRepresentable {
         return field
     }
 
+    private static let blankPrompt = "Enter a web address"
+    fileprivate static func blankPlaceholder(size: CGFloat) -> AttributedString {
+        AttributedString(placeholder(blankPrompt, size: size))
+    }
+
     /// What the empty field asks for: with a site put in it with Tab, the
     /// words to search that site for; otherwise an address, and where it
     /// will open, since the field looks the same whichever key raised it.
     /// In the address bar there is no doubt where: it is the tab's own.
     private static func placeholderWords(for browser: Browser) -> String {
         if let site = browser.siteChip { return "Search \(site.name)" }
-        if browser.editingInline { return "Enter a web address" }
+        if browser.editingInline { return blankPrompt }
         switch browser.fieldMode {
-        case .blank: return "Enter a web address"
+        case .blank: return blankPrompt
         case .newTab: return "New tab: enter a web address"
         case .thisTab: return "This tab: enter a web address"
         case .switcher: return "Switch to an open tab"

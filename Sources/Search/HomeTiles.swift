@@ -286,6 +286,7 @@ struct HomeTiles: View {
     let browser: Browser
     @ObservedObject private var typing: FieldState
     @ObservedObject private var prefs: Preferences
+    @Environment(\.blankPreview) private var preview
     /// Shown inside ⌘T's floating new tab field rather than on a blank tab (#1951).
     var floating = false
     var floatingWidth: CGFloat?
@@ -391,25 +392,9 @@ struct HomeTiles: View {
     var body: some View {
         if floating {
             if prefs.homeTiles, browser.launching, browser.editing, !browser.editingInline, typing.typed.isEmpty {
-                let width = floatingWidth ?? Metrics.fieldWidth
-                content(width: width)
-                    .frame(width: width)
-                    .onReceive(NotificationCenter.default.publisher(for: HomeTiles.focusFirst)) { note in
-                        guard (note.object as? Browser) === browser, editing == nil else { return }
-                        focus = browser.bookmarks.tiles.first.map { .tile($0.id) } ?? (browser.tilesEditable ? .add : nil)
-                    }
-                    .onReceive(NotificationCenter.default.publisher(for: HomeTiles.focusLast)) { note in
-                        guard (note.object as? Browser) === browser, editing == nil else { return }
-                        let tiles = browser.bookmarks.tiles
-                        if browser.tilesEditable, tiles.count < HomeTiles.most { focus = .add }
-                        else { focus = tiles.last.map { .tile($0.id) } }
-                    }
-                    .onAppear { if let editorForTest { begin(editorForTest) } }
-                    .onChange(of: focus) { _, now in browser.tilesHaveFocus = now != nil || editing != nil }
-                    .onChange(of: editing) { _, now in browser.tilesHaveFocus = focus != nil || now != nil }
-                    .onDisappear { browser.tilesHaveFocus = false }
+                tiles(width: floatingWidth ?? Metrics.fieldWidth)
             }
-        } else if prefs.homeTiles, browser.active?.isBlank == true, typing.typed.isEmpty {
+        } else if prefs.homeTiles, HomeGrid.showsSites(browser, preview: preview) {
             GeometryReader { page in
                 let tuning = Omnibox.themedTuning(prefs, high: !prefs.splitView && prefs.newTabFieldHigh)
                 let field = Omnibox.fieldLayout(in: page.size, tuning: tuning)
@@ -417,13 +402,18 @@ struct HomeTiles: View {
                 // Lines that don't fit under the field are cut off: a short
                 // window keeps what fits, rather than chips under its edge.
                 let room = max(0, page.size.height - top - 16)
-                content(width: field.width)
-                    .frame(width: field.width)
+                tiles(width: field.width)
                     .frame(maxHeight: room, alignment: .top)
                     .clipped()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .padding(.top, top)
             }
+        }
+    }
+
+    private func tiles(width: CGFloat) -> some View {
+        content(width: width)
+            .frame(width: width)
             .onReceive(NotificationCenter.default.publisher(for: HomeTiles.focusFirst)) { note in
                 guard (note.object as? Browser) === browser, editing == nil else { return }
                 focus = browser.bookmarks.tiles.first.map { .tile($0.id) } ?? (browser.tilesEditable ? .add : nil)
@@ -438,7 +428,6 @@ struct HomeTiles: View {
             .onChange(of: focus) { _, now in browser.tilesHaveFocus = now != nil || editing != nil }
             .onChange(of: editing) { _, now in browser.tilesHaveFocus = focus != nil || now != nil }
             .onDisappear { browser.tilesHaveFocus = false }
-        }
     }
 
     @ViewBuilder

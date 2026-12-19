@@ -710,8 +710,10 @@ final class Browser: NSObject, ObservableObject {
     }
     /// An empty tab can also use the window's centre. An empty side of a
     /// split keeps its own field so it is clear where typing will open a page.
-    var blankFieldOnWindow: Bool {
-        prefs.fieldOnWindow && active?.isBlank == true && activeSplit == nil && pageAhead == nil
+    var windowBlankID: Tab.ID? {
+        guard prefs.fieldOnWindow, pageAhead != nil || activeSplit == nil,
+              let tab = pageAhead ?? active, tab.isBlank else { return nil }
+        return tab.id
     }
     /// The field is up over a peek: the window draws it, above the peek panel,
     /// rather than the page's pane, which the panel covers (see Peek.swift).
@@ -3996,9 +3998,14 @@ final class Browser: NSObject, ObservableObject {
     /// space it came from, wherever it is among the spaces (mapSlot).
     var comingSlot = 0
     /// Its page, in front already in place of this space's (SplitStage).
-    var pageAhead: Tab?
-    /// Told once the rows of a space on its way in stand still, for the
-    /// stage alone (SplitStage) to draw its page ahead (SpaceSwipe.glide).
+    var pageAhead: Tab? {
+        didSet { if oldValue !== pageAhead { blankFade = nil } }
+    }
+    /// The fade bringing New Tab in, until it finishes or the preview changes.
+    /// A reversal can return to the same tab before its first fade finishes.
+    var blankFade: UUID?
+    /// Told when the rows stand still, or earlier for a New Tab fade,
+    /// so the page can be drawn without updating the whole window.
     let aheadDrawn = SwipeSide()
     /// The key each loose row of the column is drawn under (see rowKey).
     var rowKeys: [Tab.ID: Int] = [:]

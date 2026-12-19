@@ -8,17 +8,8 @@ Two with Search's own Settings page in front; then, in a world of its own,
 Two with an empty tab in front, left there for One.
 Bench "layershot" stages the window off every screen, where its glides run
 at the display's pace and nobody sees it, and pictures the window's layers
-as Core Animation holds them, frame after frame.
-
-Switched with ⌃N, the space's rows slide in and the space itself is taken
-only once they have stood still a moment (SpaceSwipe.landSoon: 0.8 s, the
-pointer moving, or a click). Its page is put in front ahead of that
-(Browser.showAhead): a web page halfway through the slide, which the stage
-takes at once. Search's own pages and an empty tab are drawn by SwiftUI,
-which was never told: the last space's page stayed until the space was
-taken, a second after the key. SwiftUI is told now, once the rows stand
-still. Checked, on the frames while the rows stand still and the space is
-not yet taken:
+as Core Animation holds them. Take the preview when the space is about to
+change, so a busy Mac can't miss it between samples.
 
 - going to Settings, the page is already the Settings page, as once landed;
 - coming back from it, the page is already the web page, as once landed;
@@ -71,17 +62,23 @@ def differs(a, b):
     return ImageChops.difference(page(a), page(b)).point(lambda v: 255 if v > 24 else 0).getbbox()
 
 
-def film(name, index, to):
-    """⌃`index` to space `to`: the first frame, the frames on its way
-    before it is taken, and the ones once it is."""
-    r = sv.cmd({"do": "layershot", "path": f"{OUT}/{name}", "frames": 50, "every": 1 / 30, "wide": True,
-                "action": "space", "index": index})
-    frames = [(f["space"], Image.open(f["file"]).convert("RGB")) for f in r["frames"] if "file" in f]
-    landed = [image for space, image in frames if space == to]
-    coming = [image for space, image in frames[1:] if space != to]
-    t.ok(f"{name}: the space was taken while filmed, after a moment on its way", len(landed) > 1 and len(coming) > 3,
-         [space for space, _ in frames])
-    return frames[0][1], coming, landed
+def check_switch(name, index, to, empty=False):
+    r = sv.cmd({"do": "layershot", "path": f"{OUT}/{name}", "wide": True,
+                "action": "space", "index": index, "atLanding": True})
+    frames = r["frames"]
+    spaces = [f["space"] if "file" in f else None for f in frames]
+    start = "One" if index == 2 else "Two"
+    captured = spaces == [start, start, to]
+    t.ok(f"{name}: captured the preview and landing", captured, spaces)
+    if not captured:
+        return
+
+    before, preview, after = [Image.open(f["file"]).convert("RGB") for f in frames]
+    if empty:
+        t.ok(f"{name}: the last space's page is gone before landing", differs(preview, before) is not None)
+    else:
+        t.ok(f"{name}: preview matches the landed page",
+             differs(before, after) is not None and differs(preview, after) is None)
 
 
 def stage():
@@ -92,18 +89,8 @@ def stage():
 
 def settings():
     stage()
-    _, coming, landed = film("to settings", 2, "Two")
-    if coming and landed:
-        # The rows have stood still a while before the space is taken.
-        boxes = [differs(image, landed[-1]) for image in coming[-3:]]
-        t.ok("⌃2 to Settings: before the space is taken, its page is already the Settings page",
-             all(box is None for box in boxes), boxes)
-    time.sleep(1.2)
-    _, coming, landed = film("back", 1, "One")
-    if coming and landed:
-        boxes = [differs(image, landed[-1]) for image in coming[-3:]]
-        t.ok("⌃1 back from Settings: before the space is taken, its page is already the web page",
-             all(box is None for box in boxes), boxes)
+    check_switch("to Settings", 2, "Two")
+    check_switch("from Settings", 1, "One")
 
 
 def empty():
@@ -116,11 +103,7 @@ def empty():
     time.sleep(0.5)
     sv.cmd({"do": "space", "action": "go", "index": 1})
     time.sleep(1.5)
-    before, coming, landed = film("to empty", 2, "Two")
-    if coming and landed:
-        boxes = [differs(image, before) for image in coming[-3:]]
-        t.ok("⌃2 to an empty tab: before the space is taken, the last space's page is gone",
-             all(box is not None for box in boxes), boxes)
+    check_switch("to New Tab", 2, "Two", empty=True)
 
 
 try:

@@ -5900,22 +5900,22 @@ final class Bench {
             guard let window = browser.window, let root = window.contentView?.superview, let top = root.layer,
                   let path = request["path"] as? String else { answer(["error": "layershot needs the window and a path"]); return }
             if request["stage"] as? Bool == true, !FoldFrames.stage(window) { answer(["error": "the window would have shown"]); return }
+            let atLanding = request["action"] as? String == "space" && request["atLanding"] as? Bool == true
             let count = min(60, max(1, request["frames"] as? Int ?? 10))
             let every = min(1, max(0.005, request["every"] as? Double ?? 1.0 / 60))
             let scale = window.backingScaleFactor
             let started = CACurrentMediaTime()
             var shots: [[String: Any]] = []
             var pictures: [(Int, CGImage)] = []
-            func take(_ index: Int) {
-                guard index < count else {
-                    for (at, image) in pictures {
-                        let file = path + String(format: "-%02d.png", at)
-                        if let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]),
-                           (try? data.write(to: URL(fileURLWithPath: file))) != nil { shots[at]["file"] = file }
-                    }
-                    answer(["frames": shots, "scale": Double(scale)])
-                    return
+            func finish() {
+                for (at, image) in pictures {
+                    let file = path + String(format: "-%02d.png", at)
+                    if let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]),
+                       (try? data.write(to: URL(fileURLWithPath: file))) != nil { shots[at]["file"] = file }
                 }
+                answer(["frames": shots, "scale": Double(scale)])
+            }
+            func capture() {
                 let size = top.bounds.size
                 // The column's side: the window's first 420 points across,
                 // or with "wide" all of it.
@@ -5927,19 +5927,49 @@ final class Bench {
                     ctx.scaleBy(x: scale, y: scale)
                     top.render(in: ctx)
                     // Written once the filming is over.
-                    if let image = ctx.makeImage() { pictures.append((index, image)) }
+                    if let image = ctx.makeImage() { pictures.append((shots.count, image)) }
                 }
                 shots.append(shot)
+            }
+            func take(_ index: Int) {
+                guard index < count else { return finish() }
+                capture()
                 if index == 0 {
                     switch request["action"] as? String {
                     case "fold": browser.toggleFold()
                     case "peek": browser.peek(true)
                     case "unpeek": browser.peek(false)
                     case "space":
+                        if atLanding {
+                            // The preview requires a glide even on a Mac using Reduce Motion.
+                            let reduced = Motion.testReduceMotion
+                            Motion.testReduceMotion = false
+                            var watch: AnyCancellable?
+                            // @Published sends before the change. Picture the layers already
+                            // drawn for the incoming space while the old one is still active.
+                            watch = browser.$spaceID.dropFirst().first().sink { _ in
+                                watch = nil
+                                capture()
+                                DispatchQueue.main.async {
+                                    window.contentView?.layoutSubtreeIfNeeded()
+                                    window.displayIfNeeded()
+                                    capture()
+                                    Motion.testReduceMotion = reduced
+                                    finish()
+                                }
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+                                guard watch != nil else { return }
+                                watch = nil
+                                Motion.testReduceMotion = reduced
+                                answer(["error": "space did not change"])
+                            }
+                        }
                         // Slid in through the map, as on screen.
                         SpaceSwipe.glidesHidden = true
                         browser.switchSpace(index: (request["index"] as? Int ?? 1) - 1)
                         SpaceSwipe.glidesHidden = false
+                        if atLanding { return }
                     case "swipe":
                         let dx = request["dx"] as? Double ?? -160
                         SpaceSwipe.shared.start(for: browser)
