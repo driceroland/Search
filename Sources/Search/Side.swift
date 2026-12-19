@@ -87,7 +87,7 @@ struct SideBar: View {
     @State private var folderMove: PinTree.FolderPlace?
     @State private var insertion: RowPlacement?
     @State private var arrangingRows = false
-    @State private var liftedGroup: UUID?
+    @State private var liftedGroup: (id: UUID, member: Tab.ID)?
     @State private var arrangingFolders = false
     // On a long run, six extra points per row could carry the row under
     // the mouse right out of the scroll window. Bound the total travel.
@@ -1921,7 +1921,9 @@ struct SideBar: View {
     fileprivate struct ColumnPlan {
         struct Unit: Identifiable {
             enum Kind {
-                case group(TabGroup, members: [Tab], ghost: Tab?)
+                // Keep the members and their measured steps together without
+                // making every loose row as large as a group.
+                indirect case group(TabGroup, members: [Tab], steps: [CGFloat], ghost: Tab?)
                 case keep
                 case newTab
                 case row(LooseRow)
@@ -1931,6 +1933,8 @@ struct SideBar: View {
             let kind: Kind
             let y: CGFloat
             let height: CGFloat
+            /// Only a group taller than the two bands needs its own window.
+            var bands: [(CGFloat, CGFloat)] = []
         }
         var units: [Unit] = []
         var total: CGFloat = 0
@@ -1958,12 +1962,13 @@ struct SideBar: View {
             for group in browser.tabGroups {
                 let members = browser.visibleTabs(in: group)
                 let ghost = crossing?.target == .group(group.id) ? crossingTab : nil
-                let lines = steps(members, gap: rowGap) + (ghost != nil ? [rowHeight + rowGap] : [])
+                let lines = steps(members, gap: rowGap)
+                let space = lines.reduce(0, +) + (ghost == nil ? 0 : rowHeight + rowGap)
                 // Its heading, the gap under it and its rows, each a gap
                 // apart: an empty stack of rows still has the gap before it.
-                add(group.id, .group(group, members: members, ghost: ghost),
-                    heading + rowGap + max(0, lines.reduce(0, +) - rowGap)
-                        + groupBottomInset(group, hasRows: !lines.isEmpty))
+                add(group.id, .group(group, members: members, steps: lines, ghost: ghost),
+                    heading + rowGap + max(0, space - rowGap)
+                        + groupBottomInset(group, hasRows: !lines.isEmpty || ghost != nil))
             }
         }
         // Under the groups: Clear keeps them, as it keeps the pins, so
@@ -2004,9 +2009,8 @@ struct SideBar: View {
             switch unit.kind {
             case .row(let row) where row.tab.id == id:
                 return CGRect(x: 0, y: unit.y, width: 1, height: unit.height)
-            case .group(_, let members, _):
+            case .group(_, let members, let places, _):
                 guard let at = members.firstIndex(where: { $0.id == id }) else { continue }
-                let places = steps(members, gap: rowGap)
                 let top = unit.y + heading + rowGap + places.prefix(at).reduce(0, +)
                 return CGRect(x: 0, y: top, width: 1, height: places[at] - rowGap)
             default:
@@ -2048,7 +2052,7 @@ struct SideBar: View {
                 } else {
                     columnUnit(unit, plan: plan)
                         .alignmentGuide(.top) { _ in -unit.y }
-                        .zIndex(liftedGroup.map { unit.id == AnyHashable($0) } == true ? 1 : 0)
+                        .zIndex(liftedGroup.map { unit.id == AnyHashable($0.id) } == true ? 1 : 0)
                 }
             }
             // Where the scroll goes for the tab in front (scroll): its rows
@@ -2103,8 +2107,12 @@ struct SideBar: View {
                 ranges.append((-room / 2, room * 3 / 2 + step))
             }
             if let active { ranges.append((active.minY - room, active.maxY + room)) }
-            return plan.units.filter { unit in
-                ranges.contains { unit.y + unit.height >= $0.0 && unit.y <= $0.1 }
+            return plan.units.compactMap { unit in
+                guard ranges.contains(where: { unit.y + unit.height >= $0.0 && unit.y <= $0.1 }) else { return nil }
+                guard case .group = unit.kind, GroupWindow.needed(height: unit.height, room: room) else { return unit }
+                var drawn = unit
+                drawn.bands = ranges
+                return drawn
             }
         }
 
@@ -2141,10 +2149,10 @@ struct SideBar: View {
         var loose: [UUID: CGRect] = [:]
         for unit in plan.units {
             switch unit.kind {
-            case .group(let group, let members, _):
+            case .group(let group, let members, let places, _):
                 groups[group.id] = GroupDropFrame(group: group.id, rect: CGRect(x: 0, y: unit.y, width: width, height: heading))
                 var y = unit.y + heading + rowGap
-                for (member, place) in zip(members, steps(members, gap: rowGap)) {
+                for (member, place) in zip(members, places) {
                     groups[member.id] = GroupDropFrame(group: group.id, tab: member.id,
                                                        rect: CGRect(x: 0, y: y, width: width, height: place - rowGap))
                     y += place
@@ -2172,8 +2180,8 @@ struct SideBar: View {
     @ViewBuilder
     private func columnUnit(_ unit: ColumnPlan.Unit, plan: ColumnPlan) -> some View {
         switch unit.kind {
-        case .group(let group, let members, let ghost):
-            groupBlock(group, members: members, ghost: ghost)
+        case .group(let group, let members, let places, let ghost):
+            groupBlock(group, members: members, places: places, ghost: ghost, unit: unit)
         case .keep:
             KeepLine(clears: !plan.steps.isEmpty, arc: arc) { browser.clearTabs() }
         case .newTab:
@@ -2189,12 +2197,13 @@ struct SideBar: View {
     }
 
     /// A group of the column: its heading and its tabs, on its wash.
-    private func groupBlock(_ group: TabGroup, members: [Tab], ghost: Tab?) -> some View {
+    private func groupBlock(_ group: TabGroup, members: [Tab], places: [CGFloat],
+                            ghost: Tab?, unit: ColumnPlan.Unit) -> some View {
         VStack(spacing: rowGap) {
             // Its drop frame worked out from the plan (dropFrames), not read.
             GroupHeading(browser: browser, group: group, compact: icons)
                 .modifier(RowDropMark(line: insertion?.line, id: group.id, compact: icons))
-            groupRows(group, members: members, ghost: ghost)
+            groupRows(group, members: members, places: places, ghost: ghost, unit: unit)
         }
         .padding(.bottom, groupBottomInset(group, hasRows: !members.isEmpty || ghost != nil))
         .background(alignment: .top) {
@@ -2265,8 +2274,8 @@ struct SideBar: View {
         }
     }
 
-    private func holdGroup(_ group: TabGroup, _ held: Bool) {
-        liftedGroup = held ? group.id : nil
+    private func holdGroup(_ group: TabGroup, _ held: Bool, member: Tab.ID) {
+        liftedGroup = held ? (group.id, member) : nil
         holdRows(held)
     }
 
@@ -2326,34 +2335,83 @@ struct SideBar: View {
         }
     }
 
-    private func groupRows(_ group: TabGroup, members: [Tab], ghost: Tab?) -> some View {
-        let memberSteps = steps(members, gap: rowGap)
+    /// A group can occupy several screens. Keep its heading and wash,
+    /// leaving the exact space of each run of rows outside both bands.
+    /// Indices and steps stay those of the full group for a drag.
+    struct GroupWindow {
+        // Keep a smaller group together. Recycling rows within it costs
+        // more than it saves when the two bands can cover it already.
+        @MainActor static func needed(height: CGFloat, room: CGFloat) -> Bool {
+            let scroll = 2 * room + SideBar.windowStep(room)
+            let neighbours = 2 * room
+            return height > scroll + neighbours
+        }
+
+        private(set) var slots: [(index: Int, above: CGFloat)] = []
+        private(set) var trailing: CGFloat = 0
+
+        init(steps: [CGFloat], top: CGFloat, gap: CGFloat, bands: [(CGFloat, CGFloat)], held: Int? = nil) {
+            var y = top
+            for (index, step) in steps.enumerated() {
+                if bands.isEmpty || index == held || bands.contains(where: { y + step - gap >= $0.0 && y <= $0.1 }) {
+                    slots.append((index, trailing))
+                    trailing = 0
+                } else {
+                    trailing += step
+                }
+                y += step
+            }
+        }
+
+        // The stack supplies the gap before a missing run unless there
+        // are no rows at all. A ghost takes the run above itself instead.
+        func bottom(gap: CGFloat, ghost: Bool) -> CGFloat {
+            if ghost { return 0 }
+            return slots.isEmpty ? max(0, trailing - gap) : trailing
+        }
+    }
+
+    private func groupRows(_ group: TabGroup, members: [Tab], places: [CGFloat],
+                            ghost: Tab?, unit: ColumnPlan.Unit) -> some View {
         let inset = groupRowInset(group)
+        let drawn: GroupWindow?
+        let rows: [(index: Int, tab: Tab, above: CGFloat)]
+        if unit.bands.isEmpty {
+            drawn = nil
+            rows = members.enumerated().map { ($0.offset, $0.element, 0) }
+        } else {
+            let top = unit.y + (icons ? GroupHeading.compactHeight : GroupHeading.height) + rowGap
+            let held = liftedGroup.flatMap { lift in members.firstIndex { $0.id == lift.member } }
+            let window = GroupWindow(steps: places, top: top, gap: rowGap, bands: unit.bands, held: held)
+            rows = window.slots.map { ($0.index, members[$0.index], $0.above) }
+            drawn = window
+        }
         return VStack(spacing: rowGap) {
-            ForEach(Array(members.enumerated()), id: \.element.id) { index, tab in
+            ForEach(rows, id: \.tab.id) { index, tab, above in
                 rowItem(tab, tabs: browser.tabs, splits: browser.splits,
                         activeID: browser.activeID, interactive: true, pill: pill,
                         close: { browser.close(tab) })
-                    .padding(.leading, icons ? 0 : 14)
-                    .padding(.trailing, inset)
-                    .modifier(Carried(index: index, steps: memberSteps, vertical: true,
+                    .padding(EdgeInsets(top: 0, leading: icons ? 0 : 14, bottom: 0, trailing: inset))
+                    .modifier(Carried(index: index, steps: places, vertical: true,
                                       space: "rows", onDropTab: { source, point in drop(source, at: point) },
                                       groupDestination: { source, point in destination(source, at: point) },
                                       outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) }, browser: browser, tab: tab,
                                       cross: { cross(tab, $0, from: .rows) },
                                       land: { land(tab, $0) }, faded: crossing?.tab == tab.id,
-                                       holding: { holdGroup(group, $0) }, reportsGroup: false, placement: rowPlacement(tab: tab)) {
+                                      holding: { holdGroup(group, $0, member: tab.id) },
+                                      reportsGroup: false, placement: rowPlacement(tab: tab)) {
                         browser.move(tab, within: group.id, to: $0)
                     })
                     .modifier(RowDropMark(line: insertion?.line, id: tab.id, compact: icons))
+                    .padding(.top, above)
             }
             // A pin carried over its heading goes in at the end.
             if let carried = ghost {
                 RowGhost(tab: carried, height: rowHeight, size: prefs.sideTitle)
-                    .padding(.leading, icons ? 0 : 14)
-                    .padding(.trailing, inset)
+                    .padding(EdgeInsets(top: drawn?.trailing ?? 0, leading: icons ? 0 : 14, bottom: 0, trailing: inset))
             }
         }
+        .padding(.bottom, drawn?.bottom(gap: rowGap, ghost: ghost != nil) ?? 0)
         // With icons only, the group's tiles held by a thin bracket in the
         // margin, rather than set in under a name.
         .overlay(alignment: .leading) {
