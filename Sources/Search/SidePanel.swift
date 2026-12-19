@@ -528,7 +528,17 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     @Published private(set) var arrived: URL?
     private var watching: NSKeyValueObservation?
 
+    private var styleChanges: AnyCancellable?
+    private var styleScript: WKUserScript?
+    private var refreshStyleOnCommit = false
+
     func watch(_ web: WKWebView) {
+        styleChanges = SiteStyles.shared.changed.sink { [weak self, weak web] host in
+            guard let self, let web, let here = SiteStyles.host(of: arrived),
+                  host == nil || host == here else { return }
+            if web.isLoading { refreshStyleOnCommit = true }
+            applyStyle(to: web, host: here)
+        }
         watching = web.observe(\.url, options: [.new]) { [weak self] web, _ in
             let now = web.url
             DispatchQueue.main.async {
@@ -544,6 +554,49 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         arrived = webView.url
+        // Back and Forward can restore an old document without running its
+        // start scripts. Pick up edits made while it was away.
+        if refreshStyleOnCommit, let host = SiteStyles.host(of: arrived) {
+            applyStyle(to: webView, host: host)
+        }
+        refreshStyleOnCommit = false
+    }
+
+    private func applyStyle(to web: WKWebView, host: String) {
+        let css = SiteStyles.shared.css(on: host) ?? ""
+        web.callInSearch(Self.onSite(SiteStyles.live), arguments: ["host": host, "css": css])
+    }
+
+    /// Check the document itself too: a redirect or a live edit can race a load.
+    private static func onSite(_ body: String) -> String {
+        """
+        if ((location.protocol === 'https:' || location.protocol === 'http:') &&
+            location.hostname.toLowerCase().replace(/^www[.]/, '') === host) {
+            \(body)
+        }
+        """
+    }
+
+    private func prepareStyle(for url: URL?, in web: WKWebView) {
+        let host = SiteStyles.host(of: url)
+        let css = SiteStyles.shared.css(on: host)
+        guard styleScript != nil || css != nil else { return }
+        let controller = web.configuration.userContentController
+        if let styleScript {
+            let keep = controller.userScripts.filter { $0 !== styleScript }
+            controller.removeAllUserScripts()
+            keep.forEach(controller.addUserScript)
+            self.styleScript = nil
+        }
+        guard let host, let css else { return }
+        let source = "(function(host) { \(Self.onSite(SiteStyles.script(css))) })(\(SiteStyles.literal(host)));"
+        let script = WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Web.world)
+        styleScript = script
+        controller.addUserScript(script)
+    }
+
+    func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        prepareStyle(for: webView.url, in: webView)
     }
 
     @objc(_webView:renderingProgressDidChange:)
@@ -597,8 +650,10 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
         if navigationAction.shouldPerformDownload { return decisionHandler(.cancel) }
         guard navigationAction.targetFrame?.isMainFrame == true else { return decisionHandler(.allow) }
         let url = navigationAction.request.url
-        if PanelSites.allowed(url) || url?.scheme?.lowercased() == "about" { return decisionHandler(.allow) }
-        decisionHandler(.cancel)
+        guard PanelSites.allowed(url) || url?.scheme?.lowercased() == "about" else { return decisionHandler(.cancel) }
+        refreshStyleOnCommit = navigationAction.navigationType == .backForward
+        prepareStyle(for: url, in: webView)
+        decisionHandler(.allow)
     }
 
     /// A link to a new window: a tab, after a click in the panel.
