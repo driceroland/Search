@@ -3952,6 +3952,9 @@ final class Browser: NSObject, ObservableObject {
     /// alert(), confirm() and prompt() from tabs that weren't in front,
     /// waiting for them to be (see Dialogs.swift).
     var heldDialogs: [Tab.ID: [HeldQuestion]] = [:]
+    /// The alert(), confirm() or prompt() up over the window, by the tab
+    /// that asked it: it goes with its tab (see Dialogs.swift).
+    var askedOver: [Tab.ID: NSAlert] = [:]
     /// Questions asked by a page of the pair on screen, each drawn over its
     /// own page, oldest first (see Dialogs.swift).
     @Published var paneQuestions: [PaneQuestion] = []
