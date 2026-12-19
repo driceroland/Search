@@ -3,11 +3,11 @@ import SwiftUI
 import XCTest
 @testable import Search
 
-/// ⌘-click on a page in History opens it in a tab behind the one listing it,
-/// as Chrome's history does, and leaves the list open for the page after;
-/// a plain click still goes to it in the tab the list is on. The clicks go
-/// through NSApp, as a hand's do, so the ⌘ they carry is the one the row
-/// reads (TabClick.flags), and hosted as OptionClickTests hosts the column.
+/// ⌘-click and the middle button on a page in History open it in a tab behind
+/// the one listing it, as Chrome's history does, and leave the list open.
+/// A plain click only selects or unselects the row. The clicks go through
+/// NSApp, as a hand's do, so the ⌘ they carry is the one the row reads
+/// (TabClick.flags), and hosted as OptionClickTests hosts the column.
 @MainActor
 final class HistoryClickTests: XCTestCase {
     private var browsers: [Browser] = []
@@ -54,17 +54,6 @@ final class HistoryClickTests: XCTestCase {
         XCTAssertEqual(browser.tabs.count, before + 1, "a tab of its own")
         XCTAssertEqual(opened.address, first, "the page the row names")
         XCTAssertEqual(browser.active?.id, opened.id, "in front, as a link's ⇧⌘-click is")
-    }
-
-    func testPlainClickGoesToThePageItIsListedOn() async throws {
-        let (browser, first) = try await listed()
-        let window = try panel(browser)
-        let before = browser.tabs.count
-
-        _ = try await clickRow(in: window, browser: browser, command: false)
-        XCTAssertEqual(browser.tabs.count, before, "no tab added")
-        XCTAssertEqual(browser.active?.address, first, "the page, in the tab that listed it")
-        XCTAssertNil(browser.pageTab(.history), "the list gave way to the page")
     }
 
     // MARK: - the panel under the hand
@@ -115,8 +104,6 @@ final class HistoryClickTests: XCTestCase {
     private func clickRow(in window: NSWindow, browser: Browser, command: Bool, shift: Bool = false) async throws -> (id: UUID, address: URL?) {
         let before = browser.tabs.count
         let first = try XCTUnwrap(browser.history.everything().first?.url)
-        // Inside the list, never the field above it, whose press waits for
-        // the up in a tracking loop of its own.
         window.contentView?.layoutSubtreeIfNeeded()
         let list = try XCTUnwrap(listBounds(in: window), "the list of pages")
         for y in stride(from: list.maxY - 10, through: list.minY + 10, by: -8) {
@@ -125,7 +112,6 @@ final class HistoryClickTests: XCTestCase {
                 let tab = try XCTUnwrap(browser.tabs.last { tab in tab.address == first }, "the row's page")
                 return (tab.id, tab.address)
             }
-            if !command, let active = browser.active, active.address == first { return (active.id, active.address) }
         }
         XCTFail("no history row was under the clicks")
         throw CocoaError(.fileNoSuchFile)

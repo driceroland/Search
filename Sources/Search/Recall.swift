@@ -54,7 +54,6 @@ struct HistoryPanel: View {
     @State private var clearsSpan: History.Span = .all
     /// The date and time Custom… clears from, initially the start of today.
     @State private var customStart = Calendar.current.startOfDay(for: Date())
-    @State private var picking = false
     @State private var picked = Set<String>()
     @State private var pickAnchor: String?
     private var clearing: Bool { browser.recallMode == .clearing }
@@ -86,13 +85,8 @@ struct HistoryPanel: View {
                                         if !first { Rule() }
                                         Row(
                                             trace: trace,
-                                            picking: picking,
+                                            showingSelection: !picked.isEmpty,
                                             picked: picked.contains(trace.key),
-                                            go: {
-                                                // In this tab, as Chrome's
-                                                // history does: Back returns here.
-                                                (browser.pageTab(.history) ?? browser.active)?.go(to: trace.url)
-                                            },
                                             newTab: { front in
                                                 // Behind this one, as Chrome's
                                                 // history does, so the list stays
@@ -135,7 +129,7 @@ struct HistoryPanel: View {
         } foot: {
             if clearing {
                 sweeps
-            } else if picking {
+            } else if !picked.isEmpty {
                 HStack {
                     Text(picked.count == 1 ? "1 selected" : "\(picked.count) selected")
                         .font(.system(size: 12))
@@ -145,9 +139,7 @@ struct HistoryPanel: View {
                         Pill("Select All") { picked = Set(traces.map(\.key)) }
                     }
                     Pill("Remove", tint: .red) { forgetPicked() }
-                        .opacity(picked.isEmpty ? 0.35 : 1)
-                        .allowsHitTesting(!picked.isEmpty)
-                    Pill("Cancel") { stopPicking() }
+                    Pill("Clear Selection") { clearSelection() }
                 }
             } else {
                 HStack {
@@ -155,9 +147,6 @@ struct HistoryPanel: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
                     Spacer()
-                    if !traces.isEmpty {
-                        Pill("Select") { withAnimation(Motion.quick) { picking = true } }
-                    }
                     Pill("Export…") { browser.exportHistory() }
                     Pill("Clear…") { withAnimation(Motion.settle) { browser.recallMode = .clearing } }
                 }
@@ -175,9 +164,8 @@ struct HistoryPanel: View {
         // Another space may keep a history of its own (Spaces.history).
         .onChange(of: browser.spaceID) { _, _ in refresh() }
         .onChange(of: clearing) { _, clearing in
-            if clearing { stopPicking() }
+            if clearing { clearSelection() }
         }
-        .onChange(of: picking) { _, _ in syncPickKeys() }
         .onChange(of: picked) { _, _ in syncPickKeys() }
         .onChange(of: traces.count) { _, _ in syncPickKeys() }
         .onChange(of: hunting) { _, _ in syncPickKeys() }
@@ -185,11 +173,11 @@ struct HistoryPanel: View {
 
     private func syncPickKeys() {
         HistoryPickKeys.handlers = HistoryPickKeys.Handlers(
-            active: { picking && !clearing },
+            active: { !clearing && !picked.isEmpty },
             searchFocused: { hunting },
             selectAll: { picked = Set(traces.map(\.key)) },
             remove: { forgetPicked() },
-            cancel: { stopPicking() }
+            cancel: { clearSelection() }
         )
     }
 
@@ -199,17 +187,14 @@ struct HistoryPanel: View {
         HistoryPick.click(
             order: order,
             key: key,
-            command: flags.contains(.command),
             shift: flags.contains(.shift),
-            picking: &picking,
             picked: &picked,
             anchor: &pickAnchor
         )
     }
 
-    private func stopPicking() {
+    private func clearSelection() {
         withAnimation(Motion.quick) {
-            picking = false
             picked.removeAll()
             pickAnchor = nil
         }
@@ -219,7 +204,7 @@ struct HistoryPanel: View {
         let keys = picked
         guard !keys.isEmpty else { return }
         browser.history.forget(keys: keys)
-        stopPicking()
+        clearSelection()
         refresh()
     }
 
@@ -316,7 +301,6 @@ struct HistoryPanel: View {
         if !picked.isEmpty {
             let visible = Set(traces.map(\.key))
             picked = picked.intersection(visible)
-            if picked.isEmpty, picking { picking = false }
         }
     }
 
@@ -355,9 +339,8 @@ struct HistoryPanel: View {
     /// scan for, in the order you scan them.
     private struct Row: View {
         let trace: History.Trace
-        let picking: Bool
+        let showingSelection: Bool
         let picked: Bool
-        let go: () -> Void
         let newTab: (_ front: Bool) -> Void
         let forget: () -> Void
         let activatePick: () -> Void
@@ -367,30 +350,47 @@ struct HistoryPanel: View {
 
         var body: some View {
             HStack(spacing: 12) {
-                if picking {
-                    Image(systemName: picked ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundStyle(picked ? Palette.ink : Palette.muted)
-                        .frame(width: 16, height: 16)
-                        .accessibilityHidden(true)
+                HStack(spacing: 12) {
+                    if showingSelection {
+                        Image(systemName: picked ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 16, weight: .regular))
+                            .foregroundStyle(picked ? Palette.ink : Palette.muted)
+                            .frame(width: 16, height: 16)
+                            .accessibilityHidden(true)
+                    }
+                    Mark(icon: Favicons.shared.cached(for: trace.url),
+                         letter: trace.address.first.map { String($0).uppercased() } ?? "•", size: 16)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(trace.title.isEmpty ? Address.withoutWWW(trace.address) : trace.title)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
+                        Text(Address.withoutWWW(trace.address))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Mark(icon: Favicons.shared.cached(for: trace.url),
-                     letter: trace.address.first.map { String($0).uppercased() } ?? "•", size: 16)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(trace.title.isEmpty ? Address.withoutWWW(trace.address) : trace.title)
-                        .font(.system(size: 13))
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
-                    Text(Address.withoutWWW(trace.address))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .overlay { HistoryRowPickClick(act: activatePick) }
+                .overlay {
+                    MiddleClick {
+                        rememberAnchor()
+                        newTab(false)
+                    }
                 }
-                Spacer(minLength: 8)
-                if !picking, hovering {
+                .onTapGesture {
+                    let flags = TabClick.flags
+                    guard flags.contains(.command) else { return }
+                    rememberAnchor()
+                    newTab(flags.contains(.shift))
+                }
+                if !showingSelection, hovering {
                     Quick("Remove", tint: .red.opacity(0.75), act: forget)
-                } else if !picking {
+                } else if !showingSelection {
                     Text(When.clock(trace.last))
                         .font(.system(size: 11.5))
                         .foregroundStyle(Palette.muted)
@@ -399,30 +399,48 @@ struct HistoryPanel: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .background((picking && picked) || hovering ? Palette.hover : .clear)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                let flags = TabClick.flags
-                if picking {
-                    activatePick()
-                    return
-                }
-                if flags.contains(.shift), !flags.contains(.command) {
-                    activatePick()
-                    return
-                }
-                if flags.contains(.command) {
-                    rememberAnchor()
-                    newTab(flags.contains(.shift))
-                    return
-                }
-                rememberAnchor()
-                go()
-            }
+            .background((showingSelection && picked) || (!showingSelection && hovering) ? Palette.hover : .clear)
             .onHover { hovering = $0 }
             .animation(Motion.quick, value: hovering)
             .animation(Motion.quick, value: picked)
-            .accessibilityAddTraits(picking && picked ? .isSelected : [])
+            .accessibilityAddTraits(showingSelection && picked ? .isSelected : [])
+        }
+    }
+
+    private struct HistoryRowPickClick: NSViewRepresentable {
+        let act: () -> Void
+
+        func makeNSView(context: Context) -> NSView { Catch() }
+
+        func updateNSView(_ view: NSView, context: Context) {
+            (view as? Catch)?.act = act
+        }
+
+        final class Catch: NSView {
+            var act: () -> Void = {}
+            private var pressed = false
+
+            static func takes(_ event: NSEvent?) -> Bool {
+                guard let event else { return false }
+                switch event.type {
+                case .leftMouseDown, .leftMouseUp:
+                    return event.modifierFlags.intersection([.command]).isEmpty
+                default: return false
+                }
+            }
+
+            override func hitTest(_ point: NSPoint) -> NSView? {
+                guard Catch.takes(NSApp.currentEvent) else { return nil }
+                return super.hitTest(point)
+            }
+
+            override func mouseDown(with event: NSEvent) { pressed = true }
+
+            override func mouseUp(with event: NSEvent) {
+                guard pressed else { return }
+                pressed = false
+                if bounds.contains(convert(event.locationInWindow, from: nil)) { act() }
+            }
         }
     }
 }
