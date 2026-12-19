@@ -305,6 +305,33 @@ final class PinFoldersTests: XCTestCase {
 
     // MARK: - what may go where
 
+    func testRepeatedFolderIDsKeepTheFirstAndRowsStayInOrder() {
+        let work = folder("Work"), child = folder("Notes", in: work.id)
+        var duplicate = work
+        duplicate.name = "Other"
+        duplicate.collapsed = true
+        var live = folder("Feed")
+        live.feed = URL(string: "https://example.org/feed")
+        let a = UUID(), b = UUID(), c = UUID(), d = UUID(), e = UUID()
+        let rows: [(id: UUID, folder: UUID?)] = [
+            (a, live.id), (b, work.id), (c, UUID()), (d, child.id), (e, work.id)
+        ]
+        XCTAssertEqual(PinTree.lines(pins: rows, folders: [child, work, duplicate, live]), [
+            .folder(work, depth: 0), .folder(child, depth: 1), .pin(d, depth: 2),
+            .pin(b, depth: 1), .pin(e, depth: 1), .folder(live, depth: 0),
+            .pin(a, depth: 0), .pin(c, depth: 0)
+        ])
+        XCTAssertEqual(PinTree.lines(pins: rows, folders: []), rows.map { .pin($0.id, depth: 0) })
+    }
+
+    func testDeepestFolderFirstStillFindsTheLastAllowedParent() {
+        let a = folder("A"), b = folder("B", in: a.id), c = folder("C", in: b.id)
+        let d = folder("D", in: c.id), e = folder("E", in: d.id)
+        let f = folder("F", in: e.id), g = folder("G", in: f.id)
+        let clean = PinTree.sanitized([g, f, e, d, c, b, a])
+        XCTAssertEqual(clean.prefix(3).map(\.parent), [d.id, d.id, d.id])
+    }
+
     func testAFolderThatWouldHoldItselfOrHasNoParentGoesToTheTop() {
         var x = folder("X"), y = folder("Y")
         x.parent = y.id
