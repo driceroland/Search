@@ -3468,6 +3468,10 @@ final class Browser: NSObject, ObservableObject {
     /// and the row the arrow keys are on.
     @Published private(set) var tabOffers: [Suggestion] = []
     @Published private(set) var tabPicked: Int?
+    // These follow the edit across replacement fields. Keep them with
+    // this browser so a later window cannot inherit a stale subscription.
+    var tabOffersWatch: AnyCancellable?
+    var siteCardWatch: AnyCancellable?
     /// The address the edit began with: nothing is offered for that.
     private var tabOriginal = ""
     /// Whether this edit brings the site card under the field: not for a
